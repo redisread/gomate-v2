@@ -211,3 +211,171 @@ export const MemberParamsSchema = z.object({
   id: z.string().min(1),
   user_id: z.string().min(1),
 });
+
+export const UnreadTotalsSchema = z
+  .object({
+    total: z.number().int(),
+    direct: z.number().int(),
+    activity_group: z.number().int(),
+    notices: z.number().int(),
+  })
+  .openapi("UnreadTotals");
+
+export const BlockedUserSchema = z
+  .object({
+    user_id: z.string(),
+    nickname: z.string().nullable(),
+    avatar_url: z.string().nullable(),
+    created_at: z.string(),
+  })
+  .openapi("BlockedUser");
+
+export const CreateBlockBodySchema = z.object({ user_id: z.string().min(1) }).strict();
+
+export const MessageKindSchema = z.enum([
+  "text",
+  "dm_request",
+  "announcement_changed",
+  "announcement_withdrawn",
+  "activity_confirmed",
+]);
+
+export const MessageSenderSchema = z.object({
+  user_id: z.string(),
+  nickname: z.string().nullable(),
+  avatar_url: z.string().nullable(),
+});
+
+export const MessageSchema = z
+  .object({
+    id: z.string(),
+    conversation_id: z.string(),
+    kind: MessageKindSchema,
+    sender: MessageSenderSchema.nullable(),
+    body: z.string().nullable(),
+    context_activity_id: z.string().nullable(),
+    hidden: z.boolean(),
+    created_at: z.string(),
+  })
+  .openapi("Message");
+
+export const ConversationSchema = z
+  .object({
+    id: z.string(),
+    kind: z.enum(["activity_group", "direct"]),
+    activity_id: z.string().nullable(),
+    activity: z
+      .object({
+        id: z.string(),
+        title: z.string(),
+        lifecycle: ActivityLifecycleSchema,
+        starts_at: z.string(),
+        timezone: z.string(),
+      })
+      .nullable(),
+    peer: z
+      .object({
+        user_id: z.string(),
+        nickname: z.string().nullable(),
+        avatar_url: z.string().nullable(),
+      })
+      .nullable(),
+    announcement: z
+      .object({
+        body: z.string(),
+        revision: z.number().int(),
+        updated_at: z.string(),
+      })
+      .nullable(),
+    membership: z
+      .object({
+        join_no: z.number().int(),
+        after_message_id: z.string(),
+        role: z.enum(["host", "member"]),
+      })
+      .nullable(),
+    last_read_message_id: z.string(),
+    first_unread_message_id: z.string().nullable(),
+    unread_count: z.number().int(),
+    last_message: z
+      .object({
+        id: z.string(),
+        kind: MessageKindSchema,
+        preview: z.string(),
+        sender_nickname: z.string().nullable(),
+        created_at: z.string(),
+      })
+      .nullable(),
+    can_send: z.boolean(),
+    can_change_announcement: z.boolean(),
+    read_only: z.boolean(),
+    blocked_by_me: z.boolean(),
+    blocked_me: z.boolean(),
+    created_at: z.string(),
+  })
+  .openapi("Conversation");
+
+export const ConversationListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().optional(),
+});
+
+export const ConversationMessagesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(30),
+  before: z.string().regex(/^\d+$/u).optional(),
+  after: z.string().regex(/^\d+$/u).optional(),
+});
+
+export const UpdateAnnouncementBodySchema = z
+  .object({ body: z.string().nullable() })
+  .strict();
+
+export const MarkReadBodySchema = z
+  .object({
+    last_read_message_id: z.string().regex(/^\d+$/u),
+    join_no: z.number().int().min(1).optional(),
+  })
+  .strict();
+
+export const ReadStateSchema = z
+  .object({
+    last_read_message_id: z.string(),
+    unread_count: z.number().int(),
+  })
+  .openapi("ReadState");
+
+export const PostMessageBodySchema = z
+  .object({
+    op_key: z.string().min(1),
+    body: z.string(),
+    context_activity_id: z.string().min(1).nullable().optional(),
+  })
+  .strict();
+
+export const AskHostBodySchema = z
+  .object({
+    op_key: z.string().min(1),
+    body: z.string(),
+  })
+  .strict();
+
+export const AskHostResultSchema = z
+  .object({
+    conversation_id: z.string(),
+    message: MessageSchema,
+  })
+  .openapi("AskHostResult");
+
+export const ReportMessageBodySchema = z
+  .object({
+    message_reason: z.enum(["spam", "harassment", "unsafe", "other"]),
+    note: z.string().max(200).optional(),
+  })
+  .strict();
+
+export const MessageReportResultSchema = z
+  .object({
+    id: z.string(),
+    status: z.enum(["open", "resolved", "dismissed"]),
+  })
+  .openapi("MessageReportResult");

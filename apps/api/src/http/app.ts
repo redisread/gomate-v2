@@ -23,28 +23,56 @@ import {
   removeActivityMember,
 } from "../modules/activities";
 import { getUnread, meDto, patchMe } from "../modules/identity";
+import {
+  askHost,
+  createBlock,
+  getConversation,
+  listBlocks,
+  listConversations,
+  listMessages,
+  markConversationRead,
+  removeBlock,
+  reportMessage,
+  sendMessage,
+  updateAnnouncement,
+} from "../modules/messaging";
 import { consumeThrottle, THROTTLE_POLICIES, type ThrottlePolicy } from "../throttle";
 import { ApiError, errorResponse, type ErrorCode } from "./problem";
 import {
   ActivityDetailSchema,
   ActivityMemberSchema,
   ActivityPublicSchema,
+  AskHostBodySchema,
+  AskHostResultSchema,
+  BlockedUserSchema,
   CitySchema,
+  ConversationListQuerySchema,
+  ConversationMessagesQuerySchema,
+  ConversationSchema,
+  CreateBlockBodySchema,
   EmptyBodySchema,
   ErrorResponseSchema,
   IdParamsSchema,
   ListActivitiesQuerySchema,
   LocationPublicSchema,
+  MarkReadBodySchema,
   MeSchema,
   MemberParamsSchema,
+  MessageReportResultSchema,
+  MessageSchema,
   MyActivitiesQuerySchema,
   PageQuerySchema,
   PatchActivityBodySchema,
   PatchMeBodySchema,
   PlanRevisionBodySchema,
+  PostMessageBodySchema,
   PublishActivityBodySchema,
+  ReadStateSchema,
   RemoveMemberResultSchema,
+  ReportMessageBodySchema,
   TagSchema,
+  UnreadTotalsSchema,
+  UpdateAnnouncementBodySchema,
 } from "./schemas";
 
 export type EntryMode = "public" | "web";
@@ -349,18 +377,63 @@ export function createApp(mode: EntryMode) {
       path: "/v1/me/unread",
       middleware: [requireAuth(mode)],
       responses: {
-        200: jsonResponse(
-          z.object({
-            total: z.number().int(),
-            direct: z.number().int(),
-            activity_group: z.number().int(),
-            notices: z.number().int(),
-          }),
-          "Unread totals",
-        ),
+        200: jsonResponse(UnreadTotalsSchema, "Unread totals"),
+        401: problemResponse("Unauthenticated"),
       },
     }),
     async (c) => c.json(await getUnread(c.env, actorOf(c).id), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/me/blocks",
+      middleware: [requireAuth(mode)],
+      request: { body: { content: { "application/json": { schema: CreateBlockBodySchema } } } },
+      responses: {
+        204: { description: "User blocked" },
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+        404: problemResponse("Not found"),
+      },
+    }),
+    async (c) => {
+      await createBlock(c.env, actorOf(c).id, c.req.valid("json").user_id);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/v1/me/blocks/{user_id}",
+      middleware: [requireAuth(mode)],
+      request: { params: z.object({ user_id: z.string().min(1) }) },
+      responses: {
+        204: { description: "Block removed" },
+        401: problemResponse("Unauthenticated"),
+      },
+    }),
+    async (c) => {
+      await removeBlock(c.env, actorOf(c).id, c.req.valid("param").user_id);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/me/blocks",
+      middleware: [requireAuth(mode)],
+      responses: {
+        200: jsonResponse(
+          z.object({ items: z.array(BlockedUserSchema) }),
+          "Blocked users",
+        ),
+        401: problemResponse("Unauthenticated"),
+      },
+    }),
+    async (c) => c.json(await listBlocks(c.env, actorOf(c).id), 200),
   );
 
   app.openapi(
@@ -700,6 +773,232 @@ export function createApp(mode: EntryMode) {
         await removeActivityMember(c.env, actorOf(c).id, params.id, params.user_id),
         200,
       );
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // Messaging (conversations, messages, announcements, blocks, reports)
+  // -------------------------------------------------------------------------
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/conversations",
+      middleware: [requireAuth(mode)],
+      request: { query: ConversationListQuerySchema },
+      responses: {
+        200: jsonResponse(
+          z.object({ items: z.array(ConversationSchema), next_cursor: z.string().nullable() }),
+          "Visible conversations",
+        ),
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+      },
+    }),
+    async (c) => {
+      const query = c.req.valid("query");
+      return c.json(
+        await listConversations(c.env, actorOf(c).id, {
+          limit: query.limit,
+          cursor: query.cursor || null,
+        }),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/conversations/{id}",
+      middleware: [requireAuth(mode)],
+      request: { params: IdParamsSchema },
+      responses: {
+        200: jsonResponse(ConversationSchema, "Conversation detail"),
+        401: problemResponse("Unauthenticated"),
+        404: problemResponse("Not found"),
+      },
+    }),
+    async (c) =>
+      c.json(await getConversation(c.env, actorOf(c).id, c.req.valid("param").id), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/v1/conversations/{id}/announcement",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: UpdateAnnouncementBodySchema } } },
+      },
+      responses: {
+        200: jsonResponse(ConversationSchema, "Latest conversation"),
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+        403: problemResponse("Forbidden"),
+        404: problemResponse("Not found"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) =>
+      c.json(
+        await updateAnnouncement(
+          c.env,
+          actorOf(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        ),
+        200,
+      ),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/conversations/{id}/read",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: MarkReadBodySchema } } },
+      },
+      responses: {
+        200: jsonResponse(ReadStateSchema, "Updated read state"),
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+        404: problemResponse("Not found"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) =>
+      c.json(
+        await markConversationRead(
+          c.env,
+          actorOf(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        ),
+        200,
+      ),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/conversations/{id}/messages",
+      middleware: [requireAuth(mode)],
+      request: { params: IdParamsSchema, query: ConversationMessagesQuerySchema },
+      responses: {
+        200: jsonResponse(
+          z.object({ items: z.array(MessageSchema), next_cursor: z.string().nullable() }),
+          "Messages in ascending id order",
+        ),
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+        404: problemResponse("Not found"),
+      },
+    }),
+    async (c) => {
+      const query = c.req.valid("query");
+      return c.json(
+        await listMessages(c.env, actorOf(c).id, c.req.valid("param").id, {
+          limit: query.limit,
+          before: query.before,
+          after: query.after,
+        }),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/conversations/{id}/messages",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: PostMessageBodySchema } } },
+      },
+      responses: {
+        200: jsonResponse(MessageSchema, "Replayed message"),
+        201: jsonResponse(MessageSchema, "Created message"),
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+        403: problemResponse("Forbidden or blocked"),
+        404: problemResponse("Not found"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) => {
+      const result = await sendMessage(
+        c.env,
+        actorOf(c).id,
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      );
+      return c.json(result.message, result.status);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/activities/{id}/ask-host",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: AskHostBodySchema } } },
+      },
+      responses: {
+        200: jsonResponse(AskHostResultSchema, "Replayed first question"),
+        201: jsonResponse(AskHostResultSchema, "Created direct message"),
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+        403: problemResponse("Blocked"),
+        404: problemResponse("Activity or host unavailable"),
+        409: problemResponse("Conflict"),
+        429: problemResponse("Rate limited"),
+      },
+    }),
+    async (c) => {
+      const result = await askHost(
+        c.env,
+        actorOf(c).id,
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      );
+      return c.json(
+        { conversation_id: result.conversation_id, message: result.message },
+        result.status,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/messages/{id}/report",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: ReportMessageBodySchema } } },
+      },
+      responses: {
+        200: jsonResponse(MessageReportResultSchema, "Existing report"),
+        201: jsonResponse(MessageReportResultSchema, "Report created"),
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+        404: problemResponse("Message not readable"),
+      },
+    }),
+    async (c) => {
+      const result = await reportMessage(
+        c.env,
+        actorOf(c).id,
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      );
+      return c.json(result.report, result.status);
     },
   );
 
