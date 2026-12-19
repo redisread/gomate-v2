@@ -11,6 +11,8 @@ export type Route =
   | { name: "places"; cityId: string | null }
   | { name: "place"; id: string }
   | { name: "activity"; id: string }
+  | { name: "activity_edit"; id: string }
+  | { name: "publish" }
   | { name: "trips" }
   | { name: "messages" }
   | { name: "me" }
@@ -20,6 +22,7 @@ export type Route =
 export const DEFAULT_ROUTE: Route = { name: "discover", cityId: null, type: null, tagIds: [] };
 
 const ACTIVITY_PATH = /^\/activities\/([^/]+)\/?$/;
+const ACTIVITY_EDIT_PATH = /^\/activities\/([^/]+)\/edit\/?$/;
 const PLACE_PATH = /^\/places\/([^/]+)\/?$/;
 
 function decodeSegment(segment: string): string {
@@ -84,6 +87,10 @@ export function routeToPath(route: Route): string {
       return `/places/${encodeURIComponent(route.id)}`;
     case "activity":
       return `/activities/${encodeURIComponent(route.id)}`;
+    case "activity_edit":
+      return `/activities/${encodeURIComponent(route.id)}/edit`;
+    case "publish":
+      return "/activities/new";
     case "trips":
       return "/trips";
     case "messages":
@@ -115,8 +122,16 @@ export function parseRoute(url: string | null | undefined): Route | null {
     return null;
   }
 
+  const editMatch = ACTIVITY_EDIT_PATH.exec(parsed.pathname);
+  if (editMatch && editMatch[1] && editMatch[1] !== "new") {
+    return { name: "activity_edit", id: decodeSegment(editMatch[1]) };
+  }
+
   const activityMatch = ACTIVITY_PATH.exec(parsed.pathname);
-  if (activityMatch && activityMatch[1] && activityMatch[1] !== "new") {
+  if (activityMatch && activityMatch[1] === "new") {
+    return { name: "publish" };
+  }
+  if (activityMatch && activityMatch[1]) {
     return { name: "activity", id: decodeSegment(activityMatch[1]) };
   }
 

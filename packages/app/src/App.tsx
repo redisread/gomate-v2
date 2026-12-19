@@ -19,6 +19,7 @@ import {
   getActivityMembers,
   getCities,
   getLocation,
+  getMe,
   getPublicOAuthClient,
   getTags,
   getWebSession,
@@ -26,17 +27,35 @@ import {
   leaveActivity,
   listActivities,
   listLocations,
+  listMyActivities,
+  patchActivity,
+  patchMe,
+  publishActivity,
   removeActivityMember,
   signInWithEmail,
   signOutWeb,
   signUpWithEmail,
   submitOAuthConsent,
+  type PatchActivityInput,
   type WebSession,
 } from "./api";
+import {
+  buildActivityPatch,
+  changedFieldLabels,
+  draftFromActivity,
+  emptyDraft,
+  newRequestKey,
+  validateActivityDraft,
+  type ActivityDraft,
+  type DraftError,
+  type ValidDraft,
+} from "./activity-form";
 import {
   activityDateLine,
   activityListTime,
   activityTimeRange,
+  cityDisplayName,
+  tripDateLabel,
 } from "./format";
 import {
   ACTION_COPY,
@@ -50,10 +69,14 @@ import {
   consentDescription,
   consentTitle,
   currentAccountLabel,
+  EDIT_COPY,
   errorMessage,
   lifecycleDescription,
   lifecycleLabel,
+  ME_COPY,
+  PUBLISH_COPY,
   spotsLabel,
+  TRIPS_COPY,
 } from "./messages";
 import {
   classifyConsentError,
@@ -70,7 +93,9 @@ import type {
   ActivityMember,
   ActivityPublic,
   City,
+  Gender,
   LocationPublic,
+  Me,
   Tag,
 } from "./types";
 
@@ -92,7 +117,8 @@ type ConfirmDialog =
   | { kind: "leave" }
   | { kind: "confirm" }
   | { kind: "cancel" }
-  | { kind: "remove"; userId: string; nickname: string };
+  | { kind: "remove"; userId: string; nickname: string }
+  | { kind: "signout" };
 
 type ConsentView =
   | { phase: "loading" }
@@ -224,6 +250,63 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   const cityDialogOpen = signal(false);
   const cityDraft = signal<string | null>(null);
 
+  // Publish / edit activity draft (shared by H01–H05).
+  const draftTitle = signal("");
+  const draftDescription = signal("");
+  const draftLocationId = signal<string | null>(null);
+  const draftType = signal("");
+  const draftTagIds = signal<string[]>([]);
+  const draftStartDate = signal("");
+  const draftStartTime = signal("");
+  const draftEndDate = signal("");
+  const draftEndTime = signal("");
+  const draftCapacity = signal("");
+  const draftMultiStop = signal(false);
+  const publishLocations = signal<LocationPublic[]>([]);
+  const publishLocationsLoading = signal(false);
+  const publishLocationsError = signal<string | null>(null);
+  const publishLocationsLoaded = signal(false);
+  let locationSeq = 0;
+  const locationDialogOpen = signal(false);
+  const locationDraft = signal<string | null>(null);
+  const publishStep = signal<"form" | "review" | "done">("form");
+  const publishBusy = signal(false);
+  const publishError = signal<DraftError | null>(null);
+  const publishResult = signal<ActivityDetail | null>(null);
+  let publishRequest: { key: string; fingerprint: string } | null = null;
+
+  // Edit activity (H04/H05).
+  const editId = signal<string | null>(null);
+  const editOriginal = signal<ActivityDetail | null>(null);
+  const editLoading = signal(false);
+  const editLoadError = signal<string | null>(null);
+  const editStep = signal<"form" | "review">("form");
+  const editBusy = signal(false);
+  const editError = signal<DraftError | null>(null);
+  const editErrorReload = signal(false);
+
+  // Trips (J01–J04).
+  const tripsItems = signal<ActivityDetail[]>([]);
+  const tripsCursor = signal<string | null>(null);
+  const tripsLoading = signal(false);
+  const tripsLoadingMore = signal(false);
+  const tripsError = signal<string | null>(null);
+  const tripsWhen = signal<"upcoming" | "past">("upcoming");
+  const tripsRole = signal<"joined" | "hosted" | null>(null);
+  let tripsSeq = 0;
+
+  // Me / profile (S06/S07, contract §1).
+  const me = signal<Me | null>(null);
+  const meLoading = signal(false);
+  const meError = signal<string | null>(null);
+  let meSeq = 0;
+  const profileNickname = signal("");
+  const profileBio = signal("");
+  const profileGender = signal<Gender | "">("");
+  const profileSaving = signal(false);
+  const profileError = signal<string | null>(null);
+  const profileNotice = signal<string | null>(null);
+
   // Sign-in (S01/S02) and the OAuth consent pages.
   const email = signal("");
   const password = signal("");
@@ -251,7 +334,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const list = cities();
     const id = currentCityId();
     const found = list.find((city) => city.id === id);
-    return found?.name ?? list[0]?.name ?? "深圳";
+    return cityDisplayName(found?.name ?? list[0]?.name ?? "深圳");
   }
 
   async function ensureCities(): Promise<City[]> {
@@ -774,6 +857,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "leave") void leave();
     else if (dialog.kind === "confirm") void confirm();
     else if (dialog.kind === "cancel") void cancelActivityAction();
+    else if (dialog.kind === "signout") void signOutAccount();
     else void removeMember(dialog.userId, dialog.nickname);
   }
 
@@ -783,6 +867,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "leave") return ACTION_COPY.leaveTitle;
     if (dialog.kind === "confirm") return ACTION_COPY.confirmTitle;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelTitle;
+    if (dialog.kind === "signout") return ME_COPY.signOutTitle;
     return actionCopy(ACTION_COPY.removeTitle, { nickname: dialog.nickname });
   }
 
@@ -792,6 +877,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "leave") return ACTION_COPY.leaveBody;
     if (dialog.kind === "confirm") return ACTION_COPY.confirmBody;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelBody;
+    if (dialog.kind === "signout") return ME_COPY.signOutBody;
     return ACTION_COPY.removeBody;
   }
 
@@ -801,6 +887,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "leave") return ACTION_COPY.leaveConfirm;
     if (dialog.kind === "confirm") return ACTION_COPY.confirmAction;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelAction;
+    if (dialog.kind === "signout") return ME_COPY.signOutConfirm;
     return ACTION_COPY.removeAction;
   }
 
@@ -810,6 +897,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "leave") return ACTION_COPY.leaveCancel;
     if (dialog.kind === "confirm") return ACTION_COPY.confirmCancel;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelCancel;
+    if (dialog.kind === "signout") return ME_COPY.signOutCancel;
     return ACTION_COPY.removeCancel;
   }
 
@@ -867,6 +955,596 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       const name = (error as { name?: string } | null)?.name;
       if (name === "AbortError") return;
       shareError.set(ACTION_COPY.shareSystemFailed);
+    }
+  }
+
+  // ---- Publish & edit (H01–H05, H09–H12) --------------------------------
+
+  function currentDraft(): ActivityDraft {
+    return {
+      title: draftTitle(),
+      description: draftDescription(),
+      locationId: draftLocationId(),
+      type: draftType(),
+      tagIds: draftTagIds(),
+      startDate: draftStartDate(),
+      startTime: draftStartTime(),
+      endDate: draftEndDate(),
+      endTime: draftEndTime(),
+      capacity: draftCapacity(),
+      isMultiStop: draftMultiStop(),
+    };
+  }
+
+  function resetDraft(draft: ActivityDraft): void {
+    draftTitle.set(draft.title);
+    draftDescription.set(draft.description);
+    draftLocationId.set(draft.locationId);
+    draftType.set(draft.type);
+    draftTagIds.set(draft.tagIds);
+    draftStartDate.set(draft.startDate);
+    draftStartTime.set(draft.startTime);
+    draftEndDate.set(draft.endDate);
+    draftEndTime.set(draft.endTime);
+    draftCapacity.set(draft.capacity);
+    draftMultiStop.set(draft.isMultiStop);
+  }
+
+  function toggleDraftTag(id: string): void {
+    const current = draftTagIds();
+    draftTagIds.set(current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  function draftLocation(): LocationPublic | null {
+    const id = draftLocationId();
+    if (id === null) return null;
+    return publishLocations().find((item) => item.id === id) ?? null;
+  }
+
+  function draftLocationLabel(): string {
+    const id = draftLocationId();
+    if (id === null) return PUBLISH_COPY.locationPlaceholder;
+    const fromList = publishLocations().find((item) => item.id === id);
+    if (fromList) return `${cityName()} · ${fromList.name}`;
+    const original = editOriginal();
+    if (original && original.primary_location.id === id) {
+      return `${cityName()} · ${original.primary_location.name}`;
+    }
+    return id;
+  }
+
+  async function ensurePublishedLocations(): Promise<void> {
+    if (publishLocationsLoaded() || publishLocationsLoading()) return;
+    const seq = ++locationSeq;
+    publishLocationsLoading.set(true);
+    publishLocationsError.set(null);
+    try {
+      const list = await ensureCities();
+      const cityId = list[0]?.id ?? null;
+      if (!cityId) throw new Error("no-city");
+      const items: LocationPublic[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 5; page++) {
+        const result = await listLocations({ cityId, cursor, limit: 50 });
+        items.push(...result.items);
+        cursor = result.next_cursor;
+        if (cursor === null) break;
+      }
+      if (seq !== locationSeq) return;
+      publishLocations.set(items);
+      publishLocationsLoaded.set(true);
+    } catch (error) {
+      if (seq !== locationSeq) return;
+      publishLocationsError.set(errorText(error));
+    } finally {
+      if (seq === locationSeq) publishLocationsLoading.set(false);
+    }
+  }
+
+  function openLocationPicker(): void {
+    if (editKeyLocked()) return;
+    locationDraft.set(draftLocationId());
+    locationDialogOpen.set(true);
+    if (!publishLocationsLoaded()) void ensurePublishedLocations();
+  }
+
+  function applyLocationPicker(): void {
+    const id = locationDraft();
+    if (id === null) return;
+    draftLocationId.set(id);
+    locationDialogOpen.set(false);
+  }
+
+  function startPublish(): void {
+    publishStep.set("form");
+    publishBusy.set(false);
+    publishError.set(null);
+    publishResult.set(null);
+    publishRequest = null;
+    locationDialogOpen.set(false);
+    editOriginal.set(null);
+    resetDraft(emptyDraft());
+    void ensurePublishedLocations();
+    void ensureTags();
+  }
+
+  function nextPublishStep(): void {
+    const checked = validateActivityDraft(currentDraft(), "Asia/Shanghai");
+    if (!checked.ok) {
+      publishError.set(checked.error);
+      return;
+    }
+    publishError.set(null);
+    publishStep.set("review");
+  }
+
+  function publishFailureCopy(code: string): DraftError {
+    if (code === "invalid_schedule") {
+      return { title: "活动时间设置不正确", hint: PUBLISH_COPY.scheduleHint };
+    }
+    if (code === "location_not_available") {
+      return { title: errorMessage(code), hint: "主地点当前不可发布，请重新选择。" };
+    }
+    if (code === "unknown_tag") {
+      return { title: errorMessage(code), hint: "请返回修改标签后再发布。" };
+    }
+    if (code === "validation_failed") {
+      return { title: errorMessage(code), hint: "请返回修改后再发布。" };
+    }
+    if (code === "request_key_conflict") {
+      return { title: errorMessage(code), hint: "请重试发布。" };
+    }
+    return { title: errorMessage(code), hint: "" };
+  }
+
+  async function submitPublish(): Promise<void> {
+    if (publishBusy()) return;
+    const checked = validateActivityDraft(currentDraft(), "Asia/Shanghai");
+    if (!checked.ok) {
+      publishError.set(checked.error);
+      publishStep.set("form");
+      return;
+    }
+    const value = checked.value;
+    const fingerprint = JSON.stringify(value);
+    if (publishRequest === null || publishRequest.fingerprint !== fingerprint) {
+      publishRequest = { key: newRequestKey(), fingerprint };
+    }
+    publishBusy.set(true);
+    publishError.set(null);
+    try {
+      const created = await publishActivity({
+        request_key: publishRequest.key,
+        title: value.title,
+        description: value.description,
+        primary_location_id: value.primary_location_id,
+        type: value.type,
+        tag_ids: value.tag_ids,
+        starts_at: value.starts_at,
+        ends_at: value.ends_at,
+        capacity: value.capacity,
+        is_multi_stop: value.is_multi_stop,
+      });
+      activityCache[created.id] = created;
+      publishResult.set(created);
+      publishRequest = null;
+      publishStep.set("done");
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code === "unauthenticated") {
+          session.set(null);
+          navigate({ name: "login", next: routeToPath({ name: "publish" }), oauthQuery: null });
+          return;
+        }
+        publishError.set(publishFailureCopy(error.code));
+        if (error.code === "request_key_conflict") publishRequest = null;
+      } else {
+        publishError.set({
+          title: PUBLISH_COPY.networkTitle,
+          hint: PUBLISH_COPY.networkHint,
+        });
+      }
+    } finally {
+      publishBusy.set(false);
+    }
+  }
+
+  async function loadEdit(id: string): Promise<void> {
+    editId.set(id);
+    editStep.set("form");
+    editLoading.set(true);
+    editLoadError.set(null);
+    editError.set(null);
+    editErrorReload.set(false);
+    editBusy.set(false);
+    editOriginal.set(null);
+    resetDraft(emptyDraft());
+    try {
+      const current = await getActivity(id);
+      if (editId() !== id) return;
+      activityCache[id] = current;
+      const viewer = current.viewer;
+      if (viewer === null || viewer.role !== "host") {
+        if (viewer === null) {
+          await loadSession();
+          if (editId() !== id) return;
+          if (session() !== null) editLoadError.set(EDIT_COPY.notHost);
+        } else {
+          editLoadError.set(EDIT_COPY.notHost);
+        }
+        return;
+      }
+      if (viewer.can_edit !== true) {
+        if (current.confirmed_at !== null) editLoadError.set(EDIT_COPY.confirmedLocked);
+        else if (
+          current.lifecycle === "cancelled" ||
+          current.lifecycle === "ended" ||
+          current.lifecycle === "unformed"
+        ) {
+          editLoadError.set(EDIT_COPY.terminalLocked);
+        } else {
+          editLoadError.set(EDIT_COPY.notEditable);
+        }
+        return;
+      }
+      editOriginal.set(current);
+      resetDraft(draftFromActivity(current));
+      void ensurePublishedLocations();
+      void ensureTags();
+    } catch (error) {
+      if (editId() !== id) return;
+      editLoadError.set(error instanceof ApiError && error.code === "not_found" ? EDIT_COPY.notFound : errorText(error));
+    } finally {
+      if (editId() === id) editLoading.set(false);
+    }
+  }
+
+  function editTimezone(): string {
+    return editOriginal()?.timezone || "Asia/Shanghai";
+  }
+
+  function editKeyLocked(): boolean {
+    const original = editOriginal();
+    return original !== null && original.going_count > 1;
+  }
+
+  function nextEditStep(): void {
+    const original = editOriginal();
+    if (original === null) return;
+    const checked = validateActivityDraft(currentDraft(), editTimezone());
+    if (!checked.ok) {
+      editError.set(checked.error);
+      editErrorReload.set(false);
+      return;
+    }
+    if (changedFieldLabels(original, checked.value).length === 0) {
+      editError.set({ title: EDIT_COPY.noChanges, hint: EDIT_COPY.noChangesHint });
+      editErrorReload.set(false);
+      return;
+    }
+    editError.set(null);
+    editErrorReload.set(false);
+    editStep.set("review");
+  }
+
+  async function reloadEdit(): Promise<void> {
+    const id = editId();
+    if (id === null) return;
+    try {
+      const fresh = await getActivity(id);
+      if (editId() !== id) return;
+      activityCache[id] = fresh;
+      if (fresh.viewer?.role !== "host") {
+        editOriginal.set(null);
+        editLoadError.set(EDIT_COPY.notHost);
+        return;
+      }
+      if (fresh.viewer.can_edit !== true) {
+        editOriginal.set(null);
+        if (fresh.confirmed_at !== null) editLoadError.set(EDIT_COPY.confirmedLocked);
+        else if (
+          fresh.lifecycle === "cancelled" ||
+          fresh.lifecycle === "ended" ||
+          fresh.lifecycle === "unformed"
+        ) {
+          editLoadError.set(EDIT_COPY.terminalLocked);
+        } else {
+          editLoadError.set(EDIT_COPY.notEditable);
+        }
+        return;
+      }
+      editOriginal.set(fresh);
+      editError.set(null);
+      editErrorReload.set(false);
+    } catch (error) {
+      editError.set({
+        title: error instanceof ApiError ? errorMessage(error.code) : EDIT_COPY.networkTitle,
+        hint: error instanceof ApiError ? "" : EDIT_COPY.networkHint,
+      });
+    }
+  }
+
+  async function handleEditFailure(error: ApiError, original: ActivityDetail): Promise<void> {
+    const code = error.code;
+    if (code === "unauthenticated") {
+      session.set(null);
+      navigate({
+        name: "login",
+        next: `/activities/${encodeURIComponent(original.id)}/edit`,
+        oauthQuery: null,
+      });
+      return;
+    }
+    if (code === "plan_changed") {
+      editError.set({ title: EDIT_COPY.planChangedTitle, hint: EDIT_COPY.planChangedHint });
+      editErrorReload.set(true);
+      try {
+        const fresh = await getActivity(original.id);
+        if (editId() !== original.id) return;
+        activityCache[original.id] = fresh;
+        if (fresh.viewer?.role === "host" && fresh.viewer.can_edit === true) {
+          editOriginal.set(fresh);
+        } else {
+          editOriginal.set(null);
+          if (fresh.viewer?.role !== "host") editLoadError.set(EDIT_COPY.notHost);
+          else if (fresh.confirmed_at !== null) editLoadError.set(EDIT_COPY.confirmedLocked);
+          else if (
+            fresh.lifecycle === "cancelled" ||
+            fresh.lifecycle === "ended" ||
+            fresh.lifecycle === "unformed"
+          ) {
+            editLoadError.set(EDIT_COPY.terminalLocked);
+          } else editLoadError.set(EDIT_COPY.notEditable);
+        }
+      } catch {
+        // The user can still press 重新核对 to reload.
+      }
+      return;
+    }
+    if (code === "activity_locked") {
+      editError.set({ title: EDIT_COPY.lockedTitle, hint: EDIT_COPY.lockedHint });
+      editErrorReload.set(true);
+      return;
+    }
+    if (code === "capacity_below_going") {
+      const going = original.going_count;
+      editError.set({ title: EDIT_COPY.capacityTitle(going), hint: EDIT_COPY.capacityHint(going) });
+      editErrorReload.set(true);
+      return;
+    }
+    if (code === "activity_terminal") {
+      editError.set({ title: EDIT_COPY.lockedTitle, hint: EDIT_COPY.terminalLocked });
+      editErrorReload.set(true);
+      return;
+    }
+    if (code === "invalid_schedule") {
+      editError.set({ title: errorMessage(code), hint: PUBLISH_COPY.scheduleHint });
+      editErrorReload.set(false);
+      return;
+    }
+    editError.set({ title: errorMessage(code), hint: "" });
+    editErrorReload.set(code === "not_found");
+  }
+
+  async function submitEdit(): Promise<void> {
+    const original = editOriginal();
+    if (original === null || editBusy()) return;
+    const checked = validateActivityDraft(currentDraft(), editTimezone());
+    if (!checked.ok) {
+      editError.set(checked.error);
+      editErrorReload.set(false);
+      editStep.set("form");
+      return;
+    }
+    const patch: PatchActivityInput = buildActivityPatch(original, checked.value);
+    if (Object.keys(patch).length <= 1) {
+      editError.set({ title: EDIT_COPY.noChanges, hint: EDIT_COPY.noChangesHint });
+      editStep.set("form");
+      return;
+    }
+    editBusy.set(true);
+    editError.set(null);
+    editErrorReload.set(false);
+    try {
+      const updated = await patchActivity(original.id, patch);
+      activityCache[updated.id] = updated;
+      navigate({ name: "activity", id: updated.id });
+      notice.set(EDIT_COPY.updated);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        await handleEditFailure(error, original);
+      } else {
+        editError.set({ title: EDIT_COPY.networkTitle, hint: EDIT_COPY.networkHint });
+      }
+    } finally {
+      editBusy.set(false);
+    }
+  }
+
+  // ---- My trips (J01–J04) -----------------------------------------------
+
+  async function loadTrips(reset: boolean): Promise<void> {
+    const seq = ++tripsSeq;
+    if (reset) {
+      tripsLoading.set(true);
+      tripsLoadingMore.set(false);
+      tripsError.set(null);
+      tripsItems.set([]);
+      tripsCursor.set(null);
+    } else {
+      tripsLoadingMore.set(true);
+      tripsError.set(null);
+    }
+    try {
+      const page = await listMyActivities({
+        when: tripsWhen(),
+        role: tripsRole(),
+        cursor: reset ? null : tripsCursor(),
+        limit: PAGE_LIMIT,
+      });
+      if (seq !== tripsSeq || route().name !== "trips") return;
+      if (reset) {
+        tripsItems.set(page.items);
+      } else {
+        const seen = new Set(tripsItems().map((item) => item.id));
+        tripsItems.set([...tripsItems(), ...page.items.filter((item) => !seen.has(item.id))]);
+      }
+      tripsCursor.set(page.next_cursor);
+    } catch (error) {
+      if (seq !== tripsSeq || route().name !== "trips") return;
+      if (error instanceof ApiError && error.code === "unauthenticated") {
+        session.set(null);
+        me.set(null);
+        tripsItems.set([]);
+        tripsCursor.set(null);
+        return;
+      }
+      tripsError.set(errorText(error));
+    } finally {
+      if (seq === tripsSeq) {
+        tripsLoading.set(false);
+        tripsLoadingMore.set(false);
+      }
+    }
+  }
+
+  function setTripsWhen(when: "upcoming" | "past"): void {
+    if (tripsWhen() === when) return;
+    tripsWhen.set(when);
+    void loadTrips(true);
+  }
+
+  function setTripsRole(role: "joined" | "hosted" | null): void {
+    if (tripsRole() === role) return;
+    tripsRole.set(role);
+    void loadTrips(true);
+  }
+
+  function tripStatusText(item: ActivityDetail): string {
+    const role = item.viewer?.role ?? "none";
+    const lifecycle = item.lifecycle;
+    if (role === "host") {
+      if (lifecycle === "pending_confirmation") return TRIPS_COPY.roleHostPending;
+      return `${TRIPS_COPY.roleHostPrefix}${lifecycleLabel(lifecycle)}`;
+    }
+    if (role === "member") {
+      if (lifecycle === "pending_confirmation") return TRIPS_COPY.statusJoined;
+      return `${TRIPS_COPY.statusJoinedPrefix}${lifecycleLabel(lifecycle)}`;
+    }
+    if (role === "former_member") return TRIPS_COPY.formerMember;
+    return lifecycleLabel(lifecycle);
+  }
+
+  // ---- Me / profile (S06/S07, contract §1) ------------------------------
+
+  function applyMe(profile: Me): void {
+    me.set(profile);
+    const current = session();
+    if (
+      current === null ||
+      current.id !== profile.user_id ||
+      current.nickname !== profile.nickname ||
+      current.name !== profile.name
+    ) {
+      session.set({
+        id: profile.user_id,
+        email: profile.email,
+        name: profile.name,
+        nickname: profile.nickname,
+      });
+    }
+    profileNickname.set(profile.nickname ?? "");
+    profileBio.set(profile.bio ?? "");
+    profileGender.set(profile.gender ?? "");
+  }
+
+  async function loadMe(): Promise<void> {
+    const seq = ++meSeq;
+    meLoading.set(true);
+    meError.set(null);
+    try {
+      const profile = await getMe();
+      if (seq !== meSeq || route().name !== "me") return;
+      applyMe(profile);
+    } catch (error) {
+      if (seq !== meSeq) return;
+      if (error instanceof ApiError && error.code === "unauthenticated") {
+        session.set(null);
+        me.set(null);
+        return;
+      }
+      meError.set(errorText(error));
+    } finally {
+      if (seq === meSeq) meLoading.set(false);
+    }
+  }
+
+  async function saveProfile(): Promise<void> {
+    if (profileSaving()) return;
+    profileError.set(null);
+    profileNotice.set(null);
+    const nickname = profileNickname().trim();
+    const bioRaw = profileBio();
+    const bio = bioRaw.trim().length === 0 ? null : bioRaw;
+    const gender = profileGender();
+    if (nickname.length < 1) {
+      profileError.set("昵称不能为空");
+      return;
+    }
+    if (nickname.length > 30) {
+      profileError.set("昵称不能超过 30 字");
+      return;
+    }
+    if (bio !== null && bio.length > 200) {
+      profileError.set("简介不能超过 200 字");
+      return;
+    }
+    profileSaving.set(true);
+    try {
+      const updated = await patchMe({
+        nickname,
+        bio,
+        gender: gender === "" ? null : gender,
+      });
+      applyMe(updated);
+      profileNotice.set(ME_COPY.saved);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code === "unauthenticated") {
+          session.set(null);
+          me.set(null);
+          return;
+        }
+        profileError.set(errorMessage(error.code));
+      } else {
+        profileError.set("网络异常，请稍后重试");
+      }
+    } finally {
+      profileSaving.set(false);
+    }
+  }
+
+  async function signOutAccount(): Promise<void> {
+    if (busy()) return;
+    busy.set(true);
+    pendingKind.set("signout");
+    profileError.set(null);
+    profileNotice.set(null);
+    confirmDialog.set(null);
+    try {
+      await signOutWeb();
+      session.set(null);
+      me.set(null);
+      profileNickname.set("");
+      profileBio.set("");
+      profileGender.set("");
+      tripsItems.set([]);
+      tripsCursor.set(null);
+    } catch {
+      profileError.set(ME_COPY.signOutFailed);
+    } finally {
+      busy.set(false);
+      pendingKind.set(null);
     }
   }
 
@@ -1062,7 +1740,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function loginBackTarget(nextPath: string): Route {
     const target = loginDestination(nextPath);
-    if (target.name === "trips" || target.name === "messages" || target.name === "me") {
+    if (
+      target.name === "trips" ||
+      target.name === "messages" ||
+      target.name === "me" ||
+      target.name === "publish" ||
+      target.name === "activity_edit"
+    ) {
       return DEFAULT_ROUTE;
     }
     return target;
@@ -1095,9 +1779,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function enterRoute(next: Route): void {
     if (next.name === "activity") void loadActivity(next.id);
+    else if (next.name === "activity_edit") void loadEdit(next.id);
+    else if (next.name === "publish") startPublish();
     else if (next.name === "discover") void loadDiscover(true);
     else if (next.name === "places") void loadPlaces(true);
     else if (next.name === "place") void loadPlace(next.id);
+    else if (next.name === "trips") void loadTrips(true);
+    else if (next.name === "me") void loadMe();
     else if (next.name === "login") void loadLoginSummary(next);
     else if (next.name === "consent") void loadConsent(next.oauthQuery);
   }
@@ -1112,6 +1800,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     shareOpen.set(false);
     shareError.set(null);
     cityDialogOpen.set(false);
+    locationDialogOpen.set(false);
+    profileError.set(null);
+    profileNotice.set(null);
+    if (next.name !== "activity_edit") editId.set(null);
 
     if (next.name === "activity") {
       if (detail()?.id !== next.id) {
@@ -1226,6 +1918,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       navigate({ name: "login", next: routeToPath(target), oauthQuery: null });
       return;
     }
+    if (key === "trips") {
+      tripsWhen.set("upcoming");
+      tripsRole.set(null);
+    }
     navigate(target);
   }
 
@@ -1235,6 +1931,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       cur.name === "trips" ||
       cur.name === "messages" ||
       cur.name === "me" ||
+      cur.name === "publish" ||
+      cur.name === "activity_edit" ||
       cur.name === "login" ||
       cur.name === "consent"
     ) {
@@ -1247,7 +1945,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const cur = route();
     if (cur.name === "discover" || cur.name === "activity") return "discover";
     if (cur.name === "places" || cur.name === "place") return "places";
-    if (cur.name === "trips") return "trips";
+    if (
+      cur.name === "trips" ||
+      cur.name === "publish" ||
+      cur.name === "activity_edit"
+    ) {
+      return "trips";
+    }
     if (cur.name === "messages") return "messages";
     return "me";
   }
@@ -1257,6 +1961,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (cur.name === "discover") return "发现";
     if (cur.name === "places" || cur.name === "place") return "地点";
     if (cur.name === "activity") return "活动详情";
+    if (cur.name === "activity_edit") return "编辑活动";
+    if (cur.name === "publish") return "发起活动";
     if (cur.name === "trips") return "行程";
     if (cur.name === "messages") return "消息";
     return "我的";
@@ -1279,6 +1985,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   if (start.name === "consent") {
     void loadConsent(start.oauthQuery);
   } else if (start.name === "login") {
+    void loadSession();
     void loadLoginSummary(start);
   } else {
     void loadSession();
@@ -1704,7 +2411,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           <View class="gap-1">
             <Text class="text-lg font-semibold text-foreground">这里的活动</Text>
             <Text testID="place-activity-count" class="text-sm text-muted-foreground">
-              {`${activities.length} 个活动`}
+              {`${place?.open_activity_count ?? 0} 个活动`}
             </Text>
           </View>
 
@@ -2133,6 +2840,19 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               <Text class="text-sm text-muted-foreground">
                 {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人 · 仅发起人可管理`}
               </Text>
+              <If when={viewer?.can_edit === true}>
+                <View
+                  testID="edit-activity"
+                  role="button"
+                  onPress={() => {
+                    const id = current?.id;
+                    if (id) navigate({ name: "activity_edit", id });
+                  }}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                >
+                  <Text class="text-base text-foreground">{ACTION_COPY.editActivity}</Text>
+                </View>
+              </If>
               <If when={viewer?.can_confirm === true}>
                 <View
                   testID="confirm"
@@ -2253,6 +2973,653 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     );
   }
 
+  function loginGate(title: string, prompt: string, nextPath: string) {
+    return (
+      <View class="gap-3">
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+          {title}
+        </Text>
+        <Text class="text-base text-muted-foreground">{prompt}</Text>
+        <View
+          testID="require-login"
+          role="button"
+          onPress={() => navigate({ name: "login", next: nextPath, oauthQuery: null })}
+          class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+        >
+          <Text class="text-base text-primary-foreground">登录</Text>
+        </View>
+      </View>
+    );
+  }
+
+  function draftScheduleText(): string {
+    return `${draftStartDate()} ${draftStartTime()} — ${draftEndDate()} ${draftEndTime()}`;
+  }
+
+  function draftTagNames(ids: string[]): string {
+    const names = tags()
+      .filter((tag) => ids.includes(tag.id))
+      .map((tag) => tag.name);
+    return names.length > 0 ? names.join("、") : "未选标签";
+  }
+
+  function draftFields(prefix: "publish" | "edit", keyLocked: boolean) {
+    return (
+      <View class="gap-4">
+        <View class="gap-1">
+          <Text class="text-sm font-medium text-foreground">{PUBLISH_COPY.titleLabel}</Text>
+          <Input
+            testID={`${prefix}-title`}
+            value={draftTitle()}
+            onChange={(e) => draftTitle.set(e.value)}
+            placeholder={PUBLISH_COPY.titlePlaceholder}
+            class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+          />
+        </View>
+
+        <View class="gap-1">
+          <Text class="text-sm font-medium text-foreground">
+            {keyLocked ? EDIT_COPY.lockedLocationLabel : PUBLISH_COPY.locationLabel}
+          </Text>
+          <If when={keyLocked}>
+            <View class="min-h-11 justify-center rounded-(--radius) border border-border bg-muted px-3 py-2">
+              <Text testID={`${prefix}-location`} class="text-base text-foreground">
+                {draftLocationLabel()}
+              </Text>
+            </View>
+          </If>
+          <If when={!keyLocked}>
+            <View
+              testID={`${prefix}-location`}
+              role="button"
+              onPress={openLocationPicker}
+              class="min-h-11 flex-row items-center justify-between rounded-(--radius) border border-border bg-background px-3 py-2"
+            >
+              <Text class="text-base text-foreground">{draftLocationLabel()}</Text>
+              <Text class="text-sm text-muted-foreground">选择 ⌄</Text>
+            </View>
+          </If>
+          <If when={publishLocationsError() !== null}>
+            <Text testID={`${prefix}-locations-error`} class="text-xs text-destructive">
+              {publishLocationsError() ?? ""}
+            </Text>
+          </If>
+        </View>
+
+        <View class="gap-1">
+          <Text class="text-sm font-medium text-foreground">
+            {keyLocked ? EDIT_COPY.lockedScheduleLabel : PUBLISH_COPY.scheduleLabel}
+          </Text>
+          <If when={keyLocked}>
+            <View class="min-h-11 justify-center rounded-(--radius) border border-border bg-muted px-3 py-2">
+              <Text testID={`${prefix}-schedule`} class="text-base text-foreground">
+                {draftScheduleText()}
+              </Text>
+            </View>
+          </If>
+          <If when={!keyLocked}>
+            <View class="flex-row gap-2">
+              <Input
+                testID={`${prefix}-start-date`}
+                value={draftStartDate()}
+                onChange={(e) => draftStartDate.set(e.value)}
+                placeholder={PUBLISH_COPY.startDatePlaceholder}
+                class="h-11 flex-1 rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              />
+              <Input
+                testID={`${prefix}-start-time`}
+                value={draftStartTime()}
+                onChange={(e) => draftStartTime.set(e.value)}
+                placeholder={PUBLISH_COPY.startTimePlaceholder}
+                class="h-11 w-[130px] rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              />
+            </View>
+            <View class="flex-row gap-2">
+              <Input
+                testID={`${prefix}-end-date`}
+                value={draftEndDate()}
+                onChange={(e) => draftEndDate.set(e.value)}
+                placeholder={PUBLISH_COPY.endDatePlaceholder}
+                class="h-11 flex-1 rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              />
+              <Input
+                testID={`${prefix}-end-time`}
+                value={draftEndTime()}
+                onChange={(e) => draftEndTime.set(e.value)}
+                placeholder={PUBLISH_COPY.endTimePlaceholder}
+                class="h-11 w-[130px] rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              />
+            </View>
+          </If>
+        </View>
+
+        <View class="gap-1">
+          <Text class="text-sm font-medium text-foreground">{PUBLISH_COPY.capacityLabel}</Text>
+          <Input
+            testID={`${prefix}-capacity`}
+            value={draftCapacity()}
+            onChange={(e) => draftCapacity.set(e.value)}
+            placeholder={PUBLISH_COPY.capacityPlaceholder}
+            keyboardType="number-pad"
+            class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+          />
+        </View>
+
+        <View class="gap-2">
+          <Text class="text-sm font-medium text-foreground">{PUBLISH_COPY.typeLabel}</Text>
+          <Text class="text-xs text-muted-foreground">{PUBLISH_COPY.typeSingle}</Text>
+          <View class="flex-row flex-wrap gap-2">
+            <Each of={ACTIVITY_TYPES} key={(entry) => entry.value}>
+              {(entry) => (
+                <View
+                  testID={`${prefix}-type-${entry().value}`}
+                  role="button"
+                  accessibilityState={{ selected: draftType() === entry().value }}
+                  onPress={() => draftType.set(entry().value)}
+                  class={
+                    draftType() === entry().value
+                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                  }
+                >
+                  <Text
+                    class={
+                      draftType() === entry().value
+                        ? "text-sm text-primary-foreground"
+                        : "text-sm text-foreground"
+                    }
+                  >
+                    {entry().label}
+                  </Text>
+                </View>
+              )}
+            </Each>
+          </View>
+          <Text class="text-xs text-muted-foreground">{PUBLISH_COPY.tagsMulti}</Text>
+          <If when={tags().length === 0}>
+            <Text testID={`${prefix}-tags-empty`} class="text-xs text-muted-foreground">
+              {PUBLISH_COPY.tagsEmpty}
+            </Text>
+          </If>
+          <View class="flex-row flex-wrap gap-2">
+            <Each of={tags()} key={(entry) => entry.id}>
+              {(entry) => (
+                <View
+                  testID={`${prefix}-tag-${entry().id}`}
+                  role="button"
+                  accessibilityState={{ selected: draftTagIds().includes(entry().id) }}
+                  onPress={() => toggleDraftTag(entry().id)}
+                  class={
+                    draftTagIds().includes(entry().id)
+                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                  }
+                >
+                  <Text
+                    class={
+                      draftTagIds().includes(entry().id)
+                        ? "text-sm text-primary-foreground"
+                        : "text-sm text-foreground"
+                    }
+                  >
+                    {entry().name}
+                  </Text>
+                </View>
+              )}
+            </Each>
+          </View>
+        </View>
+
+        <View class="gap-1">
+          <View
+            testID={`${prefix}-multi-stop`}
+            role="button"
+            accessibilityState={{ selected: draftMultiStop() }}
+            onPress={() => draftMultiStop.set(!draftMultiStop())}
+            class="min-h-11 flex-row items-center gap-2 self-start rounded-(--radius) border border-border px-3 py-2"
+          >
+            <Text class="text-base text-foreground">
+              {draftMultiStop() ? "☑" : "☐"}
+            </Text>
+            <Text class="text-base text-foreground">{PUBLISH_COPY.multiStopLabel}</Text>
+          </View>
+          <Text class="text-xs text-muted-foreground">{PUBLISH_COPY.multiStopHint}</Text>
+        </View>
+
+        <View class="gap-1">
+          <Text class="text-sm font-medium text-foreground">{PUBLISH_COPY.descriptionLabel}</Text>
+          <Input
+            testID={`${prefix}-description`}
+            value={draftDescription()}
+            onChange={(e) => draftDescription.set(e.value)}
+            placeholder={PUBLISH_COPY.descriptionPlaceholder}
+            multiline={true}
+            class="min-h-24 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+          />
+        </View>
+      </View>
+    );
+  }
+
+  function draftSummaryCard(prefix: string, value: ValidDraft, timezone: string) {
+    return (
+      <View testID={`${prefix}-summary`} class="gap-2 rounded-(--radius) border border-border p-4">
+        <Text testID={`${prefix}-summary-title`} class="text-lg font-semibold text-foreground">
+          {value.title}
+        </Text>
+        <Text testID={`${prefix}-summary-description`} class="text-base text-foreground">
+          {value.description.length > 0 ? value.description : PUBLISH_COPY.noDescription}
+        </Text>
+        <Text testID={`${prefix}-summary-date`} class="text-sm text-muted-foreground">
+          {activityDateLine(value.starts_at, timezone)}
+        </Text>
+        <Text testID={`${prefix}-summary-time`} class="text-base font-semibold text-foreground">
+          {activityTimeRange(value.starts_at, value.ends_at, timezone)}
+        </Text>
+        <Text testID={`${prefix}-summary-location`} class="text-sm text-foreground">
+          {`主地点　${draftLocationLabel()}`}
+        </Text>
+        <Text testID={`${prefix}-summary-type`} class="text-sm text-foreground">
+          {`主要玩法　${activityTypeLabel(value.type)}`}
+        </Text>
+        <Text testID={`${prefix}-summary-tags`} class="text-sm text-muted-foreground">
+          {`标签　${draftTagNames(value.tag_ids)}`}
+        </Text>
+        <Text testID={`${prefix}-summary-capacity`} class="text-sm text-foreground">
+          {`总容量 ${value.capacity} 人`}
+        </Text>
+        <If when={value.is_multi_stop}>
+          <Text testID={`${prefix}-summary-multi-stop`} class="text-sm text-muted-foreground">
+            {PUBLISH_COPY.multiStopLabel}
+          </Text>
+        </If>
+      </View>
+    );
+  }
+
+  function draftErrorBlock(prefix: string, error: DraftError | null, withReload: boolean) {
+    return (
+      <If when={error !== null}>
+        <View testID={`${prefix}-error`} class="gap-1 rounded-(--radius) border border-destructive p-3">
+          <Text class="text-base font-medium text-destructive">{error?.title ?? ""}</Text>
+          <If when={(error?.hint ?? "").length > 0}>
+            <Text class="text-sm text-muted-foreground">{error?.hint ?? ""}</Text>
+          </If>
+          <If when={withReload && editErrorReload()}>
+            <View
+              testID={`${prefix}-reload`}
+              role="button"
+              onPress={() => {
+                void reloadEdit();
+              }}
+              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            >
+              <Text class="text-sm text-foreground">{EDIT_COPY.reload}</Text>
+            </View>
+          </If>
+        </View>
+      </If>
+    );
+  }
+
+  function publishContent() {
+    if (session() === null) {
+      return loginGate(PUBLISH_COPY.loginTitle, PUBLISH_COPY.loginPrompt, "/activities/new");
+    }
+    if (publishStep() === "done") return publishSuccessContent();
+    if (publishStep() === "review") return publishReviewContent();
+    return publishFormContent();
+  }
+
+  function publishFormContent() {
+    return (
+      <View class="gap-4">
+        <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.formEyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+          {PUBLISH_COPY.formTitle}
+        </Text>
+        {draftFields("publish", false)}
+        {draftErrorBlock("publish", publishError(), false)}
+        <View class="gap-2">
+          <View
+            testID="publish-next"
+            role="button"
+            accessibilityState={{ disabled: publishBusy() }}
+            onPress={nextPublishStep}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">{PUBLISH_COPY.next}</Text>
+          </View>
+          <View
+            testID="publish-cancel"
+            role="button"
+            onPress={() => navigate({ name: "trips" })}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PUBLISH_COPY.cancel}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function publishReviewContent() {
+    const checked = validateActivityDraft(currentDraft(), "Asia/Shanghai");
+    if (!checked.ok) return publishFormContent();
+    return (
+      <View class="gap-4">
+        <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.reviewEyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+          {PUBLISH_COPY.reviewTitle}
+        </Text>
+        {draftSummaryCard("publish", checked.value, "Asia/Shanghai")}
+        <Text testID="publish-review-note" class="text-sm text-muted-foreground">
+          {PUBLISH_COPY.reviewNote}
+        </Text>
+        <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.reviewPublishNote}</Text>
+        <Text testID="publish-unpublished" class="text-sm text-muted-foreground">
+          {PUBLISH_COPY.unpublished}
+        </Text>
+        {draftErrorBlock("publish", publishError(), false)}
+        <View class="gap-2">
+          <View
+            testID="publish-submit"
+            role="button"
+            accessibilityState={{ disabled: publishBusy() }}
+            onPress={() => {
+              void submitPublish();
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {publishBusy() ? PUBLISH_COPY.submitting : PUBLISH_COPY.submit}
+            </Text>
+          </View>
+          <View
+            testID="publish-back"
+            role="button"
+            onPress={() => {
+              publishError.set(null);
+              publishStep.set("form");
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PUBLISH_COPY.back}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function publishSuccessContent() {
+    const created = publishResult();
+    const timezone = created?.timezone || "Asia/Shanghai";
+    return (
+      <View class="gap-4">
+        <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.successEyebrow}</Text>
+        <Text
+          testID="publish-success-title"
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-semibold text-foreground"
+        >
+          {PUBLISH_COPY.successTitle}
+        </Text>
+        <Text testID="publish-success-body" class="text-base text-muted-foreground">
+          {PUBLISH_COPY.successBody}
+        </Text>
+        <View testID="publish-success-summary" class="gap-2 rounded-(--radius) border border-border p-4">
+          <Text class="text-lg font-semibold text-foreground">{created?.title ?? ""}</Text>
+          <Text class="text-sm text-muted-foreground">
+            {activityDateLine(created?.starts_at ?? "", timezone)}
+          </Text>
+          <Text class="text-base font-semibold text-foreground">
+            {activityTimeRange(created?.starts_at ?? "", created?.ends_at ?? "", timezone)}
+          </Text>
+          <Text class="text-sm text-foreground">
+            {`主地点　${created?.primary_location.name ?? ""}`}
+          </Text>
+        </View>
+        <View class="gap-2">
+          <View
+            testID="publish-manage"
+            role="button"
+            onPress={() => {
+              const id = publishResult()?.id;
+              if (id) navigate({ name: "activity", id });
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">{PUBLISH_COPY.manage}</Text>
+          </View>
+          <View
+            testID="publish-view"
+            role="button"
+            onPress={() => {
+              const id = publishResult()?.id;
+              if (id) navigate({ name: "activity", id });
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PUBLISH_COPY.viewPublic}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function editContent() {
+    const cur = route();
+    const id = editId() ?? (cur.name === "activity_edit" ? cur.id : null);
+    if (session() === null) {
+      return loginGate(
+        EDIT_COPY.loginTitle,
+        EDIT_COPY.loginPrompt,
+        id !== null ? `/activities/${encodeURIComponent(id)}/edit` : "/trips",
+      );
+    }
+    if (editLoading()) {
+      return (
+        <Text testID="edit-loading" class="text-base text-muted-foreground">
+          {EDIT_COPY.loading}
+        </Text>
+      );
+    }
+    if (editLoadError() !== null) {
+      return (
+        <View class="gap-3">
+          <Text class="text-sm text-muted-foreground">{EDIT_COPY.eyebrow}</Text>
+          <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+            {EDIT_COPY.title}
+          </Text>
+          <Text testID="edit-load-error" class="text-base text-destructive">
+            {editLoadError() ?? ""}
+          </Text>
+          <View
+            testID="edit-back-activity"
+            role="button"
+            onPress={() => {
+              if (id !== null) navigate({ name: "activity", id });
+              else navigate({ name: "trips" });
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{EDIT_COPY.backToActivity}</Text>
+          </View>
+        </View>
+      );
+    }
+    if (editStep() === "review") return editReviewContent();
+    const original = editOriginal();
+    return (
+      <View class="gap-4">
+        <Text class="text-sm text-muted-foreground">{EDIT_COPY.eyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+          {EDIT_COPY.title}
+        </Text>
+        <If when={editKeyLocked()}>
+          <Text testID="edit-locked-note" class="text-sm text-muted-foreground">
+            {EDIT_COPY.lockedHint}
+          </Text>
+        </If>
+        {draftFields("edit", editKeyLocked())}
+        {draftErrorBlock("edit", editError(), true)}
+        <View class="gap-2">
+          <View
+            testID="edit-next"
+            role="button"
+            accessibilityState={{ disabled: editBusy() }}
+            onPress={nextEditStep}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">{EDIT_COPY.next}</Text>
+          </View>
+          <View
+            testID="edit-cancel"
+            role="button"
+            onPress={() => {
+              if (original !== null) navigate({ name: "activity", id: original.id });
+              else navigate({ name: "trips" });
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{EDIT_COPY.cancel}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function editReviewContent() {
+    const original = editOriginal();
+    if (original === null) {
+      return (
+        <Text testID="edit-loading" class="text-base text-muted-foreground">
+          {EDIT_COPY.loading}
+        </Text>
+      );
+    }
+    const timezone = original.timezone || "Asia/Shanghai";
+    const checked = validateActivityDraft(currentDraft(), timezone);
+    if (!checked.ok) {
+      return (
+        <View class="gap-4">
+          {draftErrorBlock("edit", checked.error, false)}
+          <View
+            testID="edit-back"
+            role="button"
+            onPress={() => editStep.set("form")}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{EDIT_COPY.back}</Text>
+          </View>
+        </View>
+      );
+    }
+    const value = checked.value;
+    const labels = changedFieldLabels(original, value);
+    const descriptionChanged = value.description !== original.description;
+    return (
+      <View class="gap-4">
+        <Text class="text-sm text-muted-foreground">{EDIT_COPY.reviewEyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+          {EDIT_COPY.reviewTitle}
+        </Text>
+        <View testID="edit-diff" class="gap-2 rounded-(--radius) border border-border p-4">
+          <Text class="text-base font-medium text-foreground">
+            {`${EDIT_COPY.changedPrefix}${labels.join("、")}`}
+          </Text>
+          <Text class="text-xs text-muted-foreground">{EDIT_COPY.unchangedNote}</Text>
+        </View>
+        <If when={descriptionChanged}>
+          <View class="gap-1 rounded-(--radius) bg-muted p-4">
+            <Text class="text-xs text-muted-foreground">{EDIT_COPY.originalDescription}</Text>
+            <Text testID="edit-old-description" class="text-base text-foreground">
+              {original.description.length > 0 ? original.description : PUBLISH_COPY.noDescription}
+            </Text>
+          </View>
+          <View class="gap-1 rounded-(--radius) bg-muted p-4">
+            <Text class="text-xs text-muted-foreground">{EDIT_COPY.newDescription}</Text>
+            <Text testID="edit-new-description" class="text-base text-foreground">
+              {value.description.length > 0 ? value.description : PUBLISH_COPY.noDescription}
+            </Text>
+          </View>
+        </If>
+        <Text testID="edit-review-title" class="text-sm text-muted-foreground">
+          {`活动标题　${value.title}`}
+        </Text>
+        <Text class="text-sm text-muted-foreground">
+          {`${activityDateLine(value.starts_at, timezone)}　${activityTimeRange(value.starts_at, value.ends_at, timezone)}`}
+        </Text>
+        <Text class="text-sm text-muted-foreground">
+          {`总容量 ${value.capacity} 人　·　${draftLocationLabel()}`}
+        </Text>
+        {draftErrorBlock("edit", editError(), true)}
+        <View class="gap-2">
+          <View
+            testID="edit-save"
+            role="button"
+            accessibilityState={{ disabled: editBusy() }}
+            onPress={() => {
+              void submitEdit();
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {editBusy() ? EDIT_COPY.saving : EDIT_COPY.save}
+            </Text>
+          </View>
+          <View
+            testID="edit-back"
+            role="button"
+            onPress={() => {
+              editError.set(null);
+              editErrorReload.set(false);
+              editStep.set("form");
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{EDIT_COPY.back}</Text>
+          </View>
+          <View
+            testID="edit-discard"
+            role="button"
+            onPress={() => navigate({ name: "activity", id: original.id })}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{EDIT_COPY.discard}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function tripCard(item: ActivityDetail) {
+    const timezone = item.timezone || "Asia/Shanghai";
+    return (
+      <View
+        testID={`trip-item-${item.id}`}
+        role="button"
+        onPress={() => navigate({ name: "activity", id: item.id })}
+        class="gap-1 rounded-(--radius) border border-border bg-background p-4"
+      >
+        <Text testID={`trip-date-${item.id}`} class="text-xs text-muted-foreground">
+          {tripDateLabel(item.starts_at, timezone)}
+        </Text>
+        <Text testID={`trip-title-${item.id}`} class="text-base font-semibold text-foreground">
+          {item.title}
+        </Text>
+        <Text class="text-sm text-muted-foreground">
+          {`${activityTimeRange(item.starts_at, item.ends_at, timezone)} · ${item.primary_location.name}`}
+        </Text>
+        <Text testID={`trip-status-${item.id}`} class="text-sm text-foreground">
+          {tripStatusText(item)}
+        </Text>
+        <Text class="text-sm text-muted-foreground">{TRIPS_COPY.viewDetail}</Text>
+      </View>
+    );
+  }
+
   function messagesContent() {
     return (
       <View class="gap-4">
@@ -2269,26 +3636,248 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   }
 
   function tripsContent() {
+    const past = tripsWhen() === "past";
+    const items = tripsItems();
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">行程 / 我的行程</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
-          我的行程
+        <Text class="text-sm text-muted-foreground">
+          {past ? TRIPS_COPY.eyebrowPast : TRIPS_COPY.eyebrowUpcoming}
         </Text>
-        <View testID="trips-placeholder" class="gap-2 rounded-(--radius) border border-border p-4">
-          <Text class="text-base font-medium text-foreground">行程即将开放</Text>
-          <Text class="text-sm text-muted-foreground">{ACTION_COPY.tripsPlaceholder}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+          {TRIPS_COPY.title}
+        </Text>
+        <View class="flex-row gap-2">
+          <View
+            testID="trips-tab-upcoming"
+            role="tab"
+            accessibilityState={{ selected: !past }}
+            onPress={() => setTripsWhen("upcoming")}
+            class={
+              !past
+                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-3 py-2"
+                : "min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+            }
+          >
+            <Text
+              class={
+                !past
+                  ? "text-sm font-semibold text-primary-foreground"
+                  : "text-sm text-foreground"
+              }
+            >
+              {TRIPS_COPY.tabUpcoming}
+            </Text>
+          </View>
+          <View
+            testID="trips-tab-past"
+            role="tab"
+            accessibilityState={{ selected: past }}
+            onPress={() => setTripsWhen("past")}
+            class={
+              past
+                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-3 py-2"
+                : "min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+            }
+          >
+            <Text
+              class={
+                past
+                  ? "text-sm font-semibold text-primary-foreground"
+                  : "text-sm text-foreground"
+              }
+            >
+              {TRIPS_COPY.tabPast}
+            </Text>
+          </View>
         </View>
+        <View class="flex-row flex-wrap gap-2">
+          <View
+            testID="trips-filter-all"
+            role="button"
+            accessibilityState={{ selected: tripsRole() === null }}
+            onPress={() => setTripsRole(null)}
+            class={
+              tripsRole() === null
+                ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+            }
+          >
+            <Text
+              class={
+                tripsRole() === null ? "text-sm text-primary-foreground" : "text-sm text-foreground"
+              }
+            >
+              {TRIPS_COPY.roleAll}
+            </Text>
+          </View>
+          <View
+            testID="trips-filter-joined"
+            role="button"
+            accessibilityState={{ selected: tripsRole() === "joined" }}
+            onPress={() => setTripsRole("joined")}
+            class={
+              tripsRole() === "joined"
+                ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+            }
+          >
+            <Text
+              class={
+                tripsRole() === "joined"
+                  ? "text-sm text-primary-foreground"
+                  : "text-sm text-foreground"
+              }
+            >
+              {TRIPS_COPY.roleFilterJoined}
+            </Text>
+          </View>
+          <View
+            testID="trips-filter-hosted"
+            role="button"
+            accessibilityState={{ selected: tripsRole() === "hosted" }}
+            onPress={() => setTripsRole("hosted")}
+            class={
+              tripsRole() === "hosted"
+                ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+            }
+          >
+            <Text
+              class={
+                tripsRole() === "hosted"
+                  ? "text-sm text-primary-foreground"
+                  : "text-sm text-foreground"
+              }
+            >
+              {TRIPS_COPY.roleFilterHosted}
+            </Text>
+          </View>
+        </View>
+
+        <View
+          testID="new-activity"
+          role="button"
+          onPress={() => navigate({ name: "publish" })}
+          class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+        >
+          <Text class="text-base text-primary-foreground">{TRIPS_COPY.newActivity}</Text>
+        </View>
+
+        <If when={tripsLoading() && items.length === 0}>
+          <Text testID="trips-loading" class="text-base text-muted-foreground">
+            {TRIPS_COPY.loading}
+          </Text>
+        </If>
+
+        <If when={tripsError() !== null && items.length === 0}>
+          <View testID="trips-error" class="gap-2 rounded-(--radius) border border-destructive p-4">
+            <Text class="text-base text-destructive">{tripsError() ?? ""}</Text>
+            <View
+              testID="trips-retry"
+              role="button"
+              onPress={() => {
+                void loadTrips(true);
+              }}
+              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            >
+              <Text class="text-sm text-foreground">{TRIPS_COPY.retry}</Text>
+            </View>
+          </View>
+        </If>
+
+        <If when={!tripsLoading() && tripsError() === null && items.length === 0}>
+          <View testID="trips-empty" class="gap-2 rounded-(--radius) border border-border p-4">
+            <Text class="text-base font-medium text-foreground">
+              {past ? TRIPS_COPY.emptyPastTitle : TRIPS_COPY.emptyTitle}
+            </Text>
+            <Text class="text-sm text-muted-foreground">
+              {past ? TRIPS_COPY.emptyPastBody : TRIPS_COPY.emptyBody}
+            </Text>
+            <If when={!past}>
+              <View class="flex-row gap-2">
+                <View
+                  testID="trips-empty-discover"
+                  role="button"
+                  onPress={() =>
+                    navigate({
+                      name: "discover",
+                      cityId: currentCityId() ?? null,
+                      type: null,
+                      tagIds: [],
+                    })
+                  }
+                  class="min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                >
+                  <Text class="text-sm text-foreground">{TRIPS_COPY.emptyDiscover}</Text>
+                </View>
+                <View
+                  testID="trips-empty-publish"
+                  role="button"
+                  onPress={() => navigate({ name: "publish" })}
+                  class="min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-4 py-2"
+                >
+                  <Text class="text-sm text-primary-foreground">{TRIPS_COPY.emptyPublish}</Text>
+                </View>
+              </View>
+            </If>
+          </View>
+        </If>
+
+        <If when={items.length > 0}>
+          <View testID="trips-list" class="gap-3">
+            <Each of={items} key={(entry) => entry.id}>
+              {(entry) => tripCard(entry())}
+            </Each>
+          </View>
+          <If when={tripsError() !== null}>
+            <View class="gap-2 rounded-(--radius) border border-destructive p-3">
+              <Text class="text-sm text-destructive">{tripsError() ?? ""}</Text>
+              <View
+                testID="trips-load-more-retry"
+                role="button"
+                onPress={() => {
+                  void loadTrips(false);
+                }}
+                class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+              >
+                <Text class="text-sm text-foreground">{TRIPS_COPY.retry}</Text>
+              </View>
+            </View>
+          </If>
+          <If when={tripsCursor() !== null && tripsError() === null}>
+            <View
+              testID="trips-load-more"
+              role="button"
+              accessibilityState={{ disabled: tripsLoadingMore() }}
+              onPress={() => {
+                void loadTrips(false);
+              }}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            >
+              <Text class="text-sm text-foreground">
+                {tripsLoadingMore() ? TRIPS_COPY.loadingMore : TRIPS_COPY.loadMore}
+              </Text>
+            </View>
+          </If>
+          <If when={tripsCursor() === null && tripsError() === null && !tripsLoadingMore()}>
+            <Text testID="trips-end" class="text-center text-xs text-muted-foreground">
+              {TRIPS_COPY.end}
+            </Text>
+          </If>
+        </If>
       </View>
     );
   }
 
   function meContent() {
+    const profile = me();
+    const displayName = profile?.nickname ?? profile?.name ?? session()?.nickname ?? session()?.name ?? null;
+    const email = profile?.email ?? session()?.email ?? null;
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">我的 / 个人中心</Text>
+        <Text class="text-sm text-muted-foreground">{ME_COPY.eyebrow}</Text>
         <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
-          我的
+          {ME_COPY.title}
         </Text>
         <View class="flex-row items-center gap-3 rounded-(--radius) border border-border p-4">
           <View class="h-10 w-10 items-center justify-center rounded-full bg-primary">
@@ -2296,16 +3885,198 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           </View>
           <View class="gap-0">
             <Text testID="me-nickname" class="text-base font-semibold text-foreground">
-              {accountNickname()}
+              {displayName ?? accountNickname()}
             </Text>
             <Text testID="me-status" class="text-sm text-muted-foreground">
               {`已登录 · ${cityName()}`}
             </Text>
+            <If when={email !== null}>
+              <Text testID="me-email" class="text-sm text-muted-foreground">
+                {email ?? ""}
+              </Text>
+            </If>
           </View>
         </View>
-        <Text testID="me-placeholder" class="text-sm text-muted-foreground">
-          {ACTION_COPY.mePlaceholder}
-        </Text>
+
+        <If when={meLoading() && profile === null}>
+          <Text testID="me-loading" class="text-base text-muted-foreground">
+            {ME_COPY.loading}
+          </Text>
+        </If>
+
+        <If when={meError() !== null && profile === null}>
+          <View testID="me-error" class="gap-2 rounded-(--radius) border border-destructive p-4">
+            <Text class="text-base text-destructive">{meError() ?? ""}</Text>
+            <View
+              testID="me-retry"
+              role="button"
+              onPress={() => {
+                void loadMe();
+              }}
+              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            >
+              <Text class="text-sm text-foreground">{ME_COPY.retry}</Text>
+            </View>
+          </View>
+        </If>
+
+        <If when={profile !== null && profile?.email_verified === false}>
+          <View testID="me-unverified" class="gap-1 rounded-(--radius) border border-border p-4">
+            <Text class="text-base font-medium text-foreground">{ME_COPY.unverifiedTitle}</Text>
+            <Text class="text-sm text-muted-foreground">{ME_COPY.unverifiedBody}</Text>
+          </View>
+        </If>
+
+        <If when={profile !== null}>
+          <View testID="profile-form" class="gap-4 rounded-(--radius) border border-border p-4">
+            <Text class="text-lg font-semibold text-foreground">{ME_COPY.editTitle}</Text>
+            <View class="gap-1">
+              <Text class="text-sm font-medium text-foreground">{ME_COPY.nicknameLabel}</Text>
+              <Input
+                testID="profile-nickname"
+                value={profileNickname()}
+                onChange={(e) => profileNickname.set(e.value)}
+                placeholder={ME_COPY.nicknamePlaceholder}
+                class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              />
+            </View>
+            <View class="gap-1">
+              <Text class="text-sm font-medium text-foreground">{ME_COPY.bioLabel}</Text>
+              <Input
+                testID="profile-bio"
+                value={profileBio()}
+                onChange={(e) => profileBio.set(e.value)}
+                placeholder={ME_COPY.bioPlaceholder}
+                multiline={true}
+                class="min-h-24 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+              />
+            </View>
+            <View class="gap-2">
+              <Text class="text-sm font-medium text-foreground">{ME_COPY.genderLabel}</Text>
+              <View class="flex-row flex-wrap gap-2">
+                <View
+                  testID="profile-gender-none"
+                  role="button"
+                  accessibilityState={{ selected: profileGender() === "" }}
+                  onPress={() => profileGender.set("")}
+                  class={
+                    profileGender() === ""
+                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                  }
+                >
+                  <Text
+                    class={
+                      profileGender() === ""
+                        ? "text-sm text-primary-foreground"
+                        : "text-sm text-foreground"
+                    }
+                  >
+                    {ME_COPY.genderNone}
+                  </Text>
+                </View>
+                <View
+                  testID="profile-gender-male"
+                  role="button"
+                  accessibilityState={{ selected: profileGender() === "male" }}
+                  onPress={() => profileGender.set("male")}
+                  class={
+                    profileGender() === "male"
+                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                  }
+                >
+                  <Text
+                    class={
+                      profileGender() === "male"
+                        ? "text-sm text-primary-foreground"
+                        : "text-sm text-foreground"
+                    }
+                  >
+                    {ME_COPY.genderMale}
+                  </Text>
+                </View>
+                <View
+                  testID="profile-gender-female"
+                  role="button"
+                  accessibilityState={{ selected: profileGender() === "female" }}
+                  onPress={() => profileGender.set("female")}
+                  class={
+                    profileGender() === "female"
+                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                  }
+                >
+                  <Text
+                    class={
+                      profileGender() === "female"
+                        ? "text-sm text-primary-foreground"
+                        : "text-sm text-foreground"
+                    }
+                  >
+                    {ME_COPY.genderFemale}
+                  </Text>
+                </View>
+                <View
+                  testID="profile-gender-other"
+                  role="button"
+                  accessibilityState={{ selected: profileGender() === "other" }}
+                  onPress={() => profileGender.set("other")}
+                  class={
+                    profileGender() === "other"
+                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                  }
+                >
+                  <Text
+                    class={
+                      profileGender() === "other"
+                        ? "text-sm text-primary-foreground"
+                        : "text-sm text-foreground"
+                    }
+                  >
+                    {ME_COPY.genderOther}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <If when={profileError() !== null}>
+              <Text testID="profile-error" class="text-sm text-destructive">
+                {profileError() ?? ""}
+              </Text>
+            </If>
+            <If when={profileNotice() !== null}>
+              <Text testID="profile-notice" class="text-sm text-foreground">
+                {profileNotice() ?? ""}
+              </Text>
+            </If>
+            <View
+              testID="profile-save"
+              role="button"
+              accessibilityState={{ disabled: profileSaving() }}
+              onPress={() => {
+                void saveProfile();
+              }}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            >
+              <Text class="text-base text-primary-foreground">
+                {profileSaving() ? ME_COPY.saving : ME_COPY.save}
+              </Text>
+            </View>
+          </View>
+        </If>
+
+        <View class="gap-2">
+          <View
+            testID="sign-out"
+            role="button"
+            onPress={() => confirmDialog.set({ kind: "signout" })}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{ME_COPY.signOut}</Text>
+          </View>
+          <Text class="text-xs text-muted-foreground">{ME_COPY.signOutNote}</Text>
+        </View>
       </View>
     );
   }
@@ -2466,6 +4237,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       return (
         <Scroll testID="activity-scroll" class="flex-1" contentClass="p-5">
           <View class="w-full max-w-[560px] self-center gap-4">{activityDetailContent()}</View>
+        </Scroll>
+      );
+    }
+    if (cur.name === "publish") {
+      return (
+        <Scroll testID="publish-scroll" class="flex-1" contentClass="p-5">
+          <View class="w-full max-w-[560px] self-center gap-4">{publishContent()}</View>
+        </Scroll>
+      );
+    }
+    if (cur.name === "activity_edit") {
+      return (
+        <Scroll testID="edit-scroll" class="flex-1" contentClass="p-5">
+          <View class="w-full max-w-[560px] self-center gap-4">{editContent()}</View>
         </Scroll>
       );
     }
@@ -2732,7 +4517,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                           : "flex-row items-center justify-between rounded-(--radius) border border-border px-4 py-3"
                       }
                     >
-                      <Text class="text-base text-foreground">{city.name}</Text>
+                      <Text class="text-base text-foreground">{cityDisplayName(city.name)}</Text>
                       <If when={currentCityId() === city.id}>
                         <Text class="text-sm text-muted-foreground">
                           {ACTION_COPY.cityCurrent}
@@ -2758,6 +4543,88 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 testID="city-cancel"
                 role="button"
                 onPress={() => cityDialogOpen.set(false)}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              >
+                <Text class="text-base text-foreground">取消</Text>
+              </View>
+            </View>
+          </Dialog>
+        </If>
+
+        <If when={locationDialogOpen()}>
+          <Dialog
+            testID="location-dialog"
+            open={true}
+            role="dialog"
+            accessibilityLabel={PUBLISH_COPY.locationDialogTitle}
+            onOpenChange={(event) => {
+              if (!event.open) locationDialogOpen.set(false);
+            }}
+            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
+            backdropClass="bg-black/40"
+          >
+            <Text
+              testID="location-dialog-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-semibold text-foreground"
+            >
+              {PUBLISH_COPY.locationDialogTitle}
+            </Text>
+            <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.locationDialogBody}</Text>
+            <If when={publishLocationsLoading() && publishLocations().length === 0}>
+              <Text class="text-sm text-muted-foreground">加载中…</Text>
+            </If>
+            <If when={publishLocationsError() !== null}>
+              <Text testID="location-error" class="text-sm text-destructive">
+                {publishLocationsError() ?? ""}
+              </Text>
+            </If>
+            <If
+              when={
+                !publishLocationsLoading() &&
+                publishLocationsError() === null &&
+                publishLocations().length === 0
+              }
+            >
+              <Text testID="location-empty" class="text-sm text-muted-foreground">
+                {PUBLISH_COPY.locationEmpty}
+              </Text>
+            </If>
+            <View role="list" class="gap-2">
+              <Each of={publishLocations()} key={(entry) => entry.id}>
+                {(entry) => (
+                  <View
+                    testID={`location-option-${entry().id}`}
+                    role="button"
+                    accessibilityState={{ selected: locationDraft() === entry().id }}
+                    onPress={() => locationDraft.set(entry().id)}
+                    class={
+                      locationDraft() === entry().id
+                        ? "gap-0 rounded-(--radius) border border-primary bg-muted px-4 py-3"
+                        : "gap-0 rounded-(--radius) border border-border px-4 py-3"
+                    }
+                  >
+                    <Text class="text-base text-foreground">{entry().name}</Text>
+                    <Text class="text-xs text-muted-foreground">{entry().address}</Text>
+                  </View>
+                )}
+              </Each>
+            </View>
+            <View class="gap-2">
+              <View
+                testID="location-apply"
+                role="button"
+                accessibilityState={{ disabled: locationDraft() === null }}
+                onPress={applyLocationPicker}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+              >
+                <Text class="text-base text-primary-foreground">{PUBLISH_COPY.locationApply}</Text>
+              </View>
+              <View
+                testID="location-cancel"
+                role="button"
+                onPress={() => locationDialogOpen.set(false)}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
               >
                 <Text class="text-base text-foreground">取消</Text>
@@ -2795,14 +4662,18 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 role="button"
                 onPress={runConfirmDialog}
                 class={
-                  confirmDialog()?.kind === "cancel" || confirmDialog()?.kind === "remove"
+                  confirmDialog()?.kind === "cancel" ||
+                  confirmDialog()?.kind === "remove" ||
+                  confirmDialog()?.kind === "signout"
                     ? "min-h-11 w-full items-center justify-center rounded-(--radius) border border-destructive px-5 py-3"
                     : "min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
                 }
               >
                 <Text
                   class={
-                    confirmDialog()?.kind === "cancel" || confirmDialog()?.kind === "remove"
+                    confirmDialog()?.kind === "cancel" ||
+                    confirmDialog()?.kind === "remove" ||
+                    confirmDialog()?.kind === "signout"
                       ? "text-base text-destructive"
                       : "text-base text-primary-foreground"
                   }

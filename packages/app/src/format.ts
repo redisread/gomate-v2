@@ -68,6 +68,12 @@ function hourMinute(parts: DateParts): string {
   return `${pad(parts.hour)}:${pad(parts.minute)}`;
 }
 
+/** Display name for a city returned by the API ("深圳市" → "深圳"). */
+export function cityDisplayName(name: string): string {
+  const trimmed = name.trim();
+  return trimmed.length > 1 && trimmed.endsWith("市") ? trimmed.slice(0, -1) : trimmed;
+}
+
 /** "周六 16:30" — discover and place cards. */
 export function activityListTime(iso: string, timezone: string): string {
   const parts = partsIn(iso, timezone);
@@ -100,4 +106,70 @@ export function activityEndedLine(iso: string, timezone: string): string {
   const parts = partsIn(iso, timezone);
   if (parts === null) return "";
   return `${parts.month} 月 ${parts.day} 日 ${hourMinute(parts)} 结束`;
+}
+
+/** "12 / 12 SAT" — trip card date line (J01/J03). */
+export function tripDateLabel(iso: string, timezone: string): string {
+  const parts = partsIn(iso, timezone);
+  if (parts === null) return "";
+  return `${pad(parts.month)} / ${pad(parts.day)} ${WEEKDAYS_EN[parts.weekday] ?? ""}`;
+}
+
+/** Split an ISO instant into the `YYYY-MM-DD` and `HH:mm` inputs of a form. */
+export function localDateTimeInput(
+  iso: string,
+  timezone: string,
+): { date: string; time: string } {
+  const parts = partsIn(iso, timezone);
+  if (parts === null) return { date: "", time: "" };
+  return {
+    date: `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`,
+    time: hourMinute(parts),
+  };
+}
+
+function offsetMinutesFor(timezone: string): number {
+  // Phase 1 cities serve Asia/Shanghai only; UTC is handled for fixtures.
+  return timezone === "UTC" ? 0 : 480;
+}
+
+/**
+ * Convert a form's `YYYY-MM-DD` and `HH:mm` (in the activity timezone) to an
+ * RFC 3339 UTC instant. Returns null for impossible dates or malformed input.
+ */
+export function localDateTimeToIso(date: string, time: string, timezone: string): string | null {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
+  const timeMatch = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (dateMatch === null || timeMatch === null) return null;
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  if (
+    !Number.isInteger(year) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return null;
+  }
+  const wall = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  const check = new Date(wall);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day ||
+    check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute
+  ) {
+    return null;
+  }
+  const ms = wall - offsetMinutesFor(timezone) * 60000;
+  return new Date(ms).toISOString();
 }

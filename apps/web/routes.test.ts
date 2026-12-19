@@ -1,6 +1,20 @@
 import { expect, test } from "nsh/test";
 import { parseRoute, routeToPath } from "@gomate/app/routes";
 import {
+  cityDisplayName,
+  localDateTimeInput,
+  localDateTimeToIso,
+  tripDateLabel,
+} from "@gomate/app/format";
+import {
+  buildActivityPatch,
+  changedFieldLabels,
+  draftFromActivity,
+  emptyDraft,
+  validateActivityDraft,
+} from "@gomate/app/activity-form";
+import type { ActivityDetail } from "@gomate/app/types";
+import {
   activityCardStatus,
   activityTypeLabel,
   cannotJoinReason,
@@ -46,6 +60,12 @@ test("the root and the shell pages resolve to their routes", () => {
   expect(routeToPath({ name: "trips" })).toBe("/trips");
   expect(routeToPath({ name: "messages" })).toBe("/messages");
   expect(routeToPath({ name: "me" })).toBe("/me");
+
+  expect(parseRoute("/activities/new")).toEqual({ name: "publish" });
+  expect(routeToPath({ name: "publish" })).toBe("/activities/new");
+  expect(parseRoute("/activities/act-1/edit")).toEqual({ name: "activity_edit", id: "act-1" });
+  expect(parseRoute("/activities/act-1/edit/")).toEqual({ name: "activity_edit", id: "act-1" });
+  expect(routeToPath({ name: "activity_edit", id: "act-1" })).toBe("/activities/act-1/edit");
 });
 
 test("login keeps only app-relative return targets", () => {
@@ -145,6 +165,115 @@ test("UI copy follows the shared terminology table", () => {
       viewer: { left_reason: "removed" },
     }),
   ).toBe("你已被移除，无法再次加入");
+});
+
+test("format helpers present city names and convert form time in the activity timezone", () => {
+  expect(cityDisplayName("深圳市")).toBe("深圳");
+  expect(cityDisplayName("深圳")).toBe("深圳");
+  expect(cityDisplayName(" 深圳市 ")).toBe("深圳");
+  expect(localDateTimeToIso("2026-12-26", "16:30", "Asia/Shanghai")).toBe(
+    "2026-12-26T08:30:00.000Z",
+  );
+  expect(localDateTimeToIso("2026-12-26", "16:30", "UTC")).toBe("2026-12-26T16:30:00.000Z");
+  expect(localDateTimeToIso("2026-02-30", "16:30", "Asia/Shanghai")).toBe(null);
+  expect(localDateTimeToIso("2026-12-26", "24:00", "Asia/Shanghai")).toBe(null);
+  expect(localDateTimeInput("2026-12-26T08:30:00.000Z", "Asia/Shanghai")).toEqual({
+    date: "2026-12-26",
+    time: "16:30",
+  });
+  expect(tripDateLabel("2026-12-12T08:30:00.000Z", "Asia/Shanghai")).toBe("12 / 12 SAT");
+});
+
+test("activity draft validation and edit diff follow contract §3.2", () => {
+  const base = {
+    ...emptyDraft(),
+    title: "  南头古城巷弄散步  ",
+    locationId: "loc-1",
+    type: "citywalk",
+    startDate: "2026-12-26",
+    startTime: "16:30",
+    endDate: "2026-12-26",
+    endTime: "18:00",
+    capacity: "5",
+  };
+  const now = Date.parse("2026-12-19T08:00:00.000Z");
+  const ok = validateActivityDraft(base, "Asia/Shanghai", now);
+  expect(ok.ok).toBe(true);
+  if (ok.ok) {
+    expect(ok.value.title).toBe("南头古城巷弄散步");
+    expect(ok.value.starts_at).toBe("2026-12-26T08:30:00.000Z");
+    expect(ok.value.ends_at).toBe("2026-12-26T10:00:00.000Z");
+    expect(ok.value.capacity).toBe(5);
+  }
+
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [{ title: "   " }, "请填写活动标题"],
+    [{ title: "字".repeat(61) }, "活动标题不能超过 60 字"],
+    [{ locationId: null }, "请选择主地点"],
+    [{ type: "" }, "请选择主要玩法"],
+    [{ endTime: "16:00" }, "结束须晚于开始"],
+    [{ startDate: "2026-12-01" }, "开始时间须晚于现在"],
+    [{ startDate: "2026-13-01" }, "请填写正确的起止时间"],
+    [{ capacity: "1" }, "总容量需为 2–100 人"],
+    [{ capacity: "101" }, "总容量需为 2–100 人"],
+    [{ capacity: "4.5" }, "总容量需为 2–100 人"],
+    [{ description: "字".repeat(2001) }, "路线与说明不能超过 2000 字"],
+  ];
+  for (const [patch, title] of cases) {
+    const result = validateActivityDraft({ ...base, ...patch }, "Asia/Shanghai", now);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.title).toBe(title);
+  }
+
+  const original: ActivityDetail = {
+    id: "act-1",
+    title: "南头古城巷弄散步",
+    description: "从南门牌坊走到中山公园，约 2 公里。",
+    type: "citywalk",
+    tags: [{ id: "tag-1", name: "古建" }],
+    primary_location: { id: "loc-1", name: "南头古城", address: "深圳市南山区", cover_image: null },
+    is_multi_stop: false,
+    starts_at: "2026-12-26T08:30:00.000Z",
+    ends_at: "2026-12-26T10:00:00.000Z",
+    timezone: "Asia/Shanghai",
+    capacity: 5,
+    going_count: 1,
+    spots_left: 4,
+    recruitment_open: true,
+    lifecycle: "pending_confirmation",
+    plan_revision: 3,
+    confirmed_at: null,
+    cancelled_at: null,
+    host: { nickname: "阿晴", avatar_url: null },
+    created_at: "2026-12-19T08:00:00.000Z",
+    updated_at: "2026-12-19T08:00:00.000Z",
+    viewer: null,
+  };
+  const loaded = draftFromActivity(original);
+  expect(loaded.startDate).toBe("2026-12-26");
+  expect(loaded.startTime).toBe("16:30");
+  expect(loaded.capacity).toBe("5");
+  const unchanged = validateActivityDraft(loaded, original.timezone, now);
+  expect(unchanged.ok).toBe(true);
+  if (unchanged.ok) {
+    expect(changedFieldLabels(original, unchanged.value)).toEqual([]);
+    expect(buildActivityPatch(original, unchanged.value)).toEqual({ plan_revision: 3 });
+  }
+  const edited = validateActivityDraft(
+    { ...loaded, title: "南头古城夜游", capacity: "6", tagIds: ["tag-1", "tag-2"] },
+    original.timezone,
+    now,
+  );
+  expect(edited.ok).toBe(true);
+  if (edited.ok) {
+    expect(changedFieldLabels(original, edited.value)).toEqual(["活动标题", "标签", "总容量"]);
+    expect(buildActivityPatch(original, edited.value)).toEqual({
+      plan_revision: 3,
+      title: "南头古城夜游",
+      tag_ids: ["tag-1", "tag-2"],
+      capacity: 6,
+    });
+  }
 });
 
 test("problem codes map to Chinese messages without exposing API titles", () => {

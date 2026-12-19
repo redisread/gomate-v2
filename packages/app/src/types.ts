@@ -97,3 +97,20 @@ export interface ActivityMember {
   left_at: string | null;
   left_reason: string | null;
 }
+
+export type Gender = "male" | "female" | "other";
+
+/** Contract §1 `Me`. */
+export interface Me {
+  user_id: string;
+  name: string;
+  nickname: string | null;
+  email: string;
+  email_verified: boolean;
+  avatar_url: string | null;
+  bio: string | null;
+  gender: Gender | null;
+  role: string;
+  status: string;
+  created_at: string;
+}

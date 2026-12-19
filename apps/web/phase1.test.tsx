@@ -734,7 +734,7 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   await app.waitUntil(() => app.texts().includes("活动已取消"));
   expect(cancelBodies).toEqual([{}]);
   expect(app.shows("id:cancel-activity")).toBe(false);
-  await app.waitUntil(() => app.texts().includes("不用前往主地点。原报名记录保留。"));
+  await app.waitUntil(() => app.texts().includes("不用前往主地点。"));
 });
 
 test("anonymous full activity shows the blocked state and leads to other activities", async () => {
@@ -1051,6 +1051,23 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
       body: { items: [activity({ id: "act-1" })], next_cursor: null },
     },
     "GET */v1/locations?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/me/activities?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/me": {
+      status: 200,
+      body: {
+        user_id: "u-1",
+        name: "linmo",
+        nickname: "林默",
+        email: "linmo@example.com",
+        email_verified: true,
+        avatar_url: null,
+        bio: null,
+        gender: null,
+        role: "member",
+        status: "active",
+        created_at: "2026-12-19T08:00:00.000Z",
+      },
+    },
     "POST */v1/auth/sign-in/email": {
       status: 200,
       body: {
@@ -1077,6 +1094,23 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
       body: { items: [activity({ id: "act-1" })], next_cursor: null },
     },
     "GET */v1/locations?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/me/activities?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/me": {
+      status: 200,
+      body: {
+        user_id: "u-1",
+        name: "linmo",
+        nickname: "林默",
+        email: "linmo@example.com",
+        email_verified: true,
+        avatar_url: null,
+        bio: null,
+        gender: null,
+        role: "member",
+        status: "active",
+        created_at: "2026-12-19T08:00:00.000Z",
+      },
+    },
     "POST */v1/auth/sign-in/email": {
       status: 200,
       body: {
@@ -1095,7 +1129,7 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
   await guestApp.type("id:email", "linmo@example.com");
   await guestApp.type("id:password", "secret123");
   await guestApp.press("id:sign-in");
-  await guestApp.waitFor("id:trips-placeholder");
+  await guestApp.waitFor("id:trips-empty");
   expect(guestApp.accessibility("id:nav-trips")?.selected).toBe(true);
   await guestApp.press("id:nav-messages");
   await guestApp.waitFor("id:messages-empty");
