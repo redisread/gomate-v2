@@ -13,8 +13,8 @@
 | 入口 | 谁用 | 认证 | 说明 |
 |---|---|---|---|
 | 公网 API 域 `/v1/*` | 桌面 / 手机（原生） | `Authorization: Bearer <token>`；公开读匿名 | 不解释浏览器 Cookie。 |
-| Web 入口（仅 Service Binding 可达） | `gomate-web` 同源代理 | `HttpOnly; Secure; SameSite=Lax` Cookie；公开读匿名 | 只有这个入口设置/清除 Cookie；写请求校验 `Origin` 属于应用域，缺失或不符 → 403 `origin_not_allowed`。 |
-| `/.well-known/*` | 两端 | 无 | 授权发现、域关联文件；由 Web Worker 转发或静态提供。 |
+| Web 入口（仅 Service Binding 可达） | `gomate-web` 同源代理 | `HttpOnly; Secure; SameSite=Lax` Cookie；公开读匿名 | 只有这个入口设置/清除 Cookie；**依赖 Cookie 的浏览器写请求**（含登录/注册/同意等 `/v1/auth/*` 与业务写）校验 `Origin` 属于应用域，缺失或不符 → 403 `origin_not_allowed`。**豁免**：`POST /v1/auth/oauth2/token`、`POST /v1/auth/oauth2/revoke` 不使用 Cookie，由 PKCE / refresh token / `client_id` 认证（原生公共客户端），不校验 `Origin`。 |
+| `/.well-known/*` | 两端 | 无 | 进 Worker 后分流：授权发现路径（`/.well-known/oauth-authorization-server`、`/.well-known/oauth-authorization-server/v1/auth`）转发到 API；域关联文件（`apple-app-site-association`、`assetlinks.json`）由 Worker 从静态资产按精确 URL 直接返回（不重定向）。 |
 
 - 私有数据一律从 D1 当前会话/账号重查；JWT 不本地验签放行。
 - 会话失效：401 `unauthenticated`。账号停用：401/403 `account_inactive`。客户端收到 401 清私有缓存、去登录、保留原目标。
@@ -52,10 +52,11 @@
 | 通用 | `unauthenticated` | 401 | 未登录/会话过期/令牌无效 |
 | 通用 | `account_inactive` | 403 | 账号非 active |
 | 通用 | `forbidden` | 403 | 已登录但无此资源操作权（如非发起人确认） |
-| 通用 | `origin_not_allowed` | 403 | Web 写请求 Origin 不符 |
+| 通用 | `origin_not_allowed` | 403 | 依赖 Cookie 的 Web 写请求 Origin 缺失或不符（OAuth token/revoke 豁免） |
 | 通用 | `not_found` | 404 | 资源不存在，或私有资源对当前用户不可见（不泄露存在性） |
 | 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒） |
 | 通用 | `internal_error` | 500 | 未预期错误 |
+| 地点 | `city_not_open` | 404 | `city_id` 未知、非市级或未开放 |
 | 认证 | `invalid_credentials` | 400 | 邮箱或密码不正确（登录失败合并为一句，不区分邮箱错还是密码错） |
 | 认证 | `email_taken` | 409 | 注册邮箱已存在（#6 验证 Better Auth 行为后定稿；若不希望泄露可并入 `validation_failed`） |
 | 发布 | `request_key_conflict` | 409 | 同发起人同 `request_key`，内容摘要不同 |
@@ -65,15 +66,15 @@
 | 活动 | `plan_changed` | 409 | 提交的 `plan_revision` 与当前不符 |
 | 活动 | `activity_full` | 409 | 无空位 |
 | 活动 | `recruitment_closed` | 409 | 招募已关闭（已确认或已取消） |
-| 活动 | `activity_started` | 409 | 已开始或已进入计时终态，不可再加入/确认 |
+| 活动 | `activity_started` | 409 | 加入/确认时活动已到开始时刻（`unformed`/`in_progress`/`ended`） |
 | 活动 | `activity_cancelled` | 409 | 活动已取消 |
-| 活动 | `activity_terminal` | 409 | 已进入终态（未成行/进行中/已结束/已取消），不可编辑/退出/取消 |
-| 活动 | `activity_locked` | 409 | 已确认或已有普通成员记录（含已退出），关键安排锁定；或已确认不可编辑 |
+| 活动 | `activity_terminal` | 409 | 已进入终态（`cancelled`/`unformed`/`ended`）的写操作（编辑/退出/取消/移除/公告/群消息）；取消时已取消返回 200 幂等，不适用本码 |
+| 活动 | `activity_locked` | 409 | 编辑：已确认/进行中不可直接编辑；或待确认但已有普通成员记录（含已退出）时改关键安排 |
 | 活动 | `capacity_below_going` | 409 | 容量小于当前参加人数 |
 | 活动 | `host_cannot_join` | 409 | 发起人不能加入自己的活动 |
 | 活动 | `removed_cannot_rejoin` | 403 | 被移除者不可自行重入 |
 | 活动 | `member_not_active` | 409 | 移除对象不是当前有效成员 |
-| 活动 | `activity_not_leaveable` | 409 | 不可退出（如进行中/已结束） |
+| 活动 | `activity_not_leaveable` | 409 | `in_progress` 时退出（终态退出返回 `activity_terminal`） |
 | 活动 | `location_not_published` | 409 | 维护：仅已发布地点可下架 |
 | 通信 | `dm_request_required` | 409 | 私聊首条消息未走 `ask-host`，不能由普通发消息发起首问 |
 | 通信 | `group_read_only` | 409 | 终态群只读，拒绝发言/改公告 |
@@ -122,7 +123,7 @@
 ### 0.7 Phase 1 范围边界
 
 - 不做：地图/坐标选点/附近/距离/热度、地点检索、手机推送、群消息邮件、入站邮件、SSR、评分/相册。
-- 原生 OAuth2 端点（`/v1/oauth2/*`、`/.well-known/oauth-authorization-server`）位置与形态待 #10 调研结论 + 原生登录 spike 后另附，不在本稿定稿。
+- 原生 OAuth2 端点与 opaque bearer 校验见 §8（已定稿口径，以 #6 实测 Better Auth 1.7.31 行为为准）。
 
 ---
 
@@ -201,7 +202,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 |---|---|---|
 | `GET /v1/cities` | 无 | `{ items: City[] }`（无分页，数量小） |
 | `GET /v1/tags` | 无 | `{ items: Tag[] }`（按 name 排序） |
-| `GET /v1/locations?city_id=&tag_ids=&cursor=&limit=` | 无 | 当前城市已发布地点，按 `sort_order`? 地点表无 sort_order：按 `id` 稳定排序（后续可改为名称排序）。`tag_ids` 逗号分隔，须同时含全部。返回分页 `LocationPublic`；`open_activity_count` 计入每个地点。 |
+| `GET /v1/locations?city_id=&tag_ids=&cursor=&limit=` | 无 | **`city_id` 必填**（缺少 → 400 `validation_failed`；未知、非市级或未开放 → 404 `city_not_open`）。该城市已发布地点，按 `id` 稳定排序。`tag_ids` 逗号分隔，须同时含全部。返回分页 `LocationPublic`；`open_activity_count` 计入每个地点。 |
 | `GET /v1/locations/{id}` | 无 | 返回 `LocationPublic`（含 `open_activity_count`）。不存在/草稿/对游客隐藏 → 404 `not_found`；已下架地点若仍被活动引用仍可读，但不出现在列表与新发布选择。 |
 
 地点的「这里的活动」用 `GET /v1/activities?city_id=&location_id=`。
@@ -318,11 +319,27 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 - 语义：出现哪些字段就尝试改哪些（`tag_ids` 出现即整体替换，空数组合法）。未出现的字段不变。
 - 前置：活动存在且为发起人（否则 403/404）；`plan_revision` 必须等于当前值 → 否则 409 `plan_changed`。
-- 禁止状态：已确认（`confirmed_at` 非空）或已取消或计时终态 → 409 `activity_locked`（已确认）或 `activity_terminal`（终态）。规则：已确认后不提供直接编辑（关键变更走取消另发）；任何普通成员记录（含已退出）存在时，`starts_at`/`ends_at`/`primary_location_id` 不可改 → 含此类字段且值不同 → 整次拒绝 409 `activity_locked`（不保存其他字段）。发起人自己无成员记录时、未确认前可改关键安排。
+- 状态（按优先级）：`cancelled`/`unformed`/`ended` → 409 `activity_terminal`；`confirmed`/`in_progress` → 409 `activity_locked`（已确认不提供直接编辑，关键变更走取消另发）；`pending_confirmation` 才可编辑，但若存在任何普通成员记录（含已退出），`starts_at`/`ends_at`/`primary_location_id` 不可改 → 含此类字段且值不同 → 整次拒绝 409 `activity_locked`（不保存其他字段）；发起人无成员记录时可改关键安排。
 - `capacity` 不得小于当前 `going_count` → 409 `capacity_below_going`。
 - 关键字段（起止、主地点）实际变化 → 同事务 `plan_revision + 1`。改主地点须满足发布可用规则；新主地点城市决定 `timezone`（活动时区随主地点变更，之后不随地区设置变化），活动时区与旧时区不同也算关键变更（同一 `plan_revision` 递增一次）。
 - 不产生 `activity_updated` 通知/邮件；不保证发编辑邮件（产品规则）。
 - 响应 200 最新 `ActivityDetail`。
+
+### 3.2.1 生命周期 × 操作 → 错误码优先级（统一裁决）
+
+先看 404/403（存在性与身份：非发起人 `forbidden`；私有资源不可见 `not_found`），再 400 校验，再 409 `plan_changed`（若该操作要求 `plan_revision`），再按下表的状态码裁决，最后才是资格/名额（如 `activity_full`、`member_not_active`）。
+
+| 操作 \ 状态 | `pending_confirmation` | `confirmed` | `in_progress` | `ended` | `cancelled` | `unformed` |
+|---|---|---|---|---|---|---|
+| `join` | 可（再判 full/removed） | `recruitment_closed` | `activity_started` | `activity_started` | `activity_cancelled` | `activity_started` |
+| `confirm`（仅发起人） | 可 | 200 幂等 | 200 幂等（已确认事实不变） | 200 幂等 | `activity_cancelled` | `activity_started` |
+| `cancel`（仅发起人） | 可 | 可 | 可 | `activity_terminal` | 200 幂等 | `activity_terminal` |
+| `leave`（有效普通成员） | 可 | 可（不重开招募） | `activity_not_leaveable` | `activity_terminal` | `activity_terminal` | `activity_terminal` |
+| `remove`（仅发起人） | 可（非有效成员 `member_not_active`） | 可 | 可 | `activity_terminal` | `activity_terminal` | `activity_terminal` |
+| `PATCH`（仅发起人） | 可（关键字段受成员记录锁定 `activity_locked`） | `activity_locked` | `activity_locked` | `activity_terminal` | `activity_terminal` | `activity_terminal` |
+| 群消息 / 公告 | 可（按资格） | 可（按资格） | 可（按资格） | `group_read_only` | `group_read_only` | `group_read_only` |
+
+说明：`confirm` 在 `confirmed` 后（含 `in_progress`/`ended`）按幂等 200 返回当前详情，不产生新事件；已取消永远先判 `activity_cancelled`。`leave`/`remove` 对非有效成员按幂等/`member_not_active` 处理，先于状态码。
 
 ### 3.3 报名与确认
 
@@ -340,8 +357,8 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 **`POST /v1/activities/{id}/leave`**（需要）
 
-- 无请求体（或空对象）。仅当前有效普通成员可退出；发起人不能退出（409 `forbidden`）。非成员（已退出/被移除/none）→ 200 当前 `ActivityDetail`（幂等）。
-- 终态（`ended`/`in_progress`? 见下）与已取消/未成行：`activity_cancelled`/`activity_terminal`；`in_progress` 与 `ended` 都不可退出（`activity_not_leaveable` 409）。开始前（待确认或已成行）可以退出；已成行退出只释放名额，不重开招募。
+- 无请求体（或空对象）。仅当前有效普通成员可退出；发起人不能退出（403 `forbidden`）。非成员（已退出/被移除/none）→ 200 当前 `ActivityDetail`（幂等）。
+- 状态：`pending_confirmation`/`confirmed` 可退出；`in_progress` → 409 `activity_not_leaveable`；`cancelled`/`unformed`/`ended` → 409 `activity_terminal`。已成行退出只释放名额，不重开招募。
 - 成功：`left_at=now`、`left_reason='withdrawn'`；清除本人该群已读位；立即失去群资格（旧链接/旧请求 404）。返回 200 `ActivityDetail`（`viewer.role=former_member`、`joined=false`、`can_join` 按当前事实）。
 - 不产生正式通知（`member_removed` 只针对被移除）。
 
@@ -357,13 +374,13 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 **`POST /v1/activities/{id}/cancel`**（需要，仅发起人）
 
-- 无请求体或空对象。仅发起人；未取消且未进入计时终态（`unformed`/`ended`）：已取消 → 200 幂等；`unformed`/`ended` → 409 `activity_terminal`；已确认且未开始/进行中可取消。非发起人 403 `forbidden`。
+- 无请求体或空对象。仅发起人（非发起人 403 `forbidden`）。已取消 → 200 幂等（不产生新事件）；`unformed`/`ended` → 409 `activity_terminal`；`pending_confirmation`/`confirmed`/`in_progress` 可取消。
 - 成功（同一 `batch`）：`cancelled_at=now`、`recruitment_open=0`；写 `activity_notice_event(kind=cancelled, occurrence_key='cancelled')` + 当刻在队的发起人与有效普通成员（含已退出？不：仅当刻有效参与人；发起人是否收自己的取消通知：收件人为在队发起人与有效成员，发起人可包含，客户端可按角色展示）的 `activity_notice`/待发邮件；群内写系统事件？取消不写群事件（DB 事件种类只列 `announcement_changed/announcement_withdrawn/activity_confirmed`；确认才写群事件）。群保留资格者只读。
 - 响应 200 `ActivityDetail`（`lifecycle=cancelled`、`recruitment_open=false`）。
 
 **`POST /v1/activities/{id}/members/{user_id}/remove`**（需要，仅发起人）
 
-- 只能移除当前有效普通成员（非发起人、非已退出/被移除）→ 否则 409 `member_not_active`。已取消/终态不可移除 → 409 `activity_terminal`。
+- 只能移除当前有效普通成员（非发起人、非已退出/被移除）→ 否则 409 `member_not_active`。`cancelled`/`unformed`/`ended` → 409 `activity_terminal`；`pending_confirmation`/`confirmed`/`in_progress` 可移除。
 - 成功（同一 `batch`）：`left_at=now`、`left_reason='removed'`；清除其群读位；写 `activity_notice_event(kind=member_removed, occurrence_key='removed:{user_id}:{join_no}')` + 被移除者 `activity_notice` + 待发邮件（若适用）；不附群内容。被移除者不可自行重入（join 返回 `removed_cannot_rejoin`）。
 - 响应 200 `{ "removed": true, "user_id": "uuid" }`。
 
@@ -371,7 +388,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 | 方法 路径 | 认证 | 说明 |
 |---|---|---|
-| `GET /v1/activities?city_id=&location_id=&type=&tag_ids=&cursor=&limit=` | 无（公开读，不解析会话） | 发现/地点详情「这里的活动」。**默认范围**：当前城市（`location_id` 给定时以该地点所在城市为准）、未取消、未结束、招募开放、`starts_at > now`、有空位。排序 `starts_at ASC, id ASC`。`location_id`、`type`、`tag_ids`（逗号分隔，全含）过滤。返回 `{ items: ActivityPublic[], next_cursor }`（列表项不带 `viewer`；本人关系见详情与 `/v1/me/activities`）。 |
+| `GET /v1/activities?city_id=&location_id=&type=&tag_ids=&cursor=&limit=` | 无（公开读，不解析会话） | 发现/地点详情「这里的活动」。**城市**：`city_id` 与 `location_id` 至少给一个；给 `location_id` 时以其所在城市为准（`city_id` 可省，若同时给须一致）；都缺 → 400 `validation_failed`；城市未知或未开放 → 404 `city_not_open`。**默认范围**：该城市、未取消、未结束、招募开放、`starts_at > now`、有空位。排序 `starts_at ASC, id ASC`。`location_id`、`type`、`tag_ids`（逗号分隔，全含）过滤。返回 `{ items: ActivityPublic[], next_cursor }`（列表项不带 `viewer`；本人关系见详情与 `/v1/me/activities`）。 |
 | `GET /v1/activities/{id}` | 可选 | 返回 `ActivityDetail`；匿名 `viewer=null`。已取消/终态仍可读公开字段供回看。不存在 → 404 `not_found`。 |
 | `GET /v1/activities/{id}/members` | 需要 | 仅当前发起人或有效成员（终态保留资格者也可读）→ 否则 404 `not_found`（former/none 同）。返回 `{ items: ActivityMember[] }`（发起人在首位，随后按 `joined_at ASC, user_id ASC`）。 |
 | `GET /v1/me/activities?role=&when=&cursor=&limit=` | 需要 | 我的行程。`role=joined`（有效成员，不含发起；含已退出？不：`joined` 仅当前有效普通成员）｜`role=hosted`（我发起的）｜省略表示两者都含（发起的活动 + 加入的活动，按 `starts_at` 排序）。`when=upcoming`（未进入计时终态且未取消：`pending_confirmation`/`confirmed`/`in_progress`）｜`when=past`（`ended`/`cancelled`/`unformed`）｜省略=全部。每项为 `ActivityDetail`（含我的 `viewer`）。已退出/被移除的活动不出现在「已加入」；发起人的取消活动仍在「我发起的」。排序 `starts_at DESC, id DESC`。 |
@@ -448,7 +465,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 | `GET /v1/conversations/{id}/messages?limit=&before=&after=` | 需要 | 可见性重验（群按当前资格与 `after_message_id` 下界；私聊两端）。参数：`limit` 1–50 默认 30；`before`（排他，取更旧一页）与 `after`（排他，取更新一页）互斥，同时出现 400 `validation_failed`；均省略取最新一页。`items` 始终按 `id ASC` 返回。响应 `{ "items": Message[], "next_cursor": "<message id>|null" }`：`before`/无参分页时 `next_cursor` 指向下一页更旧的游标（无更多为 `null`）；`after` 分页时 `next_cursor` 指向下一页更新的游标（已追平为 `null`）。`after` 只返回 `id > after` 的可见新消息。群终态保留资格者可读；已退出/被移除者 404 `not_found`。 |
 | `POST /v1/conversations/{id}/messages` | 需要 | 体 `{ "op_key": "...", "body": "文本", "context_activity_id": null }`。群：必须当前发起人/有效成员且未到终态（离开/被移除 404 `not_found`；终态 409 `group_read_only`）；`kind` 固定 `text`，`context_activity_id` 必须为空（群消息 `context_activity_id=null`）。私聊：仅两端；任一方向屏蔽 → 403 `blocked`；`kind` 由服务端判定：若该会话尚无 `dm_request`（首问由 `ask-host` 创建），普通 `POST` 不允许发起首问 → 409 `dm_request_required`（新词表：私聊首条必须走 `POST /activities/{id}/ask-host`）；若存在 `dm_request` 且收件人从未回复 → 请求方 409 `awaiting_reply`；收件人回复即普通 `text`；之后双方可发 `text`。`body` 非空文字 1–2000 字（去首尾空白后）。同会话 `op_key` 去重：同键同发送者同规范化内容 → 200 返回原消息；同键异内容 → 409 `op_key_conflict`。响应 201（首次）/200（重放）`Message`。 |
 | `POST /v1/activities/{id}/ask-host` | 需要 | 体 `{ "op_key": "...", "body": "……" }`。问发起人：不可对自己（409 `cannot_ask_self`）；活动须未取消（否则 `activity_cancelled`/404）；发起人须活跃。找到或创建两人私聊会话（`dm_low_user_id < dm_high_user_id` 按 BINARY）。若会话已存在：同 `op_key` 重放 → 返回原消息；若已有 `dm_request`（每会话生命周期至多一条）：收件人（发起人）已回复过 → 本次作为普通 `text` 写入（带 `context_activity_id`），201；未回复 → 409 `awaiting_reply`。若不存在 `dm_request`：写入 `message(kind=dm_request, context_activity_id=活动 id)`。屏蔽 → 403 `blocked`。陌生首问按发送者节流（阈值实现可配，Phase 1 建议滑动窗口 ≤5 条/10 分钟 → 429 `rate_limited`）。响应 201/200 `{ "conversation_id": "uuid", "message": Message }`。 |
-| `POST /v1/messages/{id}/report` | 需要 | 体 `{ "message_reason": "spam|harassment|unsafe|other", "note": "可选，≤200 字" }`。仅能举报他人发送且本人当前可读的消息（否则 404 `message_not_readable`）。同人对同条不重复：已存在返回 200 `{ "id": "uuid", "status": "open" }`；首次 201 同结构。 |
+| `POST /v1/messages/{id}/report` | 需要 | 体 `{ "message_reason": "spam|harassment|unsafe|other", "note": "可选，≤200 字" }`。仅能举报他人发送且本人当前可读的消息（否则 404 `message_not_readable`）。同人对同条不重复：首次 201 `{ "id": "uuid", "status": "open" }`；已存在返回 200 同结构，`status` 为已有记录的实际状态（`open`/`resolved`/`dismissed`）。 |
 
 ---
 
@@ -543,7 +560,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 | 换 token / 刷新 | `POST /v1/auth/oauth2/token` |
 | 撤销 | `POST /v1/auth/oauth2/revoke` |
 | 用户信息（可选） | `GET /v1/auth/oauth2/userinfo` |
-| 发现文档 | `GET /v1/auth/.well-known/oauth-authorization-server` 与 `GET /.well-known/oauth-authorization-server/v1/auth`（两者都须 `run_worker_first`，不得被 SPA 回退吞掉） |
+| 发现文档 | `GET /v1/auth/.well-known/oauth-authorization-server` 与 `GET /.well-known/oauth-authorization-server/v1/auth`（两者都须 `run_worker_first` 且由 Worker 转发到 API，不得被 SPA 回退吞掉；同前缀下的域关联文件 `apple-app-site-association`、`assetlinks.json` 由 Worker 从静态资产按精确 URL 直接返回，不转发给 API） |
 
 - 原生客户端注册：`application_type: "native"`、`token_endpoint_auth_method: "none"`、`redirect_uris: ["gomate-auth://auth/callback"]`（登录专用 scheme，`nsh.json schemes` 为 `["gomate","gomate-auth"]`）、`grant_types: ["authorization_code","refresh_token"]`、scope `profile email offline_access`（不请求 `openid`，不产生 id_token，access token 保持 opaque）。
 - PKCE S256 强制；授权码 TTL 600s；access token opaque（32 位随机串，D1 只存 `base64url(SHA-256(token))`），TTL 3600s；refresh token 30 天、轮换即旧值失效（`refreshTokenReuseInterval: 0`）。
@@ -554,6 +571,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 - 增量 schema：插件新增 7 张表（`oauthClient`、`oauthAccessToken`、`oauthRefreshToken`、`oauthConsent`、`oauthResource`、`oauthClientResource`、`oauthClientAssertion`），不改 `users/accounts/sessions/verifications` 四表、不改 `users.id`；账号注销流程须先删 OAuth 相关行（外键 restrict）。
 - 部署要点（#6/#7 验收）：`baseURL` 为应用域；Service Binding 原样转发 `Request` 并 `redirect: "manual"`；不跨域 Cookie（host-only，`HttpOnly; Secure; SameSite=Lax`）；`trustedOrigins` 由 baseURL 覆盖，不开 `crossSubDomainCookies`。
 - nsh-oauth2 使用仓库内 `vendor/nsh-oauth2/`（Apache-2.0，仅 Cargo.toml 升 NSH 0.10，上游 0.4.0 发布后切回正式版）。
+- 本节中 Better Auth 插件的行为（opaque token 存储与校验、7 张增量表、refresh 轮换、无 `openid` 时 `userinfo` 行为）以 #6 在 preview 实测为准；实测与本节不符时先改本节再改实现。
 
 ## 9. 待定与后续修订
 
