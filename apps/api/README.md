@@ -37,6 +37,15 @@ pnpm --filter @gomate/api run admin:bootstrap -- --email admin@example.com --rem
 
 脚本校验账号存在且 `status=active`，把 `users.role` 置为 `admin` 并回查确认；已是 admin 时幂等退出 0。若本机设置了 `CLOUDFLARE_API_TOKEN` 但权限不足，执行时加 `env -u CLOUDFLARE_API_TOKEN` 改用本机 wrangler OAuth 登录。
 
+- 原生 OAuth 客户端 `gomate-native`（桌面/移动共用，`name`=「GoMate 客户端」、`application_type=native`、`token_endpoint_auth_method=none`、`redirect_uris=["gomate-auth://auth/callback"]`、scope `profile email offline_access`、`require_pkce=1`）由 `src/scripts/seed-oauth-client.ts` 幂等种入（`INSERT OR IGNORE`，写入后回读校验；已有不一致行时报错不覆盖）：
+
+```bash
+# 本地 D1（脚本自带测试：apps/api/tests/seed-oauth-client.test.ts）
+pnpm --filter @gomate/api run oauth:seed-client -- --local
+# preview D1（仅 preview 绑定；生产被脚本拒绝，需随生产上线另行确认）
+pnpm --filter @gomate/api run oauth:seed-client -- --remote --env preview
+```
+
 ## 认证节流（跨 isolate）
 
 - `migrations/0003_request_throttle.sql`：D1 计数表 `request_throttle`（`bucket` 为 `action/scope/identifier` 的 SHA-256，不存原始 IP/邮箱/用户 id）。

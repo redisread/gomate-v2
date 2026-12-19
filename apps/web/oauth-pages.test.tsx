@@ -29,7 +29,7 @@ function network(overrides: Record<string, unknown> = {}) {
     },
     "GET */v1/auth/oauth2/public-client*": {
       status: 200,
-      body: { client_id: "gomate-native", client_name: "GoMate 手机端" },
+      body: { client_id: "gomate-native", client_name: "GoMate 客户端" },
     },
     "POST */v1/auth/sign-in/email": {
       status: 200,
@@ -58,9 +58,9 @@ test("consent shows app name, scopes, callback and account, then allows back to 
     }));
 
   await app.waitFor("id:consent-title");
-  expect(app.texts()).toContain("允许「GoMate 手机端」使用你的 GoMate 账号？");
+  expect(app.texts()).toContain("允许「GoMate 客户端」使用你的 GoMate 账号？");
   expect(app.texts()).toContain(
-    "允许后，GoMate 手机端 会以你的身份使用 GoMate：查看和修改你的资料、活动与消息。它不会拿到你的密码。",
+    "允许后，GoMate 客户端 会以你的身份使用 GoMate：查看和修改你的资料、活动与消息。它不会拿到你的密码。",
   );
   expect(app.texts()).toContain("查看你的昵称、头像和邮箱");
   expect(app.texts()).toContain("在这台设备上保持登录（30 天）");
@@ -75,6 +75,19 @@ test("consent shows app name, scopes, callback and account, then allows back to 
   await app.waitUntil(() => app.openedUrls().length === 1);
   expect(consentBody).toEqual({ accept: true, oauth_query: SIGNED });
   expect(app.openedUrls()).toEqual([`gomate-auth://auth/callback?code=code-1&state=${STATE}`]);
+
+  // This tab enters the terminal state: no actions, no account switch, no more requests.
+  await app.waitFor("id:consent-terminal-title");
+  expect(app.texts()).toContain("正在回到 GoMate…");
+  expect(app.texts()).toContain("已交给 GoMate，可以关闭这个标签页了。");
+  expect(app.texts()).toContain("关闭页面");
+  expect(app.shows("id:consent-allow")).toBe(false);
+  expect(app.shows("id:consent-cancel")).toBe(false);
+  expect(app.shows("id:consent-switch-account")).toBe(false);
+  expect(app.shows("id:consent-title")).toBe(false);
+  const requestsAfterAllow = app.requests().length;
+  await app.wait(50);
+  expect(app.requests().length).toBe(requestsAfterAllow);
 });
 
 test("consent shows the loading copy while the consent info is loading", async () => {
@@ -115,6 +128,78 @@ test("consent cancel returns access_denied to the app without confirmation", asy
   expect(app.openedUrls()).toEqual([
     `gomate-auth://auth/callback?error=access_denied&state=${STATE}`,
   ]);
+
+  await app.waitFor("id:consent-terminal-title");
+  expect(app.texts()).toContain("已取消授权");
+  expect(app.texts()).toContain("已交给 GoMate，可以关闭这个标签页了。");
+  expect(app.texts()).toContain("关闭页面");
+  expect(app.shows("id:consent-allow")).toBe(false);
+  expect(app.shows("id:consent-cancel")).toBe(false);
+  expect(app.shows("id:consent-switch-account")).toBe(false);
+  const requestsAfterCancel = app.requests().length;
+  await app.wait(50);
+  expect(app.requests().length).toBe(requestsAfterCancel);
+});
+
+test("a blocked popup keeps the ready page with the submit-failed copy so it can be retried", async () => {
+  let calls = 0;
+  const app = await launch(`/consent?oauth_query=${encodeURIComponent(SIGNED)}`, network({
+    "POST */v1/auth/oauth2/consent": () => {
+      calls += 1;
+      return {
+        status: 200,
+        body: { redirect: true, url: `gomate-auth://auth/callback?code=code-1&state=${STATE}` },
+      };
+    },
+  }));
+  await app.waitFor("id:consent-allow");
+  await app.failOpenUrls("gomate-auth://*");
+  await app.press("id:consent-allow");
+  await app.waitFor("id:consent-error");
+  expect(app.texts()).toContain("操作未成功，请稍后重试");
+  expect(app.shows("id:consent-allow")).toBe(true);
+  expect(app.shows("id:consent-cancel")).toBe(true);
+  expect(app.shows("id:consent-switch-account")).toBe(true);
+  expect(app.texts()).toContain("允许并回到 GoMate");
+  expect(app.shows("id:consent-terminal-title")).toBe(false);
+  expect(calls).toBe(1);
+});
+
+test("an unknown or disabled client (404) is blocked as abnormal with no consent actions", async () => {
+  let posted = false;
+  const app = await launch(
+    `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
+    network({
+      "GET */v1/auth/oauth2/public-client*": {
+        status: 404,
+        body: { type: "urn:gomate:problem:not_found", title: "Not found", status: 404, code: "not_found" },
+      },
+      "POST */v1/auth/oauth2/consent": () => {
+        posted = true;
+        return { status: 200, body: { redirect: true, url: "gomate-auth://auth/callback?code=x" } };
+      },
+    }),
+  );
+  await app.waitFor("id:consent-abnormal-title");
+  expect(app.texts()).toContain("无法继续");
+  expect(app.shows("id:consent-allow")).toBe(false);
+  expect(app.shows("id:consent-cancel")).toBe(false);
+  expect(app.shows("id:consent-switch-account")).toBe(false);
+  expect(app.shows("id:consent-title")).toBe(false);
+  expect(app.texts()).not.toContain("GoMate 应用");
+  expect(posted).toBe(false);
+  expect(app.requests().some((r: { url: string }) => r.url.includes("/oauth2/consent"))).toBe(false);
+});
+
+test("a bare 404 response (http_404) also blocks instead of falling back to the default app name", async () => {
+  const app = await launch(
+    `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
+    network({ "GET */v1/auth/oauth2/public-client*": { status: 404, body: {} } }),
+  );
+  await app.waitFor("id:consent-abnormal-title");
+  expect(app.texts()).toContain("无法继续");
+  expect(app.shows("id:consent-allow")).toBe(false);
+  expect(app.texts()).not.toContain("GoMate 应用");
 });
 
 test("an expired or missing query shows the expired state without actions", async () => {

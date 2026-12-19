@@ -11,7 +11,8 @@
     "build": "wrangler deploy --config wrangler.jsonc --dry-run --outdir dist",
     "openapi:export": "tsx src/scripts/export-openapi.ts",
     "openapi:check": "tsx src/scripts/check-openapi.ts",
-    "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts"
+    "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts",
+    "oauth:seed-client": "tsx src/scripts/seed-oauth-client.ts"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.31",

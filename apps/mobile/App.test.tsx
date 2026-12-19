@@ -141,3 +141,38 @@ test("mobile restore refreshes a stored session and clears an invalid refresh to
   expect(app2.texts()).toContain("登录已失效，请重新登录");
   expect(dead.data.has("refresh_token")).toBe(false);
 });
+
+test("mobile revokes the newly issued refresh token when the keychain write fails", async () => {
+  const store = fakeStore();
+  const revokeBodies: Record<string, string>[] = [];
+  store.modules["gomate-native"]["SecureStore.set"] = async () => {
+    throw new Error("keychain unavailable");
+  };
+  const app = await open("./App.tsx", {
+    platform: "ios",
+    host: { params: { auth_base: AUTH, api_base: API } },
+    modules: store.modules,
+    network: {
+      [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-m2", "rt-m2"),
+      [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request) => {
+        revokeBodies.push(form(request.body));
+        return { status: 200, body: {} };
+      },
+      [`GET ${API}/v1/me`]: { status: 200, body: { id: "u-1", email: "linmo@example.com" } },
+    },
+  });
+
+  await app.waitFor("id:native-sign-in");
+  await app.press("id:native-sign-in");
+  await app.waitFor("id:native-waiting");
+  const state = new URL(app.openedUrls()[0] ?? "").searchParams.get("state") ?? "";
+  await app.openWithUrl(`gomate-auth://auth/callback?code=code-m2&state=${encodeURIComponent(state)}`);
+  await app.waitFor("id:native-error");
+  expect(app.texts()).toContain("无法安全保存登录信息，请稍后重试");
+  expect(app.shows("id:native-signed-in")).toBe(false);
+  expect(revokeBodies).toEqual([
+    { token: "rt-m2", token_type_hint: "refresh_token", client_id: "gomate-native" },
+  ]);
+  expect(store.data.size).toBe(0);
+  expect(app.requests().some((r) => r.url.endsWith("/v1/me"))).toBe(false);
+});

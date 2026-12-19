@@ -92,6 +92,9 @@ test("scope mapping and consent copy follow the design table", () => {
   );
   expect(CONSENT_COPY.expiredTitle).toBe("登录请求已过期");
   expect(CONSENT_COPY.submitFailed).toBe("操作未成功，请稍后重试");
+  expect(CONSENT_COPY.terminalAllowTitle).toBe("正在回到 GoMate…");
+  expect(CONSENT_COPY.terminalCancelTitle).toBe("已取消授权");
+  expect(CONSENT_COPY.terminalBody).toBe("已交给 GoMate，可以关闭这个标签页了。");
   expect(errorMessage("consent_expired")).toBe("登录请求已过期");
   expect(errorMessage("invalid_client")).toBe("无法继续");
 });
@@ -103,6 +106,8 @@ test("consent errors map to expired, abnormal, unauthenticated or generic", () =
   expect(classifyConsentError("invalid_redirect", 302)).toBe("abnormal");
   expect(classifyConsentError("invalid_client", 400)).toBe("abnormal");
   expect(classifyConsentError("not_found", 404)).toBe("abnormal");
+  expect(classifyConsentError("http_404", 404)).toBe("abnormal");
+  expect(classifyConsentError(null, 404)).toBe("abnormal");
   expect(classifyConsentError("http_401", 401)).toBe("unauthenticated");
   expect(classifyConsentError("internal_error", 500)).toBe("generic");
   expect(classifyConsentError(null, null)).toBe("generic");
