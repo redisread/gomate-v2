@@ -35,6 +35,8 @@ describe("native OAuth client seed", () => {
     expect(row["token_endpoint_auth_method"]).toBe("none");
     expect(row["require_pkce"]).toBe(1);
     expect(row["disabled"]).toBe(0);
+    expect(row["skip_consent"]).toBe(0);
+    expect(row["client_credentials_scopes"]).toBe("[]");
 
     const verify = await testEnv.DB.prepare(VERIFY_NATIVE_OAUTH_CLIENT_SQL).all<Record<string, unknown>>();
     expect(verify.results).toHaveLength(1);
@@ -61,5 +63,34 @@ describe("native OAuth client seed", () => {
     expect(problems.some((problem) => problem.includes("name"))).toBe(true);
     expect(problems.some((problem) => problem.includes("id"))).toBe(true);
     expect(rows.results![0]!["name"]).toBe("GoMate 手机端");
+
+    const good = {
+      id: NATIVE_OAUTH_CLIENT.id,
+      client_id: NATIVE_OAUTH_CLIENT.clientId,
+      client_secret: null,
+      disabled: 0,
+      skip_consent: 0,
+      name: NATIVE_OAUTH_CLIENT.name,
+      application_type: "native",
+      token_endpoint_auth_method: "none",
+      require_pkce: 1,
+      dpop_bound_access_tokens: 0,
+      client_credentials_scopes: "[]",
+      redirect_uris: JSON.stringify(NATIVE_OAUTH_CLIENT.redirectUris),
+      scopes: JSON.stringify(NATIVE_OAUTH_CLIENT.scopes),
+      grant_types: JSON.stringify(NATIVE_OAUTH_CLIENT.grantTypes),
+      response_types: JSON.stringify(NATIVE_OAUTH_CLIENT.responseTypes),
+    };
+    expect(nativeOAuthClientProblems(good)).toEqual([]);
+    expect(
+      nativeOAuthClientProblems({ ...good, skip_consent: 1 }).some((problem) =>
+        problem.includes("skip_consent"),
+      ),
+    ).toBe(true);
+    expect(
+      nativeOAuthClientProblems({ ...good, client_credentials_scopes: '["profile"]' }).some(
+        (problem) => problem.includes("client_credentials_scopes"),
+      ),
+    ).toBe(true);
   });
 });
