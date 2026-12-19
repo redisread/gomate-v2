@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
+import { removeActivityMember } from "../src/modules/activities";
 import {
   api,
   bearer,
@@ -855,6 +856,68 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
     const retry = await removeMember(host, rollbackActivity.id, rollbackMember.userId);
     expect(retry.status).toBe(200);
     expect(await countEvents(rollbackActivity.id, "member_removed")).toBe(1);
+  });
+
+  it("records the removal event against the current membership join_no", async () => {
+    const catalog = await seedCatalog();
+    const host = await createBearerUser("remove-race-host@example.com");
+    const member = await createBearerUser("remove-race-member@example.com");
+    const activity = await publishOk(host, catalog.locationId);
+    expect((await action(member, activity.id, "join", { plan_revision: 1 })).status).toBe(201);
+
+    // Simulate a concurrent leave+rejoin bumping join_no after the initial
+    // membership read and before removeActivityMember's batch runs.
+    const racyDb = new Proxy(testEnv.DB, {
+      get(target, prop) {
+        if (prop === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            await target
+              .prepare(
+                `UPDATE activity_member SET join_no = join_no + 1
+                  WHERE activity_id = ? AND user_id = ? AND left_at IS NULL`,
+              )
+              .bind(activity.id, member.userId)
+              .run();
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const racyEnv = new Proxy(testEnv, {
+      get(target, prop) {
+        if (prop === "DB") return racyDb;
+        return Reflect.get(target, prop, target);
+      },
+    });
+    const result = await removeActivityMember(racyEnv, host.userId, activity.id, member.userId);
+    expect(result).toEqual({ removed: true, user_id: member.userId });
+
+    const membership = await testEnv.DB.prepare(
+      "SELECT join_no, left_at, left_reason FROM activity_member WHERE activity_id = ? AND user_id = ?",
+    )
+      .bind(activity.id, member.userId)
+      .first<{ join_no: number; left_at: number | null; left_reason: string | null }>();
+    expect(membership?.join_no).toBe(2);
+    expect(membership?.left_at).not.toBeNull();
+    expect(membership?.left_reason).toBe("removed");
+
+    const event = await testEnv.DB.prepare(
+      "SELECT occurrence_key, facts FROM activity_notice_event WHERE activity_id = ? AND kind = 'member_removed'",
+    )
+      .bind(activity.id)
+      .first<{ occurrence_key: string; facts: string }>();
+    expect(event?.occurrence_key).toBe(`removed:${member.userId}:2`);
+    expect(JSON.parse(event!.facts).join_no).toBe(2);
+    const notice = await testEnv.DB.prepare(
+      `SELECT COUNT(*) AS n FROM activity_notice n
+         JOIN activity_notice_event e ON e.id = n.event_id
+        WHERE e.activity_id = ? AND e.kind = 'member_removed' AND n.user_id = ?`,
+    )
+      .bind(activity.id, member.userId)
+      .first<{ n: number }>();
+    expect(notice?.n).toBe(1);
   });
 });
 
