@@ -36,3 +36,9 @@ pnpm --filter @gomate/api run admin:bootstrap -- --email admin@example.com --rem
 ```
 
 脚本校验账号存在且 `status=active`，把 `users.role` 置为 `admin` 并回查确认；已是 admin 时幂等退出 0。若本机设置了 `CLOUDFLARE_API_TOKEN` 但权限不足，执行时加 `env -u CLOUDFLARE_API_TOKEN` 改用本机 wrangler OAuth 登录。
+
+## 认证节流（跨 isolate）
+
+- `migrations/0003_request_throttle.sql`：D1 计数表 `request_throttle`（`bucket` 为 `action/scope/identifier` 的 SHA-256，不存原始 IP/邮箱/用户 id）。
+- `src/throttle.ts`：`consumeThrottle()` 在单个 D1 batch 里原子计数并返回 `Retry-After`；策略集中在 `THROTTLE_POLICIES`：登录 5/分、注册 3/分、发送验证邮件 5/分、请求重置密码 3/分（IP + 邮箱双维度），以及 Phase 1 `ask-host` 按发送者 5/10 分钟。
+- Web 入口 `/v1/auth/*` 在 `auth.handler` 之前执行节流；Better Auth 内存限流对这些路由关闭，其余路由保留全局内存兜底。部署新代码前需先对目标 D1 应用 0003 迁移。

@@ -9,6 +9,7 @@ await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
 
 // Child tables first; deferred FK checks let the whole batch run atomically.
 const TABLES = [
+  "request_throttle",
   "activity_notice_email",
   "activity_notice",
   "activity_notice_event",

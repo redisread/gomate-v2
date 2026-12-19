@@ -6,8 +6,6 @@ allowBuilds:
   esbuild: true
   workerd: true
 
-onlyBuiltDependencies: []
-
 minimumReleaseAgeExclude:
   - '@better-auth/core@1.7.31'
   - '@better-auth/drizzle-adapter@1.7.31'

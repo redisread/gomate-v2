@@ -19,6 +19,7 @@ import {
   publishActivity,
 } from "../modules/activities";
 import { getUnread, meDto, patchMe } from "../modules/identity";
+import { consumeThrottle, THROTTLE_POLICIES, type ThrottlePolicy } from "../throttle";
 import { ApiError, errorResponse, type ErrorCode } from "./problem";
 import {
   ActivityDetailSchema,
@@ -101,6 +102,40 @@ function optionalAuth(mode: EntryMode) {
     }
     await next();
   };
+}
+
+/** Auth account routes throttled in D1 before they reach Better Auth. */
+const AUTH_THROTTLE_POLICIES: Record<string, ThrottlePolicy> = {
+  "/v1/auth/sign-in/email": THROTTLE_POLICIES.authSignIn,
+  "/v1/auth/sign-up/email": THROTTLE_POLICIES.authSignUp,
+  "/v1/auth/send-verification-email": THROTTLE_POLICIES.authSendVerification,
+  "/v1/auth/request-password-reset": THROTTLE_POLICIES.authPasswordReset,
+};
+
+/** Reads `email` from a JSON auth body without consuming the handler's body. */
+async function readAuthEmail(c: AppContext): Promise<string | null> {
+  if (!(c.req.header("content-type") ?? "").toLowerCase().includes("application/json")) return null;
+  try {
+    const body = (await c.req.raw.clone().json()) as { email?: unknown } | null;
+    return typeof body?.email === "string" ? body.email : null;
+  } catch {
+    return null;
+  }
+}
+
+async function enforceAuthThrottle(c: AppContext): Promise<void> {
+  if (c.req.method !== "POST") return;
+  const policy = AUTH_THROTTLE_POLICIES[c.req.path];
+  if (!policy) return;
+  const result = await consumeThrottle(c.env, policy, {
+    ip: c.req.header("cf-connecting-ip") ?? "unknown",
+    email: await readAuthEmail(c),
+  });
+  if (!result.allowed) {
+    throw new ApiError("rate_limited", {
+      headers: { "Retry-After": String(result.retryAfterSeconds) },
+    });
+  }
 }
 
 /**
@@ -241,6 +276,7 @@ export function createApp(mode: EntryMode) {
   // -------------------------------------------------------------------------
   if (mode === "web") {
     app.on(["GET", "POST"], "/v1/auth/*", async (c) => {
+      await enforceAuthThrottle(c);
       const auth = createAuth(c.env);
       const res = await auth.handler(c.req.raw);
       // OAuth 2.1 endpoints keep RFC 6749 §5.2 error bodies (contract §8);

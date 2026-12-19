@@ -74,10 +74,15 @@ export function createAuth(env: Env) {
       enabled: true,
       window: 60,
       max: 100,
+      // Account routes listed below are throttled in D1 (src/throttle.ts) so
+      // limits hold across isolates; disable the per-isolate memory counter
+      // for them to keep a single authority. Other routes keep the global
+      // in-memory limit as a best-effort fallback.
       customRules: {
-        "/sign-in/email": { window: 60, max: 5 },
-        "/sign-up/email": { window: 60, max: 3 },
-        "/send-verification-email": { window: 60, max: 5 },
+        "/sign-in/email": false,
+        "/sign-up/email": false,
+        "/send-verification-email": false,
+        "/request-password-reset": false,
         "/get-session": false,
         "/sign-out": false,
       },
