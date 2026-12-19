@@ -22,3 +22,17 @@ pnpm --filter @gomate/api exec wrangler secret put BETTER_AUTH_SECRET --env prev
 ```
 
 `env.preview` 的 `APP_URL` 指向 `gomate-v2-web-preview` 的 workers.dev 域名；Web Worker 通过 Service Binding `entrypoint: "WebEntry"` 接入，并需 `redirect: "manual"` 原样转发 `Set-Cookie`。
+
+## 种子数据与管理员初始化
+
+- `migrations/0002_seed_shenzhen.sql`：深圳种子（`中国 → 广东省 → 深圳市`，深圳市开放、时区 `Asia/Shanghai`、中心点 `22.5431, 114.0579`；4 个已发布地点：南头古城、深圳湾公园、大鹏所城、中心书城旧书摊（仅文字地址，无坐标）；3 个公共标签：看日落、适合初次参加、老城漫步，含 `location_tag`）。固定 ID + `INSERT OR IGNORE`，可重复执行。本地：`pnpm --filter @gomate/api exec wrangler d1 migrations apply DB --local --config wrangler.jsonc`；preview：把 `DB --local` 换成 `gomate-v2-db-preview --remote --env preview`。
+- 管理员不写入迁移、不在仓库保存任何密码：先通过 Web 入口 `/v1/auth/sign-up/email` 注册账号，再晋升：
+
+```bash
+# 本地 D1
+pnpm --filter @gomate/api run admin:bootstrap -- --email admin@example.com --local
+# preview D1（仅 preview 绑定；生产需显式 --env production --yes-production）
+pnpm --filter @gomate/api run admin:bootstrap -- --email admin@example.com --remote --env preview
+```
+
+脚本校验账号存在且 `status=active`，把 `users.role` 置为 `admin` 并回查确认；已是 admin 时幂等退出 0。若本机设置了 `CLOUDFLARE_API_TOKEN` 但权限不足，执行时加 `env -u CLOUDFLARE_API_TOKEN` 改用本机 wrangler OAuth 登录。
