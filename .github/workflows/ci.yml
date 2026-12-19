@@ -27,14 +27,26 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Set up NSH
+        uses: native-shell/setup-nsh@v1
+        with:
+          version: v0.10.1
+          components: web
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # `pnpm typecheck` and `pnpm test` invoke `nsh check` and `nsh test`
+      # for @gomate/web (`apps/web`), alongside the other workspace packages.
 
       - name: Typecheck
         run: pnpm typecheck
 
       - name: Lint
         run: pnpm lint
+
+      - name: Build web assets
+        run: pnpm --filter @gomate/web run build
 
       - name: Test
         run: pnpm test

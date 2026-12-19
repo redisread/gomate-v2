@@ -2,5 +2,14 @@
   "name": "@gomate/app",
   "private": true,
   "version": "0.0.0",
-  "type": "module"
+  "type": "module",
+  "exports": {
+    ".": "./src/App.tsx",
+    "./routes": "./src/routes.ts",
+    "./messages": "./src/messages.ts",
+    "./types": "./src/types.ts"
+  },
+  "dependencies": {
+    "@gomate/api-client": "workspace:*"
+  }
 }

@@ -1,0 +1,62 @@
+# Cloudflare Workers Static Assets headers.
+# Only content-hashed NSH files are immutable; index.html and manifest stay
+# revalidated. Rules use one wildcard each (a Cloudflare _headers limit), and
+# `/*` fallback is avoided so a missing file answered by the SPA fallback is
+# never cached as immutable.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: no-cache
+
+/.well-known/*
+  Cache-Control: no-cache
+
+/app.*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/host.*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/nsh.*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/nsh-start.*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/nsh-prefetch.*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/nsh.*.wasm
+  Cache-Control: public, max-age=31536000, immutable
+
+/nsh-*.wasm
+  Cache-Control: public, max-age=31536000, immutable
+
+/nsh-page.*.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/nsh-math.*.bin
+  Cache-Control: public, max-age=31536000, immutable
+
+/nsh-syntaxes.*.bin
+  Cache-Control: public, max-age=31536000, immutable
+
+/browser*
+  Cache-Control: public, max-age=31536000, immutable
+
+/facades/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/icons/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gomate-v2-web",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-19",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*", "/v1", "/.well-known/*"]
+  },
+  "services": [
+    {
+      "binding": "API",
+      "service": "gomate-v2-api"
+    }
+  ]
+}
