@@ -18,17 +18,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
 
       - name: Set up NSH
-        uses: native-shell/setup-nsh@v1
+        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
           version: v0.10.1
           components: web
@@ -45,11 +45,17 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: OpenAPI drift check
+        run: pnpm --filter @gomate/api run openapi:check
+
       - name: Build web assets
         run: pnpm --filter @gomate/web run build
 
       - name: Test
         run: pnpm test
 
-      # NSH Web/native checks, API contract drift check and preview deployment
-      # jobs are added by the Phase 0 tasks (#6, #7, #8).
+      - name: API build (dry-run)
+        run: pnpm --filter @gomate/api run build
+
+      # NSH Web/native checks and preview deployment jobs are added by the
+      # remaining Phase 0 tasks (#7, #8).

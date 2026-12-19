@@ -2,5 +2,31 @@
   "name": "@gomate/api",
   "private": true,
   "version": "0.0.0",
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --config wrangler.jsonc --local",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "wrangler deploy --config wrangler.jsonc --dry-run --outdir dist",
+    "openapi:export": "tsx src/scripts/export-openapi.ts",
+    "openapi:check": "tsx src/scripts/check-openapi.ts"
+  },
+  "dependencies": {
+    "@better-auth/oauth-provider": "1.7.31",
+    "@hono/zod-openapi": "1.6.3",
+    "better-auth": "1.7.31",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@types/node": "24.19.2",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.0.5",
+    "wrangler": "4.151.1"
+  }
 }
