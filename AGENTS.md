@@ -26,7 +26,8 @@ Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与�
 
 - 本机编译 Rust / 原生宿主统一使用 [huacnlee/cargo](https://github.com/huacnlee/cargo)（官方 Cargo 的 fork：多个 worktree / agent 共用构建缓存、自动清理、磁盘占用有上限），不再使用官方 rustup 自带的 Cargo。适用于 `ext/gomate-native`、`vendor/nsh-oauth2` 的 `cargo test|build|check|fmt`，以及 `apps/desktop`、`apps/mobile` 的 `nsh check|test|package`（底层调用 cargo）。
 - 安装（每台开发机一次，不需要 sudo）：`curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh`，然后确认 `cargo -V` 输出包含 `huacnlee/cargo`。安装器会把 `~/.cargo/bin/cargo` 换成 fork（原 rustup 入口备份为 `cargo.rustup`）、关闭 rustup 自动自更新并安装守护（macOS LaunchAgent `com.github.huacnlee.cargo-guard`）；`cargo +nightly`、`rust-toolchain.toml`、`cargo fmt` 与 rustup 管理的 `rustc` / `rustfmt` 照常可用。卸载：`sh install.sh --uninstall`。
-- CI 的 `native (macos-arm64)` job 是一次性 runner，没有跨 worktree 共享缓存的收益，保持官方 rustup Cargo；如需调整另行评估。
+- CI 的 `native (macos-arm64)` job 是一次性 runner，没有跨 worktree 共享缓存的收益，保持官方 rustup Cargo；它的 Rust 编译用 sccache（GitHub Actions 缓存后端）加 `~/.nsh`（`nshms`、`builds`）与 cargo registry 缓存复用，不缓存整个 `target/`。`nsh check` / `nsh test` 若改写了受跟踪文件（如 `apps/*/nsh.lock`），CI 会失败并要求提交解析后的锁文件。
+- CI 的 `changes` job 识别纯文档改动（`*.md`、`docs/**`）：只有文档变化时跳过 `native` job，只跑 `workspace`。未签名的 iOS 冒烟打包（`nsh package --target ios`）不在 PR CI 里，改由 `native-nightly.yml` 每晚与手动触发执行。
 - 共享构建机（Victor 的 Mac）同一时间只允许一个人跑本机测试或原生编译：开始前用 `mkdir /tmp/gomate-mac.lock` 占锁并写入 owner 文件，结束立即 `rm -rf /tmp/gomate-mac.lock`；占不到就等待或直接看 CI 结果；原生编译一律带 `CARGO_BUILD_JOBS=4`。
 
 ## 代码风格

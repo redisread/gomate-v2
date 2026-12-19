@@ -1,0 +1,101 @@
+name: Native nightly
+
+# The unsigned iOS host smoke package used to run on every pull request
+# (`native (macos-arm64)`); it builds a release runner for iOS devices that no
+# PR test exercises, so it moved here: nightly and on demand. Pull-request CI
+# keeps the native hosts' checks and tests only.
+on:
+  schedule:
+    # 02:00 Asia/Shanghai (18:00 UTC)
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-nightly
+  cancel-in-progress: true
+
+jobs:
+  ios-smoke:
+    name: iOS smoke package (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Rust targets and rustfmt
+        run: |
+          rustup default stable
+          rustup target add aarch64-apple-ios
+          rustup component add rustfmt
+          RUSTFMT="$(command -v rustfmt)"
+          test -n "$RUSTFMT"
+          test -x "$RUSTFMT"
+          echo "RUSTFMT=$RUSTFMT" >> "$GITHUB_ENV"
+
+      - name: Read Rust toolchain version
+        id: rust-version
+        run: |
+          version="$(rustc -vV | awk '/^release:/{release=$2} /^host:/{host=$2} END{print release "-" host}')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up sccache
+        id: sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+
+      - name: Configure sccache
+        if: steps.sccache.outcome == 'success'
+        run: |
+          {
+            echo "RUSTC_WRAPPER=sccache"
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+            echo "CARGO_INCREMENTAL=0"
+          } >> "$GITHUB_ENV"
+
+      - name: Cache nsh and cargo artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nsh/nshms
+            ~/.nsh/builds
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: nsh-rust-ios-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/native-nightly.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'vendor/nsh-oauth2/Cargo.toml') }}
+          restore-keys: |
+            nsh-rust-ios-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up NSH
+        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: v0.10.1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Smoke-package iOS host (unsigned)
+        run: pnpm --filter @gomate/mobile exec nsh package --target ios
+
+      - name: Ensure packaging did not rewrite tracked files
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::nsh package modified tracked files (for example apps/mobile/nsh.lock); commit the resolved lockfile."
+            git status --short
+            exit 1
+          fi
+
+      - name: Show sccache stats
+        if: always() && steps.sccache.outcome == 'success'
+        run: sccache --show-stats
