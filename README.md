@@ -1,6 +1,6 @@
 # GoMate v2
 
-GoMate 重构版：一个新仓库、一个新 Worker 的 NSH + Cloudflare 全栈应用。旧的 GoMate 仓库与旧 Worker 保持不动，待新版验收后再下线。
+GoMate 重构版：一个新仓库、一整套新的 Cloudflare 资源（API Worker 与 Web Worker）的 NSH + Cloudflare 全栈应用。旧的 GoMate 仓库与旧 Worker 保持不动，待新版验收后再下线。
 
 > 状态：Phase 0（仓库骨架与工作区初始化）。设计基线：GoMate 客户端设计稿（`DESIGN.md`、`architecture/`、`database/`、`engineering/`、`product-ui/`）。
 
