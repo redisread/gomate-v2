@@ -32,8 +32,8 @@
           "database_id": "da30241e-ef81-463d-9264-46847c04dc8a"
         }
       ],
-      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "gomate-v2-media" }],
-      "kv_namespaces": [{ "binding": "CONFIG", "id": "ae8b1f7743a94288a413966489deb620" }]
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "gomate-v2-media-preview" }],
+      "kv_namespaces": [{ "binding": "CONFIG", "id": "94930461dfda4e2f987d7522170f7c16" }]
     }
   }
 }

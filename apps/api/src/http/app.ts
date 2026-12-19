@@ -186,7 +186,7 @@ export function createApp(mode: EntryMode) {
     await next();
     const headers = new Headers(c.res.headers);
     headers.set("X-Request-Id", requestId);
-    if (c.req.path.startsWith("/v1/")) headers.set("Cache-Control", "no-store");
+    if (c.req.path === "/v1" || c.req.path.startsWith("/v1/")) headers.set("Cache-Control", "no-store");
     c.res = new Response(c.res.body, { status: c.res.status, statusText: c.res.statusText, headers });
   });
 

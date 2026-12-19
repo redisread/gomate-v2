@@ -28,10 +28,13 @@ describe("public API entry", () => {
   });
 
   it("sets Cache-Control: no-store on every /v1 response", async () => {
-    for (const path of ["/v1/cities", "/v1/me", "/v1/does-not-exist"]) {
+    for (const path of ["/v1", "/v1/", "/v1/cities", "/v1/me", "/v1/does-not-exist"]) {
       const res = await api(path);
       expect(res.headers.get("cache-control")).toBe("no-store");
     }
+    const viaWeb = await web("/v1");
+    expect(viaWeb.status).toBe(404);
+    expect(viaWeb.headers.get("cache-control")).toBe("no-store");
   });
 
   it("returns 404 Problem Details for unknown routes", async () => {

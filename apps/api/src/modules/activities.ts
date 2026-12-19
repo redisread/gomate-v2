@@ -777,13 +777,29 @@ export async function confirmActivity(
           AND EXISTS (SELECT 1 FROM activity_notice_event e WHERE e.id = ? AND e.activity_id = ?)`,
     ).bind(now, eventId, eventId, activityId),
   ];
-  try {
-    await env.DB.batch(statements);
-  } catch (error) {
-    // Whole batch rolled back; surface as internal_error via onError.
-    throw error;
+  const diagnose = env.DB.prepare(
+    `SELECT plan_revision, confirmed_at, cancelled_at, starts_at FROM activity WHERE id = ?`,
+  ).bind(activityId);
+  statements.push(diagnose);
+  // If the batch throws, the whole transaction rolled back and onError maps it to internal_error.
+  const results = await env.DB.batch(statements);
+  if ((results[0]?.meta.changes ?? 0) === 1) {
+    return getActivityDetail(env, activityId, userId);
   }
-  return getActivityDetail(env, activityId, userId);
+  const state = (results[results.length - 1]?.results?.[0] ?? null) as {
+    plan_revision: number;
+    confirmed_at: number | null;
+    cancelled_at: number | null;
+    starts_at: number;
+  } | null;
+  if (!state) throw new ApiError("not_found");
+  if (state.plan_revision !== planRevision) {
+    throw new ApiError("plan_changed", { extra: { current_plan_revision: state.plan_revision } });
+  }
+  if (state.cancelled_at != null) throw new ApiError("activity_cancelled");
+  if (state.confirmed_at != null) return getActivityDetail(env, activityId, userId);
+  if (now >= state.starts_at) throw new ApiError("activity_started");
+  throw new ApiError("internal_error");
 }
 
 export async function cancelActivity(

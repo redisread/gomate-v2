@@ -298,6 +298,96 @@ describe("D1 atomic batch concurrency", () => {
     }
   });
 
+  it("confirm vs cancel: concurrent confirm never reports success after losing the race", async () => {
+    const catalog = await seedCatalog();
+    const host = await createBearerUser("host-confirm-cancel@example.com");
+    for (let i = 0; i < 6; i += 1) {
+      const activity = await publishOk(host, catalog.locationId, { capacity: 2 });
+      const [confirmRes, cancelRes] = await Promise.all([
+        action(host, activity.id, "confirm", { plan_revision: 1 }),
+        action(host, activity.id, "cancel"),
+      ]);
+      expect(cancelRes.status).toBe(200);
+      const row = await testEnv.DB.prepare(
+        "SELECT confirmed_at, cancelled_at FROM activity WHERE id = ?",
+      )
+        .bind(activity.id)
+        .first<{ confirmed_at: number | null; cancelled_at: number | null }>();
+      expect(row?.cancelled_at).not.toBeNull();
+
+      const confirmedEvents = await testEnv.DB.prepare(
+        "SELECT COUNT(*) AS n FROM activity_notice_event WHERE activity_id = ? AND kind = 'confirmed'",
+      )
+        .bind(activity.id)
+        .first<{ n: number }>();
+      const confirmedMessages = await testEnv.DB.prepare(
+        `SELECT COUNT(*) AS n FROM message m JOIN conversation c ON c.id = m.conversation_id
+          WHERE c.activity_id = ? AND m.kind = 'activity_confirmed'`,
+      )
+        .bind(activity.id)
+        .first<{ n: number }>();
+
+      if (confirmRes.status === 409) {
+        // Cancel won: confirm maps the lost race to activity_cancelled and writes nothing.
+        expect(((await confirmRes.json()) as Problem).code).toBe("activity_cancelled");
+        expect(row?.confirmed_at).toBeNull();
+        expect(confirmedEvents?.n).toBe(0);
+        expect(confirmedMessages?.n).toBe(0);
+      } else {
+        // Confirm committed before cancel; cancel then cancelled the confirmed activity.
+        expect(confirmRes.status).toBe(200);
+        expect(row?.confirmed_at).not.toBeNull();
+        expect(confirmedEvents?.n).toBe(1);
+        expect(confirmedMessages?.n).toBe(1);
+      }
+    }
+  });
+
+  it("confirm vs key edit: stale plan_revision maps to plan_changed, never a silent 200", async () => {
+    const catalog = await seedCatalog();
+    const host = await createBearerUser("host-confirm-edit@example.com");
+    for (let i = 0; i < 4; i += 1) {
+      const activity = await publishOk(host, catalog.locationId, { capacity: 2 });
+      const [editRes, confirmRes] = await Promise.all([
+        api(`/v1/activities/${activity.id}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json", ...bearer(host.token) },
+          body: JSON.stringify({
+            plan_revision: 1,
+            starts_at: futureIso(72),
+            ends_at: futureIso(75),
+          }),
+        }),
+        action(host, activity.id, "confirm", { plan_revision: 1 }),
+      ]);
+      if (editRes.status === 200) {
+        expect(((await editRes.json()) as Detail).plan_revision).toBe(2);
+        expect(confirmRes.status).toBe(409);
+        const problem = (await confirmRes.json()) as Problem;
+        expect(problem.code).toBe("plan_changed");
+        expect(problem.current_plan_revision).toBe(2);
+        const row = await testEnv.DB.prepare(
+          "SELECT confirmed_at, plan_revision FROM activity WHERE id = ?",
+        )
+          .bind(activity.id)
+          .first<{ confirmed_at: number | null; plan_revision: number }>();
+        expect(row).toEqual({ confirmed_at: null, plan_revision: 2 });
+      } else {
+        // Confirm won first: the key edit is rejected and the plan stays at revision 1.
+        expect(confirmRes.status).toBe(200);
+        expect(editRes.status).toBe(409);
+        expect(((await editRes.json()) as Problem).code).toBe("activity_locked");
+        const row = await testEnv.DB.prepare(
+          "SELECT confirmed_at, plan_revision FROM activity WHERE id = ?",
+        )
+          .bind(activity.id)
+          .first<{ confirmed_at: number | null; plan_revision: number }>();
+        expect(row?.confirmed_at).not.toBeNull();
+        expect(row?.plan_revision).toBe(1);
+      }
+    }
+  });
+
   it("reschedule conflict: concurrent key edits yield one winner and plan_changed for the stale revision", async () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("host-reschedule@example.com");
@@ -445,6 +535,9 @@ describe("D1 atomic batch concurrency", () => {
     const joinCancelled = await action(other, activity.id, "join", { plan_revision: 1 });
     expect(joinCancelled.status).toBe(409);
     expect(((await joinCancelled.json()) as Problem).code).toBe("activity_cancelled");
+    const confirmCancelled = await action(host, activity.id, "confirm", { plan_revision: 1 });
+    expect(confirmCancelled.status).toBe(409);
+    expect(((await confirmCancelled.json()) as Problem).code).toBe("activity_cancelled");
     const editCancelled = await api(`/v1/activities/${activity.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", ...bearer(host.token) },
