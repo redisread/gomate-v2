@@ -3,9 +3,10 @@
 NSH Web 发布入口与 Cloudflare Worker（`gomate-v2-web`）：
 
 - `App.tsx` 是 NSH Web 入口，只调用 `mount(GoMateApp)`；共享界面在 `packages/app`，HTTP 传输在 `packages/api-client`。
-- `worker/index.ts` 以 Workers Static Assets 提供 `apps/web/dist/` 静态资源，并经 `API` Service Binding（`gomate-v2-api`）原样代理同源 `/v1/*`（含精确路径 `/v1`）与两条 OAuth 发现路径：`redirect: "manual"`，保留 Cookie / `Origin` / `Authorization` / `X-Request-Id` 与多个 `Set-Cookie`，不运行领域逻辑。
+- `worker/index.ts` 以 Workers Static Assets 提供 `apps/web/dist/` 静态资源（`not_found_handling: "none"` + `run_worker_first: true`，由 Worker 自己分流），并经 `API` Service Binding（命名入口 `WebEntry`）原样代理同源 `/v1`、`/v1/*` 与两条 OAuth 发现路径：`redirect: "manual"`，保留 Cookie / `Origin` / `Authorization` / `X-Request-Id` 与多个 `Set-Cookie`，不运行领域逻辑。
+- **严格 SPA 回退**：Worker 先 `ASSETS.fetch(request)`，命中直接返回；未命中时仅 `GET`/`HEAD` + 路径末段无 `.` + `Accept` 含 `text/html` 的请求返回 `/index.html`（`Cache-Control: no-cache`）；其余一律返回真实 404 Problem Details（`not_found`）——未知 `.js`、`Accept: */*`、非 GET 都不回退。
 - `/.well-known/*` 进入 Worker 后分流：授权发现路径转发 API；域关联文件 `apple-app-site-association`、`assetlinks.json` 由 Worker 通过 `ASSETS` 绑定按精确 URL 直接返回（AASA 补 `application/json`，其余 404 Problem Details），不转发 API、不被 SPA 回退吞掉。两个文件目前在 `static/.well-known/` 是占位内容，待 Apple Team ID / Android 签名指纹确定后填入。
-- SPA 回退：`not_found_handling: "single-page-application"`。`run_worker_first: ["/v1/*", "/v1", "/.well-known/*"]` 保证 `/v1` 的未知路由得到 API 的真实 404，而不是 index.html。
+- `static/_headers`：`nosniff`、`Referrer-Policy` 与最小 CSP（`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; ...`）；`/index.html`、`/`、`manifest.webmanifest`、`/.well-known/*` 为 `no-cache`；仅对带内容哈希的 NSH 文件设 `immutable`。Cloudflare `_headers` 每条规则只允许一个 `*`，因此用前缀单通配规则而非 `/browser.*/*`。
 
 ## 命令
 
@@ -14,16 +15,19 @@ NSH Web 发布入口与 Cloudflare Worker（`gomate-v2-web`）：
 ```bash
 cd apps/web
 nsh check                 # 类型检查（apps/web + packages/app + packages/api-client）
-nsh test                  # 薄切片与路由/文案测试（headless）
+pnpm test                 # nsh test + worker 路由测试（Node test runner）
 pnpm run build            # nsh package --target web → 整理到 apps/web/dist/（含 static/_headers 与 static/.well-known）
-pnpm exec wrangler dev -c wrangler.jsonc -c <api-wrangler-config> --port 8799 --ip 127.0.0.1
-pnpm exec wrangler deploy # 部署预览 Worker gomate-v2-web（需 gomate-v2-api 已部署）
+# 本地多 Worker：本 Worker --env preview 绑定 gomate-v2-api-preview#WebEntry
+pnpm exec wrangler dev --env preview -c wrangler.jsonc -c <api-wrangler-config> --port 8799 --ip 127.0.0.1
+pnpm run deploy:preview   # wrangler deploy --env preview → gomate-v2-web-preview（需 gomate-v2-api-preview 已部署）
 ```
 
-## Phase 0 (#7) 实测结论（2026-12-19，wrangler 4.176.0 本地 + 临时 stub API）
+`wrangler.jsonc` 的顶层绑定 `gomate-v2-api`（`entrypoint: "WebEntry"`）；`env.preview` 绑定 `gomate-v2-api-preview`（`entrypoint: "WebEntry"`），Worker 名为 `gomate-v2-web-preview`，与 API preview 的 `APP_URL` 一致。
+
+## Phase 0 (#7) 实测结论（2026-12-19，wrangler 4.176.0 本地 + 预览 API Worker）
 
 - `.wasm`：`content-type: application/wasm`；带 `Accept-Encoding: br/gzip` 时 Workers Static Assets 自动返回预压缩的 `.br`/`.gz` 并带 `content-encoding`（identity 返回 4.2 MB，br 1.3 MB，gzip 1.4 MB）。
-- `_headers`：Cloudflare 每条规则只允许一个 `*`，所以只对带内容哈希的文件（`/app.*.js`、`/nsh.*.js`、`/nsh.*.wasm`、`/browser*`、`/facades/*` 等）标 `immutable`；`index.html`、`/`、`manifest.webmanifest` 为 `no-cache`。
-- SPA 回退实测比设计稿更宽：Cloudflare 的 `single-page-application` 对未命中静态资源的任意 `GET/HEAD` 返回 `index.html` 200（不检查 Accept 或扩展名；未知 `.js` 路径也会回退，但不会命中 immutable 规则，缓存为 `public, max-age=0, must-revalidate`）。直链 `/activities/<id>` 与刷新正常；`/v1/*`、`/v1`、`/.well-known/*` 不受回退影响。如需严格“仅无扩展名 + `Accept: text/html` 才回退”，要在 Worker 内自行回退（`run_worker_first` 需覆盖所有导航请求）。
-- `/v1/__echo` 实测请求头原样到达 API；`POST /v1/auth/sign-in/email` 的多个 `Set-Cookie` 全部保留；`GET /v1/auth/oauth2/authorize` 的 302 `Location: gomate-auth://...` 不被跟随/改写；`/v1/unknown` 与 `/v1` 返回 `application/problem+json` 真实 404。
-- 真实浏览器（Chrome headless）打开 `/activities/act-1`，NSH Web 运行时加载成功并渲染活动页。
+- Cloudflare 的 `single-page-application` 回退默认行为过宽（任意 GET/HEAD 都回 `index.html`），因此改为 `not_found_handling: "none"` + `run_worker_first: true`，由 Worker 严格判定回退条件；`_headers` 在 `ASSETS` 绑定路径下仍然生效（CSP、nosniff、缓存头均实测存在）。
+- 本地实测（stub `WebEntry`）：`/activities/missing.js`（`Accept: */*`）→ 404；`/activities/missing`（`Accept: */*`）→ 404；`/activities/missing`（`Accept: text/html`）→ 200 `index.html` + `Cache-Control: no-cache`；`POST /unknown` → 404 Problem Details；`/v1/unknown` → API 的 Problem 404；直链 `/activities/act-1` 与 Chrome headless 渲染正常、无 CSP 报错。
+- 真实 Chrome headless（CDP）打开 `/activities/act-1` 与 `/login?next=…`：NSH Web 运行时（含 wasm）加载成功，控制台无 CSP/异常报错。
+- Service Binding 透传：`/v1/*` 请求头原样到达 API；多个 `Set-Cookie`、`Location: gomate-auth://…` 302 不被跟随或改写；`/.well-known/oauth-authorization-server` 与 `/.well-known/oauth-authorization-server/v1/auth` 转发 API，AASA/assetlinks 走静态资源。

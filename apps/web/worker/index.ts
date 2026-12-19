@@ -1,13 +1,17 @@
 /**
- * gomate-v2-web Worker: static assets + same-origin `/v1` proxy.
+ * gomate-v2-web Worker: static assets + same-origin `/v1` proxy + strict SPA
+ * fallback.
  *
- * - `/v1/*` and the two OAuth discovery paths are forwarded unchanged to the
- *   `gomate-v2-api` Service Binding with `redirect: "manual"`, so Better Auth
- *   redirects and `Set-Cookie` headers reach the browser untouched.
+ * - `/v1`, `/v1/*` and the two OAuth discovery paths are forwarded unchanged
+ *   to the `gomate-v2-api` Service Binding with `redirect: "manual"`, so
+ *   Better Auth redirects and `Set-Cookie` headers reach the browser
+ *   untouched.
  * - Domain association files under `/.well-known/` are served from the static
  *   assets at their exact URLs and never forwarded to the API.
- * - Everything else is served by Workers Static Assets (SPA fallback for
- *   navigation requests), without invoking this Worker.
+ * - Every other request first asks the static assets. Only an unmatched
+ *   `GET`/`HEAD` whose last path segment has no extension and whose `Accept`
+ *   contains `text/html` falls back to `/index.html` (no-cache); everything
+ *   else gets a real Problem Details response.
  */
 
 interface Fetcher {
@@ -31,13 +35,11 @@ const DOMAIN_ASSOCIATION_PATHS = new Set([
 
 const PROBLEM_JSON = "application/problem+json";
 
-function problem(
-  status: number,
-  code: string,
-  title: string,
-  requestId: string,
-  extra: Record<string, unknown> = {},
-): Response {
+function requestIdFor(request: Request): string {
+  return request.headers.get("x-request-id") ?? `req_${crypto.randomUUID()}`;
+}
+
+function problem(status: number, code: string, title: string, requestId: string): Response {
   return new Response(
     JSON.stringify({
       type: `urn:gomate:problem:${code}`,
@@ -45,7 +47,6 @@ function problem(
       status,
       code,
       request_id: requestId,
-      ...extra,
     }),
     {
       status,
@@ -68,15 +69,55 @@ async function forwardToApi(request: Request, env: Env): Promise<Response> {
     const forwarded = new Request(request, { redirect: "manual" });
     return await env.API.fetch(forwarded);
   } catch {
-    const requestId = request.headers.get("x-request-id") ?? `req_${crypto.randomUUID()}`;
-    return problem(502, "internal_error", "Upstream unavailable", requestId);
+    return problem(502, "internal_error", "Upstream unavailable", requestIdFor(request));
   }
+}
+
+function lastSegmentHasExtension(pathname: string): boolean {
+  const last = pathname.slice(pathname.lastIndexOf("/") + 1);
+  return last.includes(".");
+}
+
+function acceptsHtml(request: Request): boolean {
+  const accept = request.headers.get("accept");
+  if (!accept) return false;
+  return accept.split(",").some((part) => {
+    const [type] = part.split(";");
+    return type.trim().toLowerCase() === "text/html";
+  });
+}
+
+function isSpaNavigation(request: Request, pathname: string): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (lastSegmentHasExtension(pathname)) return false;
+  return acceptsHtml(request);
+}
+
+async function serveSpaShell(
+  request: Request,
+  url: URL,
+  env: Env,
+  requestId: string,
+): Promise<Response> {
+  const shell = await env.ASSETS.fetch(
+    new Request(new URL("/index.html", url).toString(), { method: request.method }),
+  );
+  if (!shell.ok) {
+    return problem(404, "not_found", "Not found", requestId);
+  }
+  const headers = new Headers(shell.headers);
+  // `/index.html` is `no-cache` in `_headers`; set it explicitly as well so
+  // the SPA shell is never cached as immutable.
+  headers.set("cache-control", "no-cache");
+  headers.set("x-request-id", headers.get("x-request-id") ?? requestId);
+  return new Response(shell.body, { status: 200, headers });
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const pathname = url.pathname;
+    const requestId = requestIdFor(request);
 
     if (pathname === "/v1" || pathname.startsWith("/v1/")) {
       return forwardToApi(request, env);
@@ -92,8 +133,13 @@ export default {
         }
         try {
           // The ASSETS binding reads the static asset directly, at the exact
-          // URL, without another pass through this Worker or the SPA fallback.
-          const asset = await env.ASSETS.fetch(new Request(url.toString(), { method: request.method }));
+          // URL, without the SPA fallback.
+          const asset = await env.ASSETS.fetch(
+            new Request(url.toString(), { method: request.method }),
+          );
+          if (!asset.ok) {
+            return problem(404, "not_found", "Not found", requestId);
+          }
           if (pathname === "/.well-known/apple-app-site-association") {
             // The extensionless AASA file has no MIME type by name; Apple
             // expects JSON.
@@ -103,16 +149,21 @@ export default {
           }
           return asset;
         } catch {
-          const requestId = request.headers.get("x-request-id") ?? `req_${crypto.randomUUID()}`;
           return problem(404, "not_found", "Not found", requestId);
         }
       }
-      const requestId = request.headers.get("x-request-id") ?? `req_${crypto.randomUUID()}`;
       return problem(404, "not_found", "Not found", requestId);
     }
 
-    // `run_worker_first` routes only `/v1/*` and `/.well-known/*` here.
-    const requestId = request.headers.get("x-request-id") ?? `req_${crypto.randomUUID()}`;
+    const asset = await env.ASSETS.fetch(request);
+    if (asset.status !== 404) {
+      return asset;
+    }
+
+    if (isSpaNavigation(request, pathname)) {
+      return serveSpaShell(request, url, env, requestId);
+    }
+
     return problem(404, "not_found", "Not found", requestId);
   },
 };

@@ -1,11 +1,14 @@
 # Cloudflare Workers Static Assets headers.
-# Only content-hashed NSH files are immutable; index.html and manifest stay
-# revalidated. Rules use one wildcard each (a Cloudflare _headers limit), and
-# `/*` fallback is avoided so a missing file answered by the SPA fallback is
-# never cached as immutable.
+# Only content-hashed NSH files are immutable; index.html and the manifest
+# stay revalidated. Rules use one wildcard each (a Cloudflare _headers limit),
+# and `/*` carries security headers only, so nothing served through the strict
+# SPA fallback in worker/index.ts can ever be cached as immutable.
+# The CSP is the minimum NSH prints for its web runtime (script-src needs
+# 'wasm-unsafe-eval'; img-src allows blob/data); checked in headless Chrome.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 /
   Cache-Control: no-cache

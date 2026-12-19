@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "check": "nsh check",
-    "test": "nsh test",
+    "test": "nsh test && node --test worker/worker.test.mjs",
     "typecheck": "nsh check",
     "build": "node scripts/build.mjs",
     "dev": "wrangler dev",
-    "deploy:preview": "wrangler deploy"
+    "dev:preview": "wrangler dev --env preview",
+    "deploy:preview": "wrangler deploy --env preview"
   },
   "dependencies": {
     "@gomate/app": "workspace:*"
