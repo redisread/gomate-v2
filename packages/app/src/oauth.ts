@@ -150,7 +150,9 @@ export function classifyConsentError(code: string | null | undefined, status: nu
     normalized === "invalid_client" ||
     normalized === "client_disabled" ||
     normalized === "unauthorized_client" ||
-    normalized === "not_found"
+    normalized === "not_found" ||
+    normalized === "http_404" ||
+    status === 404
   ) {
     return "abnormal";
   }
