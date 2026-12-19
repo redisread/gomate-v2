@@ -1,0 +1,566 @@
+import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import type { Context } from "hono";
+import {
+  createAuth,
+  loadSessionUser,
+  verifyOpaqueAccessToken,
+  type SessionUser,
+} from "../auth";
+import type { AppVariables, Env } from "../env";
+import {
+  cancelActivity,
+  confirmActivity,
+  editActivity,
+  getActivityDetail,
+  getPublicLocation,
+  joinActivity,
+  leaveActivity,
+  listPublicLocations,
+  publishActivity,
+} from "../modules/activities";
+import { getUnread, meDto, patchMe } from "../modules/identity";
+import { ApiError, errorResponse, type ErrorCode } from "./problem";
+import {
+  ActivityDetailSchema,
+  CitySchema,
+  EmptyBodySchema,
+  ErrorResponseSchema,
+  IdParamsSchema,
+  LocationPublicSchema,
+  MeSchema,
+  PageQuerySchema,
+  PatchActivityBodySchema,
+  PatchMeBodySchema,
+  PlanRevisionBodySchema,
+  PublishActivityBodySchema,
+  TagSchema,
+} from "./schemas";
+
+export type EntryMode = "public" | "web";
+type AppEnv = { Bindings: Env; Variables: AppVariables };
+type AppContext = Context<AppEnv>;
+
+const jsonResponse = (schema: z.ZodType, description: string) => ({
+  content: { "application/json": { schema } },
+  description,
+});
+const problemResponse = (description: string) => ({
+  content: { "application/problem+json": { schema: ErrorResponseSchema } },
+  description,
+});
+
+async function authenticate(
+  c: AppContext,
+  mode: EntryMode,
+): Promise<{ user: SessionUser | null; sessionId: string | null; reason?: "unauthenticated" | "account_inactive" | undefined }> {
+  if (mode === "public") {
+    const header = c.req.header("authorization");
+    if (!header) return { user: null, sessionId: null, reason: "unauthenticated" };
+    const match = /^Bearer\s+(.+)$/iu.exec(header.trim());
+    if (!match?.[1]) return { user: null, sessionId: null, reason: "unauthenticated" };
+    const result = await verifyOpaqueAccessToken(c.env, match[1]);
+    return { user: result.user, sessionId: result.user ? "opaque" : null, reason: result.reason };
+  }
+  const auth = createAuth(c.env);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.session || !session.user) {
+    return { user: null, sessionId: null, reason: "unauthenticated" };
+  }
+  const result = await loadSessionUser(c.env, session.user.id);
+  return { user: result.user, sessionId: session.session.id, reason: result.reason };
+}
+
+function requireAuth(mode: EntryMode) {
+  return async (c: AppContext, next: () => Promise<void>) => {
+    const result = await authenticate(c, mode);
+    if (!result.user) {
+      throw new ApiError(result.reason === "account_inactive" ? "account_inactive" : "unauthenticated");
+    }
+    c.set("userId", result.user.id);
+    c.set("sessionId", result.sessionId);
+    c.set("actor", result.user);
+    await next();
+  };
+}
+
+function optionalAuth(mode: EntryMode) {
+  return async (c: AppContext, next: () => Promise<void>) => {
+    if (mode === "public" && !c.req.header("authorization")) {
+      await next();
+      return;
+    }
+    const result = await authenticate(c, mode);
+    if (result.user) {
+      c.set("userId", result.user.id);
+      c.set("sessionId", result.sessionId);
+      c.set("actor", result.user);
+    } else if (result.reason === "account_inactive") {
+      throw new ApiError("account_inactive");
+    } else if (mode === "public" && c.req.header("authorization")) {
+      throw new ApiError("unauthenticated");
+    }
+    await next();
+  };
+}
+
+/**
+ * Maps Better Auth's `{ message, code }` error responses on account routes to
+ * the contract's Problem Details vocabulary (contract §0.3/§1). Successful
+ * responses and non-error bodies pass through untouched.
+ */
+async function normalizeAuthError(c: AppContext, res: Response): Promise<Response> {
+  if (res.status < 400) return res;
+  const contentType = res.headers.get("content-type") ?? "";
+  if (contentType.includes("application/problem+json")) return res;
+
+  let authCode = "";
+  if (contentType.includes("application/json")) {
+    try {
+      const body = (await res.clone().json()) as { code?: unknown };
+      if (typeof body.code === "string") authCode = body.code;
+    } catch {
+      // Non-JSON error body: fall through to status-based mapping.
+    }
+  }
+
+  let code: ErrorCode;
+  if (authCode === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" || authCode === "USER_ALREADY_EXISTS") {
+    code = "email_taken";
+  } else if (authCode === "INVALID_EMAIL_OR_PASSWORD") {
+    code = "invalid_credentials";
+  } else if (authCode === "FAILED_TO_CREATE_SESSION") {
+    code = "account_inactive";
+  } else if (res.status === 429) {
+    code = "rate_limited";
+  } else if (res.status === 401) {
+    code = "unauthenticated";
+  } else if (res.status === 403) {
+    code = "forbidden";
+  } else if (res.status === 404) {
+    code = "not_found";
+  } else if (res.status >= 500) {
+    console.error("auth_internal_error", res.status, authCode || "unknown");
+    code = "internal_error";
+  } else if (res.status === 400 || res.status === 422) {
+    code = "validation_failed";
+  } else {
+    code = "validation_failed";
+  }
+
+  const headers: Record<string, string> = {};
+  const retryAfter = res.headers.get("x-retry-after") ?? res.headers.get("retry-after");
+  if (code === "rate_limited" && retryAfter) headers["Retry-After"] = retryAfter;
+  const errors = code === "validation_failed" ? [{ path: "body", code: authCode || "invalid" }] : undefined;
+  return errorResponse(c, new ApiError(code, { headers, ...(errors ? { errors } : {}) }));
+}
+
+function actorOf(c: AppContext): SessionUser {
+  const actor = (c.get as (key: string) => unknown)("actor") as SessionUser | undefined;
+  if (!actor) throw new ApiError("unauthenticated");
+  return actor;
+}
+
+export function createApp(mode: EntryMode) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: (result, c) => {
+      if (!result.success) {
+        const errors = result.error.issues.map((issue) => ({
+          path: issue.path.length > 0 ? issue.path.join(".") : "body",
+          code: issue.code,
+        }));
+        return errorResponse(c, new ApiError("validation_failed", { errors }));
+      }
+    },
+  });
+
+  // Common response headers + request id (contract §0.1).
+  app.use("*", async (c, next) => {
+    const incoming = c.req.header("x-request-id");
+    const requestId =
+      incoming && /^[\x21-\x7e]{1,128}$/u.test(incoming)
+        ? incoming
+        : `req_${crypto.randomUUID()}`;
+    c.set("requestId", requestId);
+    c.set("userId", null);
+    c.set("sessionId", null);
+    await next();
+    const headers = new Headers(c.res.headers);
+    headers.set("X-Request-Id", requestId);
+    if (c.req.path.startsWith("/v1/")) headers.set("Cache-Control", "no-store");
+    c.res = new Response(c.res.body, { status: c.res.status, statusText: c.res.statusText, headers });
+  });
+
+  // Web entry: cookie-dependent writes require the app Origin (contract §0.1/§8).
+  if (mode === "web") {
+    app.use("*", async (c, next) => {
+      const method = c.req.method.toUpperCase();
+      const path = c.req.path;
+      const isWrite = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+      const originExempt =
+        path === "/v1/auth/oauth2/token" || path === "/v1/auth/oauth2/revoke";
+      if (isWrite && path.startsWith("/v1/") && !originExempt) {
+        const expected = new URL(c.env.APP_URL).origin;
+        if (c.req.header("origin") !== expected) throw new ApiError("origin_not_allowed");
+      }
+      await next();
+    });
+  }
+
+  app.onError((error, c) => {
+    if (error instanceof ApiError) return errorResponse(c, error);
+    console.error("unhandled_error", error instanceof Error ? `${error.name}: ${error.message}` : typeof error);
+    return errorResponse(c, new ApiError("internal_error"));
+  });
+
+  app.notFound((c) => errorResponse(c, new ApiError("not_found")));
+
+  // -------------------------------------------------------------------------
+  // Health
+  // -------------------------------------------------------------------------
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/healthz",
+      responses: {
+        200: jsonResponse(
+          z.object({ ok: z.literal(true), service: z.string(), environment: z.string() }),
+          "Service health",
+        ),
+      },
+    }),
+    (c) =>
+      c.json({
+        ok: true as const,
+        service: "gomate-v2-api",
+        environment: c.env.ENVIRONMENT ?? "unknown",
+      }),
+  );
+
+  // -------------------------------------------------------------------------
+  // Auth (Better Auth) entry wiring
+  // -------------------------------------------------------------------------
+  if (mode === "web") {
+    app.on(["GET", "POST"], "/v1/auth/*", async (c) => {
+      const auth = createAuth(c.env);
+      const res = await auth.handler(c.req.raw);
+      // OAuth 2.1 endpoints keep RFC 6749 §5.2 error bodies (contract §8);
+      // Better Auth account routes are normalized to Problem Details (§1).
+      if (c.req.path.startsWith("/v1/auth/oauth2/")) return res;
+      return normalizeAuthError(c, res);
+    });
+  } else {
+    // Public API never exposes Better Auth routes (contract §0.1/§8).
+    app.all("/v1/auth/*", () => {
+      throw new ApiError("not_found");
+    });
+  }
+
+  const oauthDiscoveryHandler = async (c: AppContext) => {
+    const auth = createAuth(c.env);
+    const source = new URL(c.req.url);
+    source.pathname = "/v1/auth/.well-known/oauth-authorization-server";
+    return auth.handler(new Request(source, { method: "GET", headers: c.req.raw.headers }));
+  };
+  app.get("/.well-known/oauth-authorization-server/v1/auth", oauthDiscoveryHandler);
+  app.get("/v1/auth/.well-known/oauth-authorization-server", oauthDiscoveryHandler);
+
+  // -------------------------------------------------------------------------
+  // Me
+  // -------------------------------------------------------------------------
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/me",
+      middleware: [requireAuth(mode)],
+      responses: {
+        200: jsonResponse(MeSchema, "Current user"),
+        401: problemResponse("Unauthenticated"),
+      },
+    }),
+    (c) => c.json(meDto(actorOf(c)), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "patch",
+      path: "/v1/me",
+      middleware: [requireAuth(mode)],
+      request: { body: { content: { "application/json": { schema: PatchMeBodySchema } } } },
+      responses: {
+        200: jsonResponse(MeSchema, "Updated current user"),
+        400: problemResponse("Validation failed"),
+      },
+    }),
+    async (c) => {
+      const updated = await patchMe(c.env, actorOf(c), c.req.valid("json"));
+      return c.json(meDto(updated), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/me/unread",
+      middleware: [requireAuth(mode)],
+      responses: {
+        200: jsonResponse(
+          z.object({
+            total: z.number().int(),
+            direct: z.number().int(),
+            activity_group: z.number().int(),
+            notices: z.number().int(),
+          }),
+          "Unread totals",
+        ),
+      },
+    }),
+    async (c) => c.json(await getUnread(c.env, actorOf(c).id), 200),
+  );
+
+  // -------------------------------------------------------------------------
+  // Public catalog: cities / tags / locations
+  // -------------------------------------------------------------------------
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/cities",
+      responses: {
+        200: jsonResponse(z.object({ items: z.array(CitySchema) }), "Open cities"),
+      },
+    }),
+    async (c) => {
+      const rows = await c.env.DB.prepare(
+        "SELECT id, name FROM region WHERE level = 'city' AND service_enabled = 1 ORDER BY sort_order, id",
+      ).all<{ id: string; name: string }>();
+      return c.json({ items: rows.results ?? [] }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/tags",
+      responses: {
+        200: jsonResponse(z.object({ items: z.array(TagSchema) }), "Tag vocabulary"),
+      },
+    }),
+    async (c) => {
+      const rows = await c.env.DB.prepare(
+        "SELECT id, name FROM tag ORDER BY name COLLATE NOCASE, id",
+      ).all<{ id: string; name: string }>();
+      return c.json({ items: rows.results ?? [] }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/locations",
+      request: {
+        query: z.object({
+          city_id: z.string().optional(),
+          tag_ids: z.string().optional(),
+          cursor: z.string().optional(),
+          limit: z.coerce.number().int().min(1).max(50).optional(),
+        }),
+      },
+      responses: {
+        200: jsonResponse(
+          z.object({ items: z.array(LocationPublicSchema), next_cursor: z.string().nullable() }),
+          "Published locations",
+        ),
+        400: problemResponse("Validation failed"),
+        404: problemResponse("City not open"),
+      },
+    }),
+    async (c) => {
+      const query = c.req.valid("query");
+      const tagIds = query.tag_ids ? query.tag_ids.split(",").filter(Boolean) : [];
+      const page = await listPublicLocations(c.env, {
+        cityId: query.city_id,
+        tagIds,
+        limit: query.limit ?? 20,
+        cursor: query.cursor ?? null,
+      });
+      return c.json(page, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/locations/{id}",
+      request: { params: IdParamsSchema },
+      responses: {
+        200: jsonResponse(LocationPublicSchema, "Location detail"),
+        404: problemResponse("Not found"),
+      },
+    }),
+    async (c) => c.json(await getPublicLocation(c.env, c.req.valid("param").id), 200),
+  );
+
+  // -------------------------------------------------------------------------
+  // Activities
+  // -------------------------------------------------------------------------
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/activities",
+      middleware: [requireAuth(mode)],
+      request: { body: { content: { "application/json": { schema: PublishActivityBodySchema } } } },
+      responses: {
+        200: jsonResponse(ActivityDetailSchema, "Replayed publish"),
+        201: jsonResponse(ActivityDetailSchema, "Created activity"),
+        400: problemResponse("Validation failed"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) => {
+      const body = c.req.valid("json");
+      const result = await publishActivity(c.env, actorOf(c).id, {
+        ...body,
+        description: body.description ?? "",
+        tag_ids: body.tag_ids ?? [],
+        is_multi_stop: body.is_multi_stop ?? false,
+      });
+      return c.json(result.detail, result.status);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/activities/{id}",
+      middleware: [optionalAuth(mode)],
+      request: { params: IdParamsSchema },
+      responses: {
+        200: jsonResponse(ActivityDetailSchema, "Activity detail"),
+        404: problemResponse("Not found"),
+      },
+    }),
+    async (c) => {
+      const viewerId = (c.get("userId") as string | null) ?? null;
+      return c.json(await getActivityDetail(c.env, c.req.valid("param").id, viewerId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "patch",
+      path: "/v1/activities/{id}",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: PatchActivityBodySchema } } },
+      },
+      responses: {
+        200: jsonResponse(ActivityDetailSchema, "Updated activity"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) => {
+      const body = c.req.valid("json");
+      return c.json(await editActivity(c.env, actorOf(c).id, c.req.valid("param").id, body), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/activities/{id}/join",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: PlanRevisionBodySchema } } },
+      },
+      responses: {
+        200: jsonResponse(ActivityDetailSchema, "Already a member"),
+        201: jsonResponse(ActivityDetailSchema, "Joined"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) => {
+      const result = await joinActivity(
+        c.env,
+        actorOf(c).id,
+        c.req.valid("param").id,
+        c.req.valid("json").plan_revision,
+      );
+      return c.json(result.detail, result.status);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/activities/{id}/leave",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: EmptyBodySchema.optional() } }, required: false },
+      },
+      responses: {
+        200: jsonResponse(ActivityDetailSchema, "Left or already not a member"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) => c.json(await leaveActivity(c.env, actorOf(c).id, c.req.valid("param").id), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/activities/{id}/confirm",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: PlanRevisionBodySchema } } },
+      },
+      responses: {
+        200: jsonResponse(ActivityDetailSchema, "Confirmed or already confirmed"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) => {
+      return c.json(
+        await confirmActivity(
+          c.env,
+          actorOf(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json").plan_revision,
+        ),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/activities/{id}/cancel",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: IdParamsSchema,
+        body: { content: { "application/json": { schema: EmptyBodySchema.optional() } }, required: false },
+      },
+      responses: {
+        200: jsonResponse(ActivityDetailSchema, "Cancelled or already cancelled"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) => c.json(await cancelActivity(c.env, actorOf(c).id, c.req.valid("param").id), 200),
+  );
+
+  return app;
+}
+
+/** Shared OpenAPI 3.1 metadata used by export/check scripts and tests. */
+export const OPENAPI_CONFIG = {
+  openapi: "3.1.0",
+  info: {
+    title: "GoMate API",
+    version: "0.1.0-phase0",
+    description: "Phase 1 contract implementation — Phase 0 verified subset.",
+  },
+  servers: [{ url: "https://api.gomate.local", description: "API origin (bearer)" }],
+} as const;
