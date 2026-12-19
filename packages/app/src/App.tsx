@@ -208,6 +208,21 @@ function failureOf(error: unknown): ConsentFailure {
   return "generic";
 }
 
+/** Real accounts have no nickname until the profile is edited; render a role fallback. */
+function displayNickname(nickname: string | null | undefined, fallback: string): string {
+  const trimmed = (nickname ?? "").trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+
+function hostCredit(nickname: string | null | undefined): string {
+  const name = displayNickname(nickname, "");
+  return name.length > 0 ? `${name}发起` : "发起人";
+}
+
+function memberNickname(member: ActivityMember): string {
+  return displayNickname(member.nickname, member.role === "host" ? "发起人" : "同行者");
+}
+
 function errorText(error: unknown): string {
   return error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试";
 }
@@ -3499,7 +3514,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           {activityListTime(item.starts_at, item.timezone)}
         </Text>
         <Text class="text-sm text-muted-foreground">
-          {`${item.primary_location.name} · ${item.host.nickname}发起`}
+          {`${item.primary_location.name} · ${hostCredit(item.host.nickname)}`}
         </Text>
         <Text testID={`activity-card-spots-${item.id}`} class="text-sm text-muted-foreground">
           {activityCardStatus(item)}
@@ -4129,7 +4144,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
           <View class="flex-row items-center justify-between gap-2">
             <Text testID="activity-host" class="text-sm text-muted-foreground">
-              {`发起人　${current?.host.nickname ?? ""}`}
+              {(() => {
+                const name = displayNickname(current?.host.nickname, "");
+                return name.length > 0 ? `发起人　${name}` : "发起人";
+              })()}
             </Text>
             <View
               testID="share-activity"
@@ -4419,12 +4437,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                         <View class="flex-row items-center gap-2">
                           <View class="h-8 w-8 items-center justify-center rounded-full bg-muted">
                             <Text class="text-xs font-medium text-foreground">
-                              {member.nickname.slice(0, 1)}
+                              {memberNickname(member).slice(0, 1)}
                             </Text>
                           </View>
                           <View class="gap-0">
                             <Text class="text-sm font-medium text-foreground">
-                              {member.nickname}
+                              {memberNickname(member)}
                             </Text>
                             <Text class="text-xs text-muted-foreground">
                               {member.role === "host" ? ACTION_COPY.hostRole : ACTION_COPY.memberRole}
@@ -4444,7 +4462,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                               openConfirm({
                                 kind: "remove",
                                 userId: member.user_id,
-                                nickname: member.nickname,
+                                nickname: memberNickname(member),
                               })
                             }
                             class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-1"
@@ -5118,7 +5136,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       const title = conv.activity?.title ?? "活动群";
       return `${title} · 活动群`;
     }
-    return directChatTitle(conv.peer?.nickname ?? "对方");
+    return directChatTitle(displayNickname(conv.peer?.nickname, "对方"));
   }
 
   function conversationPreview(conv: Conversation): string {
@@ -5294,7 +5312,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     <Text class="text-sm font-semibold text-foreground">
                       {item.kind === "activity_group"
                         ? "群"
-                        : (item.peer?.nickname ?? "对").slice(0, 1)}
+                        : displayNickname(item.peer?.nickname, "对方").slice(0, 1)}
                     </Text>
                   </View>
                   <View class="flex-1 gap-0">
@@ -5415,10 +5433,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 >
                   <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
                     <Text class="text-sm font-semibold text-foreground">
-                      {item.nickname.slice(0, 1)}
+                      {displayNickname(item.nickname, "对方").slice(0, 1)}
                     </Text>
                   </View>
-                  <Text class="flex-1 text-base text-foreground">{item.nickname}</Text>
+                  <Text class="flex-1 text-base text-foreground">
+                    {displayNickname(item.nickname, "对方")}
+                  </Text>
                   <View
                     testID={`unblock-${item.user_id}`}
                     role="button"
@@ -5441,7 +5461,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function askHostContent() {
     const cur = route();
     const activity = askActivity();
-    const host = activity?.host.nickname ?? "发起人";
+    const host = displayNickname(activity?.host.nickname, "发起人");
     const title = directChatTitle(host);
     const goActivity = () => {
       if (cur.name === "ask_host") {
@@ -5550,7 +5570,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const hostName =
       conv?.membership?.role === "host"
         ? accountNickname()
-        : (cachedHost ?? "发起人");
+        : displayNickname(cachedHost, "发起人");
     const items = messages();
     const me = session()?.id ?? null;
     const awaiting = conv !== null && directAwaitingReply(conv);
@@ -5558,7 +5578,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const title = conv
       ? conv.kind === "activity_group"
         ? conversationTitle(conv)
-        : directChatTitle(conv.peer?.nickname ?? "对方")
+        : directChatTitle(displayNickname(conv.peer?.nickname, "对方"))
       : "";
     const contextActivity = directContextActivity();
     const contextId = directContextId();
@@ -5845,7 +5865,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                         ? item.kind === "dm_request"
                           ? "我 · 已发送"
                           : "我"
-                        : item.sender?.nickname ?? ""}
+                        : displayNickname(item.sender?.nickname, isGroup ? "同行者" : "对方")}
                     </Text>
                     <View
                       class={
@@ -7682,7 +7702,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function renderPhase2Dialogs() {
     const conv = conversation();
-    const peerName = conv?.peer?.nickname ?? "对方";
+    const peerName = displayNickname(conv?.peer?.nickname, "对方");
     const reason = reportReason();
     return (
       <View>
