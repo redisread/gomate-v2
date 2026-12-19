@@ -39,7 +39,7 @@
 5. **键盘顺序**：设计 §4.1 信息层级把「当前账号/换一个账号」排在操作区之前，而 §7 键盘顺序要求主按钮 → 取消 → 换一个账号；NSH View 无 `tabIndex`，当前按视觉层级渲染（换一个账号在按钮前）。如需严格键盘顺序，请确认是否调整视觉顺序。
 6. **预览 D1 缺 `gomate-native` 客户端**：preview API 的 authorize 返回 `invalid_client`；preview 联调需先在 preview D1 种入客户端（本任务未写 preview D1）。本地证据使用本地 D1 + 本地 API/Web Worker 完成。
 7. **Android Keystore**：`android-native-keyring-store` 依赖 `ndk_context::android_context()` 已初始化（NSH 运行时/宿主初始化），本机无 Android 设备，未做真机验证。
-8. **iOS 打包与真机签名**：本机无 Apple 开发者签名身份/描述文件，也没有连接真机，未完成免费个人 team 真机验证；签名 `.ipa` 需在有 Apple ID/Xcode 的环境按 `nsh package App.tsx --target ios --sign "Apple Development: …" --profile …` 执行。未签名的 iOS 打包本地已通过（见 §3）；CI arm64 macOS job 安装 rustfmt、设置并断言 `RUSTFMT` 环境变量、做 `cargo fmt --check`、安装 `aarch64-apple-ios` 目标并 smoke 打包未签名 iOS `.app`。NSH 固定 v0.10.1；若 0.10.1 在 CI 打包失败，按任务说明回退固定 v0.10.0（并把 `nsh.json` / `vendor/nsh-oauth2` 的 NSH 版本要求一并核对）。
+8. **iOS 打包与真机签名**：本机无 Apple 开发者签名身份/描述文件，也没有连接真机，未完成免费个人 team 真机验证；签名 `.ipa` 需在有 Apple ID/Xcode 的环境按 `nsh package App.tsx --target ios --sign "Apple Development: …" --profile …` 执行。未签名的 iOS 打包本地已通过（见 §3）；CI arm64 macOS job（`runs-on: macos-15`；`macos-14` 已被 GitHub 退役，首次 PR 运行时配置不受支持）安装 rustfmt、设置并断言 `RUSTFMT` 环境变量、做 `cargo fmt --check`、安装 `aarch64-apple-ios` 目标并 smoke 打包未签名 iOS `.app`。NSH 固定 v0.10.1；若 0.10.1 在 CI 打包失败，按任务说明回退固定 v0.10.0（并把 `nsh.json` / `vendor/nsh-oauth2` 的 NSH 版本要求一并核对）。
 
 ## 3. 验证结果
 

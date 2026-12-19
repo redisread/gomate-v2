@@ -60,9 +60,10 @@ jobs:
 
   native:
     name: native (macos-arm64)
-    # Public-repo arm64 macOS runner (free tier). The iOS host package is
-    # smoke-built unsigned; device signing uses a free personal team outside CI.
-    runs-on: macos-14
+    # Public-repo arm64 macOS runner (free tier; `macos-15` is arm64 and
+    # `macos-14` is retired). The iOS host package is smoke-built unsigned;
+    # device signing uses a free personal team outside CI.
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
