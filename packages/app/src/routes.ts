@@ -1,8 +1,14 @@
-/** Routes of the Phase 0 thin slice: activity detail and the email sign-in page. */
+/**
+ * Routes of the Phase 0 thin slice: activity detail, the email sign-in page
+ * and the native sign-in consent page (`docs/design-oauth-consent.md`).
+ */
+
+import { extractOAuthQuery } from "./oauth";
 
 export type Route =
   | { name: "activity"; id: string }
-  | { name: "login"; next: string }
+  | { name: "login"; next: string; oauthQuery: string | null }
+  | { name: "consent"; oauthQuery: string | null }
   | { name: "home" };
 
 const ACTIVITY_PATH = /^\/activities\/([^/]+)\/?$/;
@@ -26,7 +32,14 @@ export function routeToPath(route: Route): string {
     case "activity":
       return `/activities/${encodeURIComponent(route.id)}`;
     case "login":
+      if (route.oauthQuery !== null) {
+        return `/login?oauth_query=${encodeURIComponent(route.oauthQuery)}`;
+      }
       return `/login?next=${encodeURIComponent(route.next)}`;
+    case "consent":
+      return route.oauthQuery !== null
+        ? `/consent?oauth_query=${encodeURIComponent(route.oauthQuery)}`
+        : "/consent";
     case "home":
       return "/";
   }
@@ -51,8 +64,15 @@ export function parseRoute(url: string | null | undefined): Route | null {
   }
 
   if (parsed.pathname === "/login" || parsed.pathname === "/login/") {
+    const oauthQuery = extractOAuthQuery(parsed.pathname, parsed.searchParams, parsed.search);
+    if (oauthQuery !== null) return { name: "login", next: "/", oauthQuery };
     const next = safeNext(parsed.searchParams.get("next"));
-    return { name: "login", next };
+    return { name: "login", next, oauthQuery: null };
+  }
+
+  if (parsed.pathname === "/consent" || parsed.pathname === "/consent/") {
+    const oauthQuery = extractOAuthQuery(parsed.pathname, parsed.searchParams, parsed.search);
+    return { name: "consent", oauthQuery };
   }
 
   if (parsed.pathname === "/" || parsed.pathname === "") {

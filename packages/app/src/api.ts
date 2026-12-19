@@ -46,6 +46,87 @@ export async function signInWithEmail(email: string, password: string): Promise<
   });
 }
 
+export async function signUpWithEmail(email: string, password: string): Promise<void> {
+  await apiRequest<unknown>("/v1/auth/sign-up/email", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: { email, password, name: email.split("@")[0] || "GoMate" },
+  });
+}
+
+/** Better Auth session of the current Web cookie, or null when signed out. */
+export interface WebSession {
+  user: {
+    id: string;
+    email?: string | null;
+    name?: string | null;
+    nickname?: string | null;
+  };
+}
+
+export async function getWebSession(): Promise<WebSession | null> {
+  const { data } = await apiRequest<WebSession | null>("/v1/auth/get-session", {
+    origin: apiOrigin(),
+  });
+  return data && typeof data === "object" && data.user ? data : null;
+}
+
+/** Public fields of an OAuth client (Better Auth 1.7.31 `public-client`). */
+export interface PublicOAuthClient {
+  client_id?: string;
+  client_name?: string | null;
+}
+
+export async function getPublicOAuthClient(clientId: string): Promise<PublicOAuthClient> {
+  const { data } = await apiRequest<PublicOAuthClient>(
+    `/v1/auth/oauth2/public-client?client_id=${encodeURIComponent(clientId)}`,
+    { origin: apiOrigin() },
+  );
+  return data ?? {};
+}
+
+export interface ConsentResult {
+  redirect?: boolean;
+  url?: string;
+}
+
+/** Submits `/consent` to Better Auth; the signed `oauth_query` goes back verbatim. */
+export async function submitOAuthConsent(
+  accept: boolean,
+  oauthQuery: string,
+): Promise<ConsentResult> {
+  const { data } = await apiRequest<ConsentResult>("/v1/auth/oauth2/consent", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: { accept, oauth_query: oauthQuery },
+  });
+  return data ?? {};
+}
+
+export async function signOutWeb(): Promise<void> {
+  await apiRequest<unknown>("/v1/auth/sign-out", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: {},
+  });
+}
+
+/** Native hosts: current user with the opaque bearer token (contract §8). */
+export async function getMeWithToken(
+  apiBase: string,
+  accessToken: string,
+): Promise<{ id?: string; email?: string | null; nickname?: string | null } | null> {
+  try {
+    const { data } = await apiRequest<{ id?: string; email?: string | null; nickname?: string | null }>(
+      "/v1/me",
+      { origin: apiBase, accessToken },
+    );
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function joinActivity(id: string, planRevision: number): Promise<ActivityDetail> {
   const { data } = await apiRequest<ActivityDetail>(
     `/v1/activities/${encodeURIComponent(id)}/join`,

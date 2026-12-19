@@ -38,9 +38,10 @@ jobs:
 
       # `pnpm typecheck` and `pnpm test` invoke `nsh check` and `nsh test`
       # for @gomate/web (`apps/web`), alongside the other workspace packages.
+      # The native hosts need Rust and run in the `native` job on arm64 macOS.
 
       - name: Typecheck
-        run: pnpm typecheck
+        run: pnpm --filter '!@gomate/desktop' --filter '!@gomate/mobile' -r --if-present run typecheck
 
       - name: Lint
         run: pnpm lint
@@ -52,10 +53,70 @@ jobs:
         run: pnpm --filter @gomate/web run build
 
       - name: Test
-        run: pnpm test
+        run: pnpm --filter '!@gomate/desktop' --filter '!@gomate/mobile' -r --if-present run test
 
       - name: API build (dry-run)
         run: pnpm --filter @gomate/api run build
 
-      # NSH Web/native checks and preview deployment jobs are added by the
-      # remaining Phase 0 tasks (#7, #8).
+  native:
+    name: native (macos-arm64)
+    # Public-repo arm64 macOS runner (free tier; `macos-15` is arm64 and
+    # `macos-14` is retired). The iOS host package is smoke-built unsigned;
+    # device signing uses a free personal team outside CI.
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Rust targets and rustfmt
+        run: |
+          rustup default stable
+          rustup target add aarch64-apple-darwin aarch64-apple-ios
+          rustup component add rustfmt
+          RUSTFMT="$(command -v rustfmt)"
+          test -n "$RUSTFMT"
+          test -x "$RUSTFMT"
+          "$RUSTFMT" --version
+          echo "RUSTFMT=$RUSTFMT" >> "$GITHUB_ENV"
+
+      - name: Assert rustfmt environment
+        run: |
+          test -n "${RUSTFMT:-}"
+          test -x "$RUSTFMT"
+          "$RUSTFMT" --version
+
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path ext/gomate-native/Cargo.toml -- --check
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up NSH
+        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: v0.10.1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Keychain nshm tests (macOS keychain)
+        run: cargo test --manifest-path ext/gomate-native/Cargo.toml
+
+      - name: Check native hosts
+        run: |
+          pnpm --filter @gomate/desktop run check
+          pnpm --filter @gomate/mobile run check
+
+      - name: Test native hosts
+        run: |
+          pnpm --filter @gomate/desktop run test
+          pnpm --filter @gomate/mobile run test
+
+      - name: Smoke-package iOS host (unsigned)
+        run: pnpm --filter @gomate/mobile exec nsh package --target ios
+
+      # Preview deployment is separate from PR CI (`deploy:preview` in apps/web).
