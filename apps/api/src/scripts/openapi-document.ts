@@ -1,4 +1,5 @@
 import { createApp, OPENAPI_CONFIG } from "../http/app";
+import { STATIC_AUTH_PATHS, STATIC_AUTH_SCHEMAS } from "../http/openapi-auth";
 
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
@@ -17,6 +18,19 @@ export function buildOpenApiDocument() {
     openapi: OPENAPI_CONFIG.openapi,
     info: OPENAPI_CONFIG.info,
     servers: [...OPENAPI_CONFIG.servers],
-  });
-  return `${JSON.stringify(canonicalize(document), null, 2)}\n`;
+  }) as unknown as {
+    paths: Record<string, unknown>;
+    components?: { schemas?: Record<string, unknown> } & Record<string, unknown>;
+  };
+  // Auth routes are handled by Better Auth / oauth-provider outside the
+  // zod-openapi table, so their path entries are merged in statically.
+  const merged = {
+    ...document,
+    paths: { ...STATIC_AUTH_PATHS, ...document.paths },
+    components: {
+      ...document.components,
+      schemas: { ...STATIC_AUTH_SCHEMAS, ...document.components?.schemas },
+    },
+  };
+  return `${JSON.stringify(canonicalize(merged), null, 2)}\n`;
 }

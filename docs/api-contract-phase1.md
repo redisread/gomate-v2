@@ -54,7 +54,7 @@
 | 通用 | `forbidden` | 403 | 已登录但无此资源操作权（如非发起人确认） |
 | 通用 | `origin_not_allowed` | 403 | 依赖 Cookie 的 Web 写请求 Origin 缺失或不符（OAuth token/revoke 豁免） |
 | 通用 | `not_found` | 404 | 资源不存在，或私有资源对当前用户不可见（不泄露存在性） |
-| 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒）。Phase 0 用 Better Auth 内存计数（尽力而为）；**Phase 1 上线前**登录/注册/首问节流须改为 D1 计数或 Cloudflare 规则，跨 isolate 生效 |
+| 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒）。登录/注册/发送验证邮件/请求重置密码由 D1 计数表 `request_throttle` 跨 isolate 计数：登录 5/分、注册 3/分（均为 IP + 邮箱双维度），发送验证邮件 5/分、请求重置密码 3/分（IP + 邮箱）；首问（`ask-host`）按发送者 5 条/10 分钟复用同一 helper（Phase 1 路由接入）；其余路由保留 Better Auth 内存限流兜底 |
 | 通用 | `internal_error` | 500 | 未预期错误 |
 | 地点 | `city_not_open` | 404 | `city_id` 未知、非市级或未开放 |
 | 认证 | `invalid_credentials` | 400 | 邮箱或密码不正确（登录失败合并为一句，不区分邮箱错还是密码错） |
@@ -129,7 +129,7 @@
 
 ## 1. 身份与账号
 
-Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字段遵循其 v1 约定；OpenAPI 快照中按实际 path 登记；错误经适配层归一为 §0.3 格式）。
+Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字段遵循其 v1 约定；OpenAPI 快照中按实际 path 登记，`/v1/auth/*`、`/v1/auth/oauth2/*` 与发现文档以静态 path entries 合入快照并由 CI `openapi:check` 校验；错误经适配层归一为 §0.3 格式）。
 
 | 方法 路径 | 说明 |
 |---|---|
