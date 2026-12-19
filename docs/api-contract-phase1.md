@@ -581,8 +581,8 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 ## 9. 待定与后续修订
 
-1. **邮箱验证/重置链接落地**：Better Auth 邮件链接到 Web 页面的具体 query 参数，由 #6 验证后补进快照。
+1. **邮箱验证/重置链接落地**（已定稿）：邮件链接统一指向 `<APP_URL>` 下 Web 页。验证：`GET <APP_URL>/verify-email?token=<token>`，页面调用 `GET /v1/auth/verify-email?token=<token>`（不传 `callbackURL`；成功 200 并将 `email_verified` 置 1；同一有效 token 在 1 小时内重复访问仍成功且不改状态；无效/过期 401 `unauthenticated`）。重置：`GET <APP_URL>/reset-password?token=<token>`，页面提交 `POST /v1/auth/reset-password`，体 `{ token, newPassword }`；token 1 小时过期，首次成功即消费，重放/过期 400 `validation_failed`。各环境 `APP_URL` 必须指向对应 Web origin；`requireEmailVerification` 保持 `false`；无发信密钥时接口行为不变、不抛错。
 2. **头像上传 / 地点图片上传**：R2 上传与媒体 URL 规则 Phase 1 先留 `avatar_url`、`images` 字段；上传接口 Phase 2。
 3. **举报处理后台**：`message_report` 管理接口 Phase 2。
-4. **邮件发信 adapter 与 Cron 提醒档**：内部实现，不属公开契约；提醒档配置待邮件服务验证后定。
+4. **邮件发信 adapter 与 Cron 提醒档**（已定稿，内部实现，不属公开契约）：Resend 免费额度 + 可替换 adapter（`RESEND_API_KEY`；`MAIL_FROM` 默认 `GoMate <no-reply@gomate.live>`）。API Worker Cron `*/5 * * * *` 生成 `unformed` 与 `host_confirm_reminder`，并按租约领取投递（可重试失败退避重试、上限 6 次、提供方幂等键去重；无密钥时不领取、保持 `pending`）。发起人确认提醒默认 24h、2h 两档（窗口 `(2h,24h]` 与 `(0,2h]`），可用环境变量 `CONFIRM_REMINDER_STAGES`（逗号分隔小时，按升序形成窗口）配置。
 5. **约束常数**（标题/描述/容量/正文上限、节流阈值）：本文给的数字为 Phase 1 默认值，实现集中在校验 schema，改动同步修订本文。
