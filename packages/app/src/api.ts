@@ -1,8 +1,16 @@
-/** Use-case calls of the Phase 0 thin slice; all go through `@gomate/api-client`. */
+/** Use-case calls of the Phase 1 Web app; all go through `@gomate/api-client`. */
 
 import { host, UrlScheme } from "nsh";
 import { apiRequest } from "@gomate/api-client";
-import type { ActivityDetail } from "./types";
+import type {
+  ActivityDetail,
+  ActivityMember,
+  ActivityPublic,
+  City,
+  LocationPublic,
+  Paged,
+  Tag,
+} from "./types";
 
 /**
  * The Web host serves the app and `/v1` from one origin: the page's own.
@@ -31,6 +39,83 @@ function apiOrigin(): string {
   return "";
 }
 
+/** Public link of an activity, used by the share dialog (§3.4). */
+export function activityShareUrl(id: string): string {
+  return `${apiOrigin()}/activities/${encodeURIComponent(id)}`;
+}
+
+function withQuery(path: string, params: Record<string, string | null | undefined>): string {
+  const query: string[] = [];
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value.length === 0) continue;
+    query.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
+  }
+  return query.length === 0 ? path : `${path}?${query.join("&")}`;
+}
+
+export async function getCities(): Promise<City[]> {
+  const { data } = await apiRequest<{ items?: City[] }>("/v1/cities", { origin: apiOrigin() });
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
+export async function getTags(): Promise<Tag[]> {
+  const { data } = await apiRequest<{ items?: Tag[] }>("/v1/tags", { origin: apiOrigin() });
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
+export interface ActivityListParams {
+  cityId?: string | null;
+  locationId?: string | null;
+  type?: string | null;
+  tagIds?: string[];
+  cursor?: string | null;
+  limit?: number;
+}
+
+export async function listActivities(params: ActivityListParams): Promise<Paged<ActivityPublic>> {
+  const path = withQuery("/v1/activities", {
+    city_id: params.cityId ?? null,
+    location_id: params.locationId ?? null,
+    type: params.type ?? null,
+    tag_ids: params.tagIds && params.tagIds.length > 0 ? params.tagIds.join(",") : null,
+    cursor: params.cursor ?? null,
+    limit: params.limit !== undefined ? String(params.limit) : null,
+  });
+  const { data } = await apiRequest<Paged<ActivityPublic>>(path, { origin: apiOrigin() });
+  return {
+    items: Array.isArray(data?.items) ? data.items : [],
+    next_cursor: typeof data?.next_cursor === "string" && data.next_cursor.length > 0 ? data.next_cursor : null,
+  };
+}
+
+export interface LocationListParams {
+  cityId: string;
+  tagIds?: string[];
+  cursor?: string | null;
+  limit?: number;
+}
+
+export async function listLocations(params: LocationListParams): Promise<Paged<LocationPublic>> {
+  const path = withQuery("/v1/locations", {
+    city_id: params.cityId,
+    tag_ids: params.tagIds && params.tagIds.length > 0 ? params.tagIds.join(",") : null,
+    cursor: params.cursor ?? null,
+    limit: params.limit !== undefined ? String(params.limit) : null,
+  });
+  const { data } = await apiRequest<Paged<LocationPublic>>(path, { origin: apiOrigin() });
+  return {
+    items: Array.isArray(data?.items) ? data.items : [],
+    next_cursor: typeof data?.next_cursor === "string" && data.next_cursor.length > 0 ? data.next_cursor : null,
+  };
+}
+
+export async function getLocation(id: string): Promise<LocationPublic> {
+  const { data } = await apiRequest<LocationPublic>(`/v1/locations/${encodeURIComponent(id)}`, {
+    origin: apiOrigin(),
+  });
+  return data;
+}
+
 export async function getActivity(id: string): Promise<ActivityDetail> {
   const { data } = await apiRequest<ActivityDetail>(`/v1/activities/${encodeURIComponent(id)}`, {
     origin: apiOrigin(),
@@ -38,20 +123,42 @@ export async function getActivity(id: string): Promise<ActivityDetail> {
   return data;
 }
 
-export async function signInWithEmail(email: string, password: string): Promise<void> {
-  await apiRequest<unknown>("/v1/auth/sign-in/email", {
+export async function getActivityMembers(id: string): Promise<ActivityMember[]> {
+  const { data } = await apiRequest<{ items?: ActivityMember[] }>(
+    `/v1/activities/${encodeURIComponent(id)}/members`,
+    { origin: apiOrigin() },
+  );
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
+export interface AuthUser {
+  id?: string;
+  email?: string | null;
+  name?: string | null;
+  nickname?: string | null;
+}
+
+export interface AuthResult {
+  user?: AuthUser | null;
+  token?: string | null;
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<AuthResult> {
+  const { data } = await apiRequest<AuthResult>("/v1/auth/sign-in/email", {
     origin: apiOrigin(),
     method: "POST",
     body: { email, password },
   });
+  return data && typeof data === "object" ? data : {};
 }
 
-export async function signUpWithEmail(email: string, password: string): Promise<void> {
-  await apiRequest<unknown>("/v1/auth/sign-up/email", {
+export async function signUpWithEmail(email: string, password: string): Promise<AuthResult> {
+  const { data } = await apiRequest<AuthResult>("/v1/auth/sign-up/email", {
     origin: apiOrigin(),
     method: "POST",
     body: { email, password, name: email.split("@")[0] || "GoMate" },
   });
+  return data && typeof data === "object" ? data : {};
 }
 
 /** Better Auth session of the current Web cookie, or null when signed out. */
@@ -137,4 +244,39 @@ export async function joinActivity(id: string, planRevision: number): Promise<Ac
     },
   );
   return data;
+}
+
+export async function leaveActivity(id: string): Promise<ActivityDetail> {
+  const { data } = await apiRequest<ActivityDetail>(
+    `/v1/activities/${encodeURIComponent(id)}/leave`,
+    { origin: apiOrigin(), method: "POST", body: {} },
+  );
+  return data;
+}
+
+export async function confirmActivity(id: string, planRevision: number): Promise<ActivityDetail> {
+  const { data } = await apiRequest<ActivityDetail>(
+    `/v1/activities/${encodeURIComponent(id)}/confirm`,
+    { origin: apiOrigin(), method: "POST", body: { plan_revision: planRevision } },
+  );
+  return data;
+}
+
+export async function cancelActivity(id: string): Promise<ActivityDetail> {
+  const { data } = await apiRequest<ActivityDetail>(
+    `/v1/activities/${encodeURIComponent(id)}/cancel`,
+    { origin: apiOrigin(), method: "POST", body: {} },
+  );
+  return data;
+}
+
+export async function removeActivityMember(
+  id: string,
+  userId: string,
+): Promise<{ removed: boolean; user_id: string }> {
+  const { data } = await apiRequest<{ removed?: boolean; user_id?: string }>(
+    `/v1/activities/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}/remove`,
+    { origin: apiOrigin(), method: "POST", body: {} },
+  );
+  return { removed: data?.removed === true, user_id: data?.user_id ?? userId };
 }

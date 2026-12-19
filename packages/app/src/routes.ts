@@ -1,17 +1,26 @@
 /**
- * Routes of the Phase 0 thin slice: activity detail, the email sign-in page
- * and the native sign-in consent page (`docs/design-oauth-consent.md`).
+ * App routes: the navigation shell's pages (discover, places, trips, messages,
+ * me), the activity detail page, and the email sign-in / native consent pages
+ * (`docs/design-oauth-consent.md`).
  */
 
 import { extractOAuthQuery } from "./oauth";
 
 export type Route =
+  | { name: "discover"; cityId: string | null; type: string | null; tagIds: string[] }
+  | { name: "places"; cityId: string | null }
+  | { name: "place"; id: string }
   | { name: "activity"; id: string }
+  | { name: "trips" }
+  | { name: "messages" }
+  | { name: "me" }
   | { name: "login"; next: string; oauthQuery: string | null }
-  | { name: "consent"; oauthQuery: string | null }
-  | { name: "home" };
+  | { name: "consent"; oauthQuery: string | null };
+
+export const DEFAULT_ROUTE: Route = { name: "discover", cityId: null, type: null, tagIds: [] };
 
 const ACTIVITY_PATH = /^\/activities\/([^/]+)\/?$/;
+const PLACE_PATH = /^\/places\/([^/]+)\/?$/;
 
 function decodeSegment(segment: string): string {
   try {
@@ -21,16 +30,66 @@ function decodeSegment(segment: string): string {
   }
 }
 
-/** Only app-relative paths are accepted as a post-login destination. */
+function isIdentityPath(value: string): boolean {
+  let path = value;
+  try {
+    path = new URL(value, "https://gomate.local").pathname;
+  } catch {
+    return true;
+  }
+  return /^\/(login|consent)(\/|$)/.test(path);
+}
+
+/** Only app-relative, in-app paths are accepted as a post-login destination. */
 function safeNext(value: string | null): string {
-  if (value === null || !value.startsWith("/") || value.startsWith("//")) return "/";
+  if (value === null || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
+    return "/";
+  }
+  if (isIdentityPath(value)) return "/";
   return value;
+}
+
+function queryString(params: [string, string | null][]): string {
+  const parts: string[] = [];
+  for (const [key, value] of params) {
+    if (value === null || value.length === 0) continue;
+    parts.push(`${key}=${encodeURIComponent(value)}`);
+  }
+  return parts.length === 0 ? "" : `?${parts.join("&")}`;
+}
+
+function splitList(value: string | null): string[] {
+  if (value === null) return [];
+  const unique: string[] = [];
+  for (const raw of value.split(",")) {
+    const item = raw.trim();
+    if (item.length > 0 && !unique.includes(item)) unique.push(item);
+  }
+  return unique;
 }
 
 export function routeToPath(route: Route): string {
   switch (route.name) {
+    case "discover": {
+      const query = queryString([
+        ["city_id", route.cityId],
+        ["type", route.type],
+        ["tag_ids", route.tagIds.length > 0 ? route.tagIds.join(",") : null],
+      ]);
+      return query.length > 0 ? `/discover${query}` : "/";
+    }
+    case "places":
+      return `/places${queryString([["city_id", route.cityId]])}`;
+    case "place":
+      return `/places/${encodeURIComponent(route.id)}`;
     case "activity":
       return `/activities/${encodeURIComponent(route.id)}`;
+    case "trips":
+      return "/trips";
+    case "messages":
+      return "/messages";
+    case "me":
+      return "/me";
     case "login":
       if (route.oauthQuery !== null) {
         return `/login?oauth_query=${encodeURIComponent(route.oauthQuery)}`;
@@ -40,14 +99,12 @@ export function routeToPath(route: Route): string {
       return route.oauthQuery !== null
         ? `/consent?oauth_query=${encodeURIComponent(route.oauthQuery)}`
         : "/consent";
-    case "home":
-      return "/";
   }
 }
 
 /**
  * Parses an address the app was opened at or navigated to. Returns `null`
- * for addresses outside the thin slice so callers can keep the home screen.
+ * for addresses outside the app's pages so callers can fall back to discover.
  */
 export function parseRoute(url: string | null | undefined): Route | null {
   if (!url) return null;
@@ -58,9 +115,14 @@ export function parseRoute(url: string | null | undefined): Route | null {
     return null;
   }
 
-  const match = ACTIVITY_PATH.exec(parsed.pathname);
-  if (match && match[1]) {
-    return { name: "activity", id: decodeSegment(match[1]) };
+  const activityMatch = ACTIVITY_PATH.exec(parsed.pathname);
+  if (activityMatch && activityMatch[1] && activityMatch[1] !== "new") {
+    return { name: "activity", id: decodeSegment(activityMatch[1]) };
+  }
+
+  const placeMatch = PLACE_PATH.exec(parsed.pathname);
+  if (placeMatch && placeMatch[1]) {
+    return { name: "place", id: decodeSegment(placeMatch[1]) };
   }
 
   if (parsed.pathname === "/login" || parsed.pathname === "/login/") {
@@ -75,9 +137,25 @@ export function parseRoute(url: string | null | undefined): Route | null {
     return { name: "consent", oauthQuery };
   }
 
-  if (parsed.pathname === "/" || parsed.pathname === "") {
-    return { name: "home" };
+  if (parsed.pathname === "/" || parsed.pathname === "" || parsed.pathname === "/discover" || parsed.pathname === "/discover/") {
+    const cityId = parsed.searchParams.get("city_id");
+    const type = parsed.searchParams.get("type");
+    return {
+      name: "discover",
+      cityId: cityId && cityId.length > 0 ? cityId : null,
+      type: type && type.length > 0 ? type : null,
+      tagIds: splitList(parsed.searchParams.get("tag_ids")),
+    };
   }
+
+  if (parsed.pathname === "/places" || parsed.pathname === "/places/") {
+    const cityId = parsed.searchParams.get("city_id");
+    return { name: "places", cityId: cityId && cityId.length > 0 ? cityId : null };
+  }
+
+  if (parsed.pathname === "/trips" || parsed.pathname === "/trips/") return { name: "trips" };
+  if (parsed.pathname === "/messages" || parsed.pathname === "/messages/") return { name: "messages" };
+  if (parsed.pathname === "/me" || parsed.pathname === "/me/") return { name: "me" };
 
   return null;
 }
