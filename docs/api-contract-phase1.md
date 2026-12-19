@@ -68,7 +68,7 @@
 | 活动 | `recruitment_closed` | 409 | 招募已关闭（已确认或已取消） |
 | 活动 | `activity_started` | 409 | 加入/确认时活动已到开始时刻（`unformed`/`in_progress`/`ended`） |
 | 活动 | `activity_cancelled` | 409 | 活动已取消 |
-| 活动 | `activity_terminal` | 409 | 已进入终态（`cancelled`/`unformed`/`ended`）的写操作（编辑/退出/取消/移除/公告/群消息）；取消时已取消返回 200 幂等，不适用本码 |
+| 活动 | `activity_terminal` | 409 | 已进入终态（`cancelled`/`unformed`/`ended`）的活动写操作（编辑/退出/取消/移除）；取消时已取消返回 200 幂等，不适用本码。终态群内的消息/公告写操作返回 `group_read_only`（见 §4） |
 | 活动 | `activity_locked` | 409 | 编辑：已确认/进行中不可直接编辑；或待确认但已有普通成员记录（含已退出）时改关键安排 |
 | 活动 | `capacity_below_going` | 409 | 容量小于当前参加人数 |
 | 活动 | `host_cannot_join` | 409 | 发起人不能加入自己的活动 |
