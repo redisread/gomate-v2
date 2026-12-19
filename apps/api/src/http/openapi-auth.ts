@@ -183,7 +183,8 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
   },
   "/v1/auth/send-verification-email": {
     post: {
-      description: "Send an email-verification link (lands on Web `/verify-email`).",
+      description:
+        "Send an email-verification link. The email opens `<APP_URL>/verify-email?token=<token>`; the Web page calls `GET /v1/auth/verify-email?token=<token>`. The token expires in 1 hour; a verified address is not changed again.",
       requestBody: jsonRequest({
         type: "object",
         required: ["email"],
@@ -204,7 +205,8 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
   },
   "/v1/auth/verify-email": {
     get: {
-      description: "Verify an email address using the token from the verification link.",
+      description:
+        "Verify an email address using the token from the verification link. Returns `{ status: true }` and marks the address verified once; repeated access with a still-valid token (1 hour expiry) also succeeds without changing the address. Invalid or expired tokens return 401; when `callbackURL` is supplied the endpoint redirects instead (302 to `callbackURL`, with `?error=` on failure).",
       parameters: [
         { name: "token", in: "query", required: true, schema: { type: "string" } },
         { name: "callbackURL", in: "query", required: false, schema: { type: "string" } },
@@ -216,13 +218,14 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
         ),
         302: { description: "Redirected to `callbackURL` after verification" },
         400: problemResponse("Validation failed"),
+        401: problemResponse("Invalid or expired verification token"),
       },
     },
   },
   "/v1/auth/request-password-reset": {
     post: {
       description:
-        "Request a password-reset link. Returns the same success response whether the email exists or not.",
+        "Request a password-reset link. Returns the same success response whether the email exists or not. The email opens `<APP_URL>/reset-password?token=<token>`; the Web page submits `POST /v1/auth/reset-password` with `{ token, newPassword }`. The token expires after 1 hour and is consumed on first successful reset.",
       requestBody: jsonRequest({
         type: "object",
         required: ["email"],
@@ -243,7 +246,8 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
   },
   "/v1/auth/reset-password": {
     post: {
-      description: "Set a new password using the reset token.",
+      description:
+        "Set a new password using the one-time reset token from the email link (1 hour expiry). Replays or expired tokens return 400.",
       requestBody: jsonRequest({
         type: "object",
         required: ["newPassword", "token"],

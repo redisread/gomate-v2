@@ -4,6 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/d1";
 import { authSchema } from "./db/auth-schema";
 import type { Env } from "./env";
+import { sendIdentityEmail, type MailAdapter } from "./mail";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const SESSION_UPDATE_AGE_SECONDS = 60 * 60 * 24;
@@ -15,7 +16,7 @@ const SESSION_UPDATE_AGE_SECONDS = 60 * 60 * 24;
  * every cookie, redirect and OAuth metadata URL is same-origin with the Web
  * entry. The public API entry never mounts these routes (contract §0.1/§8).
  */
-export function createAuth(env: Env) {
+export function createAuth(env: Env, mailAdapter?: MailAdapter | null) {
   const appOrigin = new URL(env.APP_URL).origin;
   const secure = appOrigin.startsWith("https://");
   const db = drizzle(env.DB, { schema: authSchema });
@@ -41,9 +42,12 @@ export function createAuth(env: Env) {
       minPasswordLength: 8,
       maxPasswordLength: 128,
       requireEmailVerification: false,
-      sendResetPassword: async () => {
-        // Password-reset delivery is wired to the replaceable email adapter in
-        // a later task; Phase 0 keeps the endpoint side-effect free.
+      sendResetPassword: async ({ user, token }) => {
+        await sendIdentityEmail(
+          env,
+          { kind: "reset_password", to: user.email, token },
+          mailAdapter,
+        );
       },
     },
     emailVerification: {
@@ -51,8 +55,12 @@ export function createAuth(env: Env) {
       sendOnSignIn: false,
       autoSignInAfterVerification: false,
       expiresIn: 60 * 60,
-      sendVerificationEmail: async () => {
-        // Verification email delivery uses the same adapter seam (Phase 1).
+      sendVerificationEmail: async ({ user, token }) => {
+        await sendIdentityEmail(
+          env,
+          { kind: "verify_email", to: user.email, token },
+          mailAdapter,
+        );
       },
     },
     user: {

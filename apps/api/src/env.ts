@@ -11,6 +11,12 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   /** Deployment label: production | preview | test. */
   ENVIRONMENT?: string;
+  /** Resend API key; optional so local/test/identity flows degrade cleanly. */
+  RESEND_API_KEY?: string;
+  /** Envelope sender; defaults to GoMate <no-reply@gomate.live>. */
+  MAIL_FROM?: string;
+  /** Comma-separated host-confirm reminder hours (default "24,2"). */
+  CONFIRM_REMINDER_STAGES?: string;
 }
 
 export interface AppVariables {

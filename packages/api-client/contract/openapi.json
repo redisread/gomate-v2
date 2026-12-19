@@ -889,6 +889,124 @@
         ],
         "type": "object"
       },
+      "Notice": {
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/NoticeActivity"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "facts": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "confirmed",
+              "cancelled",
+              "unformed",
+              "host_confirm_reminder",
+              "member_removed"
+            ],
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "activity",
+          "occurred_at",
+          "created_at",
+          "read_at",
+          "facts"
+        ],
+        "type": "object"
+      },
+      "NoticeActivity": {
+        "properties": {
+          "ends_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "primary_location_name": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "starts_at",
+          "ends_at",
+          "timezone",
+          "primary_location_name"
+        ],
+        "type": "object"
+      },
+      "NoticeReadAllResult": {
+        "properties": {
+          "updated": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "type": "object"
+      },
+      "NoticeReadResult": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "read_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "read_at"
+        ],
+        "type": "object"
+      },
       "OAuthError": {
         "additionalProperties": true,
         "description": "RFC 6749 §5.2 OAuth error body (not Problem Details).",
@@ -2331,7 +2449,7 @@
     },
     "/v1/auth/request-password-reset": {
       "post": {
-        "description": "Request a password-reset link. Returns the same success response whether the email exists or not.",
+        "description": "Request a password-reset link. Returns the same success response whether the email exists or not. The email opens `<APP_URL>/reset-password?token=<token>`; the Web page submits `POST /v1/auth/reset-password` with `{ token, newPassword }`. The token expires after 1 hour and is consumed on first successful reset.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2405,7 +2523,7 @@
     },
     "/v1/auth/reset-password": {
       "post": {
-        "description": "Set a new password using the reset token.",
+        "description": "Set a new password using the one-time reset token from the email link (1 hour expiry). Replays or expired tokens return 400.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2462,7 +2580,7 @@
     },
     "/v1/auth/send-verification-email": {
       "post": {
-        "description": "Send an email-verification link (lands on Web `/verify-email`).",
+        "description": "Send an email-verification link. The email opens `<APP_URL>/verify-email?token=<token>`; the Web page calls `GET /v1/auth/verify-email?token=<token>`. The token expires in 1 hour; a verified address is not changed again.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2736,7 +2854,7 @@
     },
     "/v1/auth/verify-email": {
       "get": {
-        "description": "Verify an email address using the token from the verification link.",
+        "description": "Verify an email address using the token from the verification link. Returns `{ status: true }` and marks the address verified once; repeated access with a still-valid token (1 hour expiry) also succeeds without changing the address. Invalid or expired tokens return 401; when `callbackURL` is supplied the endpoint redirects instead (302 to `callbackURL`, with `?error=` on failure).",
         "parameters": [
           {
             "in": "query",
@@ -2784,6 +2902,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid or expired verification token"
           }
         }
       }
@@ -3896,6 +4024,205 @@
               }
             },
             "description": "Message not readable"
+          }
+        }
+      }
+    },
+    "/v1/notices": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/Notice"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unread_count": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor",
+                    "unread_count"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Notices for the current user"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/v1/notices/read-all": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeReadAllResult"
+                }
+              }
+            },
+            "description": "Updated unread notices"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/v1/notices/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notice"
+                }
+              }
+            },
+            "description": "Notice detail"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/v1/notices/{id}/read": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeReadResult"
+                }
+              }
+            },
+            "description": "Updated read state"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not found"
           }
         }
       }

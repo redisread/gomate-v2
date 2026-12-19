@@ -1,4 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { runCron } from "./cron";
 import type { Env } from "./env";
 import { createApp } from "./http/app";
 
@@ -12,6 +13,12 @@ const webApp = createApp("web");
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return publicApp.fetch(request, env, ctx);
+  },
+  async scheduled(event: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    const summary = await runCron(env, event.scheduledTime ?? Date.now());
+    if (summary.errors.length > 0) {
+      console.error(`cron_summary ${summary.errors.join(",")}`);
+    }
   },
 } satisfies ExportedHandler<Env>;
 
