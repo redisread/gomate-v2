@@ -69,6 +69,7 @@ describe("Resend adapter boundary", () => {
     const headers = requests[0]!.init.headers as Record<string, string>;
     expect(headers.authorization).toBe("Bearer re_test_key");
     expect(headers["idempotency-key"]).toBe("notice:event:user");
+    expect(requests[0]!.init.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(String(requests[0]!.init.body))).toEqual({
       from: DEFAULT_MAIL_FROM,
       to: ["person@example.com"],
@@ -112,8 +113,8 @@ describe("identity email builder and degradation", () => {
     });
     expect(verify.subject).toBe("验证你的 GoMate 邮箱");
     expect(verify.link).toBe(`${APP_ORIGIN}/verify-email?token=v-token`);
-    expect(verify.text).toContain("1 小时");
-    expect(verify.text).toContain("仅可使用一次");
+    expect(verify.text).toContain("链接 1 小时内有效。如非本人操作，请忽略这封邮件。");
+    expect(verify.text).not.toContain("仅可使用一次");
     expect(verify.html).toContain(`href="${APP_ORIGIN}/verify-email?token=v-token"`);
     expect(verify.html).toContain("验证邮箱");
     expect(verify.idempotencyKey).toMatch(/^identity:verify_email:[0-9a-f]{64}$/u);
@@ -126,6 +127,7 @@ describe("identity email builder and degradation", () => {
     expect(reset.subject).toBe("重置你的 GoMate 密码");
     expect(reset.link).toBe(`${APP_ORIGIN}/reset-password?token=r-token`);
     expect(reset.text).toContain(`${APP_ORIGIN}/reset-password?token=r-token`);
+    expect(reset.text).toContain("链接 1 小时内有效，仅可使用一次。如非本人操作，请忽略这封邮件。");
     expect(reset.html).toContain("重置密码");
     expect(reset.idempotencyKey).toMatch(/^identity:reset_password:[0-9a-f]{64}$/u);
     const repeat = await buildIdentityEmail(testEnv, {

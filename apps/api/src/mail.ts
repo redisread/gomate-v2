@@ -42,6 +42,7 @@ export function createResendAdapter(
             "content-type": "application/json",
             "idempotency-key": message.idempotencyKey,
           },
+          signal: AbortSignal.timeout(10_000),
           body: JSON.stringify({
             from: message.from,
             to: [message.to],
@@ -123,15 +124,15 @@ export async function buildIdentityEmail(
     input.kind === "verify_email"
       ? "你好，请打开以下链接验证你的 GoMate 邮箱："
       : "你好，请打开以下链接重置你的 GoMate 密码：";
-  const lines = [
-    intro,
-    link,
-    "链接 1 小时内有效，仅可使用一次。如非本人操作，请忽略这封邮件。",
-  ];
+  const disclaimer =
+    input.kind === "verify_email"
+      ? "链接 1 小时内有效。如非本人操作，请忽略这封邮件。"
+      : "链接 1 小时内有效，仅可使用一次。如非本人操作，请忽略这封邮件。";
+  const lines = [intro, link, disclaimer];
   return {
     subject,
     text: lines.join("\n"),
-    html: renderHtmlParagraphs([intro, "链接 1 小时内有效，仅可使用一次。如非本人操作，请忽略这封邮件。"], {
+    html: renderHtmlParagraphs([intro, disclaimer], {
       href: link,
       label: input.kind === "verify_email" ? "验证邮箱" : "重置密码",
     }),
