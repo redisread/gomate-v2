@@ -54,11 +54,11 @@
 | 通用 | `forbidden` | 403 | 已登录但无此资源操作权（如非发起人确认） |
 | 通用 | `origin_not_allowed` | 403 | 依赖 Cookie 的 Web 写请求 Origin 缺失或不符（OAuth token/revoke 豁免） |
 | 通用 | `not_found` | 404 | 资源不存在，或私有资源对当前用户不可见（不泄露存在性） |
-| 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒） |
+| 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒）。Phase 0 用 Better Auth 内存计数（尽力而为）；**Phase 1 上线前**登录/注册/首问节流须改为 D1 计数或 Cloudflare 规则，跨 isolate 生效 |
 | 通用 | `internal_error` | 500 | 未预期错误 |
 | 地点 | `city_not_open` | 404 | `city_id` 未知、非市级或未开放 |
 | 认证 | `invalid_credentials` | 400 | 邮箱或密码不正确（登录失败合并为一句，不区分邮箱错还是密码错） |
-| 认证 | `email_taken` | 409 | 注册邮箱已存在（#6 验证 Better Auth 行为后定稿；若不希望泄露可并入 `validation_failed`） |
+| 认证 | `email_taken` | 409 | 注册邮箱已存在（#6 实测定稿） |
 | 发布 | `request_key_conflict` | 409 | 同发起人同 `request_key`，内容摘要不同 |
 | 发布 | `location_not_available` | 409 | 主地点未发布、已下架或城市未开放 |
 | 发布 | `invalid_schedule` | 400 | `ends_at <= starts_at` 或 `starts_at` 已过去 |
@@ -572,6 +572,12 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 - 部署要点（#6/#7 验收）：`baseURL` 为应用域；Service Binding 原样转发 `Request` 并 `redirect: "manual"`；不跨域 Cookie（host-only，`HttpOnly; Secure; SameSite=Lax`）；`trustedOrigins` 由 baseURL 覆盖，不开 `crossSubDomainCookies`。
 - nsh-oauth2 使用仓库内 `vendor/nsh-oauth2/`（Apache-2.0，仅 Cargo.toml 升 NSH 0.10，上游 0.4.0 发布后切回正式版）。
 - 本节中 Better Auth 插件的行为（opaque token 存储与校验、7 张增量表、refresh 轮换、无 `openid` 时 `userinfo` 行为）以 #6 在 preview 实测为准；实测与本节不符时先改本节再改实现。
+- #6 实测确认的行为（2026-12-19，已写入契约）：
+  - `GET /v1/auth/oauth2/userinfo` 在未请求 `openid` 时返回 400 `{"error":"invalid_scope"}`；客户端不使用 userinfo，用户资料走业务 `/v1/me`。
+  - PKCE 错 `code_verifier` → 400 `invalid_grant` 且不消耗授权码；成功兑换后授权码一次性（重复兑换 → 400 `invalid_grant`）。
+  - refresh token 重放 → 400 `invalid_grant`，并撤销整族（含新签发的 access/refresh）。
+  - authorize 阶段未知 client 或 `redirect_uri` 不符属浏览器导航错误：302 到 `/v1/auth/error?error=invalid_client|invalid_redirect`（非 RFC JSON）；`token`/`revoke` 错误为 RFC 6749 §5.2。`token` 必须 `application/x-www-form-urlencoded`（非 form 时插件返回 415；Phase 1 可在入口归一为 400 `invalid_request`）。
+  - 账号路由（`/v1/auth/*`，非 `oauth2/*`）的 Better Auth 错误由适配层归一为 Problem Details（`email_taken` 409、`invalid_credentials` 400、`account_inactive` 403、`rate_limited` 429 + `Retry-After`、`validation_failed` 400 等）。
 
 ## 9. 待定与后续修订
 
