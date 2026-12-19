@@ -1,10 +1,17 @@
 import type { Env } from "../env";
 import { ApiError } from "../http/problem";
-import type { ActivityDetailSchema, ActivityPublicSchema } from "../http/schemas";
+import type {
+  ActivityDetailSchema,
+  ActivityMemberSchema,
+  ActivityPublicSchema,
+  RemoveMemberResultSchema,
+} from "../http/schemas";
 import type { z } from "@hono/zod-openapi";
 
 type ActivityPublic = z.infer<typeof ActivityPublicSchema>;
 type ActivityDetail = z.infer<typeof ActivityDetailSchema>;
+type ActivityMember = z.infer<typeof ActivityMemberSchema>;
+type RemoveMemberResult = z.infer<typeof RemoveMemberResultSchema>;
 type Lifecycle = ActivityDetail["lifecycle"];
 
 interface ActivityRow {
@@ -25,15 +32,33 @@ interface ActivityRow {
   plan_revision: number;
   created_at: number;
   updated_at: number;
-  location_region_id: string;
   location_name: string;
   location_address: string | null;
+  location_images: string;
   host_nickname: string | null;
   host_image: string | null;
 }
 
+const ACTIVITY_SELECT = `SELECT a.id, a.host_user_id, a.primary_location_id, a.is_multi_stop, a.type, a.title,
+            a.description, a.starts_at, a.ends_at, a.timezone, a.capacity, a.recruitment_open,
+            a.confirmed_at, a.cancelled_at, a.plan_revision, a.created_at, a.updated_at,
+            l.name AS location_name, l.address AS location_address, l.images AS location_images,
+            u.nickname AS host_nickname, u.image AS host_image
+       FROM activity a
+       JOIN location l ON l.id = a.primary_location_id
+       JOIN users u ON u.id = a.host_user_id`;
+
 export function iso(ms: number | null): string | null {
   return ms == null ? null : new Date(ms).toISOString();
+}
+
+function parseStringArray(json: string): string[] {
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 export function computeLifecycle(
@@ -54,19 +79,7 @@ function isTerminal(lifecycle: Lifecycle): boolean {
 }
 
 async function getActivityRow(env: Env, id: string): Promise<ActivityRow | null> {
-  return env.DB.prepare(
-    `SELECT a.id, a.host_user_id, a.primary_location_id, a.is_multi_stop, a.type, a.title,
-            a.description, a.starts_at, a.ends_at, a.timezone, a.capacity, a.recruitment_open,
-            a.confirmed_at, a.cancelled_at, a.plan_revision, a.created_at, a.updated_at,
-            l.region_id AS location_region_id, l.name AS location_name, l.address AS location_address,
-            u.nickname AS host_nickname, u.image AS host_image
-       FROM activity a
-       JOIN location l ON l.id = a.primary_location_id
-       JOIN users u ON u.id = a.host_user_id
-      WHERE a.id = ?`,
-  )
-    .bind(id)
-    .first<ActivityRow>();
+  return env.DB.prepare(`${ACTIVITY_SELECT} WHERE a.id = ?`).bind(id).first<ActivityRow>();
 }
 
 async function activeMemberCount(env: Env, activityId: string): Promise<number> {
@@ -124,6 +137,7 @@ export async function buildActivityPublic(env: Env, row: ActivityRow): Promise<A
     .bind(row.id)
     .all<{ id: string; name: string }>();
   const lifecycle = computeLifecycle(row, now);
+  const images = parseStringArray(row.location_images);
   return {
     id: row.id,
     title: row.title,
@@ -132,9 +146,9 @@ export async function buildActivityPublic(env: Env, row: ActivityRow): Promise<A
     tags: tagsResult.results ?? [],
     primary_location: {
       id: row.primary_location_id,
-      region_id: row.location_region_id,
       name: row.location_name,
       address: row.location_address,
+      cover_image: images[0] ?? null,
     },
     is_multi_stop: row.is_multi_stop === 1,
     starts_at: iso(row.starts_at)!,
@@ -302,27 +316,9 @@ export async function publishActivity(
 ): Promise<{ status: 200 | 201; detail: ActivityDetail }> {
   const now = Date.now();
   const title = normalizeTitle(input.title);
-  if (title.length < 1 || title.length > 60) {
-    throw new ApiError("validation_failed", {
-      errors: [{ path: "body.title", code: "too_small" }],
-    });
-  }
   const description = normalizeDescription(input.description);
-  if (description.length > 2000) {
-    throw new ApiError("validation_failed", {
-      errors: [{ path: "body.description", code: "too_big" }],
-    });
-  }
   const startsAt = Date.parse(input.starts_at);
   const endsAt = Date.parse(input.ends_at);
-  if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || startsAt <= now) {
-    throw new ApiError("invalid_schedule");
-  }
-  if (!Number.isInteger(input.capacity) || input.capacity < 2 || input.capacity > 100) {
-    throw new ApiError("validation_failed", {
-      errors: [{ path: "body.capacity", code: "invalid_value" }],
-    });
-  }
   const tagIds = normalizeTagIds(input.tag_ids);
   const payloadHash = await sha256Hex(
     JSON.stringify({
@@ -338,6 +334,8 @@ export async function publishActivity(
     }),
   );
 
+  // Idempotency lookup precedes semantic validation (§0.5): a same-key replay
+  // returns 200 even after the original starts_at has passed.
   const existing = await env.DB.prepare(
     "SELECT payload_hash, activity_id FROM activity_publish_request WHERE host_user_id = ? AND request_key = ?",
   )
@@ -346,6 +344,25 @@ export async function publishActivity(
   if (existing) {
     if (existing.payload_hash !== payloadHash) throw new ApiError("request_key_conflict");
     return { status: 200, detail: await getActivityDetail(env, existing.activity_id, hostUserId) };
+  }
+
+  if (title.length < 1 || title.length > 60) {
+    throw new ApiError("validation_failed", {
+      errors: [{ path: "body.title", code: "too_small" }],
+    });
+  }
+  if (description.length > 2000) {
+    throw new ApiError("validation_failed", {
+      errors: [{ path: "body.description", code: "too_big" }],
+    });
+  }
+  if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || startsAt <= now) {
+    throw new ApiError("invalid_schedule");
+  }
+  if (!Number.isInteger(input.capacity) || input.capacity < 2 || input.capacity > 100) {
+    throw new ApiError("validation_failed", {
+      errors: [{ path: "body.capacity", code: "invalid_value" }],
+    });
   }
 
   const location = await env.DB.prepare(
@@ -459,33 +476,49 @@ export async function editActivity(
   const row = await getActivityRow(env, activityId);
   if (!row) throw new ApiError("not_found");
   if (row.host_user_id !== userId) throw new ApiError("forbidden");
-  if (row.plan_revision !== input.plan_revision) {
-    throw new ApiError("plan_changed", { extra: { current_plan_revision: row.plan_revision } });
-  }
-  const lifecycle = computeLifecycle(row, now);
-  if (isTerminal(lifecycle)) {
-    throw new ApiError(row.cancelled_at != null ? "activity_terminal" : "activity_terminal");
-  }
-  if (row.confirmed_at != null || lifecycle === "in_progress") {
-    throw new ApiError("activity_locked");
-  }
 
+  // 400 validation runs before plan_revision/state (§3.2.1). Only supplied
+  // fields are re-validated, so a title-only edit of an ended activity reaches
+  // the state check below.
   const title = input.title === undefined ? row.title : normalizeTitle(input.title);
-  if (title.length < 1 || title.length > 60) {
+  if (input.title !== undefined && (title.length < 1 || title.length > 60)) {
     throw new ApiError("validation_failed", {
       errors: [{ path: "body.title", code: "too_small" }],
     });
   }
   const description =
     input.description === undefined ? row.description : normalizeDescription(input.description);
+  if (description.length > 2000) {
+    throw new ApiError("validation_failed", {
+      errors: [{ path: "body.description", code: "too_big" }],
+    });
+  }
   const type = input.type ?? row.type;
   const capacity = input.capacity ?? row.capacity;
   const isMultiStop = input.is_multi_stop === undefined ? row.is_multi_stop === 1 : input.is_multi_stop;
   const startsAt = input.starts_at === undefined ? row.starts_at : Date.parse(input.starts_at);
   const endsAt = input.ends_at === undefined ? row.ends_at : Date.parse(input.ends_at);
-  if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || startsAt <= now) {
-    throw new ApiError("invalid_schedule");
+  if (input.starts_at !== undefined || input.ends_at !== undefined) {
+    if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || startsAt <= now) {
+      throw new ApiError("invalid_schedule");
+    }
   }
+  const tagIds = input.tag_ids === undefined ? null : normalizeTagIds(input.tag_ids);
+  if (tagIds && tagIds.length > 0) {
+    const placeholders = tagIds.map(() => "?").join(", ");
+    const found = await env.DB.prepare(`SELECT COUNT(*) AS n FROM tag WHERE id IN (${placeholders})`)
+      .bind(...tagIds)
+      .first<{ n: number }>();
+    if ((found?.n ?? 0) !== tagIds.length) throw new ApiError("unknown_tag");
+  }
+
+  if (row.plan_revision !== input.plan_revision) {
+    throw new ApiError("plan_changed", { extra: { current_plan_revision: row.plan_revision } });
+  }
+  const lifecycle = computeLifecycle(row, now);
+  if (isTerminal(lifecycle)) throw new ApiError("activity_terminal");
+  if (row.confirmed_at != null || lifecycle === "in_progress") throw new ApiError("activity_locked");
+
   const primaryLocationId = input.primary_location_id ?? row.primary_location_id;
   let timezone = row.timezone;
   if (primaryLocationId !== row.primary_location_id) {
@@ -500,20 +533,6 @@ export async function editActivity(
   } else if (!timezone) {
     throw new ApiError("location_not_available");
   }
-  const tagIds = input.tag_ids === undefined ? null : normalizeTagIds(input.tag_ids);
-  if (tagIds) {
-    if (tagIds.length > 0) {
-      const placeholders = tagIds.map(() => "?").join(", ");
-      const found = await env.DB.prepare(`SELECT COUNT(*) AS n FROM tag WHERE id IN (${placeholders})`)
-        .bind(...tagIds)
-        .first<{ n: number }>();
-      if ((found?.n ?? 0) !== tagIds.length) throw new ApiError("unknown_tag");
-    }
-  }
-
-  const going = 1 + (await activeMemberCount(env, activityId));
-  if (capacity < going) throw new ApiError("capacity_below_going");
-
   const keyChanged =
     startsAt !== row.starts_at ||
     endsAt !== row.ends_at ||
@@ -527,6 +546,9 @@ export async function editActivity(
       .first<{ ok: number }>();
     if (memberRow) throw new ApiError("activity_locked");
   }
+  const going = 1 + (await activeMemberCount(env, activityId));
+  if (capacity < going) throw new ApiError("capacity_below_going");
+
   const nextRevision = row.plan_revision + (keyChanged ? 1 : 0);
   const stamp = now;
   const statements: D1PreparedStatement[] = [
@@ -585,7 +607,21 @@ export async function editActivity(
       throw new ApiError("plan_changed", { extra: { current_plan_revision: fresh.plan_revision } });
     }
     const freshLifecycle = fresh ? computeLifecycle(fresh, Date.now()) : "ended";
-    throw new ApiError(isTerminal(freshLifecycle) ? "activity_terminal" : "activity_locked");
+    if (isTerminal(freshLifecycle)) throw new ApiError("activity_terminal");
+    if (fresh && fresh.confirmed_at != null) throw new ApiError("activity_locked");
+    if (fresh && keyChanged) {
+      const memberRow = await env.DB.prepare(
+        "SELECT 1 AS ok FROM activity_member WHERE activity_id = ? LIMIT 1",
+      )
+        .bind(activityId)
+        .first<{ ok: number }>();
+      if (memberRow) throw new ApiError("activity_locked");
+    }
+    if (fresh) {
+      const freshGoing = 1 + (await activeMemberCount(env, activityId));
+      if (fresh.capacity < freshGoing) throw new ApiError("capacity_below_going");
+    }
+    throw new ApiError("activity_locked");
   }
   return getActivityDetail(env, activityId, userId);
 }
@@ -604,7 +640,6 @@ export async function joinActivity(
   if (existing && existing.left_at == null) {
     return { status: 200, detail: await getActivityDetail(env, activityId, userId) };
   }
-  if (existing?.left_reason === "removed") throw new ApiError("removed_cannot_rejoin");
   if (row.plan_revision !== planRevision) {
     throw new ApiError("plan_changed", { extra: { current_plan_revision: row.plan_revision } });
   }
@@ -612,8 +647,15 @@ export async function joinActivity(
   if (lifecycle === "cancelled") throw new ApiError("activity_cancelled");
   if (now >= row.starts_at) throw new ApiError("activity_started");
   if (row.confirmed_at != null || row.recruitment_open !== 1) throw new ApiError("recruitment_closed");
+  if (existing?.left_reason === "removed") throw new ApiError("removed_cannot_rejoin");
   if (!(await locationIsAvailable(env, row.primary_location_id))) {
     throw new ApiError("location_not_available");
+  }
+  const going = 1 + (await activeMemberCount(env, activityId));
+  if (going >= row.capacity) {
+    throw new ApiError("activity_full", {
+      extra: { capacity: row.capacity, going_count: going },
+    });
   }
 
   const insert = env.DB.prepare(
@@ -688,13 +730,13 @@ export async function joinActivity(
   if (state.member_left_at == null && state.member_join_no != null) {
     return { status: 200, detail: await getActivityDetail(env, activityId, userId) };
   }
-  if (state.member_left_reason === "removed") throw new ApiError("removed_cannot_rejoin");
-  if (state.cancelled_at != null) throw new ApiError("activity_cancelled");
-  if (now >= state.starts_at) throw new ApiError("activity_started");
-  if (state.confirmed_at != null || state.recruitment_open !== 1) throw new ApiError("recruitment_closed");
   if (state.plan_revision !== planRevision) {
     throw new ApiError("plan_changed", { extra: { current_plan_revision: state.plan_revision } });
   }
+  if (state.cancelled_at != null) throw new ApiError("activity_cancelled");
+  if (now >= state.starts_at) throw new ApiError("activity_started");
+  if (state.confirmed_at != null || state.recruitment_open !== 1) throw new ApiError("recruitment_closed");
+  if (state.member_left_reason === "removed") throw new ApiError("removed_cannot_rejoin");
   if (
     state.location_status !== "published" ||
     state.region_level !== "city" ||
@@ -707,9 +749,7 @@ export async function joinActivity(
       extra: { capacity: state.capacity, going_count: state.going_count },
     });
   }
-  throw new ApiError("activity_full", {
-    extra: { capacity: state.capacity, going_count: state.going_count },
-  });
+  throw new ApiError("internal_error");
 }
 
 export async function confirmActivity(
@@ -874,7 +914,6 @@ export async function leaveActivity(
     return getActivityDetail(env, activityId, userId);
   }
   const lifecycle = computeLifecycle(row, now);
-  if (lifecycle === "cancelled") throw new ApiError("activity_cancelled");
   if (lifecycle === "in_progress") throw new ApiError("activity_not_leaveable");
   if (isTerminal(lifecycle)) throw new ApiError("activity_terminal");
   const conversationId = await groupConversationId(env, activityId);
@@ -893,6 +932,310 @@ export async function leaveActivity(
     return getActivityDetail(env, activityId, userId);
   }
   return getActivityDetail(env, activityId, userId);
+}
+
+export async function removeActivityMember(
+  env: Env,
+  hostUserId: string,
+  activityId: string,
+  targetUserId: string,
+): Promise<RemoveMemberResult> {
+  const now = Date.now();
+  const row = await getActivityRow(env, activityId);
+  if (!row) throw new ApiError("not_found");
+  if (row.host_user_id !== hostUserId) throw new ApiError("forbidden");
+  // Non-effective targets get member_not_active before any state check (§3.2.1 note).
+  const targetMembership =
+    targetUserId === row.host_user_id ? null : await getMembership(env, activityId, targetUserId);
+  if (!targetMembership || targetMembership.left_at != null) throw new ApiError("member_not_active");
+  const lifecycle = computeLifecycle(row, now);
+  if (isTerminal(lifecycle)) throw new ApiError("activity_terminal");
+
+  const conversationId = await groupConversationId(env, activityId);
+  const eventId = crypto.randomUUID();
+  const occurrenceKey = `removed:${targetUserId}:${targetMembership.join_no}`;
+  const facts = JSON.stringify({
+    plan_revision: row.plan_revision,
+    starts_at: row.starts_at,
+    ends_at: row.ends_at,
+    timezone: row.timezone,
+    location_name: row.location_name,
+    join_no: targetMembership.join_no,
+  });
+  // One batch: remove the member, clear their group read position, and record
+  // the member_removed notice event + in-app notice + pending email row.
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE activity_member SET left_at = ?, left_reason = 'removed'
+        WHERE activity_id = ? AND user_id = ? AND left_at IS NULL
+          AND EXISTS (SELECT 1 FROM activity a
+                       WHERE a.id = ? AND a.host_user_id = ? AND a.cancelled_at IS NULL
+                         AND ((a.confirmed_at IS NULL AND a.starts_at > ?)
+                              OR (a.confirmed_at IS NOT NULL AND a.ends_at > ?)))`,
+    ).bind(now, activityId, targetUserId, activityId, hostUserId, now, now),
+    env.DB.prepare(
+      `DELETE FROM conversation_read
+        WHERE user_id = ? AND conversation_id = ?
+          AND EXISTS (SELECT 1 FROM activity_member m
+                       WHERE m.activity_id = ? AND m.user_id = ? AND m.left_at = ? AND m.left_reason = 'removed')`,
+    ).bind(targetUserId, conversationId ?? "", activityId, targetUserId, now),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO activity_notice_event
+         (id, activity_id, kind, occurrence_key, occurred_at, created_at, facts)
+       SELECT ?, ?, 'member_removed', ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM activity_member m
+                       WHERE m.activity_id = ? AND m.user_id = ? AND m.left_at = ? AND m.left_reason = 'removed')`,
+    ).bind(eventId, activityId, occurrenceKey, now, now, facts, activityId, targetUserId, now),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO activity_notice (event_id, user_id, created_at)
+       SELECT ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM activity_notice_event e WHERE e.id = ? AND e.activity_id = ?)`,
+    ).bind(eventId, targetUserId, now, eventId, activityId),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO activity_notice_email
+         (event_id, user_id, state, attempt_count, next_attempt_at)
+       SELECT n.event_id, n.user_id, 'pending', 0, ?
+         FROM activity_notice n JOIN users u ON u.id = n.user_id
+        WHERE n.event_id = ? AND n.user_id = ? AND u.email_verified = 1 AND u.status = 'active'
+          AND EXISTS (SELECT 1 FROM activity_notice_event e WHERE e.id = ? AND e.activity_id = ?)`,
+    ).bind(now, eventId, targetUserId, eventId, activityId),
+  ]);
+  if ((results[0]?.meta.changes ?? 0) !== 1) {
+    const fresh = await getActivityRow(env, activityId);
+    if (!fresh) throw new ApiError("not_found");
+    const freshTarget =
+      targetUserId === fresh.host_user_id ? null : await getMembership(env, activityId, targetUserId);
+    if (!freshTarget || freshTarget.left_at != null) throw new ApiError("member_not_active");
+    const freshLifecycle = computeLifecycle(fresh, Date.now());
+    if (isTerminal(freshLifecycle)) throw new ApiError("activity_terminal");
+    throw new ApiError("internal_error");
+  }
+  return { removed: true, user_id: targetUserId };
+}
+
+function encodeActivityCursor(startsAt: number, id: string): string {
+  const bytes = new TextEncoder().encode(JSON.stringify([startsAt, id]));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+}
+
+function decodeActivityCursor(cursor: string): { startsAt: number; id: string } {
+  try {
+    const normalized = cursor.replace(/-/gu, "+").replace(/_/gu, "/");
+    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === 2 &&
+      typeof parsed[0] === "number" &&
+      Number.isFinite(parsed[0]) &&
+      typeof parsed[1] === "string"
+    ) {
+      return { startsAt: parsed[0], id: parsed[1] };
+    }
+  } catch {
+    // Fall through to validation_failed.
+  }
+  throw new ApiError("validation_failed", {
+    errors: [{ path: "query.cursor", code: "invalid_value" }],
+  });
+}
+
+async function resolveActivityListCity(
+  env: Env,
+  cityId: string | undefined,
+  locationId: string | undefined,
+): Promise<string> {
+  if (!cityId && !locationId) {
+    throw new ApiError("validation_failed", {
+      errors: [{ path: "query.city_id", code: "invalid_type" }],
+    });
+  }
+  if (locationId) {
+    const location = await env.DB.prepare(
+      `SELECT l.region_id, r.level, r.service_enabled
+         FROM location l JOIN region r ON r.id = l.region_id
+        WHERE l.id = ?`,
+    )
+      .bind(locationId)
+      .first<{ region_id: string; level: string; service_enabled: number }>();
+    if (!location) throw new ApiError("not_found");
+    if (cityId && cityId !== location.region_id) {
+      throw new ApiError("validation_failed", {
+        errors: [{ path: "query.city_id", code: "invalid_value" }],
+      });
+    }
+    if (location.level !== "city" || location.service_enabled !== 1) {
+      throw new ApiError("city_not_open");
+    }
+    return location.region_id;
+  }
+  const city = await env.DB.prepare(
+    "SELECT id FROM region WHERE id = ? AND level = 'city' AND service_enabled = 1",
+  )
+    .bind(cityId)
+    .first<{ id: string }>();
+  if (!city) throw new ApiError("city_not_open");
+  return city.id;
+}
+
+export interface ListActivitiesInput {
+  cityId: string | undefined;
+  locationId: string | undefined;
+  type: string | undefined;
+  tagIds: string[];
+  limit: number;
+  cursor: string | null;
+}
+
+export async function listPublicActivities(
+  env: Env,
+  input: ListActivitiesInput,
+): Promise<{ items: ActivityPublic[]; next_cursor: string | null }> {
+  const cityId = await resolveActivityListCity(env, input.cityId, input.locationId);
+  const cursor = input.cursor ? decodeActivityCursor(input.cursor) : null;
+  const now = Date.now();
+  const params: unknown[] = [cityId, now];
+  let filters = "";
+  if (input.locationId) {
+    filters += " AND a.primary_location_id = ?";
+    params.push(input.locationId);
+  }
+  if (input.type) {
+    filters += " AND a.type = ?";
+    params.push(input.type);
+  }
+  for (const tagId of input.tagIds) {
+    filters += " AND EXISTS (SELECT 1 FROM activity_tag at WHERE at.activity_id = a.id AND at.tag_id = ?)";
+    params.push(tagId);
+  }
+  if (cursor) {
+    filters += " AND (a.starts_at > ? OR (a.starts_at = ? AND a.id > ?))";
+    params.push(cursor.startsAt, cursor.startsAt, cursor.id);
+  }
+  const rows = await env.DB.prepare(
+    `${ACTIVITY_SELECT}
+      WHERE l.region_id = ?
+        AND a.cancelled_at IS NULL
+        AND a.recruitment_open = 1
+        AND a.starts_at > ?
+        AND (1 + (SELECT COUNT(*) FROM activity_member m
+                   WHERE m.activity_id = a.id AND m.left_at IS NULL)) < a.capacity
+        ${filters}
+      ORDER BY a.starts_at ASC, a.id ASC
+      LIMIT ?`,
+  )
+    .bind(...params, input.limit + 1)
+    .all<ActivityRow>();
+  const all = rows.results ?? [];
+  const page = all.slice(0, input.limit);
+  const items: ActivityPublic[] = [];
+  for (const row of page) items.push(await buildActivityPublic(env, row));
+  const last = page[page.length - 1];
+  const nextCursor = all.length > input.limit && last ? encodeActivityCursor(last.starts_at, last.id) : null;
+  return { items, next_cursor: nextCursor };
+}
+
+export async function listActivityMembers(
+  env: Env,
+  userId: string,
+  activityId: string,
+): Promise<{ items: ActivityMember[] }> {
+  const row = await getActivityRow(env, activityId);
+  if (!row) throw new ApiError("not_found");
+  if (row.host_user_id !== userId) {
+    const membership = await getMembership(env, activityId, userId);
+    if (!membership || membership.left_at != null) throw new ApiError("not_found");
+  }
+  const members = await env.DB.prepare(
+    `SELECT m.user_id, u.nickname, u.image AS avatar_url, m.joined_at
+       FROM activity_member m JOIN users u ON u.id = m.user_id
+      WHERE m.activity_id = ? AND m.left_at IS NULL
+      ORDER BY m.joined_at ASC, m.user_id ASC`,
+  )
+    .bind(activityId)
+    .all<{ user_id: string; nickname: string | null; avatar_url: string | null; joined_at: number }>();
+  const items: ActivityMember[] = [
+    {
+      user_id: row.host_user_id,
+      nickname: row.host_nickname,
+      avatar_url: row.host_image,
+      role: "host",
+      joined_at: iso(row.created_at)!,
+      left_at: null,
+      left_reason: null,
+    },
+    ...(members.results ?? []).map((member) => ({
+      user_id: member.user_id,
+      nickname: member.nickname,
+      avatar_url: member.avatar_url,
+      role: "member" as const,
+      joined_at: iso(member.joined_at)!,
+      left_at: null,
+      left_reason: null,
+    })),
+  ];
+  return { items };
+}
+
+export interface MyActivitiesInput {
+  role: "joined" | "hosted" | undefined;
+  when: "upcoming" | "past" | undefined;
+  limit: number;
+  cursor: string | null;
+}
+
+export async function listMyActivities(
+  env: Env,
+  userId: string,
+  input: MyActivitiesInput,
+): Promise<{ items: ActivityDetail[]; next_cursor: string | null }> {
+  const now = Date.now();
+  const cursor = input.cursor ? decodeActivityCursor(input.cursor) : null;
+  const params: unknown[] = [];
+  let filters = "";
+  if (input.role === "joined") {
+    filters += ` AND a.host_user_id <> ? AND EXISTS (SELECT 1 FROM activity_member m
+                 WHERE m.activity_id = a.id AND m.user_id = ? AND m.left_at IS NULL)`;
+    params.push(userId, userId);
+  } else if (input.role === "hosted") {
+    filters += " AND a.host_user_id = ?";
+    params.push(userId);
+  } else {
+    filters += ` AND (a.host_user_id = ? OR EXISTS (SELECT 1 FROM activity_member m
+                 WHERE m.activity_id = a.id AND m.user_id = ? AND m.left_at IS NULL))`;
+    params.push(userId, userId);
+  }
+  if (input.when === "upcoming") {
+    filters += ` AND a.cancelled_at IS NULL
+      AND ((a.confirmed_at IS NULL AND a.starts_at > ?) OR (a.confirmed_at IS NOT NULL AND a.ends_at > ?))`;
+    params.push(now, now);
+  } else if (input.when === "past") {
+    filters += ` AND (a.cancelled_at IS NOT NULL
+      OR (a.confirmed_at IS NULL AND a.starts_at <= ?) OR (a.confirmed_at IS NOT NULL AND a.ends_at <= ?))`;
+    params.push(now, now);
+  }
+  if (cursor) {
+    filters += " AND (a.starts_at < ? OR (a.starts_at = ? AND a.id < ?))";
+    params.push(cursor.startsAt, cursor.startsAt, cursor.id);
+  }
+  const rows = await env.DB.prepare(
+    `SELECT a.id, a.starts_at FROM activity a WHERE 1 = 1 ${filters}
+      ORDER BY a.starts_at DESC, a.id DESC
+      LIMIT ?`,
+  )
+    .bind(...params, input.limit + 1)
+    .all<{ id: string; starts_at: number }>();
+  const all = rows.results ?? [];
+  const page = all.slice(0, input.limit);
+  const items: ActivityDetail[] = [];
+  for (const row of page) items.push(await getActivityDetail(env, row.id, userId));
+  const last = page[page.length - 1];
+  const nextCursor = all.length > input.limit && last ? encodeActivityCursor(last.starts_at, last.id) : null;
+  return { items, next_cursor: nextCursor };
 }
 
 export async function listPublicLocations(

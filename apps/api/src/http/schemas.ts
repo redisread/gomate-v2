@@ -82,9 +82,9 @@ export const ActivityPublicSchema = z
     tags: z.array(TagSchema),
     primary_location: z.object({
       id: z.string(),
-      region_id: z.string(),
       name: z.string(),
       address: z.string().nullable(),
+      cover_image: z.string().nullable(),
     }),
     is_multi_stop: z.boolean(),
     starts_at: z.string(),
@@ -132,6 +132,22 @@ export const ActivityDetailSchema = ActivityPublicSchema.extend({
   viewer: ActivityViewerSchema.nullable(),
 }).openapi("ActivityDetail");
 
+export const ActivityMemberSchema = z
+  .object({
+    user_id: z.string(),
+    nickname: z.string().nullable(),
+    avatar_url: z.string().nullable(),
+    role: z.enum(["host", "member"]),
+    joined_at: z.string(),
+    left_at: z.string().nullable(),
+    left_reason: z.enum(["withdrawn", "removed"]).nullable(),
+  })
+  .openapi("ActivityMember");
+
+export const RemoveMemberResultSchema = z
+  .object({ removed: z.literal(true), user_id: z.string() })
+  .openapi("RemoveMemberResult");
+
 export const PublishActivityBodySchema = z
   .object({
     request_key: z.string().min(1).max(64),
@@ -173,4 +189,25 @@ export const PageQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 
+export const ListActivitiesQuerySchema = z.object({
+  city_id: z.string().optional(),
+  location_id: z.string().optional(),
+  type: ActivityTypeSchema.optional(),
+  tag_ids: z.string().optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const MyActivitiesQuerySchema = z.object({
+  role: z.enum(["joined", "hosted"]).optional(),
+  when: z.enum(["upcoming", "past"]).optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
 export const IdParamsSchema = z.object({ id: z.string().min(1) });
+
+export const MemberParamsSchema = z.object({
+  id: z.string().min(1),
+  user_id: z.string().min(1),
+});

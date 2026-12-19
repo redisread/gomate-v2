@@ -15,25 +15,35 @@ import {
   getPublicLocation,
   joinActivity,
   leaveActivity,
+  listActivityMembers,
+  listMyActivities,
+  listPublicActivities,
   listPublicLocations,
   publishActivity,
+  removeActivityMember,
 } from "../modules/activities";
 import { getUnread, meDto, patchMe } from "../modules/identity";
 import { consumeThrottle, THROTTLE_POLICIES, type ThrottlePolicy } from "../throttle";
 import { ApiError, errorResponse, type ErrorCode } from "./problem";
 import {
   ActivityDetailSchema,
+  ActivityMemberSchema,
+  ActivityPublicSchema,
   CitySchema,
   EmptyBodySchema,
   ErrorResponseSchema,
   IdParamsSchema,
+  ListActivitiesQuerySchema,
   LocationPublicSchema,
   MeSchema,
+  MemberParamsSchema,
+  MyActivitiesQuerySchema,
   PageQuerySchema,
   PatchActivityBodySchema,
   PatchMeBodySchema,
   PlanRevisionBodySchema,
   PublishActivityBodySchema,
+  RemoveMemberResultSchema,
   TagSchema,
 } from "./schemas";
 
@@ -353,6 +363,33 @@ export function createApp(mode: EntryMode) {
     async (c) => c.json(await getUnread(c.env, actorOf(c).id), 200),
   );
 
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/me/activities",
+      middleware: [requireAuth(mode)],
+      request: { query: MyActivitiesQuerySchema },
+      responses: {
+        200: jsonResponse(
+          z.object({ items: z.array(ActivityDetailSchema), next_cursor: z.string().nullable() }),
+          "My activities",
+        ),
+        400: problemResponse("Validation failed"),
+        401: problemResponse("Unauthenticated"),
+      },
+    }),
+    async (c) => {
+      const query = c.req.valid("query");
+      const page = await listMyActivities(c.env, actorOf(c).id, {
+        role: query.role,
+        when: query.when,
+        limit: query.limit,
+        cursor: query.cursor || null,
+      });
+      return c.json(page, 200);
+    },
+  );
+
   // -------------------------------------------------------------------------
   // Public catalog: cities / tags / locations
   // -------------------------------------------------------------------------
@@ -440,6 +477,37 @@ export function createApp(mode: EntryMode) {
   // -------------------------------------------------------------------------
   app.openapi(
     createRoute({
+      method: "get",
+      path: "/v1/activities",
+      request: { query: ListActivitiesQuerySchema },
+      responses: {
+        200: jsonResponse(
+          z.object({ items: z.array(ActivityPublicSchema), next_cursor: z.string().nullable() }),
+          "Open activities",
+        ),
+        400: problemResponse("Validation failed"),
+        404: problemResponse("City not open"),
+      },
+    }),
+    async (c) => {
+      const query = c.req.valid("query");
+      const tagIds = query.tag_ids
+        ? [...new Set(query.tag_ids.split(",").filter(Boolean))]
+        : [];
+      const page = await listPublicActivities(c.env, {
+        cityId: query.city_id,
+        locationId: query.location_id,
+        type: query.type,
+        tagIds,
+        limit: query.limit,
+        cursor: query.cursor || null,
+      });
+      return c.json(page, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "post",
       path: "/v1/activities",
       middleware: [requireAuth(mode)],
@@ -478,6 +546,28 @@ export function createApp(mode: EntryMode) {
       const viewerId = (c.get("userId") as string | null) ?? null;
       return c.json(await getActivityDetail(c.env, c.req.valid("param").id, viewerId), 200);
     },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/activities/{id}/members",
+      middleware: [requireAuth(mode)],
+      request: { params: IdParamsSchema },
+      responses: {
+        200: jsonResponse(
+          z.object({ items: z.array(ActivityMemberSchema) }),
+          "Activity members (host first, then active members)",
+        ),
+        401: problemResponse("Unauthenticated"),
+        404: problemResponse("Not found"),
+      },
+    }),
+    async (c) =>
+      c.json(
+        await listActivityMembers(c.env, actorOf(c).id, c.req.valid("param").id),
+        200,
+      ),
   );
 
   app.openapi(
@@ -585,6 +675,32 @@ export function createApp(mode: EntryMode) {
       },
     }),
     async (c) => c.json(await cancelActivity(c.env, actorOf(c).id, c.req.valid("param").id), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/activities/{id}/members/{user_id}/remove",
+      middleware: [requireAuth(mode)],
+      request: {
+        params: MemberParamsSchema,
+        body: { content: { "application/json": { schema: EmptyBodySchema.optional() } }, required: false },
+      },
+      responses: {
+        200: jsonResponse(RemoveMemberResultSchema, "Member removed"),
+        401: problemResponse("Unauthenticated"),
+        403: problemResponse("Forbidden"),
+        404: problemResponse("Not found"),
+        409: problemResponse("Conflict"),
+      },
+    }),
+    async (c) => {
+      const params = c.req.valid("param");
+      return c.json(
+        await removeActivityMember(c.env, actorOf(c).id, params.id, params.user_id),
+        200,
+      );
+    },
   );
 
   return app;
