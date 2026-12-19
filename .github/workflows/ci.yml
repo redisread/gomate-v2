@@ -13,6 +13,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Docs-only changes (`*.md`, `docs/**`) skip the macOS native job below;
+  # everything else runs it. An empty file list, an unknown push range or a
+  # GitHub API failure also runs it (conservative default).
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      native: ${{ steps.filter.outputs.native }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Test docs-only filter
+        run: bash .github/scripts/native-needed.test.sh
+
+      - name: Decide whether the native job is needed
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          native="$(bash .github/scripts/native-needed.sh || true)"
+          if [ "$native" != "false" ]; then
+            native=true
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+
   workspace:
     name: workspace
     runs-on: ubuntu-latest
@@ -60,9 +93,15 @@ jobs:
 
   native:
     name: native (macos-arm64)
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     # Public-repo arm64 macOS runner (free tier; `macos-15` is arm64 and
-    # `macos-14` is retired). The iOS host package is smoke-built unsigned;
-    # device signing uses a free personal team outside CI.
+    # `macos-14` is retired). Every Rust build here compiles `nsh-core`, the
+    # nshm crates and the headless runners from scratch on a fresh runner, so
+    # compilation is cached with sccache (GitHub Actions cache backend) plus
+    # the nsh and cargo caches below; the whole `target/` directory is not
+    # cached. The unsigned iOS smoke package runs nightly in
+    # `native-nightly.yml` instead of on pull requests.
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -87,6 +126,43 @@ jobs:
 
       - name: Check Rust formatting
         run: cargo fmt --manifest-path ext/gomate-native/Cargo.toml -- --check
+
+      - name: Read Rust toolchain version
+        id: rust-version
+        run: |
+          version="$(rustc -vV | awk '/^release:/{release=$2} /^host:/{host=$2} END{print release "-" host}')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Cache failures fall back to an uncached build instead of failing CI.
+      - name: Set up sccache
+        id: sccache
+        continue-on-error: true
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+
+      - name: Configure sccache
+        if: steps.sccache.outcome == 'success'
+        run: |
+          {
+            echo "RUSTC_WRAPPER=sccache"
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+            echo "CARGO_INCREMENTAL=0"
+          } >> "$GITHUB_ENV"
+
+      - name: Cache nsh and cargo artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nsh/nshms
+            ~/.nsh/builds
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/desktop/nsh.json', 'apps/desktop/nsh.lock', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'vendor/nsh-oauth2/Cargo.toml') }}
+          restore-keys: |
+            nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
@@ -116,7 +192,20 @@ jobs:
           pnpm --filter @gomate/desktop run test
           pnpm --filter @gomate/mobile run test
 
-      - name: Smoke-package iOS host (unsigned)
-        run: pnpm --filter @gomate/mobile exec nsh package --target ios
+      # `nsh check` and `nsh test` may resolve nshm versions and rewrite
+      # `apps/*/nsh.lock`; a lockfile drift must be committed, not hidden.
+      - name: Ensure native builds did not rewrite tracked files
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::nsh check/test modified tracked files (for example apps/*/nsh.lock); commit the resolved lockfiles."
+            git status --short
+            exit 1
+          fi
+
+      - name: Show sccache stats
+        if: always() && steps.sccache.outcome == 'success'
+        run: |
+          "${SCCACHE_PATH:-sccache}" --show-stats
 
       # Preview deployment is separate from PR CI (`deploy:preview` in apps/web).
+      # The unsigned iOS smoke package runs nightly in `native-nightly.yml`.
