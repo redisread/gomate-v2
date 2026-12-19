@@ -7,7 +7,10 @@
     ".": "./src/App.tsx",
     "./routes": "./src/routes.ts",
     "./messages": "./src/messages.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./oauth": "./src/oauth.ts",
+    "./native": "./src/native.tsx",
+    "./native-auth": "./src/native-auth.ts"
   },
   "dependencies": {
     "@gomate/api-client": "workspace:*"

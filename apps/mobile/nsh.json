@@ -1,0 +1,20 @@
+{
+  "name": "GoMate",
+  "id": "com.gomate.mobile",
+  "version": "0.1.0",
+  "build": 1,
+  "schemes": ["gomate", "gomate-auth"],
+  "capabilities": {
+    "openUrl": { "schemes": ["https"] },
+    "network": {
+      "hosts": [
+        "gomate-v2-web-preview.wujiahong2013.workers.dev",
+        "gomate-v2-api-preview.wujiahong2013.workers.dev"
+      ]
+    }
+  },
+  "dependencies": {
+    "nsh-oauth2": { "path": "../../vendor/nsh-oauth2" },
+    "gomate-native": { "path": "../../ext/gomate-native" }
+  }
+}

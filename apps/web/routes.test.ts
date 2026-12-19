@@ -15,16 +15,19 @@ test("login keeps only app-relative return targets", () => {
   expect(parseRoute("/login?next=%2Factivities%2Fact-1")).toEqual({
     name: "login",
     next: "/activities/act-1",
+    oauthQuery: null,
   });
   expect(parseRoute("https://gomate.example/login?next=https%3A%2F%2Fevil.example")).toEqual({
     name: "login",
     next: "/",
+    oauthQuery: null,
   });
   expect(parseRoute("https://gomate.example/login?next=%2F%2Fevil.example")).toEqual({
     name: "login",
     next: "/",
+    oauthQuery: null,
   });
-  expect(routeToPath({ name: "login", next: "/activities/act-1" })).toBe(
+  expect(routeToPath({ name: "login", next: "/activities/act-1", oauthQuery: null })).toBe(
     "/login?next=%2Factivities%2Fact-1",
   );
 });
