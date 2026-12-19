@@ -12,9 +12,16 @@ export type Route =
   | { name: "place"; id: string }
   | { name: "activity"; id: string }
   | { name: "activity_edit"; id: string }
+  | { name: "ask_host"; activityId: string }
   | { name: "publish" }
   | { name: "trips" }
   | { name: "messages" }
+  | { name: "conversation"; id: string }
+  | { name: "notices" }
+  | { name: "notice"; id: string }
+  | { name: "blocks" }
+  | { name: "verify_email"; token: string | null }
+  | { name: "reset_password"; token: string | null }
   | { name: "me" }
   | { name: "login"; next: string; oauthQuery: string | null }
   | { name: "consent"; oauthQuery: string | null };
@@ -23,6 +30,7 @@ export const DEFAULT_ROUTE: Route = { name: "discover", cityId: null, type: null
 
 const ACTIVITY_PATH = /^\/activities\/([^/]+)\/?$/;
 const ACTIVITY_EDIT_PATH = /^\/activities\/([^/]+)\/edit\/?$/;
+const ASK_HOST_PATH = /^\/activities\/([^/]+)\/ask-host\/?$/;
 const PLACE_PATH = /^\/places\/([^/]+)\/?$/;
 
 function decodeSegment(segment: string): string {
@@ -91,10 +99,28 @@ export function routeToPath(route: Route): string {
       return `/activities/${encodeURIComponent(route.id)}/edit`;
     case "publish":
       return "/activities/new";
+    case "ask_host":
+      return `/activities/${encodeURIComponent(route.activityId)}/ask-host`;
     case "trips":
       return "/trips";
     case "messages":
       return "/messages";
+    case "conversation":
+      return `/messages/${encodeURIComponent(route.id)}`;
+    case "notices":
+      return "/messages/notices";
+    case "notice":
+      return `/messages/notices/${encodeURIComponent(route.id)}`;
+    case "blocks":
+      return "/messages/blocks";
+    case "verify_email":
+      return route.token === null || route.token.length === 0
+        ? "/verify-email"
+        : `/verify-email?token=${encodeURIComponent(route.token)}`;
+    case "reset_password":
+      return route.token === null || route.token.length === 0
+        ? "/reset-password"
+        : `/reset-password?token=${encodeURIComponent(route.token)}`;
     case "me":
       return "/me";
     case "login":
@@ -120,6 +146,11 @@ export function parseRoute(url: string | null | undefined): Route | null {
     parsed = new URL(url, "https://gomate.local");
   } catch {
     return null;
+  }
+
+  const askHostMatch = ASK_HOST_PATH.exec(parsed.pathname);
+  if (askHostMatch && askHostMatch[1]) {
+    return { name: "ask_host", activityId: decodeSegment(askHostMatch[1]) };
   }
 
   const editMatch = ACTIVITY_EDIT_PATH.exec(parsed.pathname);
@@ -170,6 +201,26 @@ export function parseRoute(url: string | null | undefined): Route | null {
 
   if (parsed.pathname === "/trips" || parsed.pathname === "/trips/") return { name: "trips" };
   if (parsed.pathname === "/messages" || parsed.pathname === "/messages/") return { name: "messages" };
+  if (parsed.pathname === "/messages/notices" || parsed.pathname === "/messages/notices/") {
+    return { name: "notices" };
+  }
+  const noticeMatch = /^\/messages\/notices\/([^/]+)\/?$/.exec(parsed.pathname);
+  if (noticeMatch && noticeMatch[1]) return { name: "notice", id: decodeSegment(noticeMatch[1]) };
+  if (parsed.pathname === "/messages/blocks" || parsed.pathname === "/messages/blocks/") {
+    return { name: "blocks" };
+  }
+  const conversationMatch = /^\/messages\/([^/]+)\/?$/.exec(parsed.pathname);
+  if (conversationMatch && conversationMatch[1]) {
+    return { name: "conversation", id: decodeSegment(conversationMatch[1]) };
+  }
+  if (parsed.pathname === "/verify-email" || parsed.pathname === "/verify-email/") {
+    const token = parsed.searchParams.get("token");
+    return { name: "verify_email", token: token && token.length > 0 ? token : null };
+  }
+  if (parsed.pathname === "/reset-password" || parsed.pathname === "/reset-password/") {
+    const token = parsed.searchParams.get("token");
+    return { name: "reset_password", token: token && token.length > 0 ? token : null };
+  }
   if (parsed.pathname === "/me" || parsed.pathname === "/me/") return { name: "me" };
 
   return null;

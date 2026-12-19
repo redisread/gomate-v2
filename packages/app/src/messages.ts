@@ -442,3 +442,259 @@ export function isNetworkFailure(error: unknown): boolean {
   // ApiError carries a numeric status; anything else thrown by fetch is a transport failure.
   return !(typeof error === "object" && error !== null && "status" in error);
 }
+
+/** Phase 2 messaging and formal notices copy (product-ui 06/07, contract §4–§5). */
+export const PHASE2_COPY = {
+  messagesTitle: "我的消息",
+  messagesEyebrow: "消息　/　与同行者联系",
+  noticesTitle: "我的通知",
+  noticesEyebrow: "正式活动通知　/　仅本人可见",
+  noticesRowSubtitle: "活动成行、取消与发起人提醒",
+  conversationsSection: "私聊与活动群",
+  conversationsEmptyTitle: "还没有消息",
+  conversationsEmptyBody: "加入活动群或向发起人提问后，会话会出现在这里。",
+  noticesEmptyTitle: "还没有正式通知",
+  noticesEmptyBody: "活动成行、取消、提醒或被移出时，会在这里通知你。",
+  noticesAll: "全部通知",
+  noticesUnread: "未读",
+  noticesReadAll: "全部标为已读",
+  noticesMarkRead: "标为已读",
+  noticesBack: "‹ 消息",
+  groupEyebrow: "活动同行者　/　活动群",
+  directEyebrow: "一对一　/　私聊不占名额",
+  directTitle: "与{nickname}的私聊",
+  groupAnnouncementLabel: "当前群公告　/　{host}",
+  announcementEditorTitle: "当前群公告",
+  announcementEditorEyebrow: "发起人　/　仅保留一条",
+  announcementFieldLabel: "公告正文",
+  announcementPlaceholder: "写一条公告…",
+  announcementHint: "公告用于认人或提醒，不代替活动安排。",
+  announcementUpdate: "更新公告",
+  announcementWithdraw: "撤下公告",
+  announcementWithdrawTitle: "撤下当前公告？",
+  announcementWithdrawBody: "群里将不再显示置顶正文。撤下公告不会更改活动安排。",
+  announcementWithdrawConfirm: "撤下公告",
+  announcementWithdrawCancel: "保留公告",
+  announcementEmptyError: "公告内容不能为空，最多 500 字。",
+  messageInputPlaceholder: "说点什么…",
+  send: "发送",
+  sending: "发送中…",
+  retrySend: "重试本条",
+  sendFailedTitle: "消息未确认送达",
+  sendFailedBody: "保留原文，避免重复发送。",
+  awaitingReply: "等待对方回复后，再继续聊天。",
+  awaitingReplySendHint: "首问已发出，对方回复后再继续聊。",
+  firstMessageTitle: "第一条消息",
+  firstMessagePrompt: "想先确认什么？",
+  firstMessageHint: "对方回复前，只能发送一条首问。",
+  askFirst: "发送首问",
+  askFirstFailed: "暂时不能发送首问",
+  askFirstFailedBody: "请稍后再试，未创建消息。",
+  backToActivity: "回活动页",
+  returnToActivity: "返回活动",
+  viewActivityPlan: "查看活动安排 →",
+  fromActivity: "来自活动",
+  groupReadOnlyBanner: "已结束 · 群聊只读，不再接收新消息。",
+  groupAccessLostTitle: "群访问资格已变更",
+  groupAccessLostBody: "你已不在这个群里",
+  groupAccessLostDetail: "已退出或被移出这场活动。群消息和公告不再可见，原私聊不受影响。",
+  viewPublicActivity: "查看公开活动",
+  blockTitle: "屏蔽与{nickname}的私聊？",
+  blockBody: "双方将不能再互发私信。已有活动报名和群资格不受影响。",
+  blockConfirm: "屏蔽私聊",
+  blockCancel: "取消",
+  blockedByMeBanner: "你已屏蔽对方，无法发送消息。",
+  blockedByMeHint: "解除屏蔽后可继续私聊。",
+  blockedMeBanner: "对方已屏蔽你，无法发送消息。",
+  unblock: "解除屏蔽",
+  blockedListTitle: "已屏蔽的用户",
+  blockedListEmpty: "没有屏蔽任何人。",
+  blockEntry: "屏蔽与举报",
+  reportTitle: "举报这条消息",
+  reportReasonLabel: "举报原因",
+  reportReasons: [
+    { value: "spam", label: "广告或推销" },
+    { value: "harassment", label: "骚扰或辱骂" },
+    { value: "unsafe", label: "不安全内容" },
+    { value: "other", label: "其他" },
+  ] as { value: "spam" | "harassment" | "unsafe" | "other"; label: string }[],
+  reportNoteLabel: "补充说明（选填）",
+  reportNotePlaceholder: "最多 200 字",
+  reportSubmit: "提交举报",
+  reportCancel: "取消",
+  reportDone: "已收到举报，我们会尽快处理。",
+  reportReported: "你已举报过这条消息。",
+  reportAction: "举报",
+  loadMoreOlder: "加载更早消息",
+  loading: "加载中…",
+  retry: "重试",
+  noticeConfirmedSubtitle: "查看活动安排",
+  noticeCancelledSubtitle: "查看记录",
+  noticeReminderSubtitle: "仅发起人",
+  noticeUnformedSubtitle: "查看记录",
+  noticeRemovedSubtitle: "无法查看活动群",
+  noticeOpenActivity: "打开活动页",
+  noticeBack: "返回通知",
+  noticeReadFailure: "通知无法打开，可能已不存在。",
+  noticeConfirmedTitle: "这场散步，确认成行",
+  noticeCancelledTitle: "活动已取消",
+  noticeUnformedTitle: "这场活动未成行",
+  noticeReminderTitle: "记得确认成行",
+  noticeRemovedTitle: "你已被移出这场活动",
+  noticeConfirmedLead: "发起人已确认「{title}」。",
+  noticeConfirmedDetail: "活动已停止招募。出发前，请再核对活动页。",
+  noticeCancelledLead: "发起人已取消「{title}」。",
+  noticeCancelledDetail: "不用前往主地点。",
+  noticeUnformedLead: "「{title}」到开始仍未确认成行。",
+  noticeUnformedDetail: "活动不会进行了。",
+  noticeReminderLead: "「{title}」还在等待你确认成行。",
+  noticeReminderDetail: "到开始时仍未确认，活动会记为未成行。",
+  noticeRemovedLead: "「{title}」",
+  noticeRemovedDetail: "已无法查看活动群。",
+  noticeReadAction: "标为已读",
+  noticeReadAllDone: "已全部标为已读",
+  verifyTitle: "验证邮箱",
+  verifyPending: "正在验证邮箱…",
+  verifySuccessTitle: "邮箱已验证",
+  verifySuccessBody: "你的邮箱已验证，可以继续使用 GoMate。",
+  verifyExpiredTitle: "验证链接已过期",
+  verifyExpiredBody: "请回到 GoMate 重新发送验证邮件。",
+  verifyInvalidTitle: "验证链接无效",
+  verifyInvalidBody: "这个验证链接无法使用，请重新获取。",
+  verifyMissingTitle: "缺少验证令牌",
+  verifyMissingBody: "请从邮件中的链接打开此页面。",
+  verifyBackLogin: "去登录",
+  resetTitle: "重置密码",
+  resetSubtitle: "请设置一个新的密码。",
+  resetPasswordLabel: "新密码",
+  resetPasswordPlaceholder: "至少 8 位",
+  resetConfirmLabel: "确认新密码",
+  resetConfirmPlaceholder: "再次输入新密码",
+  resetSubmit: "重置密码",
+  resetSubmitting: "提交中…",
+  resetSuccessTitle: "密码已重置",
+  resetSuccessBody: "请返回登录页使用新密码登录。",
+  resetExpiredTitle: "重置链接已过期",
+  resetExpiredBody: "请回到登录页重新获取重置邮件。",
+  resetInvalidTitle: "重置链接无效",
+  resetInvalidBody: "这个重置链接无法使用，请重新获取。",
+  resetMissingTitle: "缺少重置令牌",
+  resetMissingBody: "请从邮件中的链接打开此页面。",
+  resetMismatch: "两次输入的密码不一致",
+  resetTooShort: "密码至少需要 8 位",
+  resetBackLogin: "返回登录",
+  resetRequestAgain: "重新获取",
+} as const;
+
+export function groupAnnouncementLabel(host: string): string {
+  return `当前群公告　/　${host}`;
+}
+
+export function directChatTitle(nickname: string): string {
+  return `与${nickname}的私聊`;
+}
+
+export type NoticeCopyKind =
+  | "confirmed"
+  | "cancelled"
+  | "unformed"
+  | "host_confirm_reminder"
+  | "member_removed";
+
+export function noticeRowTitle(kind: string): string {
+  switch (kind) {
+    case "confirmed":
+      return "活动已确认成行";
+    case "cancelled":
+      return "活动已取消";
+    case "unformed":
+      return "活动未成行";
+    case "host_confirm_reminder":
+      return "提醒：确认是否成行";
+    case "member_removed":
+      return "你已被移出这场活动";
+    default:
+      return "正式通知";
+  }
+}
+
+export function noticeRowSubtitle(kind: string): string {
+  switch (kind) {
+    case "confirmed":
+      return PHASE2_COPY.noticeConfirmedSubtitle;
+    case "host_confirm_reminder":
+      return PHASE2_COPY.noticeReminderSubtitle;
+    case "member_removed":
+      return PHASE2_COPY.noticeRemovedSubtitle;
+    default:
+      return PHASE2_COPY.noticeCancelledSubtitle;
+  }
+}
+
+export function noticeKindBadge(kind: string): string {
+  switch (kind) {
+    case "confirmed":
+      return "成";
+    case "cancelled":
+      return "消";
+    case "unformed":
+      return "未";
+    case "host_confirm_reminder":
+      return "提";
+    case "member_removed":
+      return "移";
+    default:
+      return "通";
+  }
+}
+
+export function noticeDetailTitle(kind: string): string {
+  switch (kind) {
+    case "confirmed":
+      return PHASE2_COPY.noticeConfirmedTitle;
+    case "cancelled":
+      return PHASE2_COPY.noticeCancelledTitle;
+    case "unformed":
+      return PHASE2_COPY.noticeUnformedTitle;
+    case "host_confirm_reminder":
+      return PHASE2_COPY.noticeReminderTitle;
+    case "member_removed":
+      return PHASE2_COPY.noticeRemovedTitle;
+    default:
+      return "正式通知";
+  }
+}
+
+export function noticeDetailLead(kind: string, title: string): string {
+  switch (kind) {
+    case "confirmed":
+      return actionCopy(PHASE2_COPY.noticeConfirmedLead, { title });
+    case "cancelled":
+      return actionCopy(PHASE2_COPY.noticeCancelledLead, { title });
+    case "unformed":
+      return actionCopy(PHASE2_COPY.noticeUnformedLead, { title });
+    case "host_confirm_reminder":
+      return actionCopy(PHASE2_COPY.noticeReminderLead, { title });
+    case "member_removed":
+      return actionCopy(PHASE2_COPY.noticeRemovedLead, { title });
+    default:
+      return title;
+  }
+}
+
+export function noticeDetailBody(kind: string): string {
+  switch (kind) {
+    case "confirmed":
+      return PHASE2_COPY.noticeConfirmedDetail;
+    case "cancelled":
+      return PHASE2_COPY.noticeCancelledDetail;
+    case "unformed":
+      return PHASE2_COPY.noticeUnformedDetail;
+    case "host_confirm_reminder":
+      return PHASE2_COPY.noticeReminderDetail;
+    case "member_removed":
+      return PHASE2_COPY.noticeRemovedDetail;
+    default:
+      return "";
+  }
+}
