@@ -27,7 +27,7 @@ export interface LocationPublic {
 }
 
 export interface ActivityHost {
-  nickname: string;
+  nickname: string | null;
   avatar_url: string | null;
 }
 
@@ -90,7 +90,7 @@ export interface ActivityDetail extends ActivityPublic {
 
 export interface ActivityMember {
   user_id: string;
-  nickname: string;
+  nickname: string | null;
   avatar_url: string | null;
   role: "host" | "member";
   joined_at: string;
@@ -126,7 +126,7 @@ export interface Unread {
 
 export interface UserSummary {
   user_id: string;
-  nickname: string;
+  nickname: string | null;
   avatar_url: string | null;
 }
 
@@ -205,7 +205,7 @@ export interface MessageReportResult {
 
 export interface BlockedUser {
   user_id: string;
-  nickname: string;
+  nickname: string | null;
   avatar_url: string | null;
   created_at: string;
 }

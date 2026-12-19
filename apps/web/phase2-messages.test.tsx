@@ -880,3 +880,205 @@ test("M08 block confirm sends the peer id, then the banner offers unblock", asyn
   expect(blockBodies).toEqual([{ user_id: "u-2" }]);
   expect(app.shows("id:message-input")).toBe(false);
 });
+
+test("null nicknames: blocked users list falls back to 对方 and unblocks", async () => {
+  let items = [
+    { user_id: "u-2", nickname: null, avatar_url: null, created_at: "2026-12-19T09:00:00.000Z" },
+  ];
+  const network = shell({
+    "GET */v1/me/blocks": () => ({ status: 200, body: { items } }),
+    "DELETE */v1/me/blocks/u-2": () => {
+      items = [];
+      return { status: 204, body: null };
+    },
+  });
+  const app = await launch("/messages/blocks", network);
+  await app.waitFor("id:blocked-u-2");
+  const texts = app.texts();
+  expect(texts).toContain("对方");
+  expect(texts.join("\n")).not.toContain("null");
+  expect(texts.join("\n")).not.toContain("undefined");
+  await app.press("id:unblock-u-2");
+  await app.waitFor("id:blocks-empty");
+  expect(app.shows("id:blocked-u-2")).toBe(false);
+});
+
+test("null nicknames: activity detail host and members fall back by role, removal confirm uses 同行者", async () => {
+  const removeCalls: string[] = [];
+  const members = [
+    {
+      user_id: "u-1",
+      nickname: null,
+      avatar_url: null,
+      role: "host",
+      joined_at: "2026-12-19T08:00:00.000Z",
+      left_at: null,
+      left_reason: null,
+    },
+    {
+      user_id: "u-3",
+      nickname: null,
+      avatar_url: null,
+      role: "member",
+      joined_at: "2026-12-19T09:00:00.000Z",
+      left_at: null,
+      left_reason: null,
+    },
+  ];
+  const hostView = viewer({
+    role: "host",
+    joined: true,
+    membership: { joined_at: "2026-12-19T08:00:00.000Z", join_no: 1 },
+    conversation_id: "conv-group",
+    can_join: false,
+    can_remove_members: true,
+    can_view_members: true,
+    can_read_group: true,
+    can_ask_host: false,
+  });
+  const network = shell({
+    "GET */v1/activities/act-1": {
+      status: 200,
+      body: detail({ host: { nickname: null, avatar_url: null }, viewer: hostView }),
+    },
+    "GET */v1/activities/act-1/members": { status: 200, body: { items: members } },
+    "POST */v1/activities/act-1/members/u-3/remove": (request: Req) => {
+      removeCalls.push(request.body ?? "");
+      return { status: 200, body: { removed: true, user_id: "u-3" } };
+    },
+  });
+  const app = await launch("/activities/act-1", network);
+  await app.waitFor("id:member-u-3");
+  const texts = app.texts();
+  expect(texts).toContain("发起人");
+  expect(texts).toContain("同行者");
+  expect(texts.join("\n")).not.toContain("null");
+  expect(texts.join("\n")).not.toContain("undefined");
+
+  await app.press("id:remove-member-u-3");
+  await app.waitFor("id:confirm-title");
+  expect(app.texts()).toContain("将同行者移出这场活动？");
+  expect(app.texts()).toContain("对方将收到通知，失去群权限，也不能自行重新加入。");
+  await app.press("id:confirm-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-title"));
+  expect(removeCalls.length).toBe(0);
+
+  await app.press("id:remove-member-u-3");
+  await app.waitFor("id:confirm-action");
+  await app.press("id:confirm-action");
+  await app.waitUntil(() => app.texts().includes("已将同行者移出活动"));
+  expect(removeCalls).toEqual(["{}"]);
+});
+
+test("null nicknames: discover and place activity cards show 发起人 instead of null发起", async () => {
+  const loc = {
+    id: "loc-1",
+    region_id: "region-1",
+    name: "南头古城",
+    description: "街巷里是城墙遗迹、老屋和小店。",
+    address: "深圳市南山区",
+    suitable_activity_types: ["citywalk"],
+    images: [],
+    open_activity_count: 1,
+  };
+  const anonymousHost = activity({ host: { nickname: null, avatar_url: null } });
+  const network = shell({
+    "GET */v1/activities?*": { status: 200, body: { items: [anonymousHost], next_cursor: null } },
+    "GET */v1/locations?*": { status: 200, body: { items: [loc], next_cursor: null } },
+    "GET */v1/locations/loc-1": { status: 200, body: loc },
+  });
+  const discover = await launch("/", network);
+  await discover.waitFor("id:activity-card-act-1");
+  expect(discover.texts()).toContain("南头古城 · 发起人");
+  expect(discover.texts().join("\n")).not.toContain("null");
+  expect(discover.texts().join("\n")).not.toContain("undefined");
+
+  const place = await launch("/places/loc-1", network);
+  await place.waitFor("id:activity-card-act-1");
+  expect(place.texts()).toContain("南头古城 · 发起人");
+  expect(place.texts().join("\n")).not.toContain("null");
+  expect(place.texts().join("\n")).not.toContain("undefined");
+});
+
+test("null nicknames: direct chat list title, header, sender label and block dialog use 对方", async () => {
+  const anonymousPeer = { user_id: "u-2", nickname: null, avatar_url: null };
+  const direct = directConversation({ peer: anonymousPeer });
+  const network = shell({
+    "GET */v1/conversations?*": { status: 200, body: { items: [direct], next_cursor: null } },
+    "GET */v1/conversations/conv-dm": { status: 200, body: direct },
+    "GET */v1/conversations/conv-dm/messages?*": {
+      status: 200,
+      body: {
+        items: [
+          textMessage({
+            id: "m-1",
+            conversation_id: "conv-dm",
+            sender: anonymousPeer,
+            body: "到了吗",
+          }),
+        ],
+        next_cursor: null,
+      },
+    },
+  });
+  const list = await launch("/messages", network);
+  await list.waitFor("id:conversation-conv-dm");
+  expect(list.texts()).toContain("与对方的私聊");
+  expect(list.texts().join("\n")).not.toContain("null");
+
+  const app = await launch("/messages/conv-dm", network);
+  await app.waitFor("id:conversation-title");
+  expect(app.texts()).toContain("与对方的私聊");
+  await app.waitFor("id:message-m-1");
+  expect(app.texts().filter((text) => text === "对方").length).toBeGreaterThan(0);
+  const texts = app.texts().join("\n");
+  expect(texts).not.toContain("null");
+  expect(texts).not.toContain("undefined");
+
+  await app.press("id:open-block-dialog");
+  await app.waitFor("id:block-dialog");
+  expect(app.texts()).toContain("屏蔽与对方的私聊？");
+});
+
+test("null nicknames: group sender label and announcement host fall back to 同行者 and 发起人", async () => {
+  const peer = { user_id: "u-2", nickname: null, avatar_url: null };
+  const network = shell({
+    "GET */v1/conversations/conv-group": { status: 200, body: groupConversation() },
+    "GET */v1/conversations/conv-group/messages?*": {
+      status: 200,
+      body: {
+        items: [textMessage({ id: "m-1", sender: peer, body: "我到了" })],
+        next_cursor: null,
+      },
+    },
+    "POST */v1/conversations/conv-group/read": {
+      status: 200,
+      body: { last_read_message_id: "m-1", unread_count: 0 },
+    },
+  });
+  const app = await launch("/messages/conv-group", network);
+  await app.waitFor("id:message-m-1");
+  expect(app.texts()).toContain("同行者");
+  expect(app.texts()).toContain("当前群公告　/　发起人");
+  const texts = app.texts().join("\n");
+  expect(texts).not.toContain("null");
+  expect(texts).not.toContain("undefined");
+});
+
+test("null nicknames: ask-host page title uses 发起人", async () => {
+  const network = shell({
+    "GET */v1/activities/act-1": {
+      status: 200,
+      body: detail({
+        host: { nickname: null, avatar_url: null },
+        viewer: viewer({ can_ask_host: true }),
+      }),
+    },
+  });
+  const app = await launch("/activities/act-1/ask-host", network);
+  await app.waitFor("id:ask-host-title");
+  expect(app.texts()).toContain("与发起人的私聊");
+  const texts = app.texts().join("\n");
+  expect(texts).not.toContain("null");
+  expect(texts).not.toContain("undefined");
+});
