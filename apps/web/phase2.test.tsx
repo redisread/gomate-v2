@@ -110,6 +110,15 @@ function shell(overrides: Record<string, unknown> = {}) {
     "GET */v1/auth/get-session": { status: 200, body: SESSION },
     "GET */v1/cities": { status: 200, body: { items: [CITY] } },
     "GET */v1/tags": { status: 200, body: { items: [TAG_1, TAG_2] } },
+    "GET */v1/me/unread": {
+      status: 200,
+      body: { total: 0, direct: 0, activity_group: 0, notices: 0 },
+    },
+    "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/notices?*": {
+      status: 200,
+      body: { items: [], next_cursor: null, unread_count: 0 },
+    },
     "GET */v1/locations?*": {
       status: 200,
       body: {

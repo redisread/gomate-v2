@@ -8,34 +8,52 @@
  * (docs/design-oauth-consent.md, contract §8).
  */
 
-import { Clipboard, host, openUrl, Scroll, signal, Text, UrlScheme, View, windowSize } from "nsh";
+import { Clipboard, effect, host, lifecycle, openUrl, Scroll, signal, Text, UrlScheme, View, windowSize } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { ApiError } from "@gomate/api-client";
 import {
   activityShareUrl,
+  askHost,
+  blockUser,
   cancelActivity,
   confirmActivity,
   getActivity,
   getActivityMembers,
   getCities,
+  getConversation,
   getLocation,
   getMe,
+  getNotice,
   getPublicOAuthClient,
   getTags,
+  getUnread,
   getWebSession,
   joinActivity,
   leaveActivity,
   listActivities,
+  listBlocks,
+  listConversations,
   listLocations,
+  listMessages,
   listMyActivities,
+  listNotices,
+  markAllNoticesRead,
+  markConversationRead,
+  markNoticeRead,
   patchActivity,
   patchMe,
   publishActivity,
   removeActivityMember,
+  reportMessage,
+  resetPasswordWithToken,
+  sendMessage,
   signInWithEmail,
   signOutWeb,
   signUpWithEmail,
   submitOAuthConsent,
+  unblockUser,
+  updateConversationAnnouncement,
+  verifyEmailToken,
   type PatchActivityInput,
   type WebSession,
 } from "./api";
@@ -69,11 +87,20 @@ import {
   consentDescription,
   consentTitle,
   currentAccountLabel,
+  directChatTitle,
   EDIT_COPY,
   errorMessage,
+  groupAnnouncementLabel,
   lifecycleDescription,
   lifecycleLabel,
   ME_COPY,
+  noticeDetailBody,
+  noticeDetailLead,
+  noticeDetailTitle,
+  noticeKindBadge,
+  noticeRowSubtitle,
+  noticeRowTitle,
+  PHASE2_COPY,
   PUBLISH_COPY,
   spotsLabel,
   TRIPS_COPY,
@@ -92,11 +119,17 @@ import type {
   ActivityDetail,
   ActivityMember,
   ActivityPublic,
+  BlockedUser,
   City,
+  Conversation,
   Gender,
   LocationPublic,
   Me,
+  Message,
+  MessageReportReason,
+  Notice,
   Tag,
+  Unread,
 } from "./types";
 
 const DEFAULT_APP_NAME = "GoMate 应用";
@@ -138,6 +171,11 @@ type ConsentView =
   // stays in a terminal state, with no actions and no further requests.
   | { phase: "accepted" }
   | { phase: "cancelled" };
+
+const FOREGROUND_POLL_MS = 20000;
+
+type VerifyPhase = "loading" | "success" | "expired" | "invalid" | "missing" | "network";
+type ResetPhase = "missing" | "form" | "success" | "expired" | "invalid";
 
 const REFRESH_ACTION_CODES = new Set([
   "plan_changed",
@@ -306,6 +344,102 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   const profileSaving = signal(false);
   const profileError = signal<string | null>(null);
   const profileNotice = signal<string | null>(null);
+
+  // Phase 2 messaging and formal notices (product-ui 06/07, contract §4–§5).
+  const unread = signal<Unread>({ total: 0, direct: 0, activity_group: 0, notices: 0 });
+  let unreadSeq = 0;
+
+  const conversations = signal<Conversation[]>([]);
+  const conversationsCursor = signal<string | null>(null);
+  const conversationsLoading = signal(false);
+  const conversationsLoadingMore = signal(false);
+  const conversationsError = signal<string | null>(null);
+  let conversationsSeq = 0;
+
+  const conversation = signal<Conversation | null>(null);
+  const conversationLoading = signal(false);
+  const conversationError = signal<string | null>(null);
+  const conversationAccessLost = signal(false);
+  const conversationLostKind = signal<"activity_group" | "direct" | null>(null);
+  const conversationLostActivityId = signal<string | null>(null);
+  let conversationSeq = 0;
+
+  const messages = signal<Message[]>([]);
+  const messagesCursor = signal<string | null>(null);
+  const messagesLoading = signal(false);
+  const messagesLoadingOlder = signal(false);
+  const messagesError = signal<string | null>(null);
+  let messagesSeq = 0;
+
+  const directContextId = signal<string | null>(null);
+  const directContextActivity = signal<ActivityDetail | null>(null);
+  let directContextSeq = 0;
+  let directContextRequested: string | null = null;
+
+  const composerText = signal("");
+  const sendBusy = signal(false);
+  const sendError = signal<string | null>(null);
+  const failedSend = signal<{ opKey: string; body: string; message: string } | null>(null);
+
+  const announcementEditorOpen = signal(false);
+  const announcementDraft = signal("");
+  const announcementBusy = signal(false);
+  const announcementError = signal<string | null>(null);
+  const withdrawDialogOpen = signal(false);
+
+  const blockDialogOpen = signal(false);
+  const blockBusy = signal(false);
+  const blockError = signal<string | null>(null);
+  const blocks = signal<BlockedUser[]>([]);
+  const blocksLoading = signal(false);
+  const blocksError = signal<string | null>(null);
+  let blocksSeq = 0;
+
+  const reportTarget = signal<Message | null>(null);
+  const reportReason = signal<MessageReportReason | null>(null);
+  const reportNote = signal("");
+  const reportBusy = signal(false);
+  const reportError = signal<string | null>(null);
+  const reportDone = signal<string | null>(null);
+
+  const notices = signal<Notice[]>([]);
+  const noticesCursor = signal<string | null>(null);
+  const noticesLoading = signal(false);
+  const noticesLoadingMore = signal(false);
+  const noticesError = signal<string | null>(null);
+  const noticesUnreadCount = signal(0);
+  const noticesFilter = signal<"all" | "unread">("all");
+  const noticesReadAllDone = signal(false);
+  let noticesSeq = 0;
+
+  const noticeDetail = signal<Notice | null>(null);
+  const noticeActivity = signal<ActivityDetail | null>(null);
+  const noticeLoading = signal(false);
+  const noticeError = signal<string | null>(null);
+  let noticeSeq = 0;
+
+  const askActivity = signal<ActivityDetail | null>(null);
+  const askActivityLoading = signal(false);
+  const askActivityError = signal<string | null>(null);
+  const askBody = signal("");
+  const askBusy = signal(false);
+  const askError = signal<string | null>(null);
+  const askFailed = signal<{ opKey: string; body: string } | null>(null);
+  let askSeq = 0;
+
+  const verifyPhase = signal<VerifyPhase>("loading");
+  let verifySeq = 0;
+
+  const resetToken = signal<string | null>(null);
+  const resetPhase = signal<ResetPhase>("missing");
+  const resetPasswordValue = signal("");
+  const resetConfirmValue = signal("");
+  const resetBusy = signal(false);
+  const resetError = signal<string | null>(null);
+  let resetSeq = 0;
+
+  let lastSessionId: string | null = null;
+  let pollingForeground = false;
 
   // Sign-in (S01/S02) and the OAuth consent pages.
   const email = signal("");
@@ -1534,6 +1668,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     try {
       await signOutWeb();
       session.set(null);
+      clearPrivateState();
       me.set(null);
       profileNickname.set("");
       profileBio.set("");
@@ -1545,6 +1680,1249 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     } finally {
       busy.set(false);
       pendingKind.set(null);
+    }
+  }
+
+  // ---- Phase 2: messaging, notices, identity landing ---------------------
+
+  function clearPrivateState(): void {
+    conversationsSeq++;
+    conversationSeq++;
+    messagesSeq++;
+    directContextSeq++;
+    noticesSeq++;
+    noticeSeq++;
+    askSeq++;
+    blocksSeq++;
+    unreadSeq++;
+    unread.set({ total: 0, direct: 0, activity_group: 0, notices: 0 });
+    conversations.set([]);
+    conversationsCursor.set(null);
+    conversationsLoading.set(false);
+    conversationsLoadingMore.set(false);
+    conversationsError.set(null);
+    conversation.set(null);
+    conversationLoading.set(false);
+    conversationError.set(null);
+    conversationAccessLost.set(false);
+    conversationLostKind.set(null);
+    conversationLostActivityId.set(null);
+    messages.set([]);
+    messagesCursor.set(null);
+    messagesLoading.set(false);
+    messagesLoadingOlder.set(false);
+    messagesError.set(null);
+    directContextId.set(null);
+    directContextActivity.set(null);
+    directContextRequested = null;
+    composerText.set("");
+    sendBusy.set(false);
+    sendError.set(null);
+    failedSend.set(null);
+    announcementEditorOpen.set(false);
+    announcementDraft.set("");
+    announcementBusy.set(false);
+    announcementError.set(null);
+    withdrawDialogOpen.set(false);
+    blockDialogOpen.set(false);
+    blockBusy.set(false);
+    blockError.set(null);
+    blocks.set([]);
+    blocksLoading.set(false);
+    blocksError.set(null);
+    reportTarget.set(null);
+    reportReason.set(null);
+    reportNote.set("");
+    reportBusy.set(false);
+    reportError.set(null);
+    reportDone.set(null);
+    notices.set([]);
+    noticesCursor.set(null);
+    noticesLoading.set(false);
+    noticesLoadingMore.set(false);
+    noticesError.set(null);
+    noticesUnreadCount.set(0);
+    noticesFilter.set("all");
+    noticesReadAllDone.set(false);
+    noticeDetail.set(null);
+    noticeActivity.set(null);
+    noticeLoading.set(false);
+    noticeError.set(null);
+    askActivity.set(null);
+    askActivityLoading.set(false);
+    askActivityError.set(null);
+    askBody.set("");
+    askBusy.set(false);
+    askError.set(null);
+    askFailed.set(null);
+  }
+
+  async function refreshUnread(): Promise<void> {
+    if (session() === null) return;
+    const seq = ++unreadSeq;
+    try {
+      const value = await getUnread();
+      if (seq !== unreadSeq || session() === null) return;
+      unread.set(value);
+    } catch {
+      // The badge is best effort; the page stays usable offline.
+    }
+  }
+
+  async function loadConversations(reset: boolean): Promise<void> {
+    if (session() === null) return;
+    if (reset) {
+      const seq = ++conversationsSeq;
+      conversationsLoading.set(true);
+      conversationsError.set(null);
+      conversationsCursor.set(null);
+      try {
+        const page = await listConversations({ limit: PAGE_LIMIT });
+        if (seq !== conversationsSeq) return;
+        conversations.set(page.items);
+        conversationsCursor.set(page.next_cursor);
+      } catch (error) {
+        if (seq !== conversationsSeq) return;
+        conversationsError.set(errorText(error));
+      } finally {
+        if (seq === conversationsSeq) conversationsLoading.set(false);
+      }
+      return;
+    }
+    if (conversationsLoading() || conversationsLoadingMore() || conversationsCursor() === null) return;
+    const seq = conversationsSeq;
+    conversationsLoadingMore.set(true);
+    conversationsError.set(null);
+    try {
+      const page = await listConversations({
+        cursor: conversationsCursor(),
+        limit: PAGE_LIMIT,
+      });
+      if (seq !== conversationsSeq) return;
+      const seen = new Set(conversations().map((item) => item.id));
+      conversations.set([
+        ...conversations(),
+        ...page.items.filter((item) => !seen.has(item.id)),
+      ]);
+      conversationsCursor.set(page.next_cursor);
+    } catch (error) {
+      if (seq === conversationsSeq) conversationsError.set(errorText(error));
+    } finally {
+      if (seq === conversationsSeq) conversationsLoadingMore.set(false);
+    }
+  }
+
+  async function refreshConversationsQuiet(): Promise<void> {
+    const seq = conversationsSeq;
+    try {
+      const page = await listConversations({ limit: PAGE_LIMIT });
+      const name = route().name;
+      if (
+        seq !== conversationsSeq ||
+        (name !== "messages" &&
+          name !== "conversation" &&
+          name !== "notices" &&
+          name !== "notice")
+      ) {
+        return;
+      }
+      const firstIds = new Set(page.items.map((item) => item.id));
+      const rest =
+        conversationsCursor() === null
+          ? []
+          : conversations().filter((item) => !firstIds.has(item.id));
+      conversations.set([...page.items, ...rest]);
+      if (conversationsCursor() === null) conversationsCursor.set(page.next_cursor);
+    } catch {
+      // Foreground refresh keeps the last good list.
+    }
+  }
+
+  function ensureConversationsForPane(): void {
+    if (
+      session() !== null &&
+      conversations().length === 0 &&
+      !conversationsLoading()
+    ) {
+      void loadConversations(true);
+    }
+  }
+
+  function resetConversationTransient(): void {
+    composerText.set("");
+    sendBusy.set(false);
+    sendError.set(null);
+    failedSend.set(null);
+    announcementEditorOpen.set(false);
+    announcementDraft.set("");
+    announcementBusy.set(false);
+    announcementError.set(null);
+    withdrawDialogOpen.set(false);
+    blockDialogOpen.set(false);
+    blockBusy.set(false);
+    blockError.set(null);
+    reportTarget.set(null);
+    reportReason.set(null);
+    reportNote.set("");
+    reportBusy.set(false);
+    reportError.set(null);
+    reportDone.set(null);
+    directContextId.set(null);
+    directContextActivity.set(null);
+    directContextRequested = null;
+    directContextSeq++;
+  }
+
+  function markConversationGone(id: string): void {
+    const prev = conversation();
+    const listed = conversations().find((item) => item.id === id) ?? null;
+    conversationLostKind.set(prev?.kind ?? listed?.kind ?? null);
+    conversationLostActivityId.set(prev?.activity_id ?? listed?.activity_id ?? null);
+    conversationAccessLost.set(true);
+    conversationError.set(null);
+    conversation.set(null);
+    messages.set([]);
+    messagesCursor.set(null);
+    messagesLoading.set(false);
+    messagesLoadingOlder.set(false);
+    messagesError.set(null);
+    composerText.set("");
+    sendBusy.set(false);
+    sendError.set(null);
+    failedSend.set(null);
+    reportTarget.set(null);
+    blockDialogOpen.set(false);
+    announcementEditorOpen.set(false);
+    withdrawDialogOpen.set(false);
+    conversations.set(conversations().filter((item) => item.id !== id));
+    void refreshUnread();
+  }
+
+  function handleConversationError(id: string, error: unknown): void {
+    if (error instanceof ApiError && error.code === "unauthenticated") {
+      session.set(null);
+      navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+      return;
+    }
+    if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
+      markConversationGone(id);
+      return;
+    }
+    conversationError.set(errorText(error));
+  }
+
+  function ensureDirectContext(conv: Conversation, items: Message[]): void {
+    if (conv.kind !== "direct") {
+      directContextId.set(null);
+      directContextActivity.set(null);
+      directContextRequested = null;
+      return;
+    }
+    let context: string | null = null;
+    for (const item of items) {
+      if (item.kind === "dm_request" && item.context_activity_id) {
+        context = item.context_activity_id;
+        break;
+      }
+      if (item.context_activity_id) context = item.context_activity_id;
+    }
+    if (context === null) {
+      directContextId.set(null);
+      directContextActivity.set(null);
+      directContextRequested = null;
+      return;
+    }
+    if (directContextRequested === context) return;
+    directContextRequested = context;
+    directContextId.set(context);
+    directContextActivity.set(null);
+    const seq = ++directContextSeq;
+    void getActivity(context)
+      .then((activity) => {
+        if (seq === directContextSeq && directContextId() === context) {
+          directContextActivity.set(activity);
+        }
+      })
+      .catch(() => undefined);
+  }
+
+  async function advanceRead(conv: Conversation, lastMessageId: string): Promise<void> {
+    if (conv.last_read_message_id === lastMessageId) return;
+    const joinNo =
+      conv.kind === "activity_group" ? (conv.membership?.join_no ?? null) : null;
+    try {
+      const result = await markConversationRead(conv.id, lastMessageId, joinNo);
+      const readId = result.last_read_message_id ?? lastMessageId;
+      const current = conversation();
+      if (current && current.id === conv.id) {
+        conversation.set({
+          ...current,
+          last_read_message_id: readId,
+          unread_count: result.unread_count,
+          first_unread_message_id:
+            result.unread_count > 0 ? current.first_unread_message_id : null,
+        });
+      }
+      conversations.set(
+        conversations().map((item) =>
+          item.id === conv.id
+            ? {
+                ...item,
+                last_read_message_id: readId,
+                unread_count: result.unread_count,
+              }
+            : item,
+        ),
+      );
+      void refreshUnread();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "stale_membership") {
+        await reloadConversationFresh(conv.id);
+      } else if (
+        error instanceof ApiError &&
+        (error.status === 404 || error.code === "not_found")
+      ) {
+        markConversationGone(conv.id);
+      }
+    }
+  }
+
+  async function loadMessagesFirst(
+    conv: Conversation,
+    cseq: number,
+    mseq: number,
+  ): Promise<void> {
+    messagesLoading.set(true);
+    messagesError.set(null);
+    try {
+      const page = await listMessages(conv.id, { limit: 30 });
+      if (cseq !== conversationSeq || mseq !== messagesSeq) return;
+      messages.set(page.items);
+      messagesCursor.set(page.next_cursor);
+      messagesLoading.set(false);
+      ensureDirectContext(conv, page.items);
+      const latest = page.items.length > 0 ? page.items[page.items.length - 1] : null;
+      if (latest) void advanceRead(conv, latest.id);
+    } catch (error) {
+      if (cseq !== conversationSeq || mseq !== messagesSeq) return;
+      messagesLoading.set(false);
+      if (error instanceof ApiError && error.code === "unauthenticated") {
+        session.set(null);
+        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+        return;
+      }
+      if (
+        error instanceof ApiError &&
+        (error.status === 404 || error.code === "not_found")
+      ) {
+        markConversationGone(conv.id);
+        return;
+      }
+      messagesError.set(errorText(error));
+    }
+  }
+
+  async function reloadConversationFresh(id: string): Promise<void> {
+    if (session() === null) return;
+    const seq = ++conversationSeq;
+    const mseq = ++messagesSeq;
+    try {
+      const fresh = await getConversation(id);
+      if (seq !== conversationSeq) return;
+      conversation.set(fresh);
+      conversationError.set(null);
+      conversationAccessLost.set(false);
+      await loadMessagesFirst(fresh, seq, mseq);
+    } catch (error) {
+      if (seq !== conversationSeq) return;
+      if (
+        error instanceof ApiError &&
+        (error.status === 404 || error.code === "not_found")
+      ) {
+        markConversationGone(id);
+      } else if (error instanceof ApiError && error.code === "stale_membership") {
+        try {
+          const again = await getConversation(id);
+          if (seq === conversationSeq) {
+            conversation.set(again);
+            await loadMessagesFirst(again, seq, mseq);
+          }
+        } catch (retryError) {
+          if (seq === conversationSeq) handleConversationError(id, retryError);
+        }
+      } else {
+        handleConversationError(id, error);
+      }
+    }
+  }
+
+  async function loadConversation(id: string): Promise<void> {
+    if (session() === null) return;
+    const seq = ++conversationSeq;
+    const mseq = ++messagesSeq;
+    conversation.set(null);
+    messages.set([]);
+    messagesCursor.set(null);
+    conversationLoading.set(true);
+    conversationError.set(null);
+    conversationAccessLost.set(false);
+    conversationLostKind.set(null);
+    conversationLostActivityId.set(null);
+    messagesError.set(null);
+    messagesLoading.set(false);
+    messagesLoadingOlder.set(false);
+    resetConversationTransient();
+    try {
+      const fresh = await getConversation(id);
+      if (seq !== conversationSeq) return;
+      conversation.set(fresh);
+      conversationLoading.set(false);
+      await loadMessagesFirst(fresh, seq, mseq);
+    } catch (error) {
+      if (seq !== conversationSeq) return;
+      conversationLoading.set(false);
+      handleConversationError(id, error);
+    }
+  }
+
+  async function loadOlderMessages(): Promise<void> {
+    const conv = conversation();
+    const cursor = messagesCursor();
+    if (!conv || cursor === null || messagesLoading() || messagesLoadingOlder()) return;
+    const seq = conversationSeq;
+    const mseq = messagesSeq;
+    messagesLoadingOlder.set(true);
+    messagesError.set(null);
+    try {
+      const page = await listMessages(conv.id, { before: cursor, limit: 30 });
+      if (seq !== conversationSeq || mseq !== messagesSeq) return;
+      const seen = new Set(messages().map((item) => item.id));
+      messages.set([
+        ...page.items.filter((item) => !seen.has(item.id)),
+        ...messages(),
+      ]);
+      messagesCursor.set(page.next_cursor);
+    } catch (error) {
+      if (seq !== conversationSeq || mseq !== messagesSeq) return;
+      if (
+        error instanceof ApiError &&
+        (error.status === 404 || error.code === "not_found")
+      ) {
+        markConversationGone(conv.id);
+      } else {
+        messagesError.set(errorText(error));
+      }
+    } finally {
+      if (seq === conversationSeq && mseq === messagesSeq) {
+        messagesLoadingOlder.set(false);
+      }
+    }
+  }
+
+  async function refreshConversationQuiet(id: string): Promise<void> {
+    const seq = conversationSeq;
+    const mseq = messagesSeq;
+    try {
+      const fresh = await getConversation(id);
+      if (seq !== conversationSeq || mseq !== messagesSeq) return;
+      const cur = route();
+      if (cur.name !== "conversation" || cur.id !== id) return;
+      conversation.set(fresh);
+      const current = messages();
+      const latest = current.length > 0 ? current[current.length - 1] : null;
+      if (latest === null) {
+        await loadMessagesFirst(fresh, seq, mseq);
+        return;
+      }
+      const appended: Message[] = [];
+      let after: string | null = latest.id;
+      let guard = 0;
+      while (after !== null && guard < 10) {
+        guard++;
+        const page = await listMessages(id, { after, limit: 50 });
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        if (page.items.length > 0) appended.push(...page.items);
+        if (page.next_cursor === null || page.items.length === 0) break;
+        after = page.next_cursor;
+      }
+      if (appended.length > 0) {
+        const seen = new Set(current.map((item) => item.id));
+        const merged = [...current, ...appended.filter((item) => !seen.has(item.id))];
+        messages.set(merged);
+        ensureDirectContext(fresh, merged);
+        const last = merged.length > 0 ? merged[merged.length - 1] : null;
+        if (last) void advanceRead(fresh, last.id);
+      }
+    } catch (error) {
+      if (seq !== conversationSeq || mseq !== messagesSeq) return;
+      if (
+        error instanceof ApiError &&
+        (error.status === 404 || error.code === "not_found")
+      ) {
+        if (route().name === "conversation") markConversationGone(id);
+      }
+    }
+  }
+
+  function directAwaitingReply(conv: Conversation): boolean {
+    if (
+      conv.kind !== "direct" ||
+      conv.can_send ||
+      conv.blocked_by_me ||
+      conv.blocked_me
+    ) {
+      return false;
+    }
+    const me = session()?.id ?? null;
+    if (me === null) return false;
+    const items = messages();
+    const request =
+      items.find((item) => item.kind === "dm_request" && item.sender?.user_id === me) ??
+      null;
+    if (request === null) return false;
+    const peerId = conv.peer?.user_id ?? null;
+    const replied = items.some((item) => {
+      if (item.kind === "dm_request") return false;
+      if (item.sender?.user_id === me) return false;
+      return peerId === null || item.sender?.user_id === peerId;
+    });
+    return !replied;
+  }
+
+  function canCompose(conv: Conversation | null): boolean {
+    if (!conv) return false;
+    if (conv.kind === "activity_group") {
+      return conv.can_send && !conv.read_only;
+    }
+    if (conv.blocked_by_me || conv.blocked_me) return false;
+    if (directAwaitingReply(conv)) return false;
+    return conv.can_send;
+  }
+
+  async function deliverMessage(opKey: string, body: string): Promise<void> {
+    const conv = conversation();
+    if (!conv) return;
+    const id = conv.id;
+    const seq = conversationSeq;
+    sendBusy.set(true);
+    sendError.set(null);
+    try {
+      const result = await sendMessage(id, {
+        op_key: opKey,
+        body,
+        context_activity_id: null,
+      });
+      if (seq !== conversationSeq || conversation()?.id !== id) {
+        sendBusy.set(false);
+        return;
+      }
+      const current = messages();
+      if (!current.some((item) => item.id === result.message.id)) {
+        messages.set([...current, result.message]);
+      }
+      if (composerText().trim() === body) composerText.set("");
+      failedSend.set(null);
+      sendBusy.set(false);
+      const freshConv = conversation();
+      if (freshConv) {
+        const preview = {
+          id: result.message.id,
+          kind: result.message.kind,
+          preview: result.message.body ?? "",
+          sender_nickname: result.message.sender?.nickname ?? null,
+          created_at: result.message.created_at,
+        };
+        conversation.set({ ...freshConv, last_message: preview });
+        conversations.set(
+          conversations().map((item) =>
+            item.id === id ? { ...item, last_message: preview } : item,
+          ),
+        );
+      }
+      void refreshUnread();
+    } catch (error) {
+      if (seq !== conversationSeq || conversation()?.id !== id) {
+        sendBusy.set(false);
+        return;
+      }
+      sendBusy.set(false);
+      if (error instanceof ApiError) {
+        if (error.code === "unauthenticated") {
+          session.set(null);
+          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+          return;
+        }
+        if (
+          error.code === "stale_membership" ||
+          error.code === "group_read_only" ||
+          error.code === "blocked" ||
+          error.code === "awaiting_reply" ||
+          error.code === "dm_request_required"
+        ) {
+          sendError.set(errorMessage(error.code));
+          await reloadConversationFresh(id);
+          return;
+        }
+        if (error.code === "op_key_conflict") {
+          failedSend.set(null);
+          sendError.set(errorMessage(error.code));
+          return;
+        }
+        if (error.status >= 500) {
+          failedSend.set({ opKey, body, message: errorMessage(error.code) });
+          sendError.set(PHASE2_COPY.sendFailedTitle);
+          return;
+        }
+        sendError.set(errorMessage(error.code));
+        return;
+      }
+      // Transport failure: keep the original text and retry the same op_key.
+      failedSend.set({ opKey, body, message: errorText(error) });
+      sendError.set(PHASE2_COPY.sendFailedTitle);
+    }
+  }
+
+  function submitMessage(): void {
+    if (sendBusy()) return;
+    const conv = conversation();
+    if (!conv || !canCompose(conv)) return;
+    const body = composerText().trim();
+    if (body.length === 0) return;
+    if (body.length > 2000) {
+      sendError.set("消息最长 2000 字");
+      return;
+    }
+    const pending = failedSend();
+    if (pending && pending.body === body) {
+      void deliverMessage(pending.opKey, pending.body);
+      return;
+    }
+    failedSend.set(null);
+    void deliverMessage(newRequestKey(), body);
+  }
+
+  function retryFailedSend(): void {
+    const pending = failedSend();
+    if (!pending || sendBusy()) return;
+    void deliverMessage(pending.opKey, pending.body);
+  }
+
+  function openAnnouncementEditor(): void {
+    const conv = conversation();
+    if (!conv || conv.kind !== "activity_group" || !conv.can_change_announcement) return;
+    announcementDraft.set(conv.announcement?.body ?? "");
+    announcementError.set(null);
+    announcementEditorOpen.set(true);
+  }
+
+  function closeAnnouncementEditor(): void {
+    if (announcementBusy()) return;
+    announcementEditorOpen.set(false);
+    announcementError.set(null);
+    withdrawDialogOpen.set(false);
+  }
+
+  async function saveAnnouncement(): Promise<void> {
+    const conv = conversation();
+    if (!conv || announcementBusy()) return;
+    const body = announcementDraft().trim();
+    if (body.length === 0 || body.length > 500) {
+      announcementError.set(PHASE2_COPY.announcementEmptyError);
+      return;
+    }
+    announcementBusy.set(true);
+    announcementError.set(null);
+    try {
+      const updated = await updateConversationAnnouncement(conv.id, body);
+      const current = conversation();
+      if (current && current.id === conv.id) conversation.set(updated);
+      announcementEditorOpen.set(false);
+      await reloadConversationFresh(conv.id);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code === "unauthenticated") {
+          session.set(null);
+          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+          return;
+        }
+        if (error.code === "group_read_only") {
+          announcementEditorOpen.set(false);
+          await reloadConversationFresh(conv.id);
+          return;
+        }
+        if (error.code === "validation_failed") {
+          announcementError.set(PHASE2_COPY.announcementEmptyError);
+          return;
+        }
+        announcementError.set(errorMessage(error.code));
+        return;
+      }
+      announcementError.set("网络异常，请稍后重试");
+    } finally {
+      announcementBusy.set(false);
+    }
+  }
+
+  function askWithdrawAnnouncement(): void {
+    if (announcementBusy() || !conversation()?.announcement) return;
+    announcementError.set(null);
+    withdrawDialogOpen.set(true);
+  }
+
+  async function confirmWithdrawAnnouncement(): Promise<void> {
+    const conv = conversation();
+    if (!conv || announcementBusy()) return;
+    announcementBusy.set(true);
+    announcementError.set(null);
+    try {
+      const updated = await updateConversationAnnouncement(conv.id, null);
+      const current = conversation();
+      if (current && current.id === conv.id) conversation.set(updated);
+      withdrawDialogOpen.set(false);
+      announcementEditorOpen.set(false);
+      await reloadConversationFresh(conv.id);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code === "unauthenticated") {
+          session.set(null);
+          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+          return;
+        }
+        if (error.code === "group_read_only") {
+          withdrawDialogOpen.set(false);
+          announcementEditorOpen.set(false);
+          await reloadConversationFresh(conv.id);
+          return;
+        }
+        announcementError.set(errorMessage(error.code));
+        return;
+      }
+      announcementError.set("网络异常，请稍后重试");
+    } finally {
+      announcementBusy.set(false);
+    }
+  }
+
+  function openBlockDialog(): void {
+    const conv = conversation();
+    if (!conv || conv.kind !== "direct" || !conv.peer) return;
+    blockError.set(null);
+    blockDialogOpen.set(true);
+  }
+
+  async function confirmBlock(): Promise<void> {
+    const conv = conversation();
+    const peer = conv?.peer ?? null;
+    if (!conv || !peer || blockBusy()) return;
+    blockBusy.set(true);
+    blockError.set(null);
+    try {
+      await blockUser(peer.user_id);
+      blockDialogOpen.set(false);
+      await reloadConversationFresh(conv.id);
+      void refreshUnread();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "unauthenticated") {
+        session.set(null);
+        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+        return;
+      }
+      blockError.set(
+        error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试",
+      );
+    } finally {
+      blockBusy.set(false);
+    }
+  }
+
+  async function unblockPeer(peerId: string): Promise<void> {
+    const conv = conversation();
+    try {
+      await unblockUser(peerId);
+      blocks.set(blocks().filter((item) => item.user_id !== peerId));
+      if (conv && conversation()?.id === conv.id) {
+        await reloadConversationFresh(conv.id);
+      }
+      void refreshUnread();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "unauthenticated") {
+        session.set(null);
+        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+        return;
+      }
+      sendError.set(
+        error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试",
+      );
+    }
+  }
+
+  async function loadBlocks(): Promise<void> {
+    if (session() === null) return;
+    const seq = ++blocksSeq;
+    blocksLoading.set(true);
+    blocksError.set(null);
+    try {
+      const items = await listBlocks();
+      if (seq !== blocksSeq) return;
+      blocks.set(items);
+    } catch (error) {
+      if (seq === blocksSeq) blocksError.set(errorText(error));
+    } finally {
+      if (seq === blocksSeq) blocksLoading.set(false);
+    }
+  }
+
+  async function unblockFromList(userId: string): Promise<void> {
+    blocksError.set(null);
+    try {
+      await unblockUser(userId);
+      blocks.set(blocks().filter((item) => item.user_id !== userId));
+    } catch (error) {
+      blocksError.set(
+        error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试",
+      );
+    }
+  }
+
+  function openReportDialog(message: Message): void {
+    reportTarget.set(message);
+    reportReason.set(null);
+    reportNote.set("");
+    reportError.set(null);
+    reportDone.set(null);
+  }
+
+  function closeReportDialog(): void {
+    if (reportBusy()) return;
+    reportTarget.set(null);
+    reportError.set(null);
+    reportDone.set(null);
+  }
+
+  async function submitReport(): Promise<void> {
+    const target = reportTarget();
+    const reason = reportReason();
+    if (!target || reportBusy()) return;
+    if (reason === null) {
+      reportError.set("请选择举报原因");
+      return;
+    }
+    const note = reportNote().trim();
+    if (note.length > 200) {
+      reportError.set("补充说明最多 200 字");
+      return;
+    }
+    reportBusy.set(true);
+    reportError.set(null);
+    try {
+      const result = await reportMessage(target.id, reason, note);
+      reportDone.set(result.replayed ? PHASE2_COPY.reportReported : PHASE2_COPY.reportDone);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code === "unauthenticated") {
+          session.set(null);
+          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+          return;
+        }
+        if (error.code === "already_reported") {
+          reportDone.set(PHASE2_COPY.reportReported);
+        } else {
+          reportError.set(errorMessage(error.code));
+        }
+      } else {
+        reportError.set("网络异常，请稍后重试");
+      }
+    } finally {
+      reportBusy.set(false);
+    }
+  }
+
+  async function loadNotices(reset: boolean): Promise<void> {
+    if (session() === null) return;
+    if (reset) {
+      const seq = ++noticesSeq;
+      noticesLoading.set(true);
+      noticesError.set(null);
+      noticesReadAllDone.set(false);
+      noticesCursor.set(null);
+      try {
+        const page = await listNotices({ limit: PAGE_LIMIT });
+        if (seq !== noticesSeq) return;
+        notices.set(page.items);
+        noticesCursor.set(page.next_cursor);
+        noticesUnreadCount.set(page.unread_count);
+        const currentUnread = unread();
+        unread.set({
+          ...currentUnread,
+          notices: page.unread_count,
+          total: currentUnread.direct + currentUnread.activity_group + page.unread_count,
+        });
+      } catch (error) {
+        if (seq !== noticesSeq) return;
+        noticesError.set(errorText(error));
+      } finally {
+        if (seq === noticesSeq) noticesLoading.set(false);
+      }
+      return;
+    }
+    if (noticesLoading() || noticesLoadingMore() || noticesCursor() === null) return;
+    const seq = noticesSeq;
+    noticesLoadingMore.set(true);
+    noticesError.set(null);
+    try {
+      const page = await listNotices({ cursor: noticesCursor(), limit: PAGE_LIMIT });
+      if (seq !== noticesSeq) return;
+      const seen = new Set(notices().map((item) => item.id));
+      notices.set([...notices(), ...page.items.filter((item) => !seen.has(item.id))]);
+      noticesCursor.set(page.next_cursor);
+      noticesUnreadCount.set(page.unread_count);
+    } catch (error) {
+      if (seq === noticesSeq) noticesError.set(errorText(error));
+    } finally {
+      if (seq === noticesSeq) noticesLoadingMore.set(false);
+    }
+  }
+
+  async function refreshNoticesQuiet(): Promise<void> {
+    const seq = noticesSeq;
+    try {
+      const page = await listNotices({ limit: PAGE_LIMIT });
+      if (seq !== noticesSeq) return;
+      const firstIds = new Set(page.items.map((item) => item.id));
+      const rest =
+        noticesCursor() === null
+          ? []
+          : notices().filter((item) => !firstIds.has(item.id));
+      notices.set([...page.items, ...rest]);
+      if (noticesCursor() === null) noticesCursor.set(page.next_cursor);
+      noticesUnreadCount.set(page.unread_count);
+      const currentUnread = unread();
+      unread.set({
+        ...currentUnread,
+        notices: page.unread_count,
+        total: currentUnread.direct + currentUnread.activity_group + page.unread_count,
+      });
+    } catch {
+      // Foreground refresh keeps the last good notices.
+    }
+  }
+
+  async function markNoticeReadById(item: Notice): Promise<void> {
+    const wasUnread = item.read_at === null;
+    try {
+      const result = await markNoticeRead(item.id);
+      const readAt = result.read_at ?? new Date().toISOString();
+      const current = noticeDetail();
+      if (current && current.id === item.id && current.read_at === null) {
+        noticeDetail.set({ ...current, read_at: readAt });
+      }
+      notices.set(
+        notices().map((entry) =>
+          entry.id === item.id && entry.read_at === null
+            ? { ...entry, read_at: readAt }
+            : entry,
+        ),
+      );
+      if (wasUnread) {
+        const remaining = Math.max(0, noticesUnreadCount() - 1);
+        noticesUnreadCount.set(remaining);
+        const currentUnread = unread();
+        unread.set({
+          ...currentUnread,
+          notices: remaining,
+          total: currentUnread.direct + currentUnread.activity_group + remaining,
+        });
+      }
+    } catch {
+      // Keep the manual "标为已读" button available for a retry.
+    }
+  }
+
+  async function loadNotice(id: string): Promise<void> {
+    if (session() === null) return;
+    const seq = ++noticeSeq;
+    noticeDetail.set(null);
+    noticeActivity.set(null);
+    noticeLoading.set(true);
+    noticeError.set(null);
+    try {
+      const item = await getNotice(id);
+      if (seq !== noticeSeq) return;
+      noticeDetail.set(item);
+      // The detail always reads the activity's current state; the notice never
+      // grants access to a group or private content.
+      void getActivity(item.activity.id)
+        .then((activity) => {
+          if (seq === noticeSeq) noticeActivity.set(activity);
+        })
+        .catch(() => undefined);
+      if (item.read_at === null) void markNoticeReadById(item);
+    } catch (error) {
+      if (seq !== noticeSeq) return;
+      if (error instanceof ApiError && error.code === "unauthenticated") {
+        session.set(null);
+        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+        return;
+      }
+      noticeError.set(PHASE2_COPY.noticeReadFailure);
+    } finally {
+      if (seq === noticeSeq) noticeLoading.set(false);
+    }
+  }
+
+  async function readAllNotices(): Promise<void> {
+    if (session() === null) return;
+    noticesError.set(null);
+    try {
+      await markAllNoticesRead();
+      const now = new Date().toISOString();
+      notices.set(
+        notices().map((item) =>
+          item.read_at === null ? { ...item, read_at: now } : item,
+        ),
+      );
+      const current = noticeDetail();
+      if (current && current.read_at === null) noticeDetail.set({ ...current, read_at: now });
+      noticesUnreadCount.set(0);
+      const currentUnread = unread();
+      unread.set({
+        ...currentUnread,
+        notices: 0,
+        total: currentUnread.direct + currentUnread.activity_group,
+      });
+      noticesReadAllDone.set(true);
+    } catch (error) {
+      noticesError.set(errorText(error));
+    }
+  }
+
+  async function loadAskHost(activityId: string): Promise<void> {
+    if (session() === null) return;
+    const seq = ++askSeq;
+    askActivity.set(null);
+    askActivityLoading.set(true);
+    askActivityError.set(null);
+    askBody.set("");
+    askError.set(null);
+    askBusy.set(false);
+    askFailed.set(null);
+    try {
+      const current = await getActivity(activityId);
+      if (seq !== askSeq) return;
+      askActivity.set(current);
+    } catch (error) {
+      if (seq !== askSeq) return;
+      if (error instanceof ApiError && error.code === "unauthenticated") {
+        session.set(null);
+        navigate({
+          name: "login",
+          next: `/activities/${encodeURIComponent(activityId)}`,
+          oauthQuery: null,
+        });
+        return;
+      }
+      askActivityError.set(errorText(error));
+    } finally {
+      if (seq === askSeq) askActivityLoading.set(false);
+    }
+  }
+
+  async function submitAskHost(): Promise<void> {
+    const cur = route();
+    if (askActivityLoading() || askBusy()) return;
+    if (cur.name !== "ask_host") return;
+    const body = askBody().trim();
+    if (body.length === 0) {
+      askError.set("请先写下想确认的问题");
+      return;
+    }
+    if (body.length > 2000) {
+      askError.set("消息最长 2000 字");
+      return;
+    }
+    const pending = askFailed();
+    const opKey = pending && pending.body === body ? pending.opKey : newRequestKey();
+    askBusy.set(true);
+    askError.set(null);
+    try {
+      const result = await askHost(cur.activityId, opKey, body);
+      askBusy.set(false);
+      askFailed.set(null);
+      navigate({ name: "conversation", id: result.conversation_id });
+    } catch (error) {
+      askBusy.set(false);
+      if (error instanceof ApiError) {
+        if (error.code === "unauthenticated") {
+          session.set(null);
+          navigate({
+            name: "login",
+            next: `/activities/${encodeURIComponent(cur.activityId)}`,
+            oauthQuery: null,
+          });
+          return;
+        }
+        if (error.code === "awaiting_reply") {
+          askError.set(PHASE2_COPY.awaitingReply);
+          return;
+        }
+        if (error.status >= 500) {
+          askFailed.set({ opKey, body });
+          askError.set(`${PHASE2_COPY.askFirstFailed}\n${PHASE2_COPY.askFirstFailedBody}`);
+          return;
+        }
+        askError.set(errorMessage(error.code));
+        return;
+      }
+      askFailed.set({ opKey, body });
+      askError.set(`${PHASE2_COPY.askFirstFailed}\n${PHASE2_COPY.askFirstFailedBody}`);
+    }
+  }
+
+  async function runVerifyEmail(token: string | null): Promise<void> {
+    const seq = ++verifySeq;
+    if (token === null || token.length === 0) {
+      verifyPhase.set("missing");
+      return;
+    }
+    verifyPhase.set("loading");
+    try {
+      await verifyEmailToken(token);
+      if (seq !== verifySeq) return;
+      verifyPhase.set("success");
+    } catch (error) {
+      if (seq !== verifySeq) return;
+      if (error instanceof ApiError) {
+        const code = error.code.toLowerCase();
+        const detail = `${String(error.problem?.title ?? "")} ${String(
+          error.problem?.detail ?? "",
+        )}`.toLowerCase();
+        if (
+          error.status === 401 ||
+          code.includes("expired") ||
+          detail.includes("expired") ||
+          detail.includes("过期")
+        ) {
+          verifyPhase.set("expired");
+        } else if (
+          error.status === 400 ||
+          error.status === 404 ||
+          code.includes("invalid")
+        ) {
+          verifyPhase.set("invalid");
+        } else {
+          verifyPhase.set("network");
+        }
+      } else {
+        verifyPhase.set("network");
+      }
+    }
+  }
+
+  function startResetPassword(token: string | null): void {
+    resetSeq++;
+    resetToken.set(token);
+    resetPasswordValue.set("");
+    resetConfirmValue.set("");
+    resetBusy.set(false);
+    resetError.set(null);
+    resetPhase.set(token !== null && token.length > 0 ? "form" : "missing");
+  }
+
+  async function submitResetPassword(): Promise<void> {
+    const token = resetToken();
+    if (token === null || token.length === 0 || resetBusy()) return;
+    const value = resetPasswordValue();
+    const confirmation = resetConfirmValue();
+    resetError.set(null);
+    if (value.length < 8) {
+      resetError.set(PHASE2_COPY.resetTooShort);
+      return;
+    }
+    if (value.length > 128) {
+      resetError.set("密码不能超过 128 位");
+      return;
+    }
+    if (value !== confirmation) {
+      resetError.set(PHASE2_COPY.resetMismatch);
+      return;
+    }
+    const seq = resetSeq;
+    resetBusy.set(true);
+    try {
+      await resetPasswordWithToken(token, value);
+      if (seq !== resetSeq) return;
+      resetPasswordValue.set("");
+      resetConfirmValue.set("");
+      resetPhase.set("success");
+    } catch (error) {
+      if (seq !== resetSeq) return;
+      if (error instanceof ApiError) {
+        const code = error.code.toLowerCase();
+        const detail = `${String(error.problem?.title ?? "")} ${String(
+          error.problem?.detail ?? "",
+        )}`.toLowerCase();
+        if (
+          error.status === 401 ||
+          code.includes("expired") ||
+          detail.includes("expired") ||
+          detail.includes("过期")
+        ) {
+          resetPhase.set("expired");
+        } else if (error.status === 404 || code.includes("invalid")) {
+          resetPhase.set("invalid");
+        } else if (error.status === 400 || code === "validation_failed") {
+          // Replaying a consumed or expired reset token is a validation error.
+          resetPhase.set("expired");
+        } else if (error.status === 429) {
+          resetError.set(errorMessage(error.code));
+        } else {
+          resetError.set(errorMessage(error.code));
+        }
+      } else {
+        resetError.set("网络异常，请稍后重试");
+      }
+    } finally {
+      if (seq === resetSeq) resetBusy.set(false);
+    }
+  }
+
+  async function pollForeground(): Promise<void> {
+    if (pollingForeground || session() === null) return;
+    pollingForeground = true;
+    try {
+      void refreshUnread();
+      const cur = route();
+      if (cur.name === "messages") {
+        await refreshConversationsQuiet();
+      } else if (cur.name === "conversation") {
+        await Promise.all([
+          refreshConversationQuiet(cur.id),
+          refreshConversationsQuiet(),
+        ]);
+      } else if (cur.name === "notices") {
+        await Promise.all([refreshNoticesQuiet(), refreshConversationsQuiet()]);
+      } else if (cur.name === "notice") {
+        await Promise.all([refreshNoticesQuiet(), refreshConversationsQuiet()]);
+        const current = noticeDetail();
+        if (current) {
+          try {
+            const fresh = await getNotice(current.id);
+            const now = noticeDetail();
+            if (now && now.id === fresh.id) noticeDetail.set(fresh);
+          } catch {
+            // Keep the current notice; the next poll tries again.
+          }
+          try {
+            const activity = await getActivity(current.activity.id);
+            const now = noticeDetail();
+            if (now && now.id === current.id) noticeActivity.set(activity);
+          } catch {
+            // The activity snapshot stays on screen.
+          }
+        }
+      }
+    } finally {
+      pollingForeground = false;
     }
   }
 
@@ -1721,6 +3099,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     try {
       await signOutWeb();
       session.set(null);
+      clearPrivateState();
       navigate({ name: "login", next: "/", oauthQuery: view.oauthQuery });
     } catch {
       consentBusy.set(false);
@@ -1732,7 +3111,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function loginDestination(nextPath: string): Route {
     const target = parseRoute(nextPath);
-    if (target === null || target.name === "login" || target.name === "consent") {
+    if (
+      target === null ||
+      target.name === "login" ||
+      target.name === "consent" ||
+      target.name === "verify_email" ||
+      target.name === "reset_password"
+    ) {
       return DEFAULT_ROUTE;
     }
     return target;
@@ -1788,6 +3173,21 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     else if (next.name === "me") void loadMe();
     else if (next.name === "login") void loadLoginSummary(next);
     else if (next.name === "consent") void loadConsent(next.oauthQuery);
+    else if (next.name === "messages") {
+      void loadConversations(true);
+      void refreshUnread();
+    } else if (next.name === "conversation") void loadConversation(next.id);
+    else if (next.name === "notices") {
+      ensureConversationsForPane();
+      void loadNotices(true);
+    } else if (next.name === "notice") {
+      ensureConversationsForPane();
+      void loadNotice(next.id);
+    }
+    else if (next.name === "blocks") void loadBlocks();
+    else if (next.name === "ask_host") void loadAskHost(next.activityId);
+    else if (next.name === "verify_email") void runVerifyEmail(next.token);
+    else if (next.name === "reset_password") startResetPassword(next.token);
   }
 
   function navigate(next: Route, updateAddress = true): void {
@@ -1803,6 +3203,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     locationDialogOpen.set(false);
     profileError.set(null);
     profileNotice.set(null);
+    announcementEditorOpen.set(false);
+    withdrawDialogOpen.set(false);
+    announcementError.set(null);
+    blockDialogOpen.set(false);
+    blockError.set(null);
+    reportTarget.set(null);
+    reportError.set(null);
+    reportDone.set(null);
     if (next.name !== "activity_edit") editId.set(null);
 
     if (next.name === "activity") {
@@ -1933,8 +3341,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       cur.name === "me" ||
       cur.name === "publish" ||
       cur.name === "activity_edit" ||
+      cur.name === "conversation" ||
+      cur.name === "notices" ||
+      cur.name === "notice" ||
+      cur.name === "blocks" ||
+      cur.name === "ask_host" ||
       cur.name === "login" ||
-      cur.name === "consent"
+      cur.name === "consent" ||
+      cur.name === "verify_email" ||
+      cur.name === "reset_password"
     ) {
       return "/";
     }
@@ -1952,7 +3367,16 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     ) {
       return "trips";
     }
-    if (cur.name === "messages") return "messages";
+    if (
+      cur.name === "messages" ||
+      cur.name === "conversation" ||
+      cur.name === "notices" ||
+      cur.name === "notice" ||
+      cur.name === "blocks"
+    ) {
+      return "messages";
+    }
+    if (cur.name === "ask_host") return "discover";
     return "me";
   }
 
@@ -1964,9 +3388,53 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (cur.name === "activity_edit") return "编辑活动";
     if (cur.name === "publish") return "发起活动";
     if (cur.name === "trips") return "行程";
-    if (cur.name === "messages") return "消息";
+    if (cur.name === "messages" || cur.name === "conversation") return "消息";
+    if (cur.name === "notices" || cur.name === "notice") return "正式通知";
+    if (cur.name === "blocks") return "屏蔽与举报";
+    if (cur.name === "ask_host") return "问发起人";
     return "我的";
   }
+
+  // Clear private views and caches whenever the signed-in user changes.
+  effect(() => {
+    const id = session()?.id ?? null;
+    if (id === lastSessionId) return;
+    const previous = lastSessionId;
+    lastSessionId = id;
+    if (previous !== null || id === null) clearPrivateState();
+    if (id !== null) {
+      void refreshUnread();
+      // A deep link opened before the session restored skipped its loader.
+      const cur = route();
+      if (cur.name === "messages" && !conversationsLoading()) {
+        void loadConversations(true);
+      } else if (cur.name === "conversation" && !conversationLoading()) {
+        void loadConversation(cur.id);
+      } else if (cur.name === "notices" && !noticesLoading()) {
+        ensureConversationsForPane();
+        void loadNotices(true);
+      } else if (cur.name === "notice" && !noticeLoading()) {
+        ensureConversationsForPane();
+        void loadNotice(cur.id);
+      } else if (cur.name === "blocks" && !blocksLoading()) {
+        void loadBlocks();
+      } else if (cur.name === "ask_host" && !askActivityLoading()) {
+        void loadAskHost(cur.activityId);
+      }
+    }
+  });
+
+  // Foreground polling: visible pages refresh every ~20s; hidden pauses.
+  effect(() => {
+    const id = session()?.id ?? null;
+    const state = lifecycle();
+    if (id === null || state !== "active") return;
+    const timer = setInterval(() => {
+      if (lifecycle() !== "active") return;
+      void pollForeground();
+    }, FOREGROUND_POLL_MS);
+    return () => clearInterval(timer);
+  });
 
   // Follow browser back/forward and links opened while the app runs.
   try {
@@ -1987,6 +3455,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   } else if (start.name === "login") {
     void loadSession();
     void loadLoginSummary(start);
+  } else if (start.name === "verify_email") {
+    void runVerifyEmail(start.token);
+  } else if (start.name === "reset_password") {
+    startResetPassword(start.token);
   } else {
     void loadSession();
     void ensureCities().catch(() => undefined);
@@ -2794,6 +4266,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </View>
           </If>
 
+          <If when={viewer?.can_ask_host === true && viewer?.joined !== true}>
+            <View
+              testID="ask-host"
+              role="button"
+              onPress={() => {
+                const id = current?.id;
+                if (id) navigate({ name: "ask_host", activityId: id });
+              }}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            >
+              <Text class="text-base text-foreground">问发起人</Text>
+            </View>
+          </If>
+
           <If when={viewer !== null && viewer.joined === true && current !== null}>
             <View class="gap-2">
               <Text testID="joined-status" class="text-base font-medium text-foreground">
@@ -2813,7 +4299,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   <View
                     testID="enter-group"
                     role="button"
-                    onPress={() => navigate({ name: "messages" })}
+                    onPress={() => {
+                      const conversationId = viewer?.conversation_id;
+                      if (conversationId) {
+                        navigate({ name: "conversation", id: conversationId });
+                      }
+                    }}
                     class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
                   >
                     <Text class="text-base text-primary-foreground">{ACTION_COPY.enterGroup}</Text>
@@ -3620,17 +5111,1598 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     );
   }
 
-  function messagesContent() {
+  // ---- Phase 2 views ----------------------------------------------------
+
+  function conversationTitle(conv: Conversation): string {
+    if (conv.kind === "activity_group") {
+      const title = conv.activity?.title ?? "活动群";
+      return `${title} · 活动群`;
+    }
+    return directChatTitle(conv.peer?.nickname ?? "对方");
+  }
+
+  function conversationPreview(conv: Conversation): string {
+    const last = conv.last_message;
+    if (!last) return "还没有消息";
+    const preview = last.preview.trim();
+    if (preview.length === 0) {
+      if (last.kind === "activity_confirmed") return "系统 · 活动已确认成行";
+      if (last.kind === "announcement_changed") return "系统 · 群公告已更新";
+      if (last.kind === "announcement_withdrawn") return "系统 · 群公告已撤下";
+      return "消息不可见";
+    }
+    return last.sender_nickname ? `${last.sender_nickname}：${preview}` : preview;
+  }
+
+  function messageSystemLabel(kind: string): string {
+    if (kind === "activity_confirmed") return "系统　·　活动已确认成行";
+    if (kind === "announcement_changed") return "系统　·　群公告已更新";
+    if (kind === "announcement_withdrawn") return "系统　·　群公告已撤下";
+    return "系统";
+  }
+
+  function formatNoticeWhen(iso: string, timezone: string): string {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return "";
+    try {
+      const formatter = new Intl.DateTimeFormat("en-CA", {
+        timeZone: timezone || "Asia/Shanghai",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      });
+      const collect = (date: Date): Record<string, string> => {
+        const found: Record<string, string> = {};
+        for (const part of formatter.formatToParts(date)) {
+          if (part.type !== "literal") found[part.type] = part.value;
+        }
+        return found;
+      };
+      const parts = collect(new Date(ms));
+      const now = collect(new Date());
+      const time = `${parts["hour"] ?? "00"}:${parts["minute"] ?? "00"}`;
+      if (
+        parts["year"] === now["year"] &&
+        parts["month"] === now["month"] &&
+        parts["day"] === now["day"]
+      ) {
+        return `今天 ${time}`;
+      }
+      return `${Number(parts["month"] ?? "1")} 月 ${Number(parts["day"] ?? "1")} 日 ${time}`;
+    } catch {
+      return "";
+    }
+  }
+
+  function messagesListContent() {
+    const items = conversations();
+    const noticeCount = unread().notices;
+    const cur = route();
     return (
-      <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">消息 / 站内消息</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
-          消息
-        </Text>
-        <View testID="messages-empty" class="gap-2 rounded-(--radius) border border-border p-4">
-          <Text class="text-base font-medium text-foreground">{ACTION_COPY.messagesEmptyTitle}</Text>
-          <Text class="text-sm text-muted-foreground">{ACTION_COPY.messagesEmptyBody}</Text>
+      <View testID="messages-page" class="gap-4">
+        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.messagesEyebrow}</Text>
+        <View class="flex-row items-center justify-between gap-2">
+          <Text
+            testID="messages-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.messagesTitle}
+          </Text>
+          <View
+            testID="messages-blocks-entry"
+            role="button"
+            onPress={() => navigate({ name: "blocks" })}
+            class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+          >
+            <Text class="text-sm text-foreground">{PHASE2_COPY.blockEntry}</Text>
+          </View>
         </View>
+
+        <View
+          testID="messages-notices-entry"
+          role="button"
+          onPress={() => navigate({ name: "notices" })}
+          class="flex-row items-center gap-3 rounded-(--radius) border border-border p-4"
+        >
+          <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
+            <Text class="text-base font-semibold text-foreground">通</Text>
+          </View>
+          <View class="flex-1 gap-0">
+            <Text class="text-base font-medium text-foreground">正式通知</Text>
+            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesRowSubtitle}</Text>
+          </View>
+          <If when={noticeCount > 0}>
+            <View
+              testID="messages-notices-badge"
+              class="min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5"
+            >
+              <Text class="text-xs font-semibold text-primary-foreground">
+                {String(noticeCount)}
+              </Text>
+            </View>
+          </If>
+        </View>
+
+        <Text class="text-sm font-medium text-muted-foreground">
+          {PHASE2_COPY.conversationsSection}
+        </Text>
+
+        <If when={conversationsLoading() && items.length === 0}>
+          <Text testID="messages-loading" class="text-sm text-muted-foreground">
+            {PHASE2_COPY.loading}
+          </Text>
+        </If>
+        <If when={conversationsError() !== null && items.length === 0}>
+          <Text testID="messages-error" class="text-sm text-destructive">
+            {conversationsError() ?? ""}
+          </Text>
+          <View
+            testID="messages-retry"
+            role="button"
+            onPress={() => {
+              void loadConversations(true);
+            }}
+            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+          >
+            <Text class="text-sm text-foreground">{PHASE2_COPY.retry}</Text>
+          </View>
+        </If>
+        <If
+          when={
+            !conversationsLoading() &&
+            conversationsError() === null &&
+            items.length === 0
+          }
+        >
+          <View
+            testID="messages-empty"
+            class="gap-2 rounded-(--radius) border border-border p-4"
+          >
+            <Text class="text-base font-medium text-foreground">
+              {PHASE2_COPY.conversationsEmptyTitle}
+            </Text>
+            <Text class="text-sm text-muted-foreground">
+              {PHASE2_COPY.conversationsEmptyBody}
+            </Text>
+          </View>
+        </If>
+
+        <View role="list" class="gap-2">
+          <Each of={items} key={(entry) => entry.id}>
+            {(entry) => {
+              const item = entry();
+              const selected =
+                cur.name === "conversation" && cur.id === item.id;
+              return (
+                <View
+                  testID={`conversation-${item.id}`}
+                  role="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => navigate({ name: "conversation", id: item.id })}
+                  class={
+                    selected
+                      ? "flex-row items-center gap-3 rounded-(--radius) border border-primary bg-muted p-4"
+                      : "flex-row items-center gap-3 rounded-(--radius) border border-border bg-background p-4"
+                  }
+                >
+                  <View class="h-10 w-10 items-center justify-center rounded-full bg-muted">
+                    <Text class="text-sm font-semibold text-foreground">
+                      {item.kind === "activity_group"
+                        ? "群"
+                        : (item.peer?.nickname ?? "对").slice(0, 1)}
+                    </Text>
+                  </View>
+                  <View class="flex-1 gap-0">
+                    <Text class="text-base font-medium text-foreground">
+                      {conversationTitle(item)}
+                    </Text>
+                    <Text class="text-sm text-muted-foreground">
+                      {conversationPreview(item)}
+                    </Text>
+                  </View>
+                  <If when={item.unread_count > 0}>
+                    <View
+                      testID={`conversation-unread-${item.id}`}
+                      class="min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5"
+                    >
+                      <Text class="text-xs font-semibold text-primary-foreground">
+                        {String(item.unread_count)}
+                      </Text>
+                    </View>
+                  </If>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+
+        <If when={conversationsCursor() !== null}>
+          <View
+            testID="messages-load-more"
+            role="button"
+            accessibilityState={{ disabled: conversationsLoadingMore() }}
+            onPress={() => {
+              if (!conversationsLoadingMore()) void loadConversations(false);
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+          >
+            <Text class="text-sm text-foreground">
+              {conversationsLoadingMore() ? PHASE2_COPY.loading : "加载更多"}
+            </Text>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  function messagesGuideContent() {
+    return (
+      <View testID="messages-guide" class="gap-2 rounded-(--radius) border border-border p-5">
+        <Text class="text-lg font-semibold text-foreground">{PHASE2_COPY.messagesTitle}</Text>
+        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.conversationsSection}</Text>
+      </View>
+    );
+  }
+
+  function blocksContent() {
+    return (
+      <View testID="blocks-page" class="gap-4">
+        <View
+          testID="blocks-back"
+          role="button"
+          onPress={() => navigate({ name: "messages" })}
+          class="min-h-11 self-start justify-center px-1"
+        >
+          <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
+        </View>
+        <Text
+          testID="blocks-title"
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-semibold text-foreground"
+        >
+          {PHASE2_COPY.blockedListTitle}
+        </Text>
+        <If when={blocksLoading() && blocks().length === 0}>
+          <Text testID="blocks-loading" class="text-sm text-muted-foreground">
+            {PHASE2_COPY.loading}
+          </Text>
+        </If>
+        <If when={blocksError() !== null}>
+          <Text testID="blocks-error" class="text-sm text-destructive">
+            {blocksError() ?? ""}
+          </Text>
+          <View
+            testID="blocks-retry"
+            role="button"
+            onPress={() => {
+              void loadBlocks();
+            }}
+            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+          >
+            <Text class="text-sm text-foreground">{PHASE2_COPY.retry}</Text>
+          </View>
+        </If>
+        <If
+          when={
+            !blocksLoading() &&
+            blocksError() === null &&
+            blocks().length === 0
+          }
+        >
+          <View
+            testID="blocks-empty"
+            class="gap-2 rounded-(--radius) border border-border p-4"
+          >
+            <Text class="text-base font-medium text-foreground">
+              {PHASE2_COPY.blockedListEmpty}
+            </Text>
+          </View>
+        </If>
+        <View role="list" class="gap-2">
+          <Each of={blocks()} key={(entry) => entry.user_id}>
+            {(entry) => {
+              const item = entry();
+              return (
+                <View
+                  testID={`blocked-${item.user_id}`}
+                  class="flex-row items-center gap-3 rounded-(--radius) border border-border p-4"
+                >
+                  <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
+                    <Text class="text-sm font-semibold text-foreground">
+                      {item.nickname.slice(0, 1)}
+                    </Text>
+                  </View>
+                  <Text class="flex-1 text-base text-foreground">{item.nickname}</Text>
+                  <View
+                    testID={`unblock-${item.user_id}`}
+                    role="button"
+                    onPress={() => {
+                      void unblockFromList(item.user_id);
+                    }}
+                    class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                  >
+                    <Text class="text-sm text-foreground">{PHASE2_COPY.unblock}</Text>
+                  </View>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+      </View>
+    );
+  }
+
+  function askHostContent() {
+    const cur = route();
+    const activity = askActivity();
+    const host = activity?.host.nickname ?? "发起人";
+    const title = directChatTitle(host);
+    const goActivity = () => {
+      if (cur.name === "ask_host") {
+        navigate({ name: "activity", id: cur.activityId });
+      }
+    };
+    return (
+      <View testID="ask-host-page" class="gap-4">
+        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.directEyebrow}</Text>
+        <Text
+          testID="ask-host-title"
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-semibold text-foreground"
+        >
+          {title}
+        </Text>
+        <If when={askActivityLoading() && activity === null}>
+          <Text testID="ask-host-loading" class="text-sm text-muted-foreground">
+            {PHASE2_COPY.loading}
+          </Text>
+        </If>
+        <If when={askActivityError() !== null && activity === null}>
+          <Text testID="ask-host-load-error" class="text-sm text-destructive">
+            {askActivityError() ?? ""}
+          </Text>
+          <View
+            testID="ask-host-back-activity"
+            role="button"
+            onPress={goActivity}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.backToActivity}</Text>
+          </View>
+        </If>
+        <If when={activity !== null}>
+          <View
+            testID="ask-host-context"
+            role="button"
+            onPress={goActivity}
+            class="gap-1 rounded-(--radius) bg-muted p-3"
+          >
+            <Text class="text-xs text-muted-foreground">{PHASE2_COPY.fromActivity}</Text>
+            <Text class="text-sm text-foreground">
+              {`${activity?.title ?? ""}${activity ? `  ${activityListTime(activity.starts_at, activity.timezone)}` : ""}　·　${PHASE2_COPY.viewActivityPlan}`}
+            </Text>
+          </View>
+          <View class="gap-1">
+            <Text class="text-base font-semibold text-foreground">
+              {PHASE2_COPY.firstMessageTitle}
+            </Text>
+            <Text class="text-sm text-muted-foreground">
+              {PHASE2_COPY.firstMessagePrompt}
+            </Text>
+          </View>
+          <Input
+            testID="ask-host-body"
+            value={askBody()}
+            onChange={(e) => {
+              askBody.set(e.value);
+              askError.set(null);
+            }}
+            placeholder={PHASE2_COPY.messageInputPlaceholder}
+            multiline={true}
+            class="min-h-24 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+          />
+          <Text class="text-xs text-muted-foreground">{PHASE2_COPY.firstMessageHint}</Text>
+          <If when={askError() !== null}>
+            <Text testID="ask-host-error" class="text-sm text-destructive">
+              {askError() ?? ""}
+            </Text>
+          </If>
+          <View
+            testID="ask-first-submit"
+            role="button"
+            accessibilityState={{ disabled: askBusy() }}
+            onPress={() => {
+              void submitAskHost();
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {askBusy() ? PHASE2_COPY.sending : PHASE2_COPY.askFirst}
+            </Text>
+          </View>
+          <View
+            testID="ask-host-back-activity"
+            role="button"
+            onPress={goActivity}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.backToActivity}</Text>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  function conversationContent() {
+    const cur = route();
+    const conv = conversation();
+    const isGroup = conv?.kind === "activity_group";
+    const peer = conv?.peer ?? null;
+    const cachedHost =
+      conv?.activity_id ? activityCache[conv.activity_id]?.host.nickname : undefined;
+    const hostName =
+      conv?.membership?.role === "host"
+        ? accountNickname()
+        : (cachedHost ?? "发起人");
+    const items = messages();
+    const me = session()?.id ?? null;
+    const awaiting = conv !== null && directAwaitingReply(conv);
+    const composerAllowed = canCompose(conv);
+    const title = conv
+      ? conv.kind === "activity_group"
+        ? conversationTitle(conv)
+        : directChatTitle(conv.peer?.nickname ?? "对方")
+      : "";
+    const contextActivity = directContextActivity();
+    const contextId = directContextId();
+    const lostActivityId = conversationLostActivityId();
+    const lostDirect = conversationLostKind() === "direct";
+    return (
+      <View testID="conversation-page" class="gap-4">
+        <If when={conversationAccessLost()}>
+          <View testID="group-access-lost" class="gap-3 rounded-(--radius) border border-border p-4">
+            <If when={lostDirect}>
+              <Text
+                testID="conversation-lost-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-xl font-semibold text-foreground"
+              >
+                会话不存在或无法查看
+              </Text>
+              <Text class="text-base text-muted-foreground">
+                对方或会话已不可用。
+              </Text>
+              <View
+                testID="conversation-back"
+                role="button"
+                onPress={() => navigate({ name: "messages" })}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3"
+              >
+                <Text class="text-base text-primary-foreground">{PHASE2_COPY.noticesBack}</Text>
+              </View>
+            </If>
+            <If when={!lostDirect}>
+              <Text class="text-sm text-muted-foreground">
+                {PHASE2_COPY.groupAccessLostTitle}
+              </Text>
+              <Text
+                testID="group-access-lost-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-xl font-semibold text-foreground"
+              >
+                {PHASE2_COPY.groupAccessLostBody}
+              </Text>
+              <Text class="text-base text-muted-foreground">
+                {PHASE2_COPY.groupAccessLostDetail}
+              </Text>
+              <View
+                testID="view-public-activity"
+                role="button"
+                onPress={() => {
+                  if (lostActivityId) navigate({ name: "activity", id: lostActivityId });
+                  else
+                    navigate({
+                      name: "discover",
+                      cityId: currentCityId(),
+                      type: null,
+                      tagIds: [],
+                    });
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+              >
+                <Text class="text-base text-primary-foreground">
+                  {PHASE2_COPY.viewPublicActivity}
+                </Text>
+              </View>
+              <View
+                testID="conversation-back"
+                role="button"
+                onPress={() => navigate({ name: "messages" })}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              >
+                <Text class="text-base text-foreground">{PHASE2_COPY.noticesBack}</Text>
+              </View>
+            </If>
+          </View>
+        </If>
+
+        <If when={!conversationAccessLost() && conversationLoading()}>
+          <Text testID="conversation-loading" class="text-base text-muted-foreground">
+            {PHASE2_COPY.loading}
+          </Text>
+        </If>
+
+        <If
+          when={
+            !conversationAccessLost() &&
+            !conversationLoading() &&
+            conversationError() !== null
+          }
+        >
+          <Text testID="conversation-error" class="text-base text-destructive">
+            {conversationError() ?? ""}
+          </Text>
+          <View
+            testID="conversation-retry"
+            role="button"
+            onPress={() => {
+              if (cur.name === "conversation") void loadConversation(cur.id);
+            }}
+            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+          >
+            <Text class="text-sm text-foreground">{PHASE2_COPY.retry}</Text>
+          </View>
+        </If>
+
+        <If
+          when={
+            !conversationAccessLost() &&
+            !conversationLoading() &&
+            conversationError() === null &&
+            conv !== null
+          }
+        >
+          <View class="flex-row items-center justify-between gap-2">
+            <If when={narrow()}>
+              <View
+                testID="conversation-back"
+                role="button"
+                onPress={() => navigate({ name: "messages" })}
+                class="min-h-11 justify-center px-1"
+              >
+                <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
+              </View>
+            </If>
+            <If when={isGroup !== true && peer !== null && conv?.blocked_by_me !== true}>
+              <View
+                testID="open-block-dialog"
+                role="button"
+                onPress={openBlockDialog}
+                class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+              >
+                <Text class="text-sm text-foreground">{PHASE2_COPY.blockEntry}</Text>
+              </View>
+            </If>
+          </View>
+
+          <Text class="text-sm text-muted-foreground">
+            {isGroup ? PHASE2_COPY.groupEyebrow : PHASE2_COPY.directEyebrow}
+          </Text>
+          <Text
+            testID="conversation-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {title}
+          </Text>
+
+          <If when={isGroup !== true && contextId !== null}>
+            <View
+              testID="conversation-context"
+              role="button"
+              onPress={() => {
+                if (contextId) navigate({ name: "activity", id: contextId });
+              }}
+              class="gap-1 rounded-(--radius) bg-muted p-3"
+            >
+              <Text class="text-xs text-muted-foreground">{PHASE2_COPY.fromActivity}</Text>
+              <Text class="text-sm text-foreground">
+                {`${contextActivity?.title ?? ""}${contextActivity ? `  ${activityListTime(contextActivity.starts_at, contextActivity.timezone)}` : ""}　·　${PHASE2_COPY.viewActivityPlan}`}
+              </Text>
+            </View>
+          </If>
+
+          <If when={isGroup && conv?.announcement !== null && conv?.announcement !== undefined}>
+            <View
+              testID="announcement-bar"
+              class="gap-2 rounded-(--radius) border border-border p-3"
+            >
+              <Text class="text-xs text-muted-foreground">
+                {groupAnnouncementLabel(hostName)}
+              </Text>
+              <Text testID="announcement-body" class="text-base text-foreground">
+                {conv?.announcement?.body ?? ""}
+              </Text>
+              <If when={conv?.can_change_announcement === true}>
+                <View
+                  testID="edit-announcement"
+                  role="button"
+                  onPress={openAnnouncementEditor}
+                  class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                >
+                  <Text class="text-sm text-foreground">编辑公告</Text>
+                </View>
+              </If>
+            </View>
+          </If>
+
+          <If
+            when={
+              isGroup &&
+              conv?.can_change_announcement === true &&
+              (conv?.announcement === null || conv?.announcement === undefined)
+            }
+          >
+            <View
+              testID="set-announcement"
+              role="button"
+              onPress={openAnnouncementEditor}
+              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+            >
+              <Text class="text-sm text-foreground">{PHASE2_COPY.announcementEditorTitle}</Text>
+            </View>
+          </If>
+
+          <If when={isGroup && conv?.read_only === true}>
+            <Text
+              testID="read-only-banner"
+              class="text-sm text-muted-foreground"
+            >
+              {PHASE2_COPY.groupReadOnlyBanner}
+            </Text>
+          </If>
+
+          <If when={messagesLoading() && items.length === 0}>
+            <Text testID="messages-loading" class="text-sm text-muted-foreground">
+              {PHASE2_COPY.loading}
+            </Text>
+          </If>
+          <If when={messagesError() !== null}>
+            <Text testID="messages-error" class="text-sm text-destructive">
+              {messagesError() ?? ""}
+            </Text>
+          </If>
+          <If when={messagesCursor() !== null && !messagesLoading()}>
+            <View
+              testID="load-older-messages"
+              role="button"
+              accessibilityState={{ disabled: messagesLoadingOlder() }}
+              onPress={() => {
+                void loadOlderMessages();
+              }}
+              class="min-h-11 self-center items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            >
+              <Text class="text-sm text-foreground">
+                {messagesLoadingOlder() ? PHASE2_COPY.loading : PHASE2_COPY.loadMoreOlder}
+              </Text>
+            </View>
+          </If>
+          <If
+            when={
+              !messagesLoading() &&
+              messagesError() === null &&
+              items.length === 0
+            }
+          >
+            <Text testID="conversation-empty" class="text-sm text-muted-foreground">
+              还没有消息
+            </Text>
+          </If>
+
+          <View testID="messages-list" role="list" class="gap-2">
+            <Each of={items} key={(entry) => entry.id}>
+              {(entry) => {
+                const item = entry();
+                const system =
+                  item.kind === "announcement_changed" ||
+                  item.kind === "announcement_withdrawn" ||
+                  item.kind === "activity_confirmed";
+                const mine = item.sender !== null && item.sender?.user_id === me;
+                const canReport =
+                  !system &&
+                  !mine &&
+                  !item.hidden &&
+                  item.sender !== null &&
+                  item.body !== null;
+                return system ? (
+                  <View
+                    testID={`message-${item.id}`}
+                    role="row"
+                    class="items-center"
+                  >
+                    <Text class="text-xs text-muted-foreground">
+                      {messageSystemLabel(item.kind)}
+                    </Text>
+                  </View>
+                ) : (
+                  <View
+                    testID={`message-${item.id}`}
+                    role="row"
+                    class={mine ? "items-end gap-1" : "items-start gap-1"}
+                  >
+                    <Text class="text-xs text-muted-foreground">
+                      {mine
+                        ? item.kind === "dm_request"
+                          ? "我 · 已发送"
+                          : "我"
+                        : item.sender?.nickname ?? ""}
+                    </Text>
+                    <View
+                      class={
+                        mine
+                          ? "max-w-[85%] rounded-(--radius) bg-primary px-4 py-2"
+                          : "max-w-[85%] rounded-(--radius) bg-muted px-4 py-2"
+                      }
+                    >
+                      <Text
+                        testID={`message-body-${item.id}`}
+                        class={
+                          mine
+                            ? "text-base text-primary-foreground"
+                            : "text-base text-foreground"
+                        }
+                      >
+                        {item.hidden || item.body === null ? "消息不可见" : item.body}
+                      </Text>
+                    </View>
+                    <If when={canReport}>
+                      <View
+                        testID={`report-message-${item.id}`}
+                        role="button"
+                        onPress={() => openReportDialog(item)}
+                        class="min-h-11 justify-center px-1"
+                      >
+                        <Text class="text-xs text-muted-foreground underline">
+                          {PHASE2_COPY.reportAction}
+                        </Text>
+                      </View>
+                    </If>
+                  </View>
+                );
+              }}
+            </Each>
+          </View>
+
+          <If when={conv?.kind === "direct" && conv?.blocked_by_me === true}>
+            <View
+              testID="blocked-by-me-banner"
+              class="gap-2 rounded-(--radius) border border-border p-3"
+            >
+              <Text class="text-sm text-foreground">{PHASE2_COPY.blockedByMeBanner}</Text>
+              <Text class="text-xs text-muted-foreground">{PHASE2_COPY.blockedByMeHint}</Text>
+              <View
+                testID="unblock-peer"
+                role="button"
+                onPress={() => {
+                  const peerId = conv?.peer?.user_id;
+                  if (peerId) void unblockPeer(peerId);
+                }}
+                class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+              >
+                <Text class="text-sm text-foreground">{PHASE2_COPY.unblock}</Text>
+              </View>
+              <If when={sendError() !== null}>
+                <Text testID="send-error" class="text-sm text-destructive">
+                  {sendError() ?? ""}
+                </Text>
+              </If>
+            </View>
+          </If>
+
+          <If
+            when={
+              conv?.kind === "direct" &&
+              conv?.blocked_by_me !== true &&
+              conv?.blocked_me === true
+            }
+          >
+            <Text testID="blocked-me-banner" class="text-sm text-muted-foreground">
+              {PHASE2_COPY.blockedMeBanner}
+            </Text>
+          </If>
+
+          <If when={conv?.kind === "direct" && awaiting}>
+            <Text testID="awaiting-reply" class="text-sm text-muted-foreground">
+              {PHASE2_COPY.awaitingReply}
+            </Text>
+          </If>
+
+          <If
+            when={
+              conv?.read_only !== true &&
+              conv?.blocked_by_me !== true &&
+              conv?.blocked_me !== true &&
+              !awaiting &&
+              composerAllowed
+            }
+          >
+            <If when={failedSend() !== null}>
+              <View
+                testID="send-failed"
+                class="gap-2 rounded-(--radius) border border-destructive p-3"
+              >
+                <Text class="text-sm font-medium text-destructive">
+                  {PHASE2_COPY.sendFailedTitle}
+                </Text>
+                <Text class="text-xs text-muted-foreground">
+                  {PHASE2_COPY.sendFailedBody}
+                </Text>
+                <If when={failedSend()?.message !== undefined}>
+                  <Text class="text-xs text-muted-foreground">
+                    {failedSend()?.message ?? ""}
+                  </Text>
+                </If>
+                <View
+                  testID="retry-send"
+                  role="button"
+                  accessibilityState={{ disabled: sendBusy() }}
+                  onPress={retryFailedSend}
+                  class="min-h-11 self-start items-center justify-center rounded-(--radius) bg-primary px-4 py-2 active:bg-primary/90"
+                >
+                  <Text class="text-sm text-primary-foreground">{PHASE2_COPY.retrySend}</Text>
+                </View>
+              </View>
+            </If>
+            <If when={sendError() !== null && failedSend() === null}>
+              <Text testID="send-error" class="text-sm text-destructive">
+                {sendError() ?? ""}
+              </Text>
+            </If>
+            <Text class="text-xs text-muted-foreground">
+              输入只保存在本账号的当前会话。
+            </Text>
+            <View class="flex-row items-end gap-2">
+              <Input
+                testID="message-input"
+                value={composerText()}
+                onChange={(e) => {
+                  composerText.set(e.value);
+                  if (sendError() !== null) sendError.set(null);
+                }}
+                placeholder={PHASE2_COPY.messageInputPlaceholder}
+                multiline={true}
+                class="min-h-11 flex-1 rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+              />
+              <View
+                testID="message-send"
+                role="button"
+                accessibilityState={{
+                  disabled: sendBusy() || composerText().trim().length === 0,
+                }}
+                onPress={submitMessage}
+                class="min-h-11 items-center justify-center rounded-(--radius) bg-primary px-4 py-2 active:bg-primary/90"
+              >
+                <Text class="text-base text-primary-foreground">
+                  {sendBusy() ? PHASE2_COPY.sending : PHASE2_COPY.send}
+                </Text>
+              </View>
+            </View>
+          </If>
+
+          <If
+            when={
+              !composerAllowed &&
+              conv?.read_only !== true &&
+              conv?.blocked_by_me !== true &&
+              conv?.blocked_me !== true &&
+              !awaiting
+            }
+          >
+            <Text class="text-sm text-muted-foreground">暂时无法发送消息。</Text>
+          </If>
+        </If>
+      </View>
+    );
+  }
+
+  function filteredNotices(): Notice[] {
+    return noticesFilter() === "unread"
+      ? notices().filter((item) => item.read_at === null)
+      : notices();
+  }
+
+  function noticesListContent() {
+    const items = filteredNotices();
+    return (
+      <View testID="notices-page" class="gap-4">
+        <View
+          testID="notices-back"
+          role="button"
+          onPress={() => navigate({ name: "messages" })}
+          class="min-h-11 self-start justify-center px-1"
+        >
+          <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
+        </View>
+        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesEyebrow}</Text>
+        <View class="flex-row items-center justify-between gap-2">
+          <View class="flex-row items-center gap-2">
+            <Text
+              testID="notices-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-semibold text-foreground"
+            >
+              {PHASE2_COPY.noticesTitle}
+            </Text>
+            <If when={noticesUnreadCount() > 0}>
+              <View
+                testID="notices-unread-count"
+                class="min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5"
+              >
+                <Text class="text-xs font-semibold text-primary-foreground">
+                  {String(noticesUnreadCount())}
+                </Text>
+              </View>
+            </If>
+          </View>
+          <If when={noticesUnreadCount() > 0}>
+            <View
+              testID="notices-read-all"
+              role="button"
+              onPress={() => {
+                void readAllNotices();
+              }}
+              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+            >
+              <Text class="text-sm text-foreground">{PHASE2_COPY.noticesReadAll}</Text>
+            </View>
+          </If>
+        </View>
+        <If when={noticesReadAllDone() && noticesUnreadCount() === 0}>
+          <Text testID="notices-read-all-done" class="text-xs text-muted-foreground">
+            {PHASE2_COPY.noticeReadAllDone}
+          </Text>
+        </If>
+        <View class="flex-row gap-2">
+          <View
+            testID="notices-filter-all"
+            role="tab"
+            accessibilityState={{ selected: noticesFilter() === "all" }}
+            onPress={() => noticesFilter.set("all")}
+            class={
+              noticesFilter() === "all"
+                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-3 py-2"
+                : "min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+            }
+          >
+            <Text
+              class={
+                noticesFilter() === "all"
+                  ? "text-sm font-semibold text-primary-foreground"
+                  : "text-sm text-foreground"
+              }
+            >
+              {PHASE2_COPY.noticesAll}
+            </Text>
+          </View>
+          <View
+            testID="notices-filter-unread"
+            role="tab"
+            accessibilityState={{ selected: noticesFilter() === "unread" }}
+            onPress={() => noticesFilter.set("unread")}
+            class={
+              noticesFilter() === "unread"
+                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-3 py-2"
+                : "min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+            }
+          >
+            <Text
+              class={
+                noticesFilter() === "unread"
+                  ? "text-sm font-semibold text-primary-foreground"
+                  : "text-sm text-foreground"
+              }
+            >
+              {PHASE2_COPY.noticesUnread}
+            </Text>
+          </View>
+        </View>
+
+        <If when={noticesLoading() && notices().length === 0}>
+          <Text testID="notices-loading" class="text-sm text-muted-foreground">
+            {PHASE2_COPY.loading}
+          </Text>
+        </If>
+        <If when={noticesError() !== null}>
+          <Text testID="notices-error" class="text-sm text-destructive">
+            {noticesError() ?? ""}
+          </Text>
+          <View
+            testID="notices-retry"
+            role="button"
+            onPress={() => {
+              void loadNotices(true);
+            }}
+            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+          >
+            <Text class="text-sm text-foreground">{PHASE2_COPY.retry}</Text>
+          </View>
+        </If>
+        <If
+          when={
+            !noticesLoading() && noticesError() === null && items.length === 0
+          }
+        >
+          <View
+            testID="notices-empty"
+            class="gap-2 rounded-(--radius) border border-border p-4"
+          >
+            <Text class="text-base font-medium text-foreground">
+              {noticesFilter() === "unread"
+                ? PHASE2_COPY.noticesUnread
+                : PHASE2_COPY.noticesEmptyTitle}
+            </Text>
+            <Text class="text-sm text-muted-foreground">
+              {PHASE2_COPY.noticesEmptyBody}
+            </Text>
+          </View>
+        </If>
+
+        <View role="list" class="gap-2">
+          <Each of={items} key={(entry) => entry.id}>
+            {(entry) => {
+              const item = entry();
+              return (
+                <View
+                  testID={`notice-${item.id}`}
+                  role="button"
+                  onPress={() => navigate({ name: "notice", id: item.id })}
+                  class="flex-row items-start gap-3 rounded-(--radius) border border-border bg-background p-4"
+                >
+                  <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
+                    <Text class="text-sm font-semibold text-foreground">
+                      {noticeKindBadge(item.kind)}
+                    </Text>
+                  </View>
+                  <View class="flex-1 gap-1">
+                    <View class="flex-row items-center gap-2">
+                      <Text class="flex-1 text-base font-medium text-foreground">
+                        {noticeRowTitle(item.kind)}
+                      </Text>
+                      <If when={item.read_at === null}>
+                        <View
+                          testID={`notice-unread-${item.id}`}
+                          class="h-2 w-2 rounded-full bg-primary"
+                        ></View>
+                      </If>
+                    </View>
+                    <Text class="text-sm text-muted-foreground">
+                      {`${item.activity.title} · ${noticeRowSubtitle(item.kind)}`}
+                    </Text>
+                  </View>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+
+        <If when={noticesCursor() !== null}>
+          <View
+            testID="notices-load-more"
+            role="button"
+            accessibilityState={{ disabled: noticesLoadingMore() }}
+            onPress={() => {
+              if (!noticesLoadingMore()) void loadNotices(false);
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+          >
+            <Text class="text-sm text-foreground">
+              {noticesLoadingMore() ? PHASE2_COPY.loading : "加载更多"}
+            </Text>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  function noticeDetailContent() {
+    const item = noticeDetail();
+    const live = noticeActivity();
+    const snapshot = item?.activity ?? null;
+    const timezone = snapshot?.timezone ?? "Asia/Shanghai";
+    const startsAt = live?.starts_at ?? snapshot?.starts_at ?? "";
+    const endsAt = live?.ends_at ?? snapshot?.ends_at ?? "";
+    const locationName =
+      live?.primary_location.name ?? snapshot?.primary_location_name ?? "";
+    const title = snapshot?.title ?? "";
+    const removed = item?.kind === "member_removed";
+    return (
+      <View testID="notice-page" class="gap-4">
+        <If when={noticeLoading()}>
+          <Text testID="notice-loading" class="text-base text-muted-foreground">
+            {PHASE2_COPY.loading}
+          </Text>
+        </If>
+        <If when={!noticeLoading() && noticeError() !== null}>
+          <Text testID="notice-error" class="text-base text-destructive">
+            {noticeError() ?? ""}
+          </Text>
+          <View
+            testID="notice-back"
+            role="button"
+            onPress={() => navigate({ name: "notices" })}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.noticeBack}</Text>
+          </View>
+        </If>
+        <If
+          when={!noticeLoading() && noticeError() === null && item !== null}
+        >
+          <If when={narrow()}>
+            <View
+              testID="notice-back"
+              role="button"
+              onPress={() => navigate({ name: "notices" })}
+              class="min-h-11 self-start justify-center px-1"
+            >
+              <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticeBack}</Text>
+            </View>
+          </If>
+          <Text class="text-sm text-muted-foreground">
+            {`正式通知　/　${formatNoticeWhen(item?.created_at ?? "", timezone)}`}
+          </Text>
+          <Text
+            testID="notice-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {noticeDetailTitle(item?.kind ?? "")}
+          </Text>
+          <If when={removed !== true}>
+            <Text testID="notice-lead" class="text-base text-foreground">
+              {noticeDetailLead(item?.kind ?? "", title)}
+            </Text>
+            <Text testID="notice-body" class="text-base text-muted-foreground">
+              {noticeDetailBody(item?.kind ?? "")}
+            </Text>
+          </If>
+          <View class="gap-1 rounded-(--radius) bg-muted p-4">
+            <Text testID="notice-date" class="text-sm text-muted-foreground">
+              {activityDateLine(startsAt, timezone)}
+            </Text>
+            <Text testID="notice-time" class="text-lg font-semibold text-foreground">
+              {activityTimeRange(startsAt, endsAt, timezone)}
+            </Text>
+            <View class="flex-row gap-2">
+              <Text class="text-sm text-muted-foreground">主地点</Text>
+              <Text testID="notice-location" class="flex-1 text-sm text-foreground">
+                {locationName}
+              </Text>
+            </View>
+          </View>
+          <If when={removed === true}>
+            <Text testID="notice-removed-note" class="text-base text-muted-foreground">
+              {`${title} · ${PHASE2_COPY.noticeRemovedDetail}`}
+            </Text>
+          </If>
+          <If when={item?.read_at === null}>
+            <View
+              testID="notice-mark-read"
+              role="button"
+              onPress={() => {
+                const current = noticeDetail();
+                if (current) void markNoticeReadById(current);
+              }}
+              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            >
+              <Text class="text-sm text-foreground">{PHASE2_COPY.noticeReadAction}</Text>
+            </View>
+          </If>
+          <View
+            testID="notice-open-activity"
+            role="button"
+            onPress={() => {
+              const activityId = item?.activity.id;
+              if (activityId) navigate({ name: "activity", id: activityId });
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {removed ? PHASE2_COPY.viewPublicActivity : PHASE2_COPY.noticeOpenActivity}
+            </Text>
+          </View>
+          <If when={removed === true}>
+            <View
+              testID="notice-back-bottom"
+              role="button"
+              onPress={() => navigate({ name: "notices" })}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            >
+              <Text class="text-base text-foreground">{PHASE2_COPY.noticeBack}</Text>
+            </View>
+          </If>
+        </If>
+      </View>
+    );
+  }
+
+  function noticesGuideContent() {
+    return (
+      <View testID="notices-guide" class="gap-2 rounded-(--radius) border border-border p-5">
+        <Text class="text-lg font-semibold text-foreground">{PHASE2_COPY.noticesTitle}</Text>
+        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesEyebrow}</Text>
+      </View>
+    );
+  }
+
+  function goToLogin(): void {
+    navigate({ name: "login", next: "/", oauthQuery: null });
+  }
+
+  function renderVerifyEmail() {
+    const phase = verifyPhase();
+    const cur = route();
+    return (
+      <View
+        testID="verify-page"
+        class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24"
+      >
+        <Text class="text-base font-semibold text-foreground">GoMate</Text>
+        <If when={phase === "loading"}>
+          <Text
+            testID="verify-loading"
+            role="header"
+            accessibilityLevel={1}
+            class="text-xl font-semibold text-muted-foreground"
+          >
+            {PHASE2_COPY.verifyPending}
+          </Text>
+        </If>
+        <If when={phase === "success"}>
+          <Text
+            testID="verify-success-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.verifySuccessTitle}
+          </Text>
+          <Text testID="verify-success-body" class="text-base text-muted-foreground">
+            {PHASE2_COPY.verifySuccessBody}
+          </Text>
+          <View
+            testID="verify-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {PHASE2_COPY.verifyBackLogin}
+            </Text>
+          </View>
+        </If>
+        <If when={phase === "expired"}>
+          <Text
+            testID="verify-expired-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.verifyExpiredTitle}
+          </Text>
+          <Text testID="verify-expired-body" class="text-base text-muted-foreground">
+            {PHASE2_COPY.verifyExpiredBody}
+          </Text>
+          <View
+            testID="verify-reobtain"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {PHASE2_COPY.resetRequestAgain}
+            </Text>
+          </View>
+          <View
+            testID="verify-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.verifyBackLogin}</Text>
+          </View>
+        </If>
+        <If when={phase === "invalid"}>
+          <Text
+            testID="verify-invalid-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.verifyInvalidTitle}
+          </Text>
+          <Text testID="verify-invalid-body" class="text-base text-muted-foreground">
+            {PHASE2_COPY.verifyInvalidBody}
+          </Text>
+          <View
+            testID="verify-reobtain"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {PHASE2_COPY.resetRequestAgain}
+            </Text>
+          </View>
+          <View
+            testID="verify-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.verifyBackLogin}</Text>
+          </View>
+        </If>
+        <If when={phase === "missing"}>
+          <Text
+            testID="verify-missing-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.verifyMissingTitle}
+          </Text>
+          <Text testID="verify-missing-body" class="text-base text-muted-foreground">
+            {PHASE2_COPY.verifyMissingBody}
+          </Text>
+          <View
+            testID="verify-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {PHASE2_COPY.verifyBackLogin}
+            </Text>
+          </View>
+        </If>
+        <If when={phase === "network"}>
+          <Text
+            testID="verify-network-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            暂时无法验证邮箱
+          </Text>
+          <Text testID="verify-network-body" class="text-base text-muted-foreground">
+            网络异常，请稍后重试。
+          </Text>
+          <View
+            testID="verify-retry"
+            role="button"
+            onPress={() => {
+              if (cur.name === "verify_email") void runVerifyEmail(cur.token);
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">{PHASE2_COPY.retry}</Text>
+          </View>
+          <View
+            testID="verify-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.verifyBackLogin}</Text>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  function renderResetPassword() {
+    const phase = resetPhase();
+    return (
+      <View
+        testID="reset-page"
+        class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24"
+      >
+        <Text class="text-base font-semibold text-foreground">GoMate</Text>
+        <If when={phase === "missing"}>
+          <Text
+            testID="reset-missing-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.resetMissingTitle}
+          </Text>
+          <Text testID="reset-missing-body" class="text-base text-muted-foreground">
+            {PHASE2_COPY.resetMissingBody}
+          </Text>
+          <View
+            testID="reset-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {PHASE2_COPY.resetBackLogin}
+            </Text>
+          </View>
+        </If>
+        <If when={phase === "form"}>
+          <Text
+            testID="reset-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.resetTitle}
+          </Text>
+          <Text class="text-base text-muted-foreground">{PHASE2_COPY.resetSubtitle}</Text>
+          <View class="gap-1">
+            <Text class="text-sm font-medium text-foreground">
+              {PHASE2_COPY.resetPasswordLabel}
+            </Text>
+            <Input
+              testID="reset-password"
+              value={resetPasswordValue()}
+              onChange={(e) => {
+                resetPasswordValue.set(e.value);
+                if (resetError() !== null) resetError.set(null);
+              }}
+              placeholder={PHASE2_COPY.resetPasswordPlaceholder}
+              masked={true}
+              autoComplete="new-password"
+              class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+            />
+          </View>
+          <View class="gap-1">
+            <Text class="text-sm font-medium text-foreground">
+              {PHASE2_COPY.resetConfirmLabel}
+            </Text>
+            <Input
+              testID="reset-confirm"
+              value={resetConfirmValue()}
+              onChange={(e) => {
+                resetConfirmValue.set(e.value);
+                if (resetError() !== null) resetError.set(null);
+              }}
+              placeholder={PHASE2_COPY.resetConfirmPlaceholder}
+              masked={true}
+              autoComplete="new-password"
+              onSubmit={() => {
+                void submitResetPassword();
+              }}
+              class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+            />
+          </View>
+          <If when={resetError() !== null}>
+            <Text testID="reset-error" class="text-sm text-destructive">
+              {resetError() ?? ""}
+            </Text>
+          </If>
+          <View
+            testID="reset-submit"
+            role="button"
+            accessibilityState={{ disabled: resetBusy() }}
+            onPress={() => {
+              void submitResetPassword();
+            }}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {resetBusy() ? PHASE2_COPY.resetSubmitting : PHASE2_COPY.resetSubmit}
+            </Text>
+          </View>
+          <View
+            testID="reset-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.resetBackLogin}</Text>
+          </View>
+        </If>
+        <If when={phase === "success"}>
+          <Text
+            testID="reset-success-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.resetSuccessTitle}
+          </Text>
+          <Text testID="reset-success-body" class="text-base text-muted-foreground">
+            {PHASE2_COPY.resetSuccessBody}
+          </Text>
+          <View
+            testID="reset-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {PHASE2_COPY.resetBackLogin}
+            </Text>
+          </View>
+        </If>
+        <If when={phase === "expired"}>
+          <Text
+            testID="reset-expired-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.resetExpiredTitle}
+          </Text>
+          <Text testID="reset-expired-body" class="text-base text-muted-foreground">
+            {PHASE2_COPY.resetExpiredBody}
+          </Text>
+          <View
+            testID="reset-reobtain"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {PHASE2_COPY.resetRequestAgain}
+            </Text>
+          </View>
+          <View
+            testID="reset-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.resetBackLogin}</Text>
+          </View>
+        </If>
+        <If when={phase === "invalid"}>
+          <Text
+            testID="reset-invalid-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-semibold text-foreground"
+          >
+            {PHASE2_COPY.resetInvalidTitle}
+          </Text>
+          <Text testID="reset-invalid-body" class="text-base text-muted-foreground">
+            {PHASE2_COPY.resetInvalidBody}
+          </Text>
+          <View
+            testID="reset-reobtain"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          >
+            <Text class="text-base text-primary-foreground">
+              {PHASE2_COPY.resetRequestAgain}
+            </Text>
+          </View>
+          <View
+            testID="reset-back-login"
+            role="button"
+            onPress={goToLogin}
+            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+          >
+            <Text class="text-base text-foreground">{PHASE2_COPY.resetBackLogin}</Text>
+          </View>
+        </If>
       </View>
     );
   }
@@ -4081,9 +7153,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     );
   }
 
-  function protectedContent(kind: "trips" | "messages" | "me") {
+  function protectedContent(kind: "trips" | "messages" | "me", heading?: string) {
     if (session() === null) {
-      const title = kind === "trips" ? "我的行程" : kind === "messages" ? "消息" : "我的";
+      const title =
+        heading ?? (kind === "trips" ? "我的行程" : kind === "messages" ? "消息" : "我的");
       return (
         <View class="gap-3">
           <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
@@ -4097,7 +7170,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               const cur = route();
               navigate({
                 name: "login",
-                next: cur.name === kind ? routeToPath(cur) : "/",
+                next: routeToPath(cur),
                 oauthQuery: null,
               });
             }}
@@ -4108,7 +7181,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </View>
       );
     }
-    if (kind === "messages") return messagesContent();
+    if (kind === "messages") return messagesListContent();
     if (kind === "trips") return tripsContent();
     return meContent();
   }
@@ -4143,6 +7216,16 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               >
                 {tab.label}
               </Text>
+              <If when={tab.key === "messages" && unread().total > 0}>
+                <View
+                  testID="nav-messages-badge"
+                  class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
+                >
+                  <Text class="text-xs font-semibold text-primary-foreground">
+                    {unread().total > 99 ? "99+" : String(unread().total)}
+                  </Text>
+                </View>
+              </If>
             </View>
           );
         }}
@@ -4254,7 +7337,135 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </Scroll>
       );
     }
-    if (cur.name === "trips" || cur.name === "messages" || cur.name === "me") {
+    if (cur.name === "messages" || cur.name === "conversation") {
+      if (session() === null) {
+        return (
+          <Scroll testID="messages-scroll" class="flex-1" contentClass="p-5">
+            <View class="w-full max-w-[560px] self-center gap-4">
+              {protectedContent("messages")}
+            </View>
+          </Scroll>
+        );
+      }
+      if (!narrow()) {
+        return (
+          <View testID="messages-split" class="flex-1 flex-row">
+            <View testID="messages-list-pane" class="w-[380px] border-r border-border">
+              <Scroll testID="messages-list-scroll" class="flex-1" contentClass="p-5">
+                <View class="w-full gap-4">{messagesListContent()}</View>
+              </Scroll>
+            </View>
+            <View testID="messages-detail-pane" class="flex-1">
+              <Scroll testID="conversation-wide-scroll" class="flex-1" contentClass="p-5">
+                <View class="w-full max-w-[560px] self-center gap-4">
+                  <If when={cur.name !== "conversation"}>
+                    {messagesGuideContent()}
+                  </If>
+                  <If when={cur.name === "conversation"}>
+                    {conversationContent()}
+                  </If>
+                </View>
+              </Scroll>
+            </View>
+          </View>
+        );
+      }
+      if (cur.name === "conversation") {
+        return (
+          <Scroll testID="conversation-scroll" class="flex-1" contentClass="p-5">
+            <View class="w-full max-w-[560px] self-center gap-4">{conversationContent()}</View>
+          </Scroll>
+        );
+      }
+      return (
+        <Scroll testID="messages-scroll" class="flex-1" contentClass="p-5">
+          <View class="w-full max-w-[560px] self-center gap-4">{messagesListContent()}</View>
+        </Scroll>
+      );
+    }
+    if (cur.name === "notices" || cur.name === "notice") {
+      if (session() === null) {
+        return (
+          <Scroll testID="notices-scroll" class="flex-1" contentClass="p-5">
+            <View class="w-full max-w-[560px] self-center gap-4">
+              {protectedContent("messages", "正式通知")}
+            </View>
+          </Scroll>
+        );
+      }
+      if (!narrow()) {
+        return (
+          <View testID="notices-split" class="flex-1 flex-row">
+            <View testID="messages-list-pane" class="w-[380px] border-r border-border">
+              <Scroll testID="messages-list-scroll" class="flex-1" contentClass="p-5">
+                <View class="w-full gap-4">{messagesListContent()}</View>
+              </Scroll>
+            </View>
+            <View testID="notices-detail-pane" class="flex-1">
+              <Scroll
+                testID={cur.name === "notice" ? "notice-wide-scroll" : "notices-wide-scroll"}
+                class="flex-1"
+                contentClass="p-5"
+              >
+                <View class="w-full max-w-[560px] self-center gap-4">
+                  <If when={cur.name === "notices"}>
+                    {noticesListContent()}
+                  </If>
+                  <If when={cur.name === "notice"}>
+                    {noticeDetailContent()}
+                  </If>
+                </View>
+              </Scroll>
+            </View>
+          </View>
+        );
+      }
+      if (cur.name === "notice") {
+        return (
+          <Scroll testID="notice-scroll" class="flex-1" contentClass="p-5">
+            <View class="w-full max-w-[560px] self-center gap-4">{noticeDetailContent()}</View>
+          </Scroll>
+        );
+      }
+      return (
+        <Scroll testID="notices-scroll" class="flex-1" contentClass="p-5">
+          <View class="w-full max-w-[560px] self-center gap-4">{noticesListContent()}</View>
+        </Scroll>
+      );
+    }
+    if (cur.name === "blocks") {
+      if (session() === null) {
+        return (
+          <Scroll testID="blocks-scroll" class="flex-1" contentClass="p-5">
+            <View class="w-full max-w-[560px] self-center gap-4">
+              {protectedContent("messages", "屏蔽与举报")}
+            </View>
+          </Scroll>
+        );
+      }
+      return (
+        <Scroll testID="blocks-scroll" class="flex-1" contentClass="p-5">
+          <View class="w-full max-w-[560px] self-center gap-4">{blocksContent()}</View>
+        </Scroll>
+      );
+    }
+    if (cur.name === "ask_host") {
+      if (session() === null) {
+        return (
+          <Scroll testID="ask-host-scroll" class="flex-1" contentClass="p-5">
+            <View class="w-full max-w-[560px] self-center gap-4">
+              {protectedContent("messages", "问发起人")}
+            </View>
+          </Scroll>
+        );
+      }
+      return (
+        <Scroll testID="ask-host-scroll" class="flex-1" contentClass="p-5">
+          <View class="w-full max-w-[560px] self-center gap-4">{askHostContent()}</View>
+        </Scroll>
+      );
+    }
+    if (cur.name === "trips" || cur.name === "me") {
       return (
         <Scroll testID={`${cur.name}-scroll`} class="flex-1" contentClass="p-5">
           <View class="w-full max-w-[560px] self-center gap-4">{protectedContent(cur.name)}</View>
@@ -4464,6 +7675,331 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               </Text>
             </View>
           </View>
+        </If>
+      </View>
+    );
+  }
+
+  function renderPhase2Dialogs() {
+    const conv = conversation();
+    const peerName = conv?.peer?.nickname ?? "对方";
+    const reason = reportReason();
+    return (
+      <View>
+        <If when={announcementEditorOpen() && !withdrawDialogOpen()}>
+          <Dialog
+            testID="announcement-editor-dialog"
+            open={true}
+            role="dialog"
+            accessibilityLabel={PHASE2_COPY.announcementEditorTitle}
+            onOpenChange={(event) => {
+              if (!event.open) closeAnnouncementEditor();
+            }}
+            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
+            backdropClass="bg-black/40"
+          >
+            <Text class="text-xs text-muted-foreground">
+              {PHASE2_COPY.announcementEditorEyebrow}
+            </Text>
+            <Text
+              testID="announcement-editor-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-semibold text-foreground"
+            >
+              {PHASE2_COPY.announcementEditorTitle}
+            </Text>
+            <View class="gap-1">
+              <Text class="text-sm font-medium text-foreground">
+                {PHASE2_COPY.announcementFieldLabel}
+              </Text>
+              <Input
+                testID="announcement-input"
+                value={announcementDraft()}
+                onChange={(e) => {
+                  announcementDraft.set(e.value);
+                  if (announcementError() !== null) announcementError.set(null);
+                }}
+                placeholder={PHASE2_COPY.announcementPlaceholder}
+                multiline={true}
+                class="min-h-28 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+              />
+            </View>
+            <Text class="text-xs text-muted-foreground">{PHASE2_COPY.announcementHint}</Text>
+            <If when={announcementError() !== null}>
+              <Text testID="announcement-error" class="text-sm text-destructive">
+                {announcementError() ?? ""}
+              </Text>
+            </If>
+            <View class="gap-2">
+              <View
+                testID="announcement-update"
+                role="button"
+                accessibilityState={{ disabled: announcementBusy() }}
+                onPress={() => {
+                  void saveAnnouncement();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+              >
+                <Text class="text-base text-primary-foreground">
+                  {PHASE2_COPY.announcementUpdate}
+                </Text>
+              </View>
+              <If when={conv?.announcement !== null && conv?.announcement !== undefined}>
+                <View
+                  testID="announcement-withdraw"
+                  role="button"
+                  accessibilityState={{ disabled: announcementBusy() }}
+                  onPress={askWithdrawAnnouncement}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-destructive px-5 py-3"
+                >
+                  <Text class="text-base text-destructive">
+                    {PHASE2_COPY.announcementWithdraw}
+                  </Text>
+                </View>
+              </If>
+              <View
+                testID="announcement-editor-cancel"
+                role="button"
+                accessibilityState={{ disabled: announcementBusy() }}
+                onPress={closeAnnouncementEditor}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              >
+                <Text class="text-base text-foreground">取消</Text>
+              </View>
+            </View>
+          </Dialog>
+        </If>
+
+        <If when={withdrawDialogOpen()}>
+          <Dialog
+            testID="withdraw-dialog"
+            open={true}
+            role="dialog"
+            accessibilityLabel={PHASE2_COPY.announcementWithdrawTitle}
+            onOpenChange={(event) => {
+              if (!event.open && !announcementBusy()) withdrawDialogOpen.set(false);
+            }}
+            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
+            backdropClass="bg-black/40"
+          >
+            <Text
+              testID="withdraw-dialog-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-semibold text-foreground"
+            >
+              {PHASE2_COPY.announcementWithdrawTitle}
+            </Text>
+            <Text class="text-sm text-muted-foreground">
+              {PHASE2_COPY.announcementWithdrawBody}
+            </Text>
+            <If when={announcementError() !== null}>
+              <Text testID="announcement-error" class="text-sm text-destructive">
+                {announcementError() ?? ""}
+              </Text>
+            </If>
+            <View class="gap-2">
+              <View
+                testID="withdraw-confirm"
+                role="button"
+                accessibilityState={{ disabled: announcementBusy() }}
+                onPress={() => {
+                  void confirmWithdrawAnnouncement();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-destructive px-5 py-3"
+              >
+                <Text class="text-base text-primary-foreground">
+                  {PHASE2_COPY.announcementWithdrawConfirm}
+                </Text>
+              </View>
+              <View
+                testID="withdraw-cancel"
+                role="button"
+                accessibilityState={{ disabled: announcementBusy() }}
+                onPress={() => {
+                  if (!announcementBusy()) withdrawDialogOpen.set(false);
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              >
+                <Text class="text-base text-foreground">
+                  {PHASE2_COPY.announcementWithdrawCancel}
+                </Text>
+              </View>
+            </View>
+          </Dialog>
+        </If>
+
+        <If when={blockDialogOpen()}>
+          <Dialog
+            testID="block-dialog"
+            open={true}
+            role="dialog"
+            accessibilityLabel={actionCopy(PHASE2_COPY.blockTitle, { nickname: peerName })}
+            onOpenChange={(event) => {
+              if (!event.open && !blockBusy()) blockDialogOpen.set(false);
+            }}
+            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
+            backdropClass="bg-black/40"
+          >
+            <Text
+              testID="block-dialog-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-semibold text-foreground"
+            >
+              {actionCopy(PHASE2_COPY.blockTitle, { nickname: peerName })}
+            </Text>
+            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.blockBody}</Text>
+            <If when={blockError() !== null}>
+              <Text testID="block-error" class="text-sm text-destructive">
+                {blockError() ?? ""}
+              </Text>
+            </If>
+            <View class="gap-2">
+              <View
+                testID="block-confirm"
+                role="button"
+                accessibilityState={{ disabled: blockBusy() }}
+                onPress={() => {
+                  void confirmBlock();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-destructive px-5 py-3"
+              >
+                <Text class="text-base text-primary-foreground">
+                  {PHASE2_COPY.blockConfirm}
+                </Text>
+              </View>
+              <View
+                testID="block-cancel"
+                role="button"
+                accessibilityState={{ disabled: blockBusy() }}
+                onPress={() => {
+                  if (!blockBusy()) blockDialogOpen.set(false);
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              >
+                <Text class="text-base text-foreground">{PHASE2_COPY.blockCancel}</Text>
+              </View>
+            </View>
+          </Dialog>
+        </If>
+
+        <If when={reportTarget() !== null}>
+          <Dialog
+            testID="report-dialog"
+            open={true}
+            role="dialog"
+            accessibilityLabel={PHASE2_COPY.reportTitle}
+            onOpenChange={(event) => {
+              if (!event.open) closeReportDialog();
+            }}
+            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
+            backdropClass="bg-black/40"
+          >
+            <Text
+              testID="report-dialog-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-semibold text-foreground"
+            >
+              {PHASE2_COPY.reportTitle}
+            </Text>
+            <If when={reportDone() !== null}>
+              <Text testID="report-done" class="text-base text-foreground">
+                {reportDone() ?? ""}
+              </Text>
+              <View
+                testID="report-close"
+                role="button"
+                onPress={closeReportDialog}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+              >
+                <Text class="text-base text-primary-foreground">完成</Text>
+              </View>
+            </If>
+            <If when={reportDone() === null}>
+              <View class="gap-1">
+                <Text class="text-sm font-medium text-foreground">
+                  {PHASE2_COPY.reportReasonLabel}
+                </Text>
+                <View role="radiogroup" class="gap-2">
+                  <Each of={PHASE2_COPY.reportReasons} key={(entry) => entry.value}>
+                    {(entry) => {
+                      const option = entry();
+                      const selected = reason === option.value;
+                      return (
+                        <View
+                          testID={`report-reason-${option.value}`}
+                          role="radio"
+                          accessibilityState={{ selected, checked: selected }}
+                          onPress={() => {
+                            reportReason.set(option.value);
+                            if (reportError() !== null) reportError.set(null);
+                          }}
+                          class={
+                            selected
+                              ? "flex-row items-center justify-between rounded-(--radius) border border-primary bg-muted px-4 py-3"
+                              : "flex-row items-center justify-between rounded-(--radius) border border-border px-4 py-3"
+                          }
+                        >
+                          <Text class="text-base text-foreground">{option.label}</Text>
+                          <If when={selected}>
+                            <Text class="text-sm text-primary">已选</Text>
+                          </If>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                </View>
+              </View>
+              <View class="gap-1">
+                <Text class="text-sm font-medium text-foreground">
+                  {PHASE2_COPY.reportNoteLabel}
+                </Text>
+                <Input
+                  testID="report-note"
+                  value={reportNote()}
+                  onChange={(e) => {
+                    reportNote.set(e.value);
+                    if (reportError() !== null) reportError.set(null);
+                  }}
+                  placeholder={PHASE2_COPY.reportNotePlaceholder}
+                  multiline={true}
+                  class="min-h-20 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+                />
+              </View>
+              <If when={reportError() !== null}>
+                <Text testID="report-error" class="text-sm text-destructive">
+                  {reportError() ?? ""}
+                </Text>
+              </If>
+              <View class="gap-2">
+                <View
+                  testID="report-submit"
+                  role="button"
+                  accessibilityState={{ disabled: reportBusy() }}
+                  onPress={() => {
+                    void submitReport();
+                  }}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                >
+                  <Text class="text-base text-primary-foreground">
+                    {PHASE2_COPY.reportSubmit}
+                  </Text>
+                </View>
+                <View
+                  testID="report-cancel"
+                  role="button"
+                  accessibilityState={{ disabled: reportBusy() }}
+                  onPress={closeReportDialog}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                >
+                  <Text class="text-base text-foreground">{PHASE2_COPY.reportCancel}</Text>
+                </View>
+              </View>
+            </If>
+          </Dialog>
         </If>
       </View>
     );
@@ -4758,6 +8294,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </View>
           </Dialog>
         </If>
+        {renderPhase2Dialogs()}
       </View>
     );
   }
@@ -5080,7 +8617,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
       <If when={route().name === "login"}>{renderLogin()}</If>
 
-      <If when={route().name !== "consent" && route().name !== "login"}>{renderShell()}</If>
+      <If when={route().name === "verify_email"}>{renderVerifyEmail()}</If>
+
+      <If when={route().name === "reset_password"}>{renderResetPassword()}</If>
+
+      <If
+        when={
+          route().name !== "consent" &&
+          route().name !== "login" &&
+          route().name !== "verify_email" &&
+          route().name !== "reset_password"
+        }
+      >
+        {renderShell()}
+      </If>
     </View>
   );
 }

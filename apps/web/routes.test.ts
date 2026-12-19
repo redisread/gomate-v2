@@ -287,3 +287,32 @@ test("problem codes map to Chinese messages without exposing API titles", () => 
   expect(errorMessage("city_not_open")).toBe("这个城市尚未开放");
   expect(errorMessage("unknown_future_code")).toBe("操作未成功，请稍后重试");
 });
+
+test("phase 2 conversation, notice and identity routes round-trip", () => {
+  expect(parseRoute("/messages/conv-1")).toEqual({ name: "conversation", id: "conv-1" });
+  expect(routeToPath({ name: "conversation", id: "conv-1" })).toBe("/messages/conv-1");
+  expect(parseRoute("/messages/notices")).toEqual({ name: "notices" });
+  expect(routeToPath({ name: "notices" })).toBe("/messages/notices");
+  expect(parseRoute("/messages/notices/nt-1")).toEqual({ name: "notice", id: "nt-1" });
+  expect(routeToPath({ name: "notice", id: "nt-1" })).toBe("/messages/notices/nt-1");
+  expect(parseRoute("/activities/act-1/ask-host")).toEqual({
+    name: "ask_host",
+    activityId: "act-1",
+  });
+  expect(routeToPath({ name: "ask_host", activityId: "act-1" })).toBe(
+    "/activities/act-1/ask-host",
+  );
+  expect(parseRoute("/messages/blocks")).toEqual({ name: "blocks" });
+  expect(routeToPath({ name: "blocks" })).toBe("/messages/blocks");
+  expect(parseRoute("/verify-email?token=tok%2B1")).toEqual({
+    name: "verify_email",
+    token: "tok+1",
+  });
+  expect(routeToPath({ name: "verify_email", token: "tok+1" })).toBe("/verify-email?token=tok%2B1");
+  expect(parseRoute("/verify-email")).toEqual({ name: "verify_email", token: null });
+  expect(parseRoute("/reset-password?token=rt-1")).toEqual({
+    name: "reset_password",
+    token: "rt-1",
+  });
+  expect(routeToPath({ name: "reset_password", token: null })).toBe("/reset-password");
+});

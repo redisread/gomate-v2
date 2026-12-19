@@ -6,12 +6,21 @@ import type {
   ActivityDetail,
   ActivityMember,
   ActivityPublic,
+  AskHostResult,
+  BlockedUser,
   City,
+  Conversation,
   Gender,
   LocationPublic,
   Me,
+  Message,
+  MessageReportReason,
+  MessageReportResult,
+  Notice,
+  NoticePage,
   Paged,
   Tag,
+  Unread,
 } from "./types";
 
 /**
@@ -376,4 +385,224 @@ export async function patchMe(input: PatchMeInput): Promise<Me> {
     body: input,
   });
   return data;
+}
+
+/** Phase 2 §4–§5: messaging and formal notices. */
+
+export async function getUnread(): Promise<Unread> {
+  const { data } = await apiRequest<Unread>("/v1/me/unread", { origin: apiOrigin() });
+  return {
+    total: Number(data?.total ?? 0),
+    direct: Number(data?.direct ?? 0),
+    activity_group: Number(data?.activity_group ?? 0),
+    notices: Number(data?.notices ?? 0),
+  };
+}
+
+export interface ConversationListParams {
+  cursor?: string | null;
+  limit?: number;
+}
+
+export async function listConversations(
+  params: ConversationListParams = {},
+): Promise<Paged<Conversation>> {
+  const path = withQuery("/v1/conversations", {
+    cursor: params.cursor ?? null,
+    limit: params.limit !== undefined ? String(params.limit) : null,
+  });
+  const { data } = await apiRequest<Paged<Conversation>>(path, { origin: apiOrigin() });
+  return {
+    items: Array.isArray(data?.items) ? data.items : [],
+    next_cursor: typeof data?.next_cursor === "string" && data.next_cursor.length > 0 ? data.next_cursor : null,
+  };
+}
+
+export async function getConversation(id: string): Promise<Conversation> {
+  const { data } = await apiRequest<Conversation>(
+    `/v1/conversations/${encodeURIComponent(id)}`,
+    { origin: apiOrigin() },
+  );
+  return data;
+}
+
+export async function updateConversationAnnouncement(
+  id: string,
+  body: string | null,
+): Promise<Conversation> {
+  const { data } = await apiRequest<Conversation>(
+    `/v1/conversations/${encodeURIComponent(id)}/announcement`,
+    { origin: apiOrigin(), method: "PUT", body: { body } },
+  );
+  return data;
+}
+
+export async function markConversationRead(
+  id: string,
+  lastReadMessageId: string,
+  joinNo?: number | null,
+): Promise<{ last_read_message_id: string | null; unread_count: number }> {
+  const body: Record<string, unknown> = { last_read_message_id: lastReadMessageId };
+  if (joinNo !== undefined && joinNo !== null) body.join_no = joinNo;
+  const { data } = await apiRequest<{ last_read_message_id?: string | null; unread_count?: number }>(
+    `/v1/conversations/${encodeURIComponent(id)}/read`,
+    { origin: apiOrigin(), method: "POST", body },
+  );
+  return {
+    last_read_message_id: data?.last_read_message_id ?? null,
+    unread_count: Number(data?.unread_count ?? 0),
+  };
+}
+
+export interface MessagePageParams {
+  limit?: number;
+  before?: string | null;
+  after?: string | null;
+}
+
+export async function listMessages(
+  conversationId: string,
+  params: MessagePageParams = {},
+): Promise<Paged<Message>> {
+  const path = withQuery(`/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
+    limit: params.limit !== undefined ? String(params.limit) : null,
+    before: params.before ?? null,
+    after: params.after ?? null,
+  });
+  const { data } = await apiRequest<Paged<Message>>(path, { origin: apiOrigin() });
+  return {
+    items: Array.isArray(data?.items) ? data.items : [],
+    next_cursor: typeof data?.next_cursor === "string" && data.next_cursor.length > 0 ? data.next_cursor : null,
+  };
+}
+
+export interface SendMessageInput {
+  op_key: string;
+  body: string;
+  context_activity_id?: string | null;
+}
+
+export async function sendMessage(
+  conversationId: string,
+  input: SendMessageInput,
+): Promise<{ message: Message; replayed: boolean }> {
+  const { data, status } = await apiRequest<Message>(
+    `/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      origin: apiOrigin(),
+      method: "POST",
+      body: {
+        op_key: input.op_key,
+        body: input.body,
+        context_activity_id: input.context_activity_id ?? null,
+      },
+    },
+  );
+  return { message: data, replayed: status === 200 };
+}
+
+export async function askHost(activityId: string, opKey: string, body: string): Promise<AskHostResult> {
+  const { data } = await apiRequest<AskHostResult>(
+    `/v1/activities/${encodeURIComponent(activityId)}/ask-host`,
+    { origin: apiOrigin(), method: "POST", body: { op_key: opKey, body } },
+  );
+  return data;
+}
+
+export async function reportMessage(
+  messageId: string,
+  messageReason: MessageReportReason,
+  note?: string,
+): Promise<MessageReportResult & { replayed: boolean }> {
+  const body: Record<string, unknown> = { message_reason: messageReason };
+  if (note !== undefined && note.trim().length > 0) body.note = note.trim();
+  const { data, status } = await apiRequest<MessageReportResult>(
+    `/v1/messages/${encodeURIComponent(messageId)}/report`,
+    { origin: apiOrigin(), method: "POST", body },
+  );
+  return {
+    id: data?.id ?? "",
+    status: data?.status ?? "open",
+    replayed: status === 200,
+  };
+}
+
+export async function listBlocks(): Promise<BlockedUser[]> {
+  const { data } = await apiRequest<{ items?: BlockedUser[] }>("/v1/me/blocks", {
+    origin: apiOrigin(),
+  });
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
+export async function blockUser(userId: string): Promise<void> {
+  await apiRequest<unknown>("/v1/me/blocks", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: { user_id: userId },
+  });
+}
+
+export async function unblockUser(userId: string): Promise<void> {
+  await apiRequest<unknown>(`/v1/me/blocks/${encodeURIComponent(userId)}`, {
+    origin: apiOrigin(),
+    method: "DELETE",
+  });
+}
+
+export interface NoticeListParams {
+  cursor?: string | null;
+  limit?: number;
+}
+
+export async function listNotices(params: NoticeListParams = {}): Promise<NoticePage> {
+  const path = withQuery("/v1/notices", {
+    cursor: params.cursor ?? null,
+    limit: params.limit !== undefined ? String(params.limit) : null,
+  });
+  const { data } = await apiRequest<Partial<NoticePage>>(path, { origin: apiOrigin() });
+  return {
+    items: Array.isArray(data?.items) ? data.items : [],
+    next_cursor:
+      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
+        ? data.next_cursor
+        : null,
+    unread_count: Number(data?.unread_count ?? 0),
+  };
+}
+
+export async function getNotice(id: string): Promise<Notice> {
+  const { data } = await apiRequest<Notice>(`/v1/notices/${encodeURIComponent(id)}`, {
+    origin: apiOrigin(),
+  });
+  return data;
+}
+
+export async function markNoticeRead(id: string): Promise<{ id: string; read_at: string | null }> {
+  const { data } = await apiRequest<{ id?: string; read_at?: string | null }>(
+    `/v1/notices/${encodeURIComponent(id)}/read`,
+    { origin: apiOrigin(), method: "POST", body: {} },
+  );
+  return { id: data?.id ?? id, read_at: data?.read_at ?? null };
+}
+
+export async function markAllNoticesRead(): Promise<number> {
+  const { data } = await apiRequest<{ updated?: number }>("/v1/notices/read-all", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: {},
+  });
+  return Number(data?.updated ?? 0);
+}
+
+export async function verifyEmailToken(token: string): Promise<void> {
+  const path = withQuery("/v1/auth/verify-email", { token });
+  await apiRequest<unknown>(path, { origin: apiOrigin() });
+}
+
+export async function resetPasswordWithToken(token: string, newPassword: string): Promise<void> {
+  await apiRequest<unknown>("/v1/auth/reset-password", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: { token, newPassword },
+  });
 }

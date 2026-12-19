@@ -103,6 +103,15 @@ function shell(overrides: Record<string, unknown> = {}) {
     "GET */v1/auth/get-session": { status: 200, body: null },
     "GET */v1/cities": { status: 200, body: { items: [CITY] } },
     "GET */v1/tags": { status: 200, body: { items: [TAG_1, TAG_2] } },
+    "GET */v1/me/unread": {
+      status: 200,
+      body: { total: 0, direct: 0, activity_group: 0, notices: 0 },
+    },
+    "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/notices?*": {
+      status: 200,
+      body: { items: [], next_cursor: null, unread_count: 0 },
+    },
     ...overrides,
   };
 }
@@ -486,6 +495,39 @@ test("A02 member view: join carries plan_revision, leave confirms first, and the
       body: { user: { id: "u-1", email: "linmo@example.com", nickname: "林默" } },
     },
     "GET */v1/activities/act-1": () => ({ status: 200, body: currentDetail() }),
+    "GET */v1/conversations/conv-1": {
+      status: 200,
+      body: {
+        id: "conv-1",
+        kind: "activity_group",
+        activity_id: "act-1",
+        activity: {
+          id: "act-1",
+          title: "南头古城巷弄散步",
+          lifecycle: "pending_confirmation",
+          starts_at: "2026-12-26T08:30:00.000Z",
+          timezone: "Asia/Shanghai",
+        },
+        announcement: null,
+        membership: { join_no: 1, role: "member" },
+        unread_count: 0,
+        last_read_message_id: null,
+        first_unread_message_id: null,
+        can_send: true,
+        read_only: false,
+        can_change_announcement: false,
+        last_message: null,
+        peer: null,
+        blocked_by_me: false,
+        blocked_me: false,
+        created_at: "2026-12-19T09:00:00.000Z",
+        updated_at: "2026-12-19T09:00:00.000Z",
+      },
+    },
+    "GET */v1/conversations/conv-1/messages?*": {
+      status: 200,
+      body: { items: [], next_cursor: null },
+    },
     "GET */v1/activities/act-1/members": {
       status: 200,
       body: {
@@ -561,8 +603,9 @@ test("A02 member view: join carries plan_revision, leave confirms first, and the
   await app.waitFor("id:enter-group");
   expect(joinBodies).toEqual([{ plan_revision: 1 }, { plan_revision: 1 }]);
   await app.press("id:enter-group");
-  await app.waitFor("id:messages-empty");
-  expect(app.texts()).toContain("还没有消息");
+  await app.waitFor("id:conversation-title");
+  expect(app.texts()).toContain("南头古城巷弄散步 · 活动群");
+  expect(app.shows("id:conversation-empty")).toBe(true);
   expect(app.accessibility("id:nav-messages")?.selected).toBe(true);
 });
 
