@@ -416,9 +416,26 @@ describe("group messages", () => {
     expect(conflict.status).toBe(409);
     expect(((await conflict.json()) as Problem).code).toBe("op_key_conflict");
     await joinOk(member, activity.id);
-    const otherSender = await postMessageReq(cid, member, { op_key: key, body: "hi" });
-    expect(otherSender.status).toBe(409);
-    expect(((await otherSender.json()) as Problem).code).toBe("op_key_conflict");
+    // Client op_keys are stored per sender, so another sender reusing the same
+    // client key gets an independent message.
+    const otherSender = await postMessageOk(cid, member, { op_key: key, body: "hi" });
+    expect(otherSender.status).toBe(201);
+    expect(otherSender.message.id).not.toBe(first.message.id);
+    const otherReplay = await postMessageOk(cid, member, { op_key: key, body: " hi " });
+    expect(otherReplay.status).toBe(200);
+    expect(otherReplay.message.id).toBe(otherSender.message.id);
+    const otherConflict = await postMessageReq(cid, member, { op_key: key, body: "different" });
+    expect(otherConflict.status).toBe(409);
+    expect(((await otherConflict.json()) as Problem).code).toBe("op_key_conflict");
+    const storedKeys = await testEnv.DB.prepare(
+      "SELECT op_key FROM message WHERE id IN (?, ?) ORDER BY id ASC",
+    )
+      .bind(Number(first.message.id), Number(otherSender.message.id))
+      .all<{ op_key: string }>();
+    expect(storedKeys.results?.map((row) => row.op_key)).toEqual([
+      `u:${host.userId}:${key}`,
+      `u:${member.userId}:${key}`,
+    ]);
 
     const nonEmptyContext = await postMessageReq(cid, host, {
       op_key: crypto.randomUUID(),

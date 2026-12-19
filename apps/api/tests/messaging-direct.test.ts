@@ -285,11 +285,20 @@ describe("ask-host and direct conversations", () => {
     const afterReply = await getConversation(created.conversation_id, asker);
     expect(afterReply).toMatchObject({ unread_count: 1, can_send: true });
 
+    const followUpKey = crypto.randomUUID();
     const followUp = await postMessageReq(created.conversation_id, asker, {
-      op_key: crypto.randomUUID(),
+      op_key: followUpKey,
       body: "谢谢",
     });
     expect(followUp.status).toBe(201);
+    const hostSameKey = await postMessageReq(created.conversation_id, host, {
+      op_key: followUpKey,
+      body: "不客气",
+    });
+    expect(hostSameKey.status).toBe(201);
+    expect(((await hostSameKey.json()) as Message).id).not.toBe(
+      ((await followUp.json()) as Message).id,
+    );
 
     // The same pair reuses the conversation across activities; after the
     // recipient has replied, ask-host writes a normal text with context.
@@ -585,7 +594,7 @@ describe("messaging concurrency", () => {
     const count = await testEnv.DB.prepare(
       "SELECT COUNT(*) AS n FROM message WHERE conversation_id = ? AND op_key = ?",
     )
-      .bind(cid, key)
+      .bind(cid, `u:${host.userId}:${key}`)
       .first<{ n: number }>();
     expect(count?.n).toBe(1);
 

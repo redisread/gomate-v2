@@ -927,10 +927,15 @@ async function tryInsertDirectText(
   return { status: 201, row };
 }
 
-const RESERVED_GROUP_OP_KEY_PREFIXES = ["announcement:", "event:"];
+const RESERVED_USER_OP_KEY_PREFIXES = ["announcement:", "event:"];
 
-function isReservedGroupOpKey(opKey: string): boolean {
-  return RESERVED_GROUP_OP_KEY_PREFIXES.some((prefix) => opKey.startsWith(prefix));
+function isReservedUserOpKey(opKey: string): boolean {
+  return RESERVED_USER_OP_KEY_PREFIXES.some((prefix) => opKey.startsWith(prefix));
+}
+
+/** Client op_keys are scoped to their sender in storage (contract §0.5). */
+function userOpKey(senderUserId: string, clientOpKey: string): string {
+  return `u:${senderUserId}:${clientOpKey}`;
 }
 
 async function assertDirectReachable(
@@ -971,7 +976,8 @@ export async function sendMessage(
   const contextActivityId = input.context_activity_id ?? null;
 
   const access = await resolveConversationAccess(env, conversationId, userId);
-  const existing = await getMessageByOpKey(env, conversationId, input.op_key);
+  const storedOpKey = userOpKey(userId, input.op_key);
+  const existing = await getMessageByOpKey(env, conversationId, storedOpKey);
   if (existing) {
     if (!sameMessageContent(existing, userId, normalizedBody, contextActivityId)) {
       throw new ApiError("op_key_conflict");
@@ -986,16 +992,16 @@ export async function sendMessage(
 
   if (normalizedBody.length < 1) throw bodyError("too_small");
   if (normalizedBody.length > 2000) throw bodyError("too_big");
+  if (isReservedUserOpKey(input.op_key)) {
+    throw new ApiError("validation_failed", {
+      errors: [{ path: "body.op_key", code: "invalid_value" }],
+    });
+  }
 
   if (access.kind === "activity_group") {
     if (contextActivityId !== null) {
       throw new ApiError("validation_failed", {
         errors: [{ path: "body.context_activity_id", code: "invalid_value" }],
-      });
-    }
-    if (isReservedGroupOpKey(input.op_key)) {
-      throw new ApiError("validation_failed", {
-        errors: [{ path: "body.op_key", code: "invalid_value" }],
       });
     }
     const now = Date.now();
@@ -1005,7 +1011,7 @@ export async function sendMessage(
       conversationId,
       senderUserId: userId,
       body: normalizedBody,
-      opKey: input.op_key,
+      opKey: storedOpKey,
       now,
     });
     if (inserted.status !== "miss") {
@@ -1014,7 +1020,7 @@ export async function sendMessage(
     const replayed = await replayOrConflict(
       env,
       conversationId,
-      input.op_key,
+      storedOpKey,
       userId,
       normalizedBody,
       null,
@@ -1048,7 +1054,7 @@ export async function sendMessage(
       peerId: fresh.peerId!,
       body: normalizedBody,
       contextActivityId,
-      opKey: input.op_key,
+      opKey: storedOpKey,
       now: Date.now(),
     });
     if (inserted.status !== "miss") {
@@ -1235,6 +1241,7 @@ export async function askHost(
   input: { op_key: string; body: string },
 ): Promise<{ status: 200 | 201; conversation_id: string; message: Message }> {
   const normalizedBody = normalizeBody(input.body);
+  const storedOpKey = userOpKey(userId, input.op_key);
   let throttleConsumed = false;
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -1259,7 +1266,7 @@ export async function askHost(
     const pair = orderDirectPair(userId, hostId);
     const conversation = await findDirectConversation(env, pair.low, pair.high);
     if (conversation) {
-      const existing = await getMessageByOpKey(env, conversation.id, input.op_key);
+      const existing = await getMessageByOpKey(env, conversation.id, storedOpKey);
       if (existing) {
         if (sameMessageContent(existing, userId, normalizedBody, activityId)) {
           return { status: 200, conversation_id: conversation.id, message: toMessageDto(existing) };
@@ -1274,6 +1281,11 @@ export async function askHost(
     }
     if (normalizedBody.length < 1) throw bodyError("too_small");
     if (normalizedBody.length > 2000) throw bodyError("too_big");
+    if (isReservedUserOpKey(input.op_key)) {
+      throw new ApiError("validation_failed", {
+        errors: [{ path: "body.op_key", code: "invalid_value" }],
+      });
+    }
     if (activity.cancelled_at != null) throw new ApiError("activity_cancelled");
     if (activity.host_status !== "active" || activity.host_deleted_at != null) {
       throw new ApiError("not_found");
@@ -1294,7 +1306,7 @@ export async function askHost(
           peerId: hostId,
           body: normalizedBody,
           contextActivityId: activityId,
-          opKey: input.op_key,
+          opKey: storedOpKey,
           now: Date.now(),
         });
         if (inserted.status !== "miss") {
@@ -1331,7 +1343,7 @@ export async function askHost(
       peerId: hostId,
       activityId,
       body: normalizedBody,
-      opKey: input.op_key,
+      opKey: storedOpKey,
       now: Date.now(),
     });
     if (inserted.status !== "miss") {
