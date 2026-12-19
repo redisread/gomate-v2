@@ -97,10 +97,14 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     # Public-repo arm64 macOS runner (free tier; `macos-15` is arm64 and
     # `macos-14` is retired). Every Rust build here compiles `nsh-core`, the
-    # nshm crates and the headless runners from scratch on a fresh runner, so
-    # compilation is cached with sccache (GitHub Actions cache backend) plus
-    # the nsh and cargo caches below; the whole `target/` directory is not
-    # cached. The unsigned iOS smoke package runs nightly in
+    # nshm crates and the headless runners into Cargo target directories.
+    # Compilation is cached with sccache (GitHub Actions cache backend), the
+    # nsh and cargo caches below, and a single exact-key archive of the nsh
+    # target directories (`.nsh/rust`, `apps/*/target`, `ext/gomate-native/target`,
+    # `vendor/nsh-oauth2/target`). The archive key includes the rustc and nsh
+    # versions plus all Rust inputs, so any Rust or config change misses and
+    # rebuilds, while an unchanged tree restores fingerprints and linked
+    # binaries. The unsigned iOS smoke package runs nightly in
     # `native-nightly.yml` instead of on pull requests.
     runs-on: macos-15
     timeout-minutes: 60
@@ -151,6 +155,22 @@ jobs:
             echo "CARGO_INCREMENTAL=0"
           } >> "$GITHUB_ENV"
 
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up NSH
+        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: v0.10.1
+
+      - name: Read NSH version
+        id: nsh-version
+        run: echo "version=$(nsh --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
       - name: Cache nsh and cargo artifacts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -164,17 +184,33 @@ jobs:
           restore-keys: |
             nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      # Actions cache globbing drops hidden paths such as Cargo's
+      # `.fingerprint` directories, which makes Cargo treat every restored
+      # crate as dirty. Archive the targets ourselves so the cache entry is a
+      # single regular file and nothing inside is skipped; the exact key means
+      # a Rust source or config change misses the whole cache and rebuilds,
+      # while an identical tree reuses the fingerprints and linked binaries.
+      - name: Cache nsh build targets
+        id: target-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          node-version: 22
-          cache: pnpm
+          path: nsh-target-cache.tar.zst
+          key: nsh-target-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/desktop/nsh.json', 'apps/desktop/nsh.lock', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**', 'vendor/nsh-oauth2/Cargo.toml', 'vendor/nsh-oauth2/src/**', 'vendor/nsh-oauth2/tests/**') }}
 
-      - name: Set up NSH
-        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
-        with:
-          version: v0.10.1
+      - name: Restore nsh build targets
+        if: steps.target-cache.outputs.cache-hit == 'true'
+        run: |
+          test -f nsh-target-cache.tar.zst
+          unzstd -c nsh-target-cache.tar.zst | /opt/homebrew/bin/gtar -xf - -P --delay-directory-restore
+          rm -f nsh-target-cache.tar.zst
+          # Generated workspace sources are inputs; touch them first so the
+          # build outputs in target/ end up newest.
+          for dir in apps/desktop/.nsh/rust apps/mobile/.nsh/rust; do
+            [ -d "$dir" ] && find "$dir" -type f -exec touch {} +
+          done
+          for dir in apps/desktop/target apps/mobile/target ext/gomate-native/target vendor/nsh-oauth2/target; do
+            [ -d "$dir" ] && find "$dir" -type f -exec touch {} +
+          done
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -191,6 +227,17 @@ jobs:
         run: |
           pnpm --filter @gomate/desktop run test
           pnpm --filter @gomate/mobile run test
+
+      - name: Archive nsh build targets
+        if: steps.target-cache.outputs.cache-hit != 'true' && success()
+        run: |
+          dirs=()
+          for dir in apps/desktop/.nsh/rust apps/mobile/.nsh/rust apps/desktop/target apps/mobile/target ext/gomate-native/target vendor/nsh-oauth2/target; do
+            [ -d "$dir" ] && dirs+=("$dir")
+          done
+          test "${#dirs[@]}" -gt 0
+          /opt/homebrew/bin/gtar -cf - -P "${dirs[@]}" | zstd -T0 -3 -q -f -o nsh-target-cache.tar.zst
+          ls -lh nsh-target-cache.tar.zst
 
       # `nsh check` and `nsh test` may resolve nshm versions and rewrite
       # `apps/*/nsh.lock`; a lockfile drift must be committed, not hidden.
