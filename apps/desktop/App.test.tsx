@@ -265,8 +265,9 @@ test("restore with an invalid_grant removes the unusable keychain entry", async 
   expect(store.calls.some((call) => call.op === "delete" && call.key === "refresh_token")).toBe(true);
 });
 
-test("a keychain write failure after token exchange does not sign the user in", async () => {
+test("a keychain write failure after token exchange revokes the refresh token and does not sign in", async () => {
   const store = fakeStore();
+  const revokeBodies: Record<string, string>[] = [];
   store.modules["gomate-native"]["SecureStore.set"] = async () => {
     throw new Error("keychain unavailable");
   };
@@ -276,6 +277,10 @@ test("a keychain write failure after token exchange does not sign the user in", 
     modules: store.modules,
     network: {
       [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+      [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request) => {
+        revokeBodies.push(form(request.body));
+        return { status: 200, body: {} };
+      },
       [`GET ${API}/v1/me`]: { status: 200, body: { id: "u-1", email: "linmo@example.com" } },
     },
   });
@@ -288,5 +293,10 @@ test("a keychain write failure after token exchange does not sign the user in", 
   await app.waitFor("id:native-error");
   expect(app.texts()).toContain("无法安全保存登录信息，请稍后重试");
   expect(app.shows("id:native-signed-in")).toBe(false);
+  expect(revokeBodies).toEqual([
+    { token: "rt-1", token_type_hint: "refresh_token", client_id: "gomate-native" },
+  ]);
+  expect(store.data.size).toBe(0);
   expect(app.requests().some((r) => r.url.endsWith("/v1/me"))).toBe(false);
+  expect(JSON.stringify(store.calls)).not.toContain("rt-1");
 });

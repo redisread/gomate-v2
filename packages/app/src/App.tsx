@@ -107,7 +107,11 @@ type ConsentView =
     }
   | { phase: "expired" }
   | { phase: "abnormal" }
-  | { phase: "failed" };
+  | { phase: "failed" }
+  // The callback URL was handed to the OS (NSH Web opens a new tab): this tab
+  // stays in a terminal state, with no actions and no further requests.
+  | { phase: "accepted" }
+  | { phase: "cancelled" };
 
 const REFRESH_ACTION_CODES = new Set([
   "plan_changed",
@@ -1002,11 +1006,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         consentError.set(CONSENT_COPY.submitFailed);
         return;
       }
-      // The browser hands the callback to the native app; this tab stays in
-      // the loading state so the single-use code cannot be requested again.
-      if (accept) {
-        consentAction.set("accept");
-      }
+      // The callback URL is now with the system (a new tab hands the scheme to
+      // the native app): this tab enters a terminal state with no actions and
+      // no further requests, so a single-use code cannot be submitted again.
+      consentBusy.set(false);
+      consentAction.set(null);
+      consentError.set(null);
+      consent.set({ phase: accept ? "accepted" : "cancelled" });
     } catch (error) {
       const failure = failureOf(error);
       if (failure === "unauthenticated") {
@@ -3069,6 +3075,30 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           <If when={consent().phase === "failed"}>
             <Text testID="consent-failed" class="text-base text-destructive">
               {CONSENT_COPY.submitFailed}
+            </Text>
+            <View
+              testID="consent-close"
+              role="button"
+              onPress={closeThisPage}
+              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            >
+              <Text class="text-base text-foreground">{CONSENT_COPY.close}</Text>
+            </View>
+          </If>
+
+          <If when={consent().phase === "accepted" || consent().phase === "cancelled"}>
+            <Text
+              testID="consent-terminal-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-semibold text-foreground"
+            >
+              {consent().phase === "accepted"
+                ? CONSENT_COPY.terminalAllowTitle
+                : CONSENT_COPY.terminalCancelTitle}
+            </Text>
+            <Text testID="consent-terminal-body" class="text-base text-muted-foreground">
+              {CONSENT_COPY.terminalBody}
             </Text>
             <View
               testID="consent-close"

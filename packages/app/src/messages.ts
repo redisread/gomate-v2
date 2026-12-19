@@ -264,6 +264,9 @@ export const CONSENT_COPY = {
   allow: "允许并回到 GoMate",
   allowing: "正在回到 GoMate…",
   cancel: "取消",
+  terminalAllowTitle: "正在回到 GoMate…",
+  terminalCancelTitle: "已取消授权",
+  terminalBody: "已交给 GoMate，可以关闭这个标签页了。",
 } as const;
 
 export function consentTitle(appName: string): string {

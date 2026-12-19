@@ -77,7 +77,18 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
 
   // Access token: memory only. Refresh token: only in the OS keychain.
   let accessToken: string | null = null;
-  let pending: { state: string; verifier: string } | null = null;
+
+  async function revokeToken(token: string, hint: "refresh_token" | "access_token"): Promise<void> {
+    try {
+      await postForm(`${config.authBase}/v1/auth/oauth2/revoke`, {
+        token,
+        token_type_hint: hint,
+        client_id: NATIVE_CLIENT_ID,
+      });
+    } catch {
+      // Best effort: the caller still clears local credentials.
+    }
+  }
 
   async function exchangeCode(code: string, verifier: string): Promise<TokenSet> {
     const result = await postForm(`${config.authBase}/v1/auth/oauth2/token`, {
@@ -159,7 +170,6 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     try {
       const pkce = await makePkce();
       const state = randomUrlSafe(16);
-      pending = { state, verifier: pkce.verifier };
       const url = buildAuthorizeUrl(config, { state, codeChallenge: pkce.challenge });
       phase.set("waiting");
       const callback = await bridge.openAuthSession({
@@ -187,6 +197,9 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       try {
         await bridge.secureStore.set(REFRESH_TOKEN_KEY, tokens.refreshToken);
       } catch {
+        // The refresh token could not be stored securely: never leave it
+        // usable, revoke it with the server before giving up.
+        await revokeToken(tokens.refreshToken, "refresh_token");
         phase.set("signedOut");
         error.set("无法安全保存登录信息，请稍后重试");
         return;
@@ -199,7 +212,6 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       if (err instanceof NativeAuthError) error.set("登录未完成，请稍后重试");
       else error.set("网络异常，请稍后重试");
     } finally {
-      pending = null;
       busy.set(false);
     }
   }
@@ -226,28 +238,8 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
         stored = null;
       }
       // Revoke before deleting the keychain entry (contract §8).
-      if (stored) {
-        try {
-          await postForm(`${config.authBase}/v1/auth/oauth2/revoke`, {
-            token: stored,
-            token_type_hint: "refresh_token",
-            client_id: NATIVE_CLIENT_ID,
-          });
-        } catch {
-          // Offline logout still clears local credentials below.
-        }
-      }
-      if (accessToken) {
-        try {
-          await postForm(`${config.authBase}/v1/auth/oauth2/revoke`, {
-            token: accessToken,
-            token_type_hint: "access_token",
-            client_id: NATIVE_CLIENT_ID,
-          });
-        } catch {
-          // The refresh-token revocation above already covers the family.
-        }
-      }
+      if (stored) await revokeToken(stored, "refresh_token");
+      if (accessToken) await revokeToken(accessToken, "access_token");
     } finally {
       try {
         await bridge.secureStore.delete(REFRESH_TOKEN_KEY);
