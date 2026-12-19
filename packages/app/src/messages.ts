@@ -9,12 +9,196 @@ const LIFECYCLE_LABELS: Record<string, string> = {
   unformed: "未成行",
 };
 
+const LIFECYCLE_DESCRIPTIONS: Record<string, string> = {
+  pending_confirmation: "尚未确认，到开始时再判断",
+  confirmed: "确认后停止招募",
+  in_progress: "已成行且已到开始时间",
+  ended: "已成行且已到结束时间",
+  unformed: "到开始仍未确认",
+  cancelled: "发起人已取消",
+};
+
 export function lifecycleLabel(lifecycle: string): string {
   return LIFECYCLE_LABELS[lifecycle] ?? "活动";
 }
 
+export function lifecycleDescription(lifecycle: string): string {
+  return LIFECYCLE_DESCRIPTIONS[lifecycle] ?? "";
+}
+
 export function spotsLabel(goingCount: number, capacity: number, spotsLeft: number): string {
   return `${goingCount}/${capacity} · 还空着 ${spotsLeft} 个位`;
+}
+
+export const ACTIVITY_TYPES: { value: string; label: string }[] = [
+  { value: "travel", label: "旅行" },
+  { value: "citywalk", label: "城市漫步" },
+  { value: "hiking", label: "徒步" },
+  { value: "food_and_drink", label: "美食" },
+  { value: "other", label: "其他" },
+];
+
+export function activityTypeLabel(type: string): string {
+  const found = ACTIVITY_TYPES.find((item) => item.value === type);
+  return found?.label ?? "活动";
+}
+
+/** Status line on an activity card: open spots, full, or recruitment closed. */
+export function activityCardStatus(activity: {
+  going_count: number;
+  capacity: number;
+  spots_left: number;
+  recruitment_open: boolean;
+  lifecycle: string;
+}): string {
+  if (activity.lifecycle !== "pending_confirmation") {
+    return `${lifecycleLabel(activity.lifecycle)} · ${activity.going_count}/${activity.capacity} 人`;
+  }
+  if (activity.spots_left <= 0) {
+    return `已满员 · ${activity.going_count}/${activity.capacity} 人`;
+  }
+  if (!activity.recruitment_open) {
+    return `招募已关闭 · ${activity.going_count}/${activity.capacity} 人`;
+  }
+  return spotsLabel(activity.going_count, activity.capacity, activity.spots_left);
+}
+
+/** Spots/recruitment line on a discover or place card (D01/D08). */
+export function listSpotsText(activity: {
+  spots_left: number;
+  going_count: number;
+  capacity: number;
+  recruitment_open: boolean;
+  lifecycle: string;
+}): string {
+  if (activity.lifecycle !== "pending_confirmation") return lifecycleLabel(activity.lifecycle);
+  if (activity.spots_left <= 0) return "已满员";
+  if (!activity.recruitment_open) return "招募已关闭";
+  return `还空着 ${activity.spots_left} 个位`;
+}
+
+/** Why the signed-in viewer cannot join, following contract §3.1. */
+export function cannotJoinReason(activity: {
+  spots_left: number;
+  recruitment_open: boolean;
+  lifecycle: string;
+  viewer: { left_reason: string | null } | null;
+}): string {
+  if (activity.viewer?.left_reason === "removed") return errorMessage("removed_cannot_rejoin");
+  if (activity.spots_left <= 0) return "这场已满，未能加入";
+  if (activity.lifecycle === "cancelled") return "活动已取消，不再接受报名";
+  if (activity.lifecycle === "ended") return "活动已结束，不再接受报名";
+  if (activity.lifecycle === "unformed") return "活动未成行，不再接受报名";
+  if (activity.lifecycle === "in_progress") return "活动已开始，无法加入";
+  if (!activity.recruitment_open) return errorMessage("recruitment_closed");
+  return "当前无法加入";
+}
+
+/** Lifecycle status block on the activity detail page (A10–A15). */
+export function activityStateCopy(lifecycle: string, spotsLeft: number): string | null {
+  switch (lifecycle) {
+    case "confirmed":
+      return "活动已确定出发，有空位也不再接受加入。";
+    case "in_progress":
+      return "活动正在进行，不能再加入。";
+    case "ended":
+      return "这次活动已结束，可回看当时的安排。";
+    case "unformed":
+      return "这场活动未成行，不再接受报名。";
+    case "cancelled":
+      return "不用前往主地点。原报名记录保留。";
+    default:
+      return spotsLeft <= 0 ? "这场已满，未能加入。" : null;
+  }
+}
+
+/** Dialog and action copy from the product boards (A03/A04/H06/H07/H08). */
+export const ACTION_COPY = {
+  joinHint: "还空着 {spots} 个位，来吗？",
+  joinNote: "待确认 · 参加人数含发起人。",
+  anonymousHint: "等发起人确认后才成行，私聊不占名额。",
+  memberPending: "已加入，等发起人确认成行",
+  memberNote: "等发起人确认成行，不自动进群。",
+  signInReturnHint: "已登录，还空着 {spots} 个位；还没替你报名。",
+  leaveTitle: "退出这场散步？",
+  leaveBody: "你的名额将释放，活动群不再可见。与发起人的私聊不受影响。",
+  leaveConfirm: "确定退出",
+  leaveCancel: "留在活动",
+  confirmTitle: "确定这场成行？",
+  confirmBody: "确认后立即停止招募。即使有人退出，也不会重新开放；成员会收到正式通知。",
+  confirmAction: "确认成行并停止招募",
+  confirmCancel: "再等等",
+  cancelTitle: "取消这场活动？",
+  cancelBody: "原报名记录会保留，成员将收到通知。如需另发新活动，报名不会自动转移。",
+  cancelAction: "确定取消活动",
+  cancelCancel: "保留活动",
+  removeTitle: "将{nickname}移出这场活动？",
+  removeBody: "对方将收到通知，失去群权限，也不能自行重新加入。",
+  removeAction: "移除成员",
+  removeCancel: "保留成员",
+  shareTitle: "把这次活动分享出去",
+  shareBody: "分享公开活动页的链接。链接不含群聊或成员名单。",
+  shareCopy: "复制活动链接",
+  shareSystem: "系统分享",
+  shareCancel: "取消",
+  shareCopied: "活动链接已复制",
+  shareCopyFailed: "复制失败，请手动复制链接",
+  shareShared: "已打开系统分享",
+  shareSystemFailed: "系统分享未成功，可以复制链接",
+  cityTitle: "切换城市",
+  citySubtitle: "只列出已开放的城市，发现与地点一起切换。",
+  cityCurrent: "当前城市 ✓",
+  cityNote: "目前仅开放深圳，更多城市开放后会出现在这里。",
+  cityApply: "使用所选城市",
+  discoverEmptyTitle: "暂时没有可加入的活动",
+  discoverEmptyBody: "换个筛选条件，或切换城市看看。",
+  discoverClearFilters: "清除筛选",
+  discoverLoadMore: "继续往下滑，加载全部活动",
+  discoverEnd: "已经看到全部活动了",
+  discoverGuideTitle: "在左侧选一场活动",
+  discoverGuideBody: "查看时间、主地点和还空着几个位，再决定要不要加入。",
+  placesGuideTitle: "在左侧选一个地点",
+  placesGuideBody: "看看地点介绍和这里的活动。",
+  placeActivitiesEmptyTitle: "暂无可加入的活动",
+  placeActivitiesEmptyBody: "想找人同行，可以看看全城的其他活动。",
+  placeActivitiesEmptyBodyWide: "想找人同行，可以看看深圳的其他活动。",
+  placeSeeOtherPlaces: "看深圳其他地点",
+  placeSeeAll: "看全城活动",
+  placeSeeAllWide: "看深圳全部活动",
+  messagesEmptyTitle: "还没有消息",
+  messagesEmptyBody: "活动群聊和正式通知会出现在这里。",
+  tripsPlaceholder: "你的行程将在后续更新中开放。",
+  mePlaceholder: "个人资料与退出登录将在后续更新中开放。",
+  loginReturnSubtitle: "登录不会自动加入。回来后，由你决定。",
+  loginContinue: "继续登录",
+  loginCancelBack: "取消，回公开详情",
+  loginBack: "返回",
+  loginPlainSubtitle: "使用邮箱和密码登录，继续使用 GoMate。",
+  notFoundTitle: "这个链接无法打开",
+  notFoundBody: "找不到对应活动。可以从发现页重新浏览近期可参加的活动。",
+  notFoundAction: "返回发现页",
+  loadFailed: "加载失败",
+  retry: "重试",
+  loading: "加载中…",
+  notJoinedYet: "已登录，还没替你报名。",
+  membersTitle: "这次同行的人",
+  hostManageTitle: "活动管理",
+  hostRole: "发起人",
+  memberRole: "成员",
+  remove: "移除",
+  leave: "退出活动",
+  enterGroup: "进入活动群",
+  confirm: "确认成行",
+  cancelActivity: "取消活动",
+  editActivity: "编辑活动",
+} as const;
+
+export function actionCopy(template: string, values: Record<string, string | number>): string {
+  let text = template;
+  for (const [key, value] of Object.entries(values)) {
+    text = text.split(`{${key}}`).join(String(value));
+  }
+  return text;
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -28,6 +212,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   internal_error: "服务暂时不可用，请稍后重试",
   invalid_credentials: "邮箱或密码不正确",
   email_taken: "该邮箱已注册，请直接登录",
+  city_not_open: "这个城市尚未开放",
   request_key_conflict: "请求冲突，请重试",
   location_not_available: "活动地点当前不可用",
   invalid_schedule: "活动时间设置不正确",

@@ -1,8 +1,29 @@
-/** Subset of the Phase 1 contract DTOs used by the thin slice (docs/api-contract-phase1.md §3). */
+/** Subset of the Phase 1 contract DTOs used by the Web app (docs/api-contract-phase1.md §2–§3). */
 
 export interface Tag {
   id: string;
   name: string;
+}
+
+export interface City {
+  id: string;
+  name: string;
+}
+
+export interface Paged<T> {
+  items: T[];
+  next_cursor: string | null;
+}
+
+export interface LocationPublic {
+  id: string;
+  region_id: string;
+  name: string;
+  description: string;
+  address: string;
+  suitable_activity_types: string[];
+  images: string[];
+  open_activity_count: number;
 }
 
 export interface ActivityHost {
@@ -65,4 +86,14 @@ export interface ActivityViewer {
 
 export interface ActivityDetail extends ActivityPublic {
   viewer: ActivityViewer | null;
+}
+
+export interface ActivityMember {
+  user_id: string;
+  nickname: string;
+  avatar_url: string | null;
+  role: "host" | "member";
+  joined_at: string;
+  left_at: string | null;
+  left_reason: string | null;
 }

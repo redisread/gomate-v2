@@ -95,6 +95,7 @@ export function nativeOAuthClientProblems(row: Record<string, unknown> | undefin
   expect("client_id", row["client_id"], NATIVE_OAUTH_CLIENT.clientId);
   expect("client_secret", row["client_secret"], null);
   expect("disabled", row["disabled"], 0);
+  expect("skip_consent", row["skip_consent"], 0);
   expect("name", row["name"], NATIVE_OAUTH_CLIENT.name);
   expect("application_type", row["application_type"], "native");
   expect("token_endpoint_auth_method", row["token_endpoint_auth_method"], "none");
@@ -105,6 +106,9 @@ export function nativeOAuthClientProblems(row: Record<string, unknown> | undefin
   }
   if (!sameJson(row["scopes"], NATIVE_OAUTH_CLIENT.scopes)) {
     problems.push(`scopes: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.scopes)}, got ${JSON.stringify(row["scopes"])}`);
+  }
+  if (!sameJson(row["client_credentials_scopes"], [])) {
+    problems.push(`client_credentials_scopes: expected [], got ${JSON.stringify(row["client_credentials_scopes"])}`);
   }
   if (!sameJson(row["grant_types"], NATIVE_OAUTH_CLIENT.grantTypes)) {
     problems.push(`grant_types: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.grantTypes)}, got ${JSON.stringify(row["grant_types"])}`);

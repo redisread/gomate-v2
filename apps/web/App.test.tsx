@@ -36,6 +36,14 @@ function detail(overrides: Partial<ActivityDetail> = {}): ActivityDetail {
   };
 }
 
+const SHELL_ROUTES = {
+  "GET */v1/auth/get-session": { status: 200, body: null },
+  "GET */v1/cities": {
+    status: 200,
+    body: { items: [{ id: "city-sz", name: "深圳" }] },
+  },
+};
+
 function viewer(overrides: Partial<ActivityViewer> = {}): ActivityViewer {
   return {
     role: "none",
@@ -62,6 +70,7 @@ test("thin slice: open activity, sign in, return to the activity, join explicitl
   const app = await open("./App.tsx", {
     host: { params: { activity_id: ACTIVITY_ID, api_base: "https://gomate.test" } },
     network: {
+      ...SHELL_ROUTES,
       [`GET */v1/activities/${ACTIVITY_ID}`]: () => ({
         status: 200,
         body: detail({ viewer: signedIn ? viewer() : null }),
@@ -85,6 +94,31 @@ test("thin slice: open activity, sign in, return to the activity, join explicitl
           headers: { "set-cookie": "gomate.session=test; Path=/; HttpOnly; SameSite=Lax" },
           body: { token: "test", user: { id: "u-1", email: body.email } },
         };
+      },
+      [`GET */v1/activities/${ACTIVITY_ID}/members`]: {
+        status: 200,
+        body: {
+          items: [
+            {
+              user_id: "u-host",
+              nickname: "阿晴",
+              avatar_url: null,
+              role: "host",
+              joined_at: "2026-12-19T08:00:00.000Z",
+              left_at: null,
+              left_reason: null,
+            },
+            {
+              user_id: "u-1",
+              nickname: "林默",
+              avatar_url: null,
+              role: "member",
+              joined_at: "2026-12-19T09:00:00.000Z",
+              left_at: null,
+              left_reason: null,
+            },
+          ],
+        },
       },
       [`POST */v1/activities/${ACTIVITY_ID}/join`]: (request) => {
         joinBody = JSON.parse(request.body ?? "{}");
@@ -147,11 +181,15 @@ test("thin slice: open activity, sign in, return to the activity, join explicitl
   const joined = app.requests();
   const joinRequest = joined.find((r) => r.url.endsWith(`/v1/activities/${ACTIVITY_ID}/join`));
   expect(joinRequest?.method).toBe("POST");
-  expect(joined.map((r) => `${r.method} ${r.url.split("/v1/")[1] ?? ""}`)).toEqual([
+  const actionRequests = joined
+    .map((r) => `${r.method} ${r.url.split("/v1/")[1] ?? ""}`)
+    .filter((entry) => entry.includes(" activities/") || entry === "POST auth/sign-in/email");
+  expect(actionRequests).toEqual([
     `GET activities/${ACTIVITY_ID}`,
     "POST auth/sign-in/email",
     `GET activities/${ACTIVITY_ID}`,
     `POST activities/${ACTIVITY_ID}/join`,
+    `GET activities/${ACTIVITY_ID}/members`,
   ]);
 });
 
@@ -159,6 +197,7 @@ test("join refreshes on plan_changed and keeps the join explicit", async () => {
   const app = await open("./App.tsx", {
     host: { params: { activity_id: ACTIVITY_ID, api_base: "https://gomate.test" } },
     network: {
+      ...SHELL_ROUTES,
       [`GET */v1/activities/${ACTIVITY_ID}`]: {
         status: 200,
         body: detail({ viewer: viewer() }),
@@ -182,7 +221,14 @@ test("join refreshes on plan_changed and keeps the join explicit", async () => {
   await app.waitFor("id:action-error");
   expect(app.texts()).toContain("活动安排有更新，已刷新最新信息，请确认后再加入");
   // The detail is reloaded so the next join uses the new plan revision.
-  const gets = app.requests().filter((r) => r.method === "GET");
+  const gets = app
+    .requests()
+    .filter(
+      (r) =>
+        r.method === "GET" &&
+        r.url.includes(`/v1/activities/${ACTIVITY_ID}`) &&
+        !r.url.endsWith("/members"),
+    );
   expect(gets.length).toBe(2);
 });
 
@@ -190,6 +236,7 @@ test("a failed sign-in shows the mapped message and stays on the login page", as
   const app = await open("./App.tsx", {
     host: { params: { activity_id: ACTIVITY_ID, api_base: "https://gomate.test" } },
     network: {
+      ...SHELL_ROUTES,
       [`GET */v1/activities/${ACTIVITY_ID}`]: { status: 200, body: detail() },
       "POST */v1/auth/sign-in/email": {
         status: 400,
@@ -218,6 +265,7 @@ test("a missing activity shows a load error", async () => {
   const app = await open("./App.tsx", {
     host: { params: { activity_id: "missing", api_base: "https://gomate.test" } },
     network: {
+      ...SHELL_ROUTES,
       "GET */v1/activities/missing": {
         status: 404,
         body: {
