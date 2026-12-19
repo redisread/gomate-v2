@@ -1,0 +1,58 @@
+# GoMate v2
+
+GoMate 重构版：一个新仓库、一整套新的 Cloudflare 资源（API Worker 与 Web Worker）的 NSH + Cloudflare 全栈应用。旧的 GoMate 仓库与旧 Worker 保持不动，待新版验收后再下线。
+
+> 状态：Phase 0（仓库骨架与工作区初始化）。设计基线：GoMate 客户端设计稿（`DESIGN.md`、`architecture/`、`database/`、`engineering/`、`product-ui/`）。
+
+## 工作区
+
+```text
+gomate-v2/
+├── apps/
+│   ├── api/          # Hono Worker、Wrangler、D1 迁移、领域模块与后端测试
+│   ├── web/          # NSH Web 构建入口、浏览器 adapter、静态资源与同源代理
+│   ├── desktop/      # NSH 桌面宿主、平台 adapter 与 macOS / Windows 打包
+│   └── mobile/       # NSH 手机宿主、平台 adapter 与 iOS / Android 工程
+├── packages/
+│   ├── app/          # 共享 TSX、导航、用户流程；不依赖 apps/*
+│   └── api-client/   # OpenAPI 快照、生成类型与薄 HTTP 客户端
+├── tests/e2e/        # 跨部署、多端与旧客户端回归
+└── .github/workflows/
+```
+
+- 根 pnpm 工作区统一 TypeScript 依赖、lockfile 和检查；NSH / 系统工具链按平台固定版本。
+- `packages/app` 可用 `packages/api-client`；三个客户端入口向下依赖二者，经 HTTP 使用后端。
+- 客户端不得导入 `apps/api` 源码、D1 类型或绑定；后端不导入客户端包。
+- 不另建共享数据层、设计系统或第三个 Worker。
+
+## 环境要求
+
+- Node.js 22+
+- pnpm 11（`packageManager` 已固定在根 `package.json`）
+
+## 常用命令
+
+```bash
+pnpm install
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+```
+
+各子包的脚本随任务逐步补齐；根命令使用 `--if-present`，未定义脚本的包会被跳过。
+
+## 协作与分支规范
+
+所有改动统一通过 Stamp 推送分支、创建 PR、审查/批准与合并；分支命名 `agent/<name>/<short-kebab-slug>`。详见 [AGENTS.md](AGENTS.md)。
+
+## 云端资源（预览）
+
+| 资源 | 名称 |
+|---|---|
+| Worker | `gomate-v2-api`、`gomate-v2-web` |
+| D1 | `gomate-v2-db`（生产）、`gomate-v2-db-preview`（预览） |
+| R2 | `gomate-v2-media` |
+| KV | `gomate-v2-config` |
+
+预览与生产使用各自独立的绑定与密钥；首版先用 `workers.dev` 预览域。
