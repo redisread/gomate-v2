@@ -953,17 +953,11 @@ export async function removeActivityMember(
 
   const conversationId = await groupConversationId(env, activityId);
   const eventId = crypto.randomUUID();
-  const occurrenceKey = `removed:${targetUserId}:${targetMembership.join_no}`;
-  const facts = JSON.stringify({
-    plan_revision: row.plan_revision,
-    starts_at: row.starts_at,
-    ends_at: row.ends_at,
-    timezone: row.timezone,
-    location_name: row.location_name,
-    join_no: targetMembership.join_no,
-  });
   // One batch: remove the member, clear their group read position, and record
   // the member_removed notice event + in-app notice + pending email row.
+  // The event key/facts read m.join_no from the updated row inside the batch:
+  // a concurrent leave+rejoin before this batch can bump join_no, and the
+  // occurrence must match the generation that was actually removed.
   const results = await env.DB.batch([
     env.DB.prepare(
       `UPDATE activity_member SET left_at = ?, left_reason = 'removed'
@@ -982,10 +976,28 @@ export async function removeActivityMember(
     env.DB.prepare(
       `INSERT OR IGNORE INTO activity_notice_event
          (id, activity_id, kind, occurrence_key, occurred_at, created_at, facts)
-       SELECT ?, ?, 'member_removed', ?, ?, ?, ?
-        WHERE EXISTS (SELECT 1 FROM activity_member m
-                       WHERE m.activity_id = ? AND m.user_id = ? AND m.left_at = ? AND m.left_reason = 'removed')`,
-    ).bind(eventId, activityId, occurrenceKey, now, now, facts, activityId, targetUserId, now),
+       SELECT ?, ?, 'member_removed',
+              'removed:' || m.user_id || ':' || m.join_no,
+              ?, ?,
+              json_object(
+                'plan_revision', ?, 'starts_at', ?, 'ends_at', ?, 'timezone', ?, 'location_name', ?, 'join_no', m.join_no
+              )
+         FROM activity_member m
+        WHERE m.activity_id = ? AND m.user_id = ? AND m.left_at = ? AND m.left_reason = 'removed'`,
+    ).bind(
+      eventId,
+      activityId,
+      now,
+      now,
+      row.plan_revision,
+      row.starts_at,
+      row.ends_at,
+      row.timezone,
+      row.location_name,
+      activityId,
+      targetUserId,
+      now,
+    ),
     env.DB.prepare(
       `INSERT OR IGNORE INTO activity_notice (event_id, user_id, created_at)
        SELECT ?, ?, ?
