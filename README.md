@@ -29,6 +29,7 @@ gomate-v2/
 
 - Node.js 22+
 - pnpm 11（`packageManager` 已固定在根 `package.json`）
+- Rust（stable）与 Cargo：仅在本机编译原生宿主（`apps/desktop`、`apps/mobile`、`ext/gomate-native`）时需要；Cargo 统一使用 [huacnlee/cargo](https://github.com/huacnlee/cargo)，安装与用法见 [AGENTS.md](AGENTS.md#原生构建与-rust-工具链)
 
 ## 常用命令
 

@@ -22,6 +22,13 @@ Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与�
 - 不提交密钥、`.dev.vars`、令牌或真实用户数据；日志与错误不记录令牌、邮箱或消息正文。
 - 本地命令使用预览/本地绑定；`apps/api` 默认 `wrangler.jsonc` 指向生产，本地验证必须显式使用本地或 preview 配置与 `--local`；不要对生产 D1/R2/KV/Worker 执行未经授权的写入或部署。
 
+## 原生构建与 Rust 工具链
+
+- 本机编译 Rust / 原生宿主统一使用 [huacnlee/cargo](https://github.com/huacnlee/cargo)（官方 Cargo 的 fork：多个 worktree / agent 共用构建缓存、自动清理、磁盘占用有上限），不再使用官方 rustup 自带的 Cargo。适用于 `ext/gomate-native`、`vendor/nsh-oauth2` 的 `cargo test|build|check|fmt`，以及 `apps/desktop`、`apps/mobile` 的 `nsh check|test|package`（底层调用 cargo）。
+- 安装（每台开发机一次，不需要 sudo）：`curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh`，然后确认 `cargo -V` 输出包含 `huacnlee/cargo`。安装器会把 `~/.cargo/bin/cargo` 换成 fork（原 rustup 入口备份为 `cargo.rustup`）、关闭 rustup 自动自更新并安装守护（macOS LaunchAgent `com.github.huacnlee.cargo-guard`）；`cargo +nightly`、`rust-toolchain.toml`、`cargo fmt` 与 rustup 管理的 `rustc` / `rustfmt` 照常可用。卸载：`sh install.sh --uninstall`。
+- CI 的 `native (macos-arm64)` job 是一次性 runner，没有跨 worktree 共享缓存的收益，保持官方 rustup Cargo；如需调整另行评估。
+- 共享构建机（Victor 的 Mac）同一时间只允许一个人跑本机测试或原生编译：开始前用 `mkdir /tmp/gomate-mac.lock` 占锁并写入 owner 文件，结束立即 `rm -rf /tmp/gomate-mac.lock`；占不到就等待或直接看 CI 结果；原生编译一律带 `CARGO_BUILD_JOBS=4`。
+
 ## 代码风格
 
 - TypeScript strict；遵循根 `tsconfig.base.json`。
