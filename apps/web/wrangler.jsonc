@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gomate-v2-web",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-19",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "services": [
+    {
+      "binding": "API",
+      "service": "gomate-v2-api",
+      "entrypoint": "WebEntry"
+    }
+  ],
+  // Preview deploy: `wrangler deploy --env preview` binds the preview API
+  // Worker (its internal Web entrypoint only; the public entry 404s /v1/auth).
+  "env": {
+    "preview": {
+      "name": "gomate-v2-web-preview",
+      "services": [
+        {
+          "binding": "API",
+          "service": "gomate-v2-api-preview",
+          "entrypoint": "WebEntry"
+        }
+      ]
+    }
+  }
+}

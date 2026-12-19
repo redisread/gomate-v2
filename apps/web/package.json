@@ -2,5 +2,20 @@
   "name": "@gomate/web",
   "private": true,
   "version": "0.0.0",
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "check": "nsh check",
+    "test": "nsh test && node --test worker/worker.test.mjs",
+    "typecheck": "nsh check",
+    "build": "node scripts/build.mjs",
+    "dev": "wrangler dev",
+    "dev:preview": "wrangler dev --env preview",
+    "deploy:preview": "wrangler deploy --env preview"
+  },
+  "dependencies": {
+    "@gomate/app": "workspace:*"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
 }

@@ -1,9 +1,7 @@
 # @gomate/api-client
 
-后端契约与薄 HTTP 客户端：
+OpenAPI 快照、生成类型与薄 HTTP 客户端（规划见仓库 README 与 `AGENTS.md`）。
 
-- `contract/openapi.json`：由 `apps/api` 路由 schema 导出的 OpenAPI 3.1 快照，全仓唯一，不手改。
-- `src/`：生成类型与薄 HTTP adapter 分开；集中处理协议、取消、稳定拒绝码、认证失效与可重复请求。
-- 不依赖 UI、NSH、D1 或某个宿主，不把领域规则写进生成代码。
+Phase 0 薄切片先提供 `src/index.ts` 的最小传输层：`apiRequest(path, { origin, method, body, signal })` 用同源 `fetch`（`credentials: "same-origin"`）调用 `/v1/*`，把非 2xx 的 `application/problem+json` 归一为 `ApiError { status, code, problem }`。`origin` 由宿主给出：Web 为页面 origin，测试/原生经 `host.params.api_base`。
 
-Phase 0 由 API 契约验证任务（#6）补齐。
+OpenAPI 3.1 快照 `contract/openapi.json`、生成类型与完整用例接口由 API 任务（#6）补齐；届时替换 `packages/app` 里的手写 DTO 子集。
