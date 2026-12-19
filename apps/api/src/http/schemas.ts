@@ -379,3 +379,57 @@ export const MessageReportResultSchema = z
     status: z.enum(["open", "resolved", "dismissed"]),
   })
   .openapi("MessageReportResult");
+
+export const NoticeKindSchema = z.enum([
+  "confirmed",
+  "cancelled",
+  "unformed",
+  "host_confirm_reminder",
+  "member_removed",
+]);
+
+export const NoticeActivitySchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    starts_at: z.string(),
+    ends_at: z.string(),
+    timezone: z.string(),
+    primary_location_name: z.string(),
+  })
+  .openapi("NoticeActivity");
+
+export const NoticeFactsSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean(), z.null()]),
+);
+
+export const NoticeSchema = z
+  .object({
+    id: z.string(),
+    kind: NoticeKindSchema,
+    activity: NoticeActivitySchema,
+    occurred_at: z.string(),
+    created_at: z.string(),
+    read_at: z.string().nullable(),
+    facts: NoticeFactsSchema,
+  })
+  .openapi("Notice");
+
+export const NoticeListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().optional(),
+});
+
+export const NoticeReadResultSchema = z
+  .object({
+    id: z.string(),
+    read_at: z.string(),
+  })
+  .openapi("NoticeReadResult");
+
+export const NoticeReadAllResultSchema = z
+  .object({
+    updated: z.number().int(),
+  })
+  .openapi("NoticeReadAllResult");
