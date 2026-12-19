@@ -7,7 +7,9 @@ import type {
   ActivityMember,
   ActivityPublic,
   City,
+  Gender,
   LocationPublic,
+  Me,
   Paged,
   Tag,
 } from "./types";
@@ -279,4 +281,99 @@ export async function removeActivityMember(
     { origin: apiOrigin(), method: "POST", body: {} },
   );
   return { removed: data?.removed === true, user_id: data?.user_id ?? userId };
+}
+
+/** Contract §3.2 publish payload; `request_key` makes retries idempotent. */
+export interface PublishActivityInput {
+  request_key: string;
+  title: string;
+  description: string;
+  primary_location_id: string;
+  type: string;
+  tag_ids: string[];
+  starts_at: string;
+  ends_at: string;
+  capacity: number;
+  is_multi_stop: boolean;
+}
+
+export async function publishActivity(input: PublishActivityInput): Promise<ActivityDetail> {
+  const { data } = await apiRequest<ActivityDetail>("/v1/activities", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: input,
+  });
+  return data;
+}
+
+/** Contract §3.2 edit payload: only supplied fields change. */
+export interface PatchActivityInput {
+  plan_revision: number;
+  title?: string;
+  description?: string;
+  type?: string;
+  tag_ids?: string[];
+  capacity?: number;
+  is_multi_stop?: boolean;
+  starts_at?: string;
+  ends_at?: string;
+  primary_location_id?: string;
+}
+
+export async function patchActivity(
+  id: string,
+  input: PatchActivityInput,
+): Promise<ActivityDetail> {
+  const { data } = await apiRequest<ActivityDetail>(`/v1/activities/${encodeURIComponent(id)}`, {
+    origin: apiOrigin(),
+    method: "PATCH",
+    body: input,
+  });
+  return data;
+}
+
+export interface MyActivitiesParams {
+  role?: "joined" | "hosted" | null;
+  when?: "upcoming" | "past" | null;
+  cursor?: string | null;
+  limit?: number;
+}
+
+export async function listMyActivities(
+  params: MyActivitiesParams,
+): Promise<Paged<ActivityDetail>> {
+  const path = withQuery("/v1/me/activities", {
+    role: params.role ?? null,
+    when: params.when ?? null,
+    cursor: params.cursor ?? null,
+    limit: params.limit !== undefined ? String(params.limit) : null,
+  });
+  const { data } = await apiRequest<Paged<ActivityDetail>>(path, { origin: apiOrigin() });
+  return {
+    items: Array.isArray(data?.items) ? data.items : [],
+    next_cursor:
+      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
+        ? data.next_cursor
+        : null,
+  };
+}
+
+export async function getMe(): Promise<Me> {
+  const { data } = await apiRequest<Me>("/v1/me", { origin: apiOrigin() });
+  return data;
+}
+
+export interface PatchMeInput {
+  nickname?: string;
+  bio?: string | null;
+  gender?: Gender | null;
+}
+
+export async function patchMe(input: PatchMeInput): Promise<Me> {
+  const { data } = await apiRequest<Me>("/v1/me", {
+    origin: apiOrigin(),
+    method: "PATCH",
+    body: input,
+  });
+  return data;
 }
