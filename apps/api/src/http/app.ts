@@ -2,6 +2,7 @@ import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { createAuth, loadSessionUser, verifyOpaqueAccessToken, type SessionUser } from "../auth";
 import type { AppVariables, Env } from "../env";
+import type { MailAdapter } from "../mail";
 import {
   cancelActivity,
   confirmActivity,
@@ -246,7 +247,12 @@ function actorOf(c: AppContext): SessionUser {
   return actor;
 }
 
-export function createApp(mode: EntryMode) {
+export interface AppDeps {
+  /** Test-only identity mail override; production resolves Resend from env. */
+  mailAdapter?: MailAdapter | null;
+}
+
+export function createApp(mode: EntryMode, deps: AppDeps = {}) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: (result, c) => {
       if (!result.success) {
@@ -427,6 +433,47 @@ export function createApp(mode: EntryMode) {
     async (c) => {
       const updated = await patchMe(c.env, actorOf(c), c.req.valid("json"));
       return c.json(meDto(updated), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/me/verification-email",
+      middleware: [requireAuth(mode)],
+      responses: {
+        204: { description: "Verification email sent" },
+        400: problemResponse("Validation failed (email already verified)"),
+        401: problemResponse("Unauthenticated"),
+        403: problemResponse("Account is not active"),
+        429: problemResponse("Rate limited"),
+      },
+    }),
+    async (c) => {
+      const actor = actorOf(c);
+      const throttle = await consumeThrottle(c.env, THROTTLE_POLICIES.authSendVerification, {
+        ip: c.req.header("cf-connecting-ip") ?? "unknown",
+        email: actor.email,
+      });
+      if (!throttle.allowed) {
+        throw new ApiError("rate_limited", {
+          headers: { "Retry-After": String(throttle.retryAfterSeconds) },
+        });
+      }
+      // Web parity for a signed-in user: Better Auth refuses an address that
+      // is already verified with EMAIL_ALREADY_VERIFIED, which the Web entry's
+      // normalizer turns into validation_failed (contract §0.3).
+      if (actor.emailVerified) {
+        throw new ApiError("validation_failed", {
+          errors: [{ path: "body", code: "EMAIL_ALREADY_VERIFIED" }],
+        });
+      }
+      // Only the bearer-resolved user's own address is used; any email in the
+      // request body is ignored. Better Auth signs the verification JWT and
+      // sends the Web /verify-email link through the shared mail adapter.
+      const auth = createAuth(c.env, deps.mailAdapter);
+      await auth.api.sendVerificationEmail({ body: { email: actor.email } });
+      return c.body(null, 204);
     },
   );
 

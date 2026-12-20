@@ -172,6 +172,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 | `DELETE /v1/me/blocks/{user_id}` | 需要 | 解除屏蔽；幂等。返回 204。 |
 | `GET /v1/me/blocks` | 需要 | 返回 `{ items: [{ user_id, nickname, avatar_url, created_at }] }` |
 | `GET /v1/me/unread` | 需要 | 未读合计：`{ "total": 3, "direct": 0, "activity_group": 1, "notices": 2 }`。徽标只挂在「消息」，`total` 为零隐藏。 |
+| `POST /v1/me/verification-email` | 需要 | 原生账号动作：给当前用户自己的邮箱发验证邮件，对应 Web `POST /v1/auth/send-verification-email`；忽略请求体里的 `email`；节流 IP 5/分 + 邮箱 5/分（超限 429 `rate_limited` + `Retry-After`）；已验证邮箱 400 `validation_failed`（`EMAIL_ALREADY_VERIFIED`）；成功 204。详见 §8。 |
 | `GET /v1/avatars/{seed}.svg` | 无 | 默认头像（winkfold Doodles 静态 SVG，见 `docs/design-default-avatar.md`）。`seed` = `user_id`，接受 Better Auth 默认的 32 位字母数字 id 或 UUID；响应 `image/svg+xml; charset=utf-8`、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff`；非法 seed → 400 `validation_failed` + `no-store`；不读 DB。 |
 
 ---
@@ -579,6 +580,17 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
   - refresh token 重放 → 400 `invalid_grant`，并撤销整族（含新签发的 access/refresh）。
   - authorize 阶段未知 client 或 `redirect_uri` 不符属浏览器导航错误：302 到 `/v1/auth/error?error=invalid_client|invalid_redirect`（非 RFC JSON）；`token`/`revoke` 错误为 RFC 6749 §5.2。`token` 必须 `application/x-www-form-urlencoded`（非 form 时插件返回 415；Phase 1 可在入口归一为 400 `invalid_request`）。
   - 账号路由（`/v1/auth/*`，非 `oauth2/*`）的 Better Auth 错误由适配层归一为 Problem Details（`email_taken` 409、`invalid_credentials` 400、`account_inactive` 403、`rate_limited` 429 + `Retry-After`、`validation_failed` 400 等）。
+
+### 原生账号动作
+
+原生宿主走公开 API 域 + `Authorization: Bearer <opaque access token>`，公开 API 不挂 `/v1/auth/*`（404，见上）；需要在登录态下执行的账号动作在公开 API 提供 Bearer 等价端点：
+
+- `POST /v1/me/verification-email` ↔ Web `POST /v1/auth/send-verification-email`。
+  - 鉴权：`requireAuth` 同其它 `/v1/me*` 路由（Bearer opaque；无/无效/过期/已撤销 token → 401 `unauthenticated`；停用/封禁账号 → 403 `account_inactive`）。
+  - 发信对象固定为 bearer 解析出的当前用户，请求体不接受也不读取 `email`（不能给别人发）。复用 Better Auth 的验证 token 与 `verify_email` 邮件（`sendIdentityEmail`）：token 为 HS256 签名 JWT（含 email、userId，1 小时有效，不写 `verifications` 表），链接仍落地 Web 域 `<APP_URL>/verify-email?token=…`，验证走 §9 第 1 条的 `GET /v1/auth/verify-email`。
+  - 节流：与 Web 共用 `THROTTLE_POLICIES.authSendVerification`（action `auth.send_verification`，`cf-connecting-ip` 5 次/分 + 该用户邮箱 5 次/分，D1 跨 isolate）；节流先于发信，超限 429 `rate_limited` + `Retry-After`（秒）。
+  - 已验证邮箱：与 Web 带会话调用一致，400 `validation_failed`，`errors: [{ "path": "body", "code": "EMAIL_ALREADY_VERIFIED" }]`（即 Better Auth 的 `EMAIL_ALREADY_VERIFIED` 经 Web 入口错误归一后的结果）；未验证邮箱正常发信。
+  - 成功响应 `204` 无响应体；未配置 `RESEND_API_KEY` 时与 Web 一样返回成功、不抛错。响应头 `Cache-Control: no-store` 与 `X-Request-Id` 由公共中间件补齐。
 
 ## 9. 待定与后续修订
 

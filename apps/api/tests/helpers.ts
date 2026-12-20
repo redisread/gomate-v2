@@ -150,7 +150,11 @@ export interface BearerUser {
  * Creates an active user with an opaque OAuth access token (the same shape the
  * oauth-provider plugin stores) so public API routes can be exercised directly.
  */
-export async function createBearerUser(email: string, name = "Bearer User"): Promise<BearerUser> {
+export async function createBearerUser(
+  email: string,
+  name = "Bearer User",
+  verified = true,
+): Promise<BearerUser> {
   const db = testEnv.DB;
   const userId = crypto.randomUUID();
   const sessionId = crypto.randomUUID();
@@ -163,9 +167,9 @@ export async function createBearerUser(email: string, name = "Bearer User"): Pro
     ),
     db
       .prepare(
-        "INSERT INTO users (id, name, email, email_verified, role, status) VALUES (?, ?, ?, 1, 'user', 'active')",
+        "INSERT INTO users (id, name, email, email_verified, role, status) VALUES (?, ?, ?, ?, 'user', 'active')",
       )
-      .bind(userId, name, email),
+      .bind(userId, name, email, verified ? 1 : 0),
     db
       .prepare("INSERT INTO sessions (id, user_id, token, expires_at) VALUES (?, ?, ?, ?)")
       .bind(sessionId, userId, randomToken(), now + 7 * 24 * 3600_000),
