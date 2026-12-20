@@ -246,3 +246,5 @@ export function coverInitial(name: string): string {
   const chars = Array.from(name.trim());
   return chars[0] ?? "?";
 }
+
+// turborepo affected-build measurement (both)
