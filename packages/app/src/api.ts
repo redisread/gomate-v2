@@ -28,7 +28,7 @@ import type {
  * Hosts without an address bar (headless tests, native shells) pass
  * `api_base` through `host.params`.
  */
-function apiOrigin(): string {
+export function apiOrigin(): string {
   const address = UrlScheme.url();
   if (address !== null) {
     try {
@@ -185,6 +185,8 @@ export interface WebSession {
     email?: string | null;
     name?: string | null;
     nickname?: string | null;
+    /** Better Auth's image field; `Me.avatar_url` mirrors it. */
+    image?: string | null;
   };
 }
 

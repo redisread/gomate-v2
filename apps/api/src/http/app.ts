@@ -17,6 +17,7 @@ import {
   publishActivity,
   removeActivityMember,
 } from "../modules/activities";
+import { renderDefaultAvatarSvg } from "../modules/avatars";
 import { getUnread, meDto, patchMe } from "../modules/identity";
 import {
   askHost,
@@ -40,6 +41,8 @@ import {
   ActivityPublicSchema,
   AskHostBodySchema,
   AskHostResultSchema,
+  AvatarSeedFileParamsSchema,
+  AvatarSeedParamsSchema,
   BlockedUserSchema,
   CitySchema,
   ConversationListQuerySchema,
@@ -85,6 +88,10 @@ const jsonResponse = (schema: z.ZodType, description: string) => ({
 });
 const problemResponse = (description: string) => ({
   content: { "application/problem+json": { schema: ErrorResponseSchema } },
+  description,
+});
+const svgResponse = (description: string) => ({
+  content: { "image/svg+xml": { schema: z.string() } },
   description,
 });
 
@@ -264,8 +271,11 @@ export function createApp(mode: EntryMode) {
     await next();
     const headers = new Headers(c.res.headers);
     headers.set("X-Request-Id", requestId);
-    if (c.req.path === "/v1" || c.req.path.startsWith("/v1/"))
+    // Default is no-store; routes that declare their own caching (immutable
+    // avatar SVGs) keep it.
+    if ((c.req.path === "/v1" || c.req.path.startsWith("/v1/")) && !headers.has("Cache-Control")) {
       headers.set("Cache-Control", "no-store");
+    }
     c.res = new Response(c.res.body, {
       status: c.res.status,
       statusText: c.res.statusText,
@@ -318,6 +328,44 @@ export function createApp(mode: EntryMode) {
         ok: true as const,
         service: "gomate-v2-api",
         environment: c.env.ENVIRONMENT ?? "unknown",
+      }),
+  );
+
+  // -------------------------------------------------------------------------
+  // Default avatars (public, seed = user_id, no DB read)
+  // -------------------------------------------------------------------------
+  // Public contract: GET /v1/avatars/{seed}.svg. Hono cannot express a literal
+  // `.svg` suffix on a path parameter, so the OpenAPI document and the runtime
+  // route are registered separately: the contract path uses
+  // AvatarSeedParamsSchema, while the hidden runtime route matches the whole
+  // segment, validates `{uuid}.svg` and strips the extension.
+  app.openAPIRegistry.registerPath(
+    createRoute({
+      method: "get",
+      path: "/v1/avatars/{seed}.svg",
+      request: { params: AvatarSeedParamsSchema },
+      responses: {
+        200: svgResponse("Default winkfold Doodles avatar SVG"),
+        400: problemResponse("Validation failed"),
+      },
+    }),
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      hide: true,
+      path: "/v1/avatars/{seed}",
+      request: { params: AvatarSeedFileParamsSchema },
+      responses: {
+        200: svgResponse("Default winkfold Doodles avatar SVG"),
+        400: problemResponse("Validation failed"),
+      },
+    }),
+    (c) =>
+      c.body(renderDefaultAvatarSvg(c.req.valid("param").seed), 200, {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
       }),
   );
 

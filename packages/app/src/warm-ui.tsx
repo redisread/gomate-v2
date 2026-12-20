@@ -6,6 +6,9 @@
  */
 
 import { Text, View, type ViewStyle } from "nsh";
+import { Avatar, type AvatarStatus } from "nsh/base";
+import { apiOrigin } from "./api";
+import { avatarSrc } from "./avatar";
 import { GUEST_COLORS, coverInitial, coverPalette } from "./guest-home";
 
 const C = GUEST_COLORS;
@@ -84,6 +87,48 @@ export function BrandMark(props: { size: number }) {
         <IconBar color={C.ink} x1={13} y1={4} x2={18} y2={15} thickness={2.4} />
       </View>
     </View>
+  );
+}
+
+export interface UserAvatarProps {
+  /** User id; seeds the default Doodles avatar when there is no `avatarUrl`. */
+  userId?: string | null;
+  /** `avatar_url` from the API; takes precedence over the generated default. */
+  avatarUrl?: string | null;
+  /** Person's display name (screen readers). */
+  name: string;
+  /** Initial shown while loading, on image failure, or without a user id. */
+  initial: string;
+  /** Tailwind size classes kept from the initial circle this replaces. */
+  sizeClass: string;
+  /** Tailwind text classes of the fallback initial. */
+  textClass: string;
+  /** `self` uses the primary tone (my account); `other` the muted tone. */
+  tone?: "self" | "other";
+  /** Reports the image loading state; tests use it to observe load/failure. */
+  onStatusChange?: (event: { status: AvatarStatus }) => void;
+  testID?: string;
+}
+
+/**
+ * User avatar: `avatar_url` or the API-generated Doodles SVG keyed by user id;
+ * falls back to the warm initial circle when there is no user id or the image
+ * fails to load.
+ */
+export function UserAvatar(props: UserAvatarProps) {
+  const src = avatarSrc(apiOrigin(), props.userId, props.avatarUrl);
+  const self = props.tone === "self";
+  return (
+    <Avatar
+      testID={props.testID}
+      src={src}
+      name={props.name}
+      class={`${props.sizeClass} shrink-0 rounded-full`}
+      imageClass="rounded-full"
+      fallbackClass={`items-center justify-center rounded-full ${self ? "bg-primary" : "bg-muted"}`}
+      fallback={<Text class={props.textClass}>{props.initial}</Text>}
+      onStatusChange={props.onStatusChange}
+    />
   );
 }
 

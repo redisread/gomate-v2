@@ -129,7 +129,9 @@ import {
   type ConsentFailure,
 } from "./oauth";
 import { GuestHome } from "./GuestHome";
-import { BrandMark, PlaceCover } from "./warm-ui";
+import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
+
+export { UserAvatar } from "./warm-ui";
 import {
   GUEST_COLORS,
   GUEST_PAGE_LIMIT,
@@ -4754,11 +4756,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                         class="flex-row items-center justify-between gap-2 rounded-(--radius-card) border border-border bg-card px-3 py-2 shadow-card"
                       >
                         <View class="flex-row items-center gap-2">
-                          <View class="h-8 w-8 items-center justify-center rounded-full bg-muted">
-                            <Text class="text-xs font-medium text-foreground">
-                              {memberNickname(member).slice(0, 1)}
-                            </Text>
-                          </View>
+                          <UserAvatar
+                            userId={member.user_id}
+                            avatarUrl={member.avatar_url}
+                            name={memberNickname(member)}
+                            initial={memberNickname(member).slice(0, 1)}
+                            sizeClass="h-8 w-8"
+                            textClass="text-xs font-medium text-foreground"
+                          />
                           <View class="gap-0">
                             <Text class="text-sm font-semibold text-foreground">
                               {memberNickname(member)}
@@ -5687,13 +5692,21 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                         : "flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
                   }
                 >
-                  <View class="h-10 w-10 items-center justify-center rounded-full bg-muted">
-                    <Text class="text-sm font-semibold text-foreground">
-                      {item.kind === "activity_group"
-                        ? "群"
-                        : displayNickname(item.peer?.nickname, "对方").slice(0, 1)}
-                    </Text>
-                  </View>
+                  <If when={item.kind === "activity_group"}>
+                    <View class="h-10 w-10 items-center justify-center rounded-full bg-muted">
+                      <Text class="text-sm font-semibold text-foreground">群</Text>
+                    </View>
+                  </If>
+                  <If when={item.kind === "direct"}>
+                    <UserAvatar
+                      userId={item.peer?.user_id}
+                      avatarUrl={item.peer?.avatar_url}
+                      name={displayNickname(item.peer?.nickname, "对方")}
+                      initial={displayNickname(item.peer?.nickname, "对方").slice(0, 1)}
+                      sizeClass="h-10 w-10"
+                      textClass="text-sm font-semibold text-foreground"
+                    />
+                  </If>
                   <View class="flex-1 gap-0">
                     <Text class="text-base font-bold text-foreground">
                       {conversationTitle(item)}
@@ -5803,11 +5816,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   testID={`blocked-${item.user_id}`}
                   class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
                 >
-                  <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
-                    <Text class="text-sm font-semibold text-foreground">
-                      {displayNickname(item.nickname, "对方").slice(0, 1)}
-                    </Text>
-                  </View>
+                  <UserAvatar
+                    userId={item.user_id}
+                    avatarUrl={item.avatar_url}
+                    name={displayNickname(item.nickname, "对方")}
+                    initial={displayNickname(item.nickname, "对方").slice(0, 1)}
+                    sizeClass="h-9 w-9"
+                    textClass="text-sm font-semibold text-foreground"
+                  />
                   <Text class="flex-1 text-base text-foreground">
                     {displayNickname(item.nickname, "对方")}
                   </Text>
@@ -7362,9 +7378,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           {ME_COPY.title}
         </Text>
         <View class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
-          <View class="h-10 w-10 items-center justify-center rounded-full bg-primary">
-            <Text class="text-base font-bold text-primary-foreground">{accountInitial()}</Text>
-          </View>
+          <UserAvatar
+            userId={profile?.user_id ?? session()?.id ?? null}
+            avatarUrl={profile?.avatar_url ?? session()?.image ?? null}
+            name={displayName ?? accountNickname()}
+            initial={accountInitial()}
+            sizeClass="h-10 w-10"
+            textClass="text-base font-bold text-primary-foreground"
+            tone="self"
+          />
           <View class="gap-0">
             <Text testID="me-nickname" class="text-base font-bold text-foreground">
               {displayName ?? accountNickname()}
@@ -8845,11 +8867,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                       onPress={() => navigate({ name: "me" })}
                       class="flex-row items-center gap-2 rounded-(--radius-field) px-2 py-2 active:bg-(--amber-soft)"
                     >
-                      <View class="h-8 w-8 items-center justify-center rounded-full bg-primary">
-                        <Text class="text-sm font-bold text-primary-foreground">
-                          {accountInitial()}
-                        </Text>
-                      </View>
+                      <UserAvatar
+                        userId={session()?.id ?? null}
+                        avatarUrl={me()?.avatar_url ?? session()?.image ?? null}
+                        name={accountNickname()}
+                        initial={accountInitial()}
+                        sizeClass="h-8 w-8"
+                        textClass="text-sm font-bold text-primary-foreground"
+                        tone="self"
+                      />
                       <View class="flex-1 gap-0">
                         <Text testID="account-nickname" class="text-sm font-bold text-foreground">
                           {accountNickname()}
