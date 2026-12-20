@@ -82,7 +82,9 @@ test("mobile sign in uses PKCE, keeps the refresh token in SecureStore, and revo
   expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
   const state = authorize.searchParams.get("state") ?? "";
 
-  await app.openWithUrl(`gomate-auth://auth/callback?code=code-m1&state=${encodeURIComponent(state)}`);
+  await app.openWithUrl(
+    `gomate-auth://auth/callback?code=code-m1&state=${encodeURIComponent(state)}`,
+  );
   await app.waitFor("id:native-signed-in");
   expect(app.texts()).toContain("linmo@example.com");
   expect(meAuth).toBe("Bearer at-m1");
@@ -166,7 +168,9 @@ test("mobile revokes the newly issued refresh token when the keychain write fail
   await app.press("id:native-sign-in");
   await app.waitFor("id:native-waiting");
   const state = new URL(app.openedUrls()[0] ?? "").searchParams.get("state") ?? "";
-  await app.openWithUrl(`gomate-auth://auth/callback?code=code-m2&state=${encodeURIComponent(state)}`);
+  await app.openWithUrl(
+    `gomate-auth://auth/callback?code=code-m2&state=${encodeURIComponent(state)}`,
+  );
   await app.waitFor("id:native-error");
   expect(app.texts()).toContain("无法安全保存登录信息，请稍后重试");
   expect(app.shows("id:native-signed-in")).toBe(false);

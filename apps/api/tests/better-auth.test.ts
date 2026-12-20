@@ -42,7 +42,9 @@ describe("Better Auth email/password on Workers", () => {
     expect(account?.password).toBeTruthy();
     expect(account?.password).not.toContain("correct-horse-battery");
 
-    const sessions = await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?")
+    const sessions = await testEnv.DB.prepare(
+      "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?",
+    )
       .bind(user.userId)
       .first<{ n: number }>();
     expect(sessions?.n).toBe(1);
@@ -117,7 +119,9 @@ describe("Better Auth email/password on Workers", () => {
 
     const after = await web("/v1/me", { headers: { cookie: cookieHeader(user.cookieJar) } });
     expect(after.status).toBe(401);
-    const sessions = await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?")
+    const sessions = await testEnv.DB.prepare(
+      "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?",
+    )
       .bind(user.userId)
       .first<{ n: number }>();
     expect(sessions?.n).toBe(0);
@@ -125,7 +129,9 @@ describe("Better Auth email/password on Workers", () => {
 
   it("rejects an inactive account on the next request and blocks new sessions", async () => {
     const user = await signUpWeb("suspended@example.com", "the-right-password");
-    await testEnv.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = ?").bind(user.userId).run();
+    await testEnv.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = ?")
+      .bind(user.userId)
+      .run();
 
     const me = await web("/v1/me", { headers: { cookie: cookieHeader(user.cookieJar) } });
     expect(me.status).toBe(403);
@@ -140,7 +146,9 @@ describe("Better Auth email/password on Workers", () => {
     );
     expect(signIn.status).toBe(403);
     expect(await signIn.json()).toMatchObject({ code: "account_inactive" });
-    const sessions = await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?")
+    const sessions = await testEnv.DB.prepare(
+      "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?",
+    )
       .bind(user.userId)
       .first<{ n: number }>();
     expect(sessions?.n).toBe(1);
@@ -148,7 +156,9 @@ describe("Better Auth email/password on Workers", () => {
 
   it("rejects a bearer token when the account becomes inactive", async () => {
     const user = await createBearerUser("bearer-suspended@example.com");
-    await testEnv.DB.prepare("UPDATE users SET status = 'banned' WHERE id = ?").bind(user.userId).run();
+    await testEnv.DB.prepare("UPDATE users SET status = 'banned' WHERE id = ?")
+      .bind(user.userId)
+      .run();
     const res = await api("/v1/me", { headers: bearer(user.token) });
     expect(res.status).toBe(403);
     expect(((await res.json()) as { code: string }).code).toBe("account_inactive");
@@ -163,7 +173,11 @@ describe("Better Auth email/password on Workers", () => {
       body: JSON.stringify({ nickname: "  林默  ", bio: "周末喜欢走老城。", gender: "male" }),
     });
     expect(patched.status).toBe(200);
-    expect(await patched.json()).toMatchObject({ nickname: "林默", bio: "周末喜欢走老城。", gender: "male" });
+    expect(await patched.json()).toMatchObject({
+      nickname: "林默",
+      bio: "周末喜欢走老城。",
+      gender: "male",
+    });
 
     const invalid = await web("/v1/me", {
       method: "PATCH",

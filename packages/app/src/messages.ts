@@ -601,11 +601,7 @@ export function directChatTitle(nickname: string): string {
 }
 
 export type NoticeCopyKind =
-  | "confirmed"
-  | "cancelled"
-  | "unformed"
-  | "host_confirm_reminder"
-  | "member_removed";
+  "confirmed" | "cancelled" | "unformed" | "host_confirm_reminder" | "member_removed";
 
 export function noticeRowTitle(kind: string): string {
   switch (kind) {

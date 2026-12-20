@@ -179,11 +179,7 @@ export interface Conversation {
 }
 
 export type MessageKind =
-  | "text"
-  | "dm_request"
-  | "announcement_changed"
-  | "announcement_withdrawn"
-  | "activity_confirmed";
+  "text" | "dm_request" | "announcement_changed" | "announcement_withdrawn" | "activity_confirmed";
 
 export interface Message {
   id: string;
@@ -216,11 +212,7 @@ export interface AskHostResult {
 }
 
 export type NoticeKind =
-  | "confirmed"
-  | "cancelled"
-  | "unformed"
-  | "host_confirm_reminder"
-  | "member_removed";
+  "confirmed" | "cancelled" | "unformed" | "host_confirm_reminder" | "member_removed";
 
 export interface NoticeActivity {
   id: string;

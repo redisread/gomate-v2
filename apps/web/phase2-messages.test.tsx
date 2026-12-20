@@ -212,10 +212,16 @@ type App = Awaited<ReturnType<typeof launch>>;
 
 test("M01 messages list: unread badge only on messages, conversation rows and notices entry", async () => {
   const network = shell({
-    "GET */v1/me/unread": { status: 200, body: unread({ total: 3, activity_group: 2, notices: 1 }) },
+    "GET */v1/me/unread": {
+      status: 200,
+      body: unread({ total: 3, activity_group: 2, notices: 1 }),
+    },
     "GET */v1/conversations?*": {
       status: 200,
-      body: { items: [groupConversation(), directConversation({ id: "conv-dm-2" })], next_cursor: null },
+      body: {
+        items: [groupConversation(), directConversation({ id: "conv-dm-2" })],
+        next_cursor: null,
+      },
     },
   });
   const app = await launch("/messages", network);
@@ -589,7 +595,11 @@ test("N01-N04 notices: filters, read all, detail reads live activity and member_
   let activityReads = 0;
   let readNoticeCalls = 0;
   const confirmed = notice({ id: "n-1", kind: "confirmed" });
-  const removed = notice({ id: "n-2", kind: "member_removed", read_at: "2026-12-19T10:30:00.000Z" });
+  const removed = notice({
+    id: "n-2",
+    kind: "member_removed",
+    read_at: "2026-12-19T10:30:00.000Z",
+  });
   const network = shell({
     "GET */v1/me/unread": { status: 200, body: unread({ total: 1, notices: 1 }) },
     "GET */v1/notices?*": () => ({
@@ -647,9 +657,7 @@ test("N01-N04 notices: filters, read all, detail reads live activity and member_
   expect(removedApp.texts()).toContain("你已被移出这场活动");
   expect(removedApp.shows("id:notice-lead")).toBe(false);
   expect(removedApp.shows("id:notice-removed-note")).toBe(true);
-  expect(
-    removedApp.texts().some((text) => text.includes("已无法查看活动群。")),
-  ).toBe(true);
+  expect(removedApp.texts().some((text) => text.includes("已无法查看活动群。"))).toBe(true);
   await removedApp.press("id:notice-open-activity");
   await removedApp.waitFor("id:activity-title");
 });

@@ -69,8 +69,7 @@ export const SEED_NATIVE_OAUTH_CLIENT_SQL = `INSERT OR IGNORE INTO oauth_client 
   0
 )`;
 
-export const VERIFY_NATIVE_OAUTH_CLIENT_SQL =
-  `SELECT ${CLIENT_COLUMNS} FROM oauth_client WHERE client_id = ${sqlString(NATIVE_OAUTH_CLIENT.clientId)} LIMIT 1`;
+export const VERIFY_NATIVE_OAUTH_CLIENT_SQL = `SELECT ${CLIENT_COLUMNS} FROM oauth_client WHERE client_id = ${sqlString(NATIVE_OAUTH_CLIENT.clientId)} LIMIT 1`;
 
 function sameJson(value: unknown, expected: readonly string[]): boolean {
   try {
@@ -89,7 +88,8 @@ export function nativeOAuthClientProblems(row: Record<string, unknown> | undefin
   if (!row) return ["oauth_client row is missing"];
   const problems: string[] = [];
   const expect = (field: string, actual: unknown, wanted: unknown): void => {
-    if (actual !== wanted) problems.push(`${field}: expected ${JSON.stringify(wanted)}, got ${JSON.stringify(actual)}`);
+    if (actual !== wanted)
+      problems.push(`${field}: expected ${JSON.stringify(wanted)}, got ${JSON.stringify(actual)}`);
   };
   expect("id", row["id"], NATIVE_OAUTH_CLIENT.id);
   expect("client_id", row["client_id"], NATIVE_OAUTH_CLIENT.clientId);
@@ -102,19 +102,29 @@ export function nativeOAuthClientProblems(row: Record<string, unknown> | undefin
   expect("require_pkce", row["require_pkce"], 1);
   expect("dpop_bound_access_tokens", row["dpop_bound_access_tokens"], 0);
   if (!sameJson(row["redirect_uris"], NATIVE_OAUTH_CLIENT.redirectUris)) {
-    problems.push(`redirect_uris: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.redirectUris)}, got ${JSON.stringify(row["redirect_uris"])}`);
+    problems.push(
+      `redirect_uris: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.redirectUris)}, got ${JSON.stringify(row["redirect_uris"])}`,
+    );
   }
   if (!sameJson(row["scopes"], NATIVE_OAUTH_CLIENT.scopes)) {
-    problems.push(`scopes: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.scopes)}, got ${JSON.stringify(row["scopes"])}`);
+    problems.push(
+      `scopes: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.scopes)}, got ${JSON.stringify(row["scopes"])}`,
+    );
   }
   if (!sameJson(row["client_credentials_scopes"], [])) {
-    problems.push(`client_credentials_scopes: expected [], got ${JSON.stringify(row["client_credentials_scopes"])}`);
+    problems.push(
+      `client_credentials_scopes: expected [], got ${JSON.stringify(row["client_credentials_scopes"])}`,
+    );
   }
   if (!sameJson(row["grant_types"], NATIVE_OAUTH_CLIENT.grantTypes)) {
-    problems.push(`grant_types: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.grantTypes)}, got ${JSON.stringify(row["grant_types"])}`);
+    problems.push(
+      `grant_types: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.grantTypes)}, got ${JSON.stringify(row["grant_types"])}`,
+    );
   }
   if (!sameJson(row["response_types"], NATIVE_OAUTH_CLIENT.responseTypes)) {
-    problems.push(`response_types: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.responseTypes)}, got ${JSON.stringify(row["response_types"])}`);
+    problems.push(
+      `response_types: expected ${JSON.stringify(NATIVE_OAUTH_CLIENT.responseTypes)}, got ${JSON.stringify(row["response_types"])}`,
+    );
   }
   return problems;
 }
@@ -223,7 +233,11 @@ function executeSql(sql: string, options: Options, envArgs: string[]): Record<st
     process.exit(1);
   }
   const first = Array.isArray(parsed) ? parsed[0] : parsed;
-  if (!first || typeof first !== "object" || !Array.isArray((first as { results?: unknown }).results)) {
+  if (
+    !first ||
+    typeof first !== "object" ||
+    !Array.isArray((first as { results?: unknown }).results)
+  ) {
     process.stderr.write(`Unexpected wrangler result:\n${result.stdout}\n`);
     process.exit(1);
   }

@@ -98,9 +98,13 @@ describe("Shenzhen seed migration", () => {
     const textOnly = locations.results?.find((r) => r.name === "中心书城旧书摊");
     expect(textOnly?.latitude).toBeNull();
     expect(textOnly?.longitude).toBeNull();
-    expect(locations.results?.filter((r) => r.latitude != null && r.longitude != null)).toHaveLength(3);
+    expect(
+      locations.results?.filter((r) => r.latitude != null && r.longitude != null),
+    ).toHaveLength(3);
 
-    const tags = await testEnv.DB.prepare("SELECT name FROM tag ORDER BY name").all<{ name: string }>();
+    const tags = await testEnv.DB.prepare("SELECT name FROM tag ORDER BY name").all<{
+      name: string;
+    }>();
     expect((tags.results ?? []).map((t) => t.name)).toEqual(["看日落", "老城漫步", "适合初次参加"]);
 
     const links = await testEnv.DB.prepare(

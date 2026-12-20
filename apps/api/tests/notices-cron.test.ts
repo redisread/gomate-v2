@@ -116,11 +116,9 @@ async function seedEvent(input: SeedEventInput): Promise<string> {
       createdAt,
       JSON.stringify(input.facts ?? {}),
     ),
-    testEnv.DB.prepare("INSERT INTO activity_notice (event_id, user_id, created_at) VALUES (?, ?, ?)").bind(
-      eventId,
-      input.recipient.userId,
-      createdAt,
-    ),
+    testEnv.DB.prepare(
+      "INSERT INTO activity_notice (event_id, user_id, created_at) VALUES (?, ?, ?)",
+    ).bind(eventId, input.recipient.userId, createdAt),
     testEnv.DB.prepare(
       `INSERT INTO activity_notice_email
          (event_id, user_id, state, attempt_count, next_attempt_at, lease_token, lease_until, sent_at, last_error_code)
@@ -259,8 +257,12 @@ describe("unformed notice generation", () => {
     )
       .bind(event!.id)
       .all<{ user_id: string; state: string; attempt_count: number }>();
-    expect((emails.results ?? []).map((r) => r.user_id).sort()).toEqual([host.userId, member.userId].sort());
-    expect((emails.results ?? []).every((r) => r.state === "pending" && r.attempt_count === 0)).toBe(true);
+    expect((emails.results ?? []).map((r) => r.user_id).sort()).toEqual(
+      [host.userId, member.userId].sort(),
+    );
+    expect(
+      (emails.results ?? []).every((r) => r.state === "pending" && r.attempt_count === 0),
+    ).toBe(true);
 
     // No adapter configured: no claims; repeated sweeps never duplicate.
     const again = await runCron(testEnv, base + 1000, null);
@@ -379,7 +381,10 @@ describe("notice email delivery", () => {
     const host = await createBearerUser("deliver-host@example.com");
     const now = 1_800_000_000_000;
     const startsAt = now + 48 * 3600_000;
-    const activityId = await insertActivity(host, catalog.locationId, { startsAt, title: "周末老城漫步" });
+    const activityId = await insertActivity(host, catalog.locationId, {
+      startsAt,
+      title: "周末老城漫步",
+    });
     const eventId = await seedEvent({
       activityId,
       kind: "confirmed",
@@ -426,8 +431,15 @@ describe("notice email delivery", () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("retry-host@example.com");
     const now = 1_800_000_000_000;
-    const activityId = await insertActivity(host, catalog.locationId, { startsAt: now + 48 * 3600_000 });
-    const eventId = await seedEvent({ activityId, kind: "cancelled", occurredAt: now, recipient: host });
+    const activityId = await insertActivity(host, catalog.locationId, {
+      startsAt: now + 48 * 3600_000,
+    });
+    const eventId = await seedEvent({
+      activityId,
+      kind: "cancelled",
+      occurredAt: now,
+      recipient: host,
+    });
     let current = now;
     const expectedDelays = [60_000, 120_000, 240_000, 480_000, 960_000];
     for (let attempt = 1; attempt <= 6; attempt += 1) {
@@ -459,9 +471,18 @@ describe("notice email delivery", () => {
     const host = await createBearerUser("perm-host@example.com");
     const unverified = await createBearerUser("unverified-host@example.com");
     const now = 1_800_000_000_000;
-    const activityId = await insertActivity(host, catalog.locationId, { startsAt: now + 48 * 3600_000 });
-    const permanentId = await seedEvent({ activityId, kind: "member_removed", occurredAt: now, recipient: host });
-    await testEnv.DB.prepare("UPDATE users SET email_verified = 0 WHERE id = ?").bind(unverified.userId).run();
+    const activityId = await insertActivity(host, catalog.locationId, {
+      startsAt: now + 48 * 3600_000,
+    });
+    const permanentId = await seedEvent({
+      activityId,
+      kind: "member_removed",
+      occurredAt: now,
+      recipient: host,
+    });
+    await testEnv.DB.prepare("UPDATE users SET email_verified = 0 WHERE id = ?")
+      .bind(unverified.userId)
+      .run();
     const skippedId = await seedEvent({
       activityId,
       kind: "cancelled",
@@ -493,7 +514,10 @@ describe("notice email delivery", () => {
     const host = await createBearerUser("stale-reminder@example.com");
     const now = 1_800_000_000_000;
     const startsAt = now + 3600_000;
-    const activityId = await insertActivity(host, catalog.locationId, { startsAt, planRevision: 2 });
+    const activityId = await insertActivity(host, catalog.locationId, {
+      startsAt,
+      planRevision: 2,
+    });
     const eventId = await seedEvent({
       activityId,
       kind: "host_confirm_reminder",
@@ -514,7 +538,9 @@ describe("notice email delivery", () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("lease-host@example.com");
     const now = 1_800_000_000_000;
-    const activityId = await insertActivity(host, catalog.locationId, { startsAt: now + 48 * 3600_000 });
+    const activityId = await insertActivity(host, catalog.locationId, {
+      startsAt: now + 48 * 3600_000,
+    });
     const eventId = await seedEvent({
       activityId,
       kind: "confirmed",
@@ -544,8 +570,18 @@ describe("notice email delivery", () => {
     const summary = await deliverDueNoticeEmails(testEnv, now, adapter);
     expect(summary).toMatchObject({ claimed: 1, sent: 1, adapter_calls: 1 });
     const reclaimed = await readEmailRow(eventId, host.userId);
-    expect(reclaimed).toMatchObject({ state: "sent", attempt_count: 2, sent_at: now, lease_token: null });
-    const live = await readEmailRow(otherId, (await testEnv.DB.prepare("SELECT user_id FROM activity_notice WHERE event_id = ?").bind(otherId).first<{ user_id: string }>())!.user_id);
+    expect(reclaimed).toMatchObject({
+      state: "sent",
+      attempt_count: 2,
+      sent_at: now,
+      lease_token: null,
+    });
+    const live = await readEmailRow(
+      otherId,
+      (await testEnv.DB.prepare("SELECT user_id FROM activity_notice WHERE event_id = ?")
+        .bind(otherId)
+        .first<{ user_id: string }>())!.user_id,
+    );
     expect(live?.state).toBe("sending");
     expect(live?.lease_token).toBe("live-token");
   });
@@ -554,8 +590,15 @@ describe("notice email delivery", () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("concurrent-host@example.com");
     const now = 1_800_000_000_000;
-    const activityId = await insertActivity(host, catalog.locationId, { startsAt: now + 48 * 3600_000 });
-    const eventId = await seedEvent({ activityId, kind: "confirmed", occurredAt: now, recipient: host });
+    const activityId = await insertActivity(host, catalog.locationId, {
+      startsAt: now + 48 * 3600_000,
+    });
+    const eventId = await seedEvent({
+      activityId,
+      kind: "confirmed",
+      occurredAt: now,
+      recipient: host,
+    });
     const adapterA = fakeAdapter();
     const adapterB = fakeAdapter();
     const [a, b] = await Promise.all([

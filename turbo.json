@@ -26,7 +26,11 @@
       "outputs": ["dist/**"]
     },
     "openapi:check": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/api-client/contract/openapi.json"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/api-client/contract/openapi.json"
+      ],
       "outputs": []
     },
     "//#knip": {
@@ -34,17 +38,32 @@
       "outputs": []
     },
     "@gomate/web#typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/app/**", "$TURBO_ROOT$/packages/api-client/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/app/**",
+        "$TURBO_ROOT$/packages/api-client/**"
+      ],
       "outputs": []
     },
     "@gomate/web#test": {
       "dependsOn": ["typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/app/**", "$TURBO_ROOT$/packages/api-client/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/app/**",
+        "$TURBO_ROOT$/packages/api-client/**"
+      ],
       "outputs": []
     },
     "@gomate/web#build": {
       "dependsOn": ["typecheck", "test"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/app/**", "$TURBO_ROOT$/packages/api-client/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/packages/app/**",
+        "$TURBO_ROOT$/packages/api-client/**"
+      ],
       "outputs": ["dist/**", ".nsh/web/**"]
     }
   }

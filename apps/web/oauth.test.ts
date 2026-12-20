@@ -11,7 +11,8 @@ import {
 } from "@gomate/app/oauth";
 import { CONSENT_COPY, consentDescription, consentTitle, errorMessage } from "@gomate/app/messages";
 
-const SIGNED = "response_type=code&client_id=gomate-native&redirect_uri=gomate-auth%3A%2F%2Fauth%2Fcallback&scope=profile+email+offline_access&state=st-1&exp=4102444800&ba_iat=1797000000000&sig=abc";
+const SIGNED =
+  "response_type=code&client_id=gomate-native&redirect_uri=gomate-auth%3A%2F%2Fauth%2Fcallback&scope=profile+email+offline_access&state=st-1&exp=4102444800&ba_iat=1797000000000&sig=abc";
 
 test("login and consent accept the signed query as the page's own search or as oauth_query", () => {
   const rawRoute = parseRoute(`/login?${SIGNED}`);
@@ -62,7 +63,9 @@ test("only GoMate's own callback addresses are allowed", () => {
   expect(isAllowedRedirectUri(null)).toBe(false);
 
   expect(isAllowedCallbackUrl("gomate-auth://auth/callback?code=c1&state=s1")).toBe(true);
-  expect(isAllowedCallbackUrl("gomate-auth://auth/callback?error=access_denied&state=s1")).toBe(true);
+  expect(isAllowedCallbackUrl("gomate-auth://auth/callback?error=access_denied&state=s1")).toBe(
+    true,
+  );
   expect(isAllowedCallbackUrl("https://evil.example/callback?code=c1")).toBe(false);
 });
 

@@ -45,7 +45,12 @@ interface Conversation {
   last_read_message_id: string;
   first_unread_message_id: string | null;
   unread_count: number;
-  last_message: { id: string; kind: string; preview: string; sender_nickname: string | null } | null;
+  last_message: {
+    id: string;
+    kind: string;
+    preview: string;
+    sender_nickname: string | null;
+  } | null;
   can_send: boolean;
   can_change_announcement: boolean;
   read_only: boolean;
@@ -99,7 +104,12 @@ async function publishOk(
   return (await res.json()) as Detail;
 }
 
-function action(user: BearerUser, activityId: string, name: string, body: unknown = {}): Promise<Response> {
+function action(
+  user: BearerUser,
+  activityId: string,
+  name: string,
+  body: unknown = {},
+): Promise<Response> {
   return api(`/v1/activities/${activityId}/${name}`, jsonRequest(body, bearer(user.token)));
 }
 
@@ -117,10 +127,7 @@ function postMessageReq(
   user: BearerUser,
   body: Record<string, unknown>,
 ): Promise<Response> {
-  return api(
-    `/v1/conversations/${conversationId}/messages`,
-    jsonRequest(body, bearer(user.token)),
-  );
+  return api(`/v1/conversations/${conversationId}/messages`, jsonRequest(body, bearer(user.token)));
 }
 
 function getMessagesReq(conversationId: string, user: BearerUser): Promise<Response> {
@@ -191,7 +198,10 @@ describe("ask-host and direct conversations", () => {
     expect(inactiveAsk.status).toBe(404);
     expect(((await inactiveAsk.json()) as Problem).code).toBe("not_found");
 
-    const badEmpty = await askHostReq(asker, activity.id, { op_key: crypto.randomUUID(), body: "   " });
+    const badEmpty = await askHostReq(asker, activity.id, {
+      op_key: crypto.randomUUID(),
+      body: "   ",
+    });
     expect(badEmpty.status).toBe(400);
     const badLong = await askHostReq(asker, activity.id, {
       op_key: crypto.randomUUID(),
@@ -372,9 +382,14 @@ describe("ask-host and direct conversations", () => {
     expect(missingBlock.status).toBe(404);
     expect((await blockReq(asker, host.userId)).status).toBe(204);
     expect((await blockReq(asker, host.userId)).status).toBe(204);
-    const list = (await (
-      await api("/v1/me/blocks", { headers: bearer(asker.token) })
-    ).json()) as { items: { user_id: string; nickname: string | null; avatar_url: string | null; created_at: string }[] };
+    const list = (await (await api("/v1/me/blocks", { headers: bearer(asker.token) })).json()) as {
+      items: {
+        user_id: string;
+        nickname: string | null;
+        avatar_url: string | null;
+        created_at: string;
+      }[];
+    };
     expect(list.items).toHaveLength(1);
     expect(list.items[0]).toMatchObject({ user_id: host.userId, nickname: null, avatar_url: null });
     expect(list.items[0]?.created_at).toBeTruthy();
@@ -517,7 +532,8 @@ describe("message reports", () => {
     expect((await reportReq(member, "not-a-message", { message_reason: "spam" })).status).toBe(404);
     expect((await reportReq(member, hostMessage.id, { message_reason: "bad" })).status).toBe(400);
     expect(
-      (await reportReq(member, hostMessage.id, { message_reason: "spam", note: "x".repeat(201) })).status,
+      (await reportReq(member, hostMessage.id, { message_reason: "spam", note: "x".repeat(201) }))
+        .status,
     ).toBe(400);
     expect(
       (await reportReq(member, hostMessage.id, { message_reason: "spam", extra: 1 })).status,
@@ -562,7 +578,9 @@ describe("message reports", () => {
     const messages = (await (await getMessagesReq(cid, member)).json()) as { items: Message[] };
     const systemMessage = messages.items.find((m) => m.kind === "activity_confirmed");
     expect(systemMessage).toBeTruthy();
-    expect((await reportReq(member, systemMessage!.id, { message_reason: "spam" })).status).toBe(404);
+    expect((await reportReq(member, systemMessage!.id, { message_reason: "spam" })).status).toBe(
+      404,
+    );
 
     const readableBeforeLeave = (await (
       await postMessageReq(cid, host, { op_key: crypto.randomUUID(), body: "离开前" })

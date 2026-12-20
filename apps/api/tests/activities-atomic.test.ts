@@ -56,13 +56,22 @@ async function publish(
   return api("/v1/activities", jsonRequest(body, bearer(host.token)));
 }
 
-async function publishOk(host: BearerUser, locationId: string, overrides: Record<string, unknown> = {}): Promise<Detail> {
+async function publishOk(
+  host: BearerUser,
+  locationId: string,
+  overrides: Record<string, unknown> = {},
+): Promise<Detail> {
   const res = await publish(host, locationId, overrides);
   if (res.status !== 201) throw new Error(`publish failed ${res.status} ${await res.text()}`);
   return (await res.json()) as Detail;
 }
 
-function action(user: BearerUser, activityId: string, actionName: string, body?: unknown): Promise<Response> {
+function action(
+  user: BearerUser,
+  activityId: string,
+  actionName: string,
+  body?: unknown,
+): Promise<Response> {
   return api(
     `/v1/activities/${activityId}/${actionName}`,
     jsonRequest(body ?? {}, bearer(user.token)),
@@ -145,7 +154,9 @@ describe("activity publishing and public reads", () => {
     const cities = await api("/v1/cities");
     expect(await cities.json()).toEqual({ items: [{ id: catalog.cityId, name: "深圳市" }] });
 
-    const tags = (await (await api("/v1/tags")).json()) as { items: { id: string; name: string }[] };
+    const tags = (await (await api("/v1/tags")).json()) as {
+      items: { id: string; name: string }[];
+    };
     expect(tags.items.map((t) => t.name)).toEqual(["看日落", "老城漫步"]);
 
     const missingCity = await api("/v1/locations");
@@ -431,7 +442,11 @@ describe("D1 atomic batch concurrency", () => {
     const member = await createBearerUser("member-reschedule@example.com");
     const joined = await action(member, activity.id, "join", { plan_revision: 2 });
     expect(joined.status).toBe(201);
-    const locked = await patch({ plan_revision: 2, starts_at: futureIso(120), ends_at: futureIso(122) });
+    const locked = await patch({
+      plan_revision: 2,
+      starts_at: futureIso(120),
+      ends_at: futureIso(122),
+    });
     expect(locked.status).toBe(409);
     expect(((await locked.json()) as Problem).code).toBe("activity_locked");
 
@@ -439,7 +454,9 @@ describe("D1 atomic batch concurrency", () => {
     const equalCapacity = await patch({ plan_revision: 2, capacity: 2 });
     expect(equalCapacity.status).toBe(200);
     // ...but capacity below the current participants is rejected.
-    await testEnv.DB.prepare("UPDATE activity SET capacity = 3 WHERE id = ?").bind(activity.id).run();
+    await testEnv.DB.prepare("UPDATE activity SET capacity = 3 WHERE id = ?")
+      .bind(activity.id)
+      .run();
     const member2 = await createBearerUser("member-reschedule-2@example.com");
     expect((await action(member2, activity.id, "join", { plan_revision: 2 })).status).toBe(201);
     const below = await patch({ plan_revision: 2, capacity: 2 });
@@ -512,7 +529,9 @@ describe("D1 atomic batch concurrency", () => {
     expect((await action(member, activity.id, "leave")).status).toBe(200);
     const rejoin = await action(member, activity.id, "join", { plan_revision: 1 });
     expect(rejoin.status).toBe(201);
-    const rejoined = (await rejoin.json()) as Detail & { viewer: { membership: { join_no: number } } };
+    const rejoined = (await rejoin.json()) as Detail & {
+      viewer: { membership: { join_no: number } };
+    };
     expect(rejoined.viewer.membership.join_no).toBe(2);
 
     // Removed members cannot rejoin.

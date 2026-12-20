@@ -11,9 +11,7 @@ export interface MailMessage {
   idempotencyKey: string;
 }
 
-export type MailSendResult =
-  | { ok: true }
-  | { ok: false; retryable: boolean; code: string };
+export type MailSendResult = { ok: true } | { ok: false; retryable: boolean; code: string };
 
 /** Replaceable outbound mail boundary (Resend in production, fake in tests). */
 export interface MailAdapter {
@@ -25,10 +23,7 @@ export function mailFrom(env: Env): string {
   return configured ? configured : DEFAULT_MAIL_FROM;
 }
 
-export function createResendAdapter(
-  env: Env,
-  fetchImpl: typeof fetch = fetch,
-): MailAdapter | null {
+export function createResendAdapter(env: Env, fetchImpl: typeof fetch = fetch): MailAdapter | null {
   const apiKey = env.RESEND_API_KEY?.trim();
   if (!apiKey) return null;
   return {
@@ -63,10 +58,7 @@ export function createResendAdapter(
 }
 
 /** Uses an injected adapter when provided, otherwise the env-configured one. */
-export function resolveMailAdapter(
-  env: Env,
-  adapter?: MailAdapter | null,
-): MailAdapter | null {
+export function resolveMailAdapter(env: Env, adapter?: MailAdapter | null): MailAdapter | null {
   return adapter !== undefined ? adapter : createResendAdapter(env);
 }
 
@@ -79,7 +71,10 @@ export function escapeHtml(value: string): string {
     .replace(/'/gu, "&#39;");
 }
 
-export function renderHtmlParagraphs(lines: string[], link?: { href: string; label: string }): string {
+export function renderHtmlParagraphs(
+  lines: string[],
+  link?: { href: string; label: string },
+): string {
   const body = lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("");
   const anchor = link
     ? `<p><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></p>`
@@ -118,8 +113,7 @@ export async function buildIdentityEmail(
     input.kind === "verify_email"
       ? `${origin}/verify-email?token=${token}`
       : `${origin}/reset-password?token=${token}`;
-  const subject =
-    input.kind === "verify_email" ? "验证你的 GoMate 邮箱" : "重置你的 GoMate 密码";
+  const subject = input.kind === "verify_email" ? "验证你的 GoMate 邮箱" : "重置你的 GoMate 密码";
   const intro =
     input.kind === "verify_email"
       ? "你好，请打开以下链接验证你的 GoMate 邮箱："

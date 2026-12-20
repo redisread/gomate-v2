@@ -34,7 +34,12 @@ interface Detail {
   confirmed_at: string | null;
   cancelled_at: string | null;
   created_at: string;
-  primary_location: { id: string; name: string; address: string | null; cover_image: string | null };
+  primary_location: {
+    id: string;
+    name: string;
+    address: string | null;
+    cover_image: string | null;
+  };
   viewer: {
     role: string;
     joined: boolean;
@@ -53,7 +58,8 @@ interface Detail {
   } | null;
 }
 
-type State = "pending_confirmation" | "confirmed" | "in_progress" | "ended" | "cancelled" | "unformed";
+type State =
+  "pending_confirmation" | "confirmed" | "in_progress" | "ended" | "cancelled" | "unformed";
 const STATES: State[] = [
   "pending_confirmation",
   "confirmed",
@@ -103,11 +109,20 @@ async function publishOk(
   return (await res.json()) as Detail;
 }
 
-function action(user: BearerUser, activityId: string, name: string, body?: unknown): Promise<Response> {
+function action(
+  user: BearerUser,
+  activityId: string,
+  name: string,
+  body?: unknown,
+): Promise<Response> {
   return api(`/v1/activities/${activityId}/${name}`, jsonRequest(body ?? {}, bearer(user.token)));
 }
 
-function patch(user: BearerUser, activityId: string, body: Record<string, unknown>): Promise<Response> {
+function patch(
+  user: BearerUser,
+  activityId: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
   return api(`/v1/activities/${activityId}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", ...bearer(user.token) },
@@ -123,7 +138,10 @@ function removeMember(host: BearerUser, activityId: string, userId: string): Pro
 }
 
 async function getDetail(activityId: string, user?: BearerUser): Promise<Detail> {
-  const res = await api(`/v1/activities/${activityId}`, user ? { headers: bearer(user.token) } : {});
+  const res = await api(
+    `/v1/activities/${activityId}`,
+    user ? { headers: bearer(user.token) } : {},
+  );
   if (res.status !== 200) throw new Error(`detail failed ${res.status} ${await res.text()}`);
   return (await res.json()) as Detail;
 }
@@ -171,7 +189,8 @@ async function makeInState(
   const activity = await publishOk(host, locationId, { capacity: options.capacity ?? 4 });
   for (const member of options.join ?? []) {
     const joined = await action(member, activity.id, "join", { plan_revision: 1 });
-    if (joined.status !== 201) throw new Error(`join failed ${joined.status} ${await joined.text()}`);
+    if (joined.status !== 201)
+      throw new Error(`join failed ${joined.status} ${await joined.text()}`);
   }
   await setState(host, activity.id, state);
   return getDetail(activity.id);
@@ -233,7 +252,9 @@ describe("lifecycle × operation error priority matrix (§3.2.1)", () => {
     expect(removedJoin.status).toBe(403);
     expect(((await removedJoin.json()) as Problem).code).toBe("removed_cannot_rejoin");
 
-    const removedCancelledUser = await createBearerUser("matrix-join-removed-cancelled@example.com");
+    const removedCancelledUser = await createBearerUser(
+      "matrix-join-removed-cancelled@example.com",
+    );
     const cancelled = await makeInState(host, catalog.locationId, "cancelled", {
       join: [removedCancelledUser],
     });
@@ -703,7 +724,8 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
 
       // Removed member sees 404 on members and cannot re-enter via join.
       expect(
-        (await api(`/v1/activities/${activity.id}/members`, { headers: bearer(member.token) })).status,
+        (await api(`/v1/activities/${activity.id}/members`, { headers: bearer(member.token) }))
+          .status,
       ).toBe(404);
       if (state === "pending_confirmation") {
         const rejoin = await action(member, activity.id, "join", { plan_revision: 1 });
@@ -797,7 +819,9 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
       .bind(unverified.userId)
       .run();
     const unverifiedActivity = await publishOk(host, catalog.locationId);
-    expect((await action(unverified, unverifiedActivity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect(
+      (await action(unverified, unverifiedActivity.id, "join", { plan_revision: 1 })).status,
+    ).toBe(201);
     expect((await removeMember(host, unverifiedActivity.id, unverified.userId)).status).toBe(200);
     const notice = await testEnv.DB.prepare(
       `SELECT COUNT(*) AS n FROM activity_notice n
@@ -819,7 +843,9 @@ describe("POST /v1/activities/{id}/members/{user_id}/remove", () => {
     // Atomic batch rollback when a notice insert fails.
     const rollbackMember = await createBearerUser("remove-rollback-member@example.com");
     const rollbackActivity = await publishOk(host, catalog.locationId);
-    expect((await action(rollbackMember, rollbackActivity.id, "join", { plan_revision: 1 })).status).toBe(201);
+    expect(
+      (await action(rollbackMember, rollbackActivity.id, "join", { plan_revision: 1 })).status,
+    ).toBe(201);
     const beforeRead = await getDetail(rollbackActivity.id, rollbackMember);
     const conversationId = beforeRead.viewer!.conversation_id!;
     await testEnv.DB.prepare(
@@ -943,9 +969,9 @@ describe("publish idempotency and concurrency audit (§0.5/§0.6)", () => {
     const created = await api("/v1/activities", jsonRequest(original, bearer(host.token)));
     expect(created.status).toBe(201);
     const activity = (await created.json()) as Detail;
-    expect(
-      (await patch(host, activity.id, { plan_revision: 1, title: "改过的标题" })).status,
-    ).toBe(200);
+    expect((await patch(host, activity.id, { plan_revision: 1, title: "改过的标题" })).status).toBe(
+      200,
+    );
     const replay = await api("/v1/activities", jsonRequest(original, bearer(host.token)));
     expect(replay.status).toBe(200);
     const replayed = (await replay.json()) as Detail;

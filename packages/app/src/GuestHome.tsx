@@ -631,7 +631,12 @@ export function GuestHome(props: GuestHomeProps) {
     return Math.min(262, Math.max(216, props.width() - 76));
   }
 
-  function backCardStyle(width: number, color: string, transform: string, opacity: number): ViewStyle {
+  function backCardStyle(
+    width: number,
+    color: string,
+    transform: string,
+    opacity: number,
+  ): ViewStyle {
     return {
       position: "absolute",
       top: 8,
@@ -653,11 +658,21 @@ export function GuestHome(props: GuestHomeProps) {
     return (
       <View style={{ position: "relative", paddingTop: 8, paddingBottom: 12 }}>
         <View
-          style={backCardStyle(width, C.deckBack1, "rotate(-7deg) translate(-22px, 8px) scale(0.94)", 0.92)}
+          style={backCardStyle(
+            width,
+            C.deckBack1,
+            "rotate(-7deg) translate(-22px, 8px) scale(0.94)",
+            0.92,
+          )}
         />
         <View
           style={[
-            backCardStyle(width, C.deckBack2, "rotate(6deg) translate(22px, 6px) scale(0.94)", 0.86),
+            backCardStyle(
+              width,
+              C.deckBack2,
+              "rotate(6deg) translate(22px, 6px) scale(0.94)",
+              0.86,
+            ),
             { zIndex: 1 },
           ]}
         />
@@ -1201,9 +1216,7 @@ export function GuestHome(props: GuestHomeProps) {
           >
             {item.title}
           </Text>
-          <Text style={{ marginTop: 4, fontSize: wide ? 13.5 : 13, color: C.muted }}>
-            {meta}
-          </Text>
+          <Text style={{ marginTop: 4, fontSize: wide ? 13.5 : 13, color: C.muted }}>{meta}</Text>
           <View
             style={{
               marginTop: wide ? 8 : 9,
@@ -1573,9 +1586,7 @@ export function GuestHome(props: GuestHomeProps) {
 
         <If
           when={
-            !props.placesLoading() &&
-            props.placesError() === null &&
-            props.places().length === 0
+            !props.placesLoading() && props.placesError() === null && props.places().length === 0
           }
         >
           <Text
@@ -1734,9 +1745,7 @@ export function GuestHome(props: GuestHomeProps) {
             activeStyle={ACTIVE_PRIMARY}
             focusVisibleStyle={FOCUS_RING}
           >
-            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C.amberText }}>
-              登录
-            </Text>
+            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C.amberText }}>登录</Text>
           </View>
           <View
             testID="guest-join-register"
@@ -1771,9 +1780,7 @@ export function GuestHome(props: GuestHomeProps) {
             activeStyle={{ opacity: 0.72 }}
             focusVisibleStyle={FOCUS_RING}
           >
-            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C.ink }}>
-              注册新账号
-            </Text>
+            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C.ink }}>注册新账号</Text>
           </View>
         </View>
       </View>
@@ -1838,7 +1845,9 @@ export function GuestHome(props: GuestHomeProps) {
                 <View style={{ width: wideHeroLayout().left, flexShrink: 0 }}>{heroCopy()}</View>
                 <View style={{ flex: 1, minWidth: 0 }}>{drawPanel()}</View>
               </View>
-              <View style={{ marginTop: 12, flexDirection: "row", alignItems: "flex-start", gap: 48 }}>
+              <View
+                style={{ marginTop: 12, flexDirection: "row", alignItems: "flex-start", gap: 48 }}
+              >
                 <View style={{ flex: 1.08, minWidth: 0 }}>{hotActivitiesSection()}</View>
                 <View style={{ flex: 0.92, minWidth: 0 }}>{hotPlacesSection()}</View>
               </View>

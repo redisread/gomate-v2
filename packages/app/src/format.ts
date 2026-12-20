@@ -116,10 +116,7 @@ export function tripDateLabel(iso: string, timezone: string): string {
 }
 
 /** Split an ISO instant into the `YYYY-MM-DD` and `HH:mm` inputs of a form. */
-export function localDateTimeInput(
-  iso: string,
-  timezone: string,
-): { date: string; time: string } {
+export function localDateTimeInput(iso: string, timezone: string): { date: string; time: string } {
   const parts = partsIn(iso, timezone);
   if (parts === null) return { date: "", time: "" };
   return {

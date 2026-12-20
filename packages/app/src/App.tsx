@@ -8,7 +8,20 @@
  * (docs/design-oauth-consent.md, contract §8).
  */
 
-import { Clipboard, effect, host, lifecycle, openUrl, Scroll, signal, Text, untracked, UrlScheme, View, windowSize } from "nsh";
+import {
+  Clipboard,
+  effect,
+  host,
+  lifecycle,
+  openUrl,
+  Scroll,
+  signal,
+  Text,
+  untracked,
+  UrlScheme,
+  View,
+  windowSize,
+} from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { ApiError } from "@gomate/api-client";
 import {
@@ -1333,7 +1346,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function toggleDraftTag(id: string): void {
     const current = draftTagIds();
-    draftTagIds.set(current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+    draftTagIds.set(
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
   }
 
   function draftLocation(): LocationPublic | null {
@@ -1474,7 +1489,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath({ name: "publish" }), oauthQuery: null, mode: "sign-in" });
+          navigate({
+            name: "login",
+            next: routeToPath({ name: "publish" }),
+            oauthQuery: null,
+            mode: "sign-in",
+          });
           return;
         }
         publishError.set(publishFailureCopy(error.code));
@@ -1534,7 +1554,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       void ensureTags();
     } catch (error) {
       if (editId() !== id) return;
-      editLoadError.set(error instanceof ApiError && error.code === "not_found" ? EDIT_COPY.notFound : errorText(error));
+      editLoadError.set(
+        error instanceof ApiError && error.code === "not_found"
+          ? EDIT_COPY.notFound
+          : errorText(error),
+      );
     } finally {
       if (editId() === id) editLoading.set(false);
     }
@@ -1997,7 +2021,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       }
       return;
     }
-    if (conversationsLoading() || conversationsLoadingMore() || conversationsCursor() === null) return;
+    if (conversationsLoading() || conversationsLoadingMore() || conversationsCursor() === null)
+      return;
     const seq = conversationsSeq;
     conversationsLoadingMore.set(true);
     conversationsError.set(null);
@@ -2008,10 +2033,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       });
       if (seq !== conversationsSeq) return;
       const seen = new Set(conversations().map((item) => item.id));
-      conversations.set([
-        ...conversations(),
-        ...page.items.filter((item) => !seen.has(item.id)),
-      ]);
+      conversations.set([...conversations(), ...page.items.filter((item) => !seen.has(item.id))]);
       conversationsCursor.set(page.next_cursor);
     } catch (error) {
       if (seq === conversationsSeq) conversationsError.set(errorText(error));
@@ -2027,10 +2049,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       const name = route().name;
       if (
         seq !== conversationsSeq ||
-        (name !== "messages" &&
-          name !== "conversation" &&
-          name !== "notices" &&
-          name !== "notice")
+        (name !== "messages" && name !== "conversation" && name !== "notices" && name !== "notice")
       ) {
         return;
       }
@@ -2047,11 +2066,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   }
 
   function ensureConversationsForPane(): void {
-    if (
-      session() !== null &&
-      conversations().length === 0 &&
-      !conversationsLoading()
-    ) {
+    if (session() !== null && conversations().length === 0 && !conversationsLoading()) {
       void loadConversations(true);
     }
   }
@@ -2156,8 +2171,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   async function advanceRead(conv: Conversation, lastMessageId: string): Promise<void> {
     if (conv.last_read_message_id === lastMessageId) return;
-    const joinNo =
-      conv.kind === "activity_group" ? (conv.membership?.join_no ?? null) : null;
+    const joinNo = conv.kind === "activity_group" ? (conv.membership?.join_no ?? null) : null;
     try {
       const result = await markConversationRead(conv.id, lastMessageId, joinNo);
       const readId = result.last_read_message_id ?? lastMessageId;
@@ -2167,8 +2181,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           ...current,
           last_read_message_id: readId,
           unread_count: result.unread_count,
-          first_unread_message_id:
-            result.unread_count > 0 ? current.first_unread_message_id : null,
+          first_unread_message_id: result.unread_count > 0 ? current.first_unread_message_id : null,
         });
       }
       conversations.set(
@@ -2195,11 +2208,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     }
   }
 
-  async function loadMessagesFirst(
-    conv: Conversation,
-    cseq: number,
-    mseq: number,
-  ): Promise<void> {
+  async function loadMessagesFirst(conv: Conversation, cseq: number, mseq: number): Promise<void> {
     messagesLoading.set(true);
     messagesError.set(null);
     try {
@@ -2219,10 +2228,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
         return;
       }
-      if (
-        error instanceof ApiError &&
-        (error.status === 404 || error.code === "not_found")
-      ) {
+      if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
         markConversationGone(conv.id);
         return;
       }
@@ -2243,10 +2249,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       await loadMessagesFirst(fresh, seq, mseq);
     } catch (error) {
       if (seq !== conversationSeq) return;
-      if (
-        error instanceof ApiError &&
-        (error.status === 404 || error.code === "not_found")
-      ) {
+      if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
         markConversationGone(id);
       } else if (error instanceof ApiError && error.code === "stale_membership") {
         try {
@@ -2305,17 +2308,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       const page = await listMessages(conv.id, { before: cursor, limit: 30 });
       if (seq !== conversationSeq || mseq !== messagesSeq) return;
       const seen = new Set(messages().map((item) => item.id));
-      messages.set([
-        ...page.items.filter((item) => !seen.has(item.id)),
-        ...messages(),
-      ]);
+      messages.set([...page.items.filter((item) => !seen.has(item.id)), ...messages()]);
       messagesCursor.set(page.next_cursor);
     } catch (error) {
       if (seq !== conversationSeq || mseq !== messagesSeq) return;
-      if (
-        error instanceof ApiError &&
-        (error.status === 404 || error.code === "not_found")
-      ) {
+      if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
         markConversationGone(conv.id);
       } else {
         messagesError.set(errorText(error));
@@ -2363,30 +2360,21 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       }
     } catch (error) {
       if (seq !== conversationSeq || mseq !== messagesSeq) return;
-      if (
-        error instanceof ApiError &&
-        (error.status === 404 || error.code === "not_found")
-      ) {
+      if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
         if (route().name === "conversation") markConversationGone(id);
       }
     }
   }
 
   function directAwaitingReply(conv: Conversation): boolean {
-    if (
-      conv.kind !== "direct" ||
-      conv.can_send ||
-      conv.blocked_by_me ||
-      conv.blocked_me
-    ) {
+    if (conv.kind !== "direct" || conv.can_send || conv.blocked_by_me || conv.blocked_me) {
       return false;
     }
     const me = session()?.id ?? null;
     if (me === null) return false;
     const items = messages();
     const request =
-      items.find((item) => item.kind === "dm_request" && item.sender?.user_id === me) ??
-      null;
+      items.find((item) => item.kind === "dm_request" && item.sender?.user_id === me) ?? null;
     if (request === null) return false;
     const peerId = conv.peer?.user_id ?? null;
     const replied = items.some((item) => {
@@ -2457,7 +2445,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
+          navigate({
+            name: "login",
+            next: routeToPath(route()),
+            oauthQuery: null,
+            mode: "sign-in",
+          });
           return;
         }
         if (
@@ -2550,7 +2543,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
+          navigate({
+            name: "login",
+            next: routeToPath(route()),
+            oauthQuery: null,
+            mode: "sign-in",
+          });
           return;
         }
         if (error.code === "group_read_only") {
@@ -2593,7 +2591,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
+          navigate({
+            name: "login",
+            next: routeToPath(route()),
+            oauthQuery: null,
+            mode: "sign-in",
+          });
           return;
         }
         if (error.code === "group_read_only") {
@@ -2635,9 +2638,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
         return;
       }
-      blockError.set(
-        error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试",
-      );
+      blockError.set(error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试");
     } finally {
       blockBusy.set(false);
     }
@@ -2658,9 +2659,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
         return;
       }
-      sendError.set(
-        error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试",
-      );
+      sendError.set(error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试");
     }
   }
 
@@ -2729,7 +2728,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
+          navigate({
+            name: "login",
+            next: routeToPath(route()),
+            oauthQuery: null,
+            mode: "sign-in",
+          });
           return;
         }
         if (error.code === "already_reported") {
@@ -2798,9 +2802,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (seq !== noticesSeq) return;
       const firstIds = new Set(page.items.map((item) => item.id));
       const rest =
-        noticesCursor() === null
-          ? []
-          : notices().filter((item) => !firstIds.has(item.id));
+        noticesCursor() === null ? [] : notices().filter((item) => !firstIds.has(item.id));
       notices.set([...page.items, ...rest]);
       if (noticesCursor() === null) noticesCursor.set(page.next_cursor);
       noticesUnreadCount.set(page.unread_count);
@@ -2826,9 +2828,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       }
       notices.set(
         notices().map((entry) =>
-          entry.id === item.id && entry.read_at === null
-            ? { ...entry, read_at: readAt }
-            : entry,
+          entry.id === item.id && entry.read_at === null ? { ...entry, read_at: readAt } : entry,
         ),
       );
       if (wasUnread) {
@@ -2885,9 +2885,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       await markAllNoticesRead();
       const now = new Date().toISOString();
       notices.set(
-        notices().map((item) =>
-          item.read_at === null ? { ...item, read_at: now } : item,
-        ),
+        notices().map((item) => (item.read_at === null ? { ...item, read_at: now } : item)),
       );
       const current = noticeDetail();
       if (current && current.read_at === null) noticeDetail.set({ ...current, read_at: now });
@@ -3013,11 +3011,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           detail.includes("过期")
         ) {
           verifyPhase.set("expired");
-        } else if (
-          error.status === 400 ||
-          error.status === 404 ||
-          code.includes("invalid")
-        ) {
+        } else if (error.status === 400 || error.status === 404 || code.includes("invalid")) {
           verifyPhase.set("invalid");
         } else {
           verifyPhase.set("network");
@@ -3105,10 +3099,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (cur.name === "messages") {
         await refreshConversationsQuiet();
       } else if (cur.name === "conversation") {
-        await Promise.all([
-          refreshConversationQuiet(cur.id),
-          refreshConversationsQuiet(),
-        ]);
+        await Promise.all([refreshConversationQuiet(cur.id), refreshConversationsQuiet()]);
       } else if (cur.name === "notices") {
         await Promise.all([refreshNoticesQuiet(), refreshConversationsQuiet()]);
       } else if (cur.name === "notice") {
@@ -3392,8 +3383,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     } else if (next.name === "notice") {
       ensureConversationsForPane();
       void loadNotice(next.id);
-    }
-    else if (next.name === "blocks") void loadBlocks();
+    } else if (next.name === "blocks") void loadBlocks();
     else if (next.name === "ask_host") void loadAskHost(next.activityId);
     else if (next.name === "verify_email") void runVerifyEmail(next.token);
     else if (next.name === "reset_password") startResetPassword(next.token);
@@ -3573,11 +3563,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const cur = route();
     if (cur.name === "discover" || cur.name === "activity") return "discover";
     if (cur.name === "places" || cur.name === "place") return "places";
-    if (
-      cur.name === "trips" ||
-      cur.name === "publish" ||
-      cur.name === "activity_edit"
-    ) {
+    if (cur.name === "trips" || cur.name === "publish" || cur.name === "activity_edit") {
       return "trips";
     }
     if (
@@ -3883,11 +3869,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </Each>
           </View>
         </If>
-        <If
-          when={
-            discoverFilterState().type !== null || discoverFilterState().tagIds.length > 0
-          }
-        >
+        <If when={discoverFilterState().type !== null || discoverFilterState().tagIds.length > 0}>
           <View
             testID="filter-clear"
             role="button"
@@ -3909,8 +3891,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function discoverListContent() {
     return (
       <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">发现 / 找可加入的活动</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          发现 / 找可加入的活动
+        </Text>
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           想出门，和谁一起去？
         </Text>
         <Text testID="discover-summary" class="text-sm text-muted-foreground">
@@ -3940,14 +3928,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           </View>
         </If>
 
-        <If
-          when={
-            !discoverLoading() &&
-            discoverError() === null &&
-            discoverItems().length === 0
-          }
-        >
-          <View testID="discover-empty" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+        <If when={!discoverLoading() && discoverError() === null && discoverItems().length === 0}>
+          <View
+            testID="discover-empty"
+            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+          >
             <Text class="text-base font-bold text-foreground">
               {ACTION_COPY.discoverEmptyTitle}
             </Text>
@@ -3968,19 +3953,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 }}
                 class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
               >
-                <Text class="text-sm font-semibold text-(--ink-2)">{ACTION_COPY.discoverClearFilters}</Text>
+                <Text class="text-sm font-semibold text-(--ink-2)">
+                  {ACTION_COPY.discoverClearFilters}
+                </Text>
               </View>
             </If>
           </View>
         </If>
 
-        <If
-          when={
-            !discoverLoading() &&
-            discoverError() === null &&
-            discoverItems().length > 0
-          }
-        >
+        <If when={!discoverLoading() && discoverError() === null && discoverItems().length > 0}>
           <View role="list" class="gap-3">
             <Each of={discoverItems()} key={(entry) => entry.id}>
               {(entry) => activityCard(entry(), "discover")}
@@ -4041,9 +4022,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         <Text class="text-base font-bold text-foreground">{item.name}</Text>
         <Text class="text-sm text-muted-foreground">{item.description}</Text>
         <Text testID={`location-count-${item.id}`} class="text-sm text-muted-foreground">
-          {item.open_activity_count > 0
-            ? `${item.open_activity_count} 个活动可加入`
-            : "暂无活动"}
+          {item.open_activity_count > 0 ? `${item.open_activity_count} 个活动可加入` : "暂无活动"}
         </Text>
       </View>
     );
@@ -4053,7 +4032,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     return (
       <View class="gap-4">
         <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">地点 / 地点列表</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           {`逛${cityName()}的地点`}
         </Text>
 
@@ -4079,12 +4062,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           </View>
         </If>
 
-        <If
-          when={
-            !placesLoading() && placesError() === null && placesItems().length === 0
-          }
-        >
-          <View testID="places-empty" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+        <If when={!placesLoading() && placesError() === null && placesItems().length === 0}>
+          <View
+            testID="places-empty"
+            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+          >
             <Text class="text-base font-bold text-foreground">这座城市还没有开放的地点</Text>
             <Text class="text-sm text-muted-foreground">等有新的地点开放后再来看看。</Text>
           </View>
@@ -4152,7 +4134,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             decorSize={116}
             radius={12}
           />
-          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">地点 / 地点介绍</Text>
+          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+            地点 / 地点介绍
+          </Text>
           <Text
             testID="place-name"
             role="header"
@@ -4207,7 +4191,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               activities.length === 0
             }
           >
-            <View testID="place-empty" class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+            <View
+              testID="place-empty"
+              class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+            >
               <Text class="text-base font-bold text-foreground">
                 {ACTION_COPY.placeActivitiesEmptyTitle}
               </Text>
@@ -4226,7 +4213,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   }}
                   class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-sm font-semibold text-(--ink-2)">{ACTION_COPY.placeSeeOtherPlaces}</Text>
+                  <Text class="text-sm font-semibold text-(--ink-2)">
+                    {ACTION_COPY.placeSeeOtherPlaces}
+                  </Text>
                 </View>
                 <View
                   testID="place-see-all"
@@ -4343,7 +4332,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
               {`活动详情 / ${activityTypeLabel(current?.type ?? "")}`}
             </Text>
-            <Text testID="activity-title" class="text-2xl font-extrabold tracking-tight text-foreground">
+            <Text
+              testID="activity-title"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
               {current?.title ?? ""}
             </Text>
           </View>
@@ -4376,7 +4368,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人同行`}
               </Text>
             </View>
-            <If when={(current?.lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0) === true}>
+            <If
+              when={
+                (current?.lifecycle === "pending_confirmation" &&
+                  (current?.spots_left ?? 0) <= 0) === true
+              }
+            >
               <View class="rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1">
                 <Text testID="activity-full-badge" class="text-xs font-semibold text-(--amber-ink)">
                   已满员
@@ -4423,11 +4420,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               {activityDateLine(current?.starts_at ?? "", timezone)}
             </Text>
             <Text testID="activity-time" class="text-lg font-bold text-foreground">
-              {activityTimeRange(
-                current?.starts_at ?? "",
-                current?.ends_at ?? "",
-                timezone,
-              )}
+              {activityTimeRange(current?.starts_at ?? "", current?.ends_at ?? "", timezone)}
             </Text>
             <View class="flex-row gap-2">
               <Text class="text-sm text-muted-foreground">主地点</Text>
@@ -4476,7 +4469,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={openShare}
               class="min-h-11 flex-row items-center rounded-(--radius-chip) px-2 py-1"
             >
-              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">分享活动 ↗</Text>
+              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
+                分享活动 ↗
+              </Text>
             </View>
           </View>
 
@@ -4631,11 +4626,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     ? ACTION_COPY.memberNote
                     : lifecycleDescription(lifecycle)}
                 </Text>
-                <If
-                  when={
-                    viewer?.can_read_group === true && viewer?.conversation_id !== null
-                  }
-                >
+                <If when={viewer?.can_read_group === true && viewer?.conversation_id !== null}>
                   <View
                     testID="enter-group"
                     role="button"
@@ -4647,7 +4638,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     }}
                     class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
                   >
-                    <Text class="text-base font-bold text-primary-foreground">{ACTION_COPY.enterGroup}</Text>
+                    <Text class="text-base font-bold text-primary-foreground">
+                      {ACTION_COPY.enterGroup}
+                    </Text>
                   </View>
                 </If>
                 <If when={viewer?.can_leave === true}>
@@ -4658,7 +4651,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     onPress={() => openConfirm({ kind: "leave" })}
                     class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
                   >
-                    <Text class="text-base font-semibold text-destructive">{ACTION_COPY.leave}</Text>
+                    <Text class="text-base font-semibold text-destructive">
+                      {ACTION_COPY.leave}
+                    </Text>
                   </View>
                 </If>
               </If>
@@ -4681,7 +4676,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   }}
                   class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-base font-semibold text-(--ink-2)">{ACTION_COPY.editActivity}</Text>
+                  <Text class="text-base font-semibold text-(--ink-2)">
+                    {ACTION_COPY.editActivity}
+                  </Text>
                 </View>
               </If>
               <If when={viewer?.can_confirm === true}>
@@ -4767,15 +4764,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                               {memberNickname(member)}
                             </Text>
                             <Text class="text-xs text-muted-foreground">
-                              {member.role === "host" ? ACTION_COPY.hostRole : ACTION_COPY.memberRole}
+                              {member.role === "host"
+                                ? ACTION_COPY.hostRole
+                                : ACTION_COPY.memberRole}
                             </Text>
                           </View>
                         </View>
-                        <If
-                          when={
-                            viewer?.can_remove_members === true && member.role === "member"
-                          }
-                        >
+                        <If when={viewer?.can_remove_members === true && member.role === "member"}>
                           <View
                             testID={`remove-member-${member.user_id}`}
                             role="button"
@@ -4789,7 +4784,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                             }
                             class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-3 py-1 active:bg-(--pink)"
                           >
-                            <Text class="text-sm font-semibold text-destructive">{ACTION_COPY.remove}</Text>
+                            <Text class="text-sm font-semibold text-destructive">
+                              {ACTION_COPY.remove}
+                            </Text>
                           </View>
                         </If>
                       </View>
@@ -4807,14 +4804,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function loginGate(title: string, prompt: string, nextPath: string) {
     return (
       <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           {title}
         </Text>
         <Text class="text-base text-muted-foreground">{prompt}</Text>
         <View
           testID="require-login"
           role="button"
-          onPress={() => navigate({ name: "login", next: nextPath, oauthQuery: null, mode: "sign-in" })}
+          onPress={() =>
+            navigate({ name: "login", next: nextPath, oauthQuery: null, mode: "sign-in" })
+          }
           class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
         >
           <Text class="text-base font-bold text-primary-foreground">登录</Text>
@@ -5009,9 +5012,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => draftMultiStop.set(!draftMultiStop())}
             class="min-h-11 flex-row items-center gap-2 self-start rounded-(--radius-chip) border border-border bg-card px-3 py-2"
           >
-            <Text class="text-base text-foreground">
-              {draftMultiStop() ? "☑" : "☐"}
-            </Text>
+            <Text class="text-base text-foreground">{draftMultiStop() ? "☑" : "☐"}</Text>
             <Text class="text-base text-foreground">{PUBLISH_COPY.multiStopLabel}</Text>
           </View>
           <Text class="text-xs text-muted-foreground">{PUBLISH_COPY.multiStopHint}</Text>
@@ -5034,7 +5035,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function draftSummaryCard(prefix: string, value: ValidDraft, timezone: string) {
     return (
-      <View testID={`${prefix}-summary`} class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+      <View
+        testID={`${prefix}-summary`}
+        class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+      >
         <Text testID={`${prefix}-summary-title`} class="text-lg font-bold text-foreground">
           {value.title}
         </Text>
@@ -5071,7 +5075,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function draftErrorBlock(prefix: string, error: DraftError | null, withReload: boolean) {
     return (
       <If when={error !== null}>
-        <View testID={`${prefix}-error`} class="gap-1 rounded-(--radius-field) border border-destructive bg-card p-3">
+        <View
+          testID={`${prefix}-error`}
+          class="gap-1 rounded-(--radius-field) border border-destructive bg-card p-3"
+        >
           <Text class="text-base font-semibold text-destructive">{error?.title ?? ""}</Text>
           <If when={(error?.hint ?? "").length > 0}>
             <Text class="text-sm text-muted-foreground">{error?.hint ?? ""}</Text>
@@ -5105,8 +5112,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function publishFormContent() {
     return (
       <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PUBLISH_COPY.formEyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {PUBLISH_COPY.formEyebrow}
+        </Text>
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           {PUBLISH_COPY.formTitle}
         </Text>
         {draftFields("publish", false)}
@@ -5139,8 +5152,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (!checked.ok) return publishFormContent();
     return (
       <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PUBLISH_COPY.reviewEyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {PUBLISH_COPY.reviewEyebrow}
+        </Text>
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           {PUBLISH_COPY.reviewTitle}
         </Text>
         {draftSummaryCard("publish", checked.value, "Asia/Shanghai")}
@@ -5187,7 +5206,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const timezone = created?.timezone || "Asia/Shanghai";
     return (
       <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PUBLISH_COPY.successEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {PUBLISH_COPY.successEyebrow}
+        </Text>
         <Text
           testID="publish-success-title"
           role="header"
@@ -5199,7 +5220,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         <Text testID="publish-success-body" class="text-base text-muted-foreground">
           {PUBLISH_COPY.successBody}
         </Text>
-        <View testID="publish-success-summary" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+        <View
+          testID="publish-success-summary"
+          class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+        >
           <Text class="text-lg font-bold text-foreground">{created?.title ?? ""}</Text>
           <Text class="text-sm text-muted-foreground">
             {activityDateLine(created?.starts_at ?? "", timezone)}
@@ -5259,8 +5283,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (editLoadError() !== null) {
       return (
         <View class="gap-3">
-          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{EDIT_COPY.eyebrow}</Text>
-          <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+            {EDIT_COPY.eyebrow}
+          </Text>
+          <Text
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-extrabold tracking-tight text-foreground"
+          >
             {EDIT_COPY.title}
           </Text>
           <Text testID="edit-load-error" class="text-base text-destructive">
@@ -5284,8 +5314,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const original = editOriginal();
     return (
       <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{EDIT_COPY.eyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {EDIT_COPY.eyebrow}
+        </Text>
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           {EDIT_COPY.title}
         </Text>
         <If when={editKeyLocked()}>
@@ -5352,11 +5388,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const descriptionChanged = value.description !== original.description;
     return (
       <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{EDIT_COPY.reviewEyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {EDIT_COPY.reviewEyebrow}
+        </Text>
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           {EDIT_COPY.reviewTitle}
         </Text>
-        <View testID="edit-diff" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+        <View
+          testID="edit-diff"
+          class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+        >
           <Text class="text-base font-bold text-foreground">
             {`${EDIT_COPY.changedPrefix}${labels.join("、")}`}
           </Text>
@@ -5542,7 +5587,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const cur = route();
     return (
       <View testID="messages-page" class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PHASE2_COPY.messagesEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {PHASE2_COPY.messagesEyebrow}
+        </Text>
         <View class="flex-row items-center justify-between gap-2">
           <Text
             testID="messages-title"
@@ -5587,9 +5634,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           </If>
         </View>
 
-        <Text class="text-sm font-semibold text-(--ink-2)">
-          {PHASE2_COPY.conversationsSection}
-        </Text>
+        <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.conversationsSection}</Text>
 
         <If when={conversationsLoading() && items.length === 0}>
           <Text testID="messages-loading" class="text-sm text-muted-foreground">
@@ -5611,13 +5656,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
           </View>
         </If>
-        <If
-          when={
-            !conversationsLoading() &&
-            conversationsError() === null &&
-            items.length === 0
-          }
-        >
+        <If when={!conversationsLoading() && conversationsError() === null && items.length === 0}>
           <View
             testID="messages-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
@@ -5625,9 +5664,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <Text class="text-base font-bold text-foreground">
               {PHASE2_COPY.conversationsEmptyTitle}
             </Text>
-            <Text class="text-sm text-muted-foreground">
-              {PHASE2_COPY.conversationsEmptyBody}
-            </Text>
+            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.conversationsEmptyBody}</Text>
           </View>
         </If>
 
@@ -5635,8 +5672,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           <Each of={items} key={(entry) => entry.id}>
             {(entry) => {
               const item = entry();
-              const selected =
-                cur.name === "conversation" && cur.id === item.id;
+              const selected = cur.name === "conversation" && cur.id === item.id;
               return (
                 <View
                   testID={`conversation-${item.id}`}
@@ -5662,9 +5698,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     <Text class="text-base font-bold text-foreground">
                       {conversationTitle(item)}
                     </Text>
-                    <Text class="text-sm text-muted-foreground">
-                      {conversationPreview(item)}
-                    </Text>
+                    <Text class="text-sm text-muted-foreground">{conversationPreview(item)}</Text>
                   </View>
                   <If when={item.unread_count > 0}>
                     <View
@@ -5703,7 +5737,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function messagesGuideContent() {
     return (
-      <View testID="messages-guide" class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+      <View
+        testID="messages-guide"
+        class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
+      >
         <Text class="text-lg font-bold text-foreground">{PHASE2_COPY.messagesTitle}</Text>
         <Text class="text-sm text-muted-foreground">{PHASE2_COPY.conversationsSection}</Text>
       </View>
@@ -5749,20 +5786,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
           </View>
         </If>
-        <If
-          when={
-            !blocksLoading() &&
-            blocksError() === null &&
-            blocks().length === 0
-          }
-        >
+        <If when={!blocksLoading() && blocksError() === null && blocks().length === 0}>
           <View
             testID="blocks-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
-            <Text class="text-base font-bold text-foreground">
-              {PHASE2_COPY.blockedListEmpty}
-            </Text>
+            <Text class="text-base font-bold text-foreground">{PHASE2_COPY.blockedListEmpty}</Text>
           </View>
         </If>
         <View role="list" class="gap-2">
@@ -5813,7 +5842,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     };
     return (
       <View testID="ask-host-page" class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PHASE2_COPY.directEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {PHASE2_COPY.directEyebrow}
+        </Text>
         <Text
           testID="ask-host-title"
           role="header"
@@ -5853,12 +5884,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </Text>
           </View>
           <View class="gap-1">
-            <Text class="text-base font-bold text-foreground">
-              {PHASE2_COPY.firstMessageTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">
-              {PHASE2_COPY.firstMessagePrompt}
-            </Text>
+            <Text class="text-base font-bold text-foreground">{PHASE2_COPY.firstMessageTitle}</Text>
+            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.firstMessagePrompt}</Text>
           </View>
           <Input
             testID="ask-host-body"
@@ -5908,12 +5935,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const conv = conversation();
     const isGroup = conv?.kind === "activity_group";
     const peer = conv?.peer ?? null;
-    const cachedHost =
-      conv?.activity_id ? activityCache[conv.activity_id]?.host.nickname : undefined;
+    const cachedHost = conv?.activity_id
+      ? activityCache[conv.activity_id]?.host.nickname
+      : undefined;
     const hostName =
-      conv?.membership?.role === "host"
-        ? accountNickname()
-        : displayNickname(cachedHost, "发起人");
+      conv?.membership?.role === "host" ? accountNickname() : displayNickname(cachedHost, "发起人");
     const items = messages();
     const me = session()?.id ?? null;
     const awaiting = conv !== null && directAwaitingReply(conv);
@@ -5930,7 +5956,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     return (
       <View testID="conversation-page" class="gap-4">
         <If when={conversationAccessLost()}>
-          <View testID="group-access-lost" class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+          <View
+            testID="group-access-lost"
+            class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+          >
             <If when={lostDirect}>
               <Text
                 testID="conversation-lost-title"
@@ -5940,22 +5969,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               >
                 会话不存在或无法查看
               </Text>
-              <Text class="text-base text-muted-foreground">
-                对方或会话已不可用。
-              </Text>
+              <Text class="text-base text-muted-foreground">对方或会话已不可用。</Text>
               <View
                 testID="conversation-back"
                 role="button"
                 onPress={() => navigate({ name: "messages" })}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base font-bold text-primary-foreground">{PHASE2_COPY.noticesBack}</Text>
+                <Text class="text-base font-bold text-primary-foreground">
+                  {PHASE2_COPY.noticesBack}
+                </Text>
               </View>
             </If>
             <If when={!lostDirect}>
-              <Text class="text-sm text-muted-foreground">
-                {PHASE2_COPY.groupAccessLostTitle}
-              </Text>
+              <Text class="text-sm text-muted-foreground">{PHASE2_COPY.groupAccessLostTitle}</Text>
               <Text
                 testID="group-access-lost-title"
                 role="header"
@@ -5992,7 +6019,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => navigate({ name: "messages" })}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticesBack}</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">
+                  {PHASE2_COPY.noticesBack}
+                </Text>
               </View>
             </If>
           </View>
@@ -6005,11 +6034,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </If>
 
         <If
-          when={
-            !conversationAccessLost() &&
-            !conversationLoading() &&
-            conversationError() !== null
-          }
+          when={!conversationAccessLost() && !conversationLoading() && conversationError() !== null}
         >
           <Text testID="conversation-error" class="text-base text-destructive">
             {conversationError() ?? ""}
@@ -6122,15 +6147,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={openAnnouncementEditor}
               class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.announcementEditorTitle}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">
+                {PHASE2_COPY.announcementEditorTitle}
+              </Text>
             </View>
           </If>
 
           <If when={isGroup && conv?.read_only === true}>
-            <Text
-              testID="read-only-banner"
-              class="text-sm text-muted-foreground"
-            >
+            <Text testID="read-only-banner" class="text-sm text-muted-foreground">
               {PHASE2_COPY.groupReadOnlyBanner}
             </Text>
           </If>
@@ -6160,13 +6184,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               </Text>
             </View>
           </If>
-          <If
-            when={
-              !messagesLoading() &&
-              messagesError() === null &&
-              items.length === 0
-            }
-          >
+          <If when={!messagesLoading() && messagesError() === null && items.length === 0}>
             <Text testID="conversation-empty" class="text-sm text-muted-foreground">
               还没有消息
             </Text>
@@ -6182,17 +6200,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   item.kind === "activity_confirmed";
                 const mine = item.sender !== null && item.sender?.user_id === me;
                 const canReport =
-                  !system &&
-                  !mine &&
-                  !item.hidden &&
-                  item.sender !== null &&
-                  item.body !== null;
+                  !system && !mine && !item.hidden && item.sender !== null && item.body !== null;
                 return system ? (
-                  <View
-                    testID={`message-${item.id}`}
-                    role="row"
-                    class="items-center"
-                  >
+                  <View testID={`message-${item.id}`} role="row" class="items-center">
                     <Text class="text-xs text-muted-foreground">
                       {messageSystemLabel(item.kind)}
                     </Text>
@@ -6274,9 +6284,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
           <If
             when={
-              conv?.kind === "direct" &&
-              conv?.blocked_by_me !== true &&
-              conv?.blocked_me === true
+              conv?.kind === "direct" && conv?.blocked_by_me !== true && conv?.blocked_me === true
             }
           >
             <Text testID="blocked-me-banner" class="text-sm text-muted-foreground">
@@ -6307,13 +6315,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 <Text class="text-sm font-semibold text-destructive">
                   {PHASE2_COPY.sendFailedTitle}
                 </Text>
-                <Text class="text-xs text-muted-foreground">
-                  {PHASE2_COPY.sendFailedBody}
-                </Text>
+                <Text class="text-xs text-muted-foreground">{PHASE2_COPY.sendFailedBody}</Text>
                 <If when={failedSend()?.message !== undefined}>
-                  <Text class="text-xs text-muted-foreground">
-                    {failedSend()?.message ?? ""}
-                  </Text>
+                  <Text class="text-xs text-muted-foreground">{failedSend()?.message ?? ""}</Text>
                 </If>
                 <View
                   testID="retry-send"
@@ -6322,7 +6326,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={retryFailedSend}
                   class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-sm font-bold text-primary-foreground">{PHASE2_COPY.retrySend}</Text>
+                  <Text class="text-sm font-bold text-primary-foreground">
+                    {PHASE2_COPY.retrySend}
+                  </Text>
                 </View>
               </View>
             </If>
@@ -6331,9 +6337,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 {sendError() ?? ""}
               </Text>
             </If>
-            <Text class="text-xs text-muted-foreground">
-              输入只保存在本账号的当前会话。
-            </Text>
+            <Text class="text-xs text-muted-foreground">输入只保存在本账号的当前会话。</Text>
             <View class="flex-row items-end gap-2">
               <Input
                 testID="message-input"
@@ -6396,7 +6400,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         >
           <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
         </View>
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PHASE2_COPY.noticesEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {PHASE2_COPY.noticesEyebrow}
+        </Text>
         <View class="flex-row items-center justify-between gap-2">
           <View class="flex-row items-center gap-2">
             <Text
@@ -6501,11 +6507,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
           </View>
         </If>
-        <If
-          when={
-            !noticesLoading() && noticesError() === null && items.length === 0
-          }
-        >
+        <If when={!noticesLoading() && noticesError() === null && items.length === 0}>
           <View
             testID="notices-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
@@ -6515,9 +6517,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 ? PHASE2_COPY.noticesUnread
                 : PHASE2_COPY.noticesEmptyTitle}
             </Text>
-            <Text class="text-sm text-muted-foreground">
-              {PHASE2_COPY.noticesEmptyBody}
-            </Text>
+            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesEmptyBody}</Text>
           </View>
         </If>
 
@@ -6589,8 +6589,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const timezone = snapshot?.timezone ?? "Asia/Shanghai";
     const startsAt = live?.starts_at ?? snapshot?.starts_at ?? "";
     const endsAt = live?.ends_at ?? snapshot?.ends_at ?? "";
-    const locationName =
-      live?.primary_location.name ?? snapshot?.primary_location_name ?? "";
+    const locationName = live?.primary_location.name ?? snapshot?.primary_location_name ?? "";
     const title = snapshot?.title ?? "";
     const removed = item?.kind === "member_removed";
     return (
@@ -6613,9 +6612,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticeBack}</Text>
           </View>
         </If>
-        <If
-          when={!noticeLoading() && noticeError() === null && item !== null}
-        >
+        <If when={!noticeLoading() && noticeError() === null && item !== null}>
           <If when={narrow()}>
             <View
               testID="notice-back"
@@ -6674,7 +6671,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               }}
               class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.noticeReadAction}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">
+                {PHASE2_COPY.noticeReadAction}
+              </Text>
             </View>
           </If>
           <View
@@ -6707,9 +6706,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function noticesGuideContent() {
     return (
-      <View testID="notices-guide" class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+      <View
+        testID="notices-guide"
+        class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
+      >
         <Text class="text-lg font-bold text-foreground">{PHASE2_COPY.noticesTitle}</Text>
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PHASE2_COPY.noticesEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {PHASE2_COPY.noticesEyebrow}
+        </Text>
       </View>
     );
   }
@@ -6722,166 +6726,169 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const phase = verifyPhase();
     const cur = route();
     return (
-      <View
-        testID="verify-page"
-        class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24"
-      >
+      <View testID="verify-page" class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
         <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
           <View class="flex-row items-center gap-2">
             <BrandMark size={28} />
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
           </View>
-        <If when={phase === "loading"}>
-          <Text
-            testID="verify-loading"
-            role="header"
-            accessibilityLevel={1}
-            class="text-xl font-extrabold tracking-tight text-muted-foreground"
-          >
-            {PHASE2_COPY.verifyPending}
-          </Text>
-        </If>
-        <If when={phase === "success"}>
-          <View class="gap-1 rounded-(--radius-field) bg-(--green-soft) p-4">
+          <If when={phase === "loading"}>
             <Text
-              testID="verify-success-title"
+              testID="verify-loading"
               role="header"
               accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-(--green)"
+              class="text-xl font-extrabold tracking-tight text-muted-foreground"
             >
-              {PHASE2_COPY.verifySuccessTitle}
+              {PHASE2_COPY.verifyPending}
             </Text>
-            <Text testID="verify-success-body" class="text-base text-(--green)">
-              {PHASE2_COPY.verifySuccessBody}
+          </If>
+          <If when={phase === "success"}>
+            <View class="gap-1 rounded-(--radius-field) bg-(--green-soft) p-4">
+              <Text
+                testID="verify-success-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-(--green)"
+              >
+                {PHASE2_COPY.verifySuccessTitle}
+              </Text>
+              <Text testID="verify-success-body" class="text-base text-(--green)">
+                {PHASE2_COPY.verifySuccessBody}
+              </Text>
+            </View>
+            <View
+              testID="verify-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {PHASE2_COPY.verifyBackLogin}
+              </Text>
+            </View>
+          </If>
+          <If when={phase === "expired"}>
+            <Text
+              testID="verify-expired-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
+              {PHASE2_COPY.verifyExpiredTitle}
             </Text>
-          </View>
-          <View
-            testID="verify-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {PHASE2_COPY.verifyBackLogin}
+            <Text testID="verify-expired-body" class="text-base text-muted-foreground">
+              {PHASE2_COPY.verifyExpiredBody}
             </Text>
-          </View>
-        </If>
-        <If when={phase === "expired"}>
-          <Text
-            testID="verify-expired-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {PHASE2_COPY.verifyExpiredTitle}
-          </Text>
-          <Text testID="verify-expired-body" class="text-base text-muted-foreground">
-            {PHASE2_COPY.verifyExpiredBody}
-          </Text>
-          <View
-            testID="verify-reobtain"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {PHASE2_COPY.resetRequestAgain}
+            <View
+              testID="verify-reobtain"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {PHASE2_COPY.resetRequestAgain}
+              </Text>
+            </View>
+            <View
+              testID="verify-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+            >
+              <Text class="text-base font-semibold text-(--ink-2)">
+                {PHASE2_COPY.verifyBackLogin}
+              </Text>
+            </View>
+          </If>
+          <If when={phase === "invalid"}>
+            <Text
+              testID="verify-invalid-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
+              {PHASE2_COPY.verifyInvalidTitle}
             </Text>
-          </View>
-          <View
-            testID="verify-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.verifyBackLogin}</Text>
-          </View>
-        </If>
-        <If when={phase === "invalid"}>
-          <Text
-            testID="verify-invalid-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {PHASE2_COPY.verifyInvalidTitle}
-          </Text>
-          <Text testID="verify-invalid-body" class="text-base text-muted-foreground">
-            {PHASE2_COPY.verifyInvalidBody}
-          </Text>
-          <View
-            testID="verify-reobtain"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {PHASE2_COPY.resetRequestAgain}
+            <Text testID="verify-invalid-body" class="text-base text-muted-foreground">
+              {PHASE2_COPY.verifyInvalidBody}
             </Text>
-          </View>
-          <View
-            testID="verify-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.verifyBackLogin}</Text>
-          </View>
-        </If>
-        <If when={phase === "missing"}>
-          <Text
-            testID="verify-missing-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {PHASE2_COPY.verifyMissingTitle}
-          </Text>
-          <Text testID="verify-missing-body" class="text-base text-muted-foreground">
-            {PHASE2_COPY.verifyMissingBody}
-          </Text>
-          <View
-            testID="verify-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {PHASE2_COPY.verifyBackLogin}
+            <View
+              testID="verify-reobtain"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {PHASE2_COPY.resetRequestAgain}
+              </Text>
+            </View>
+            <View
+              testID="verify-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+            >
+              <Text class="text-base font-semibold text-(--ink-2)">
+                {PHASE2_COPY.verifyBackLogin}
+              </Text>
+            </View>
+          </If>
+          <If when={phase === "missing"}>
+            <Text
+              testID="verify-missing-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
+              {PHASE2_COPY.verifyMissingTitle}
             </Text>
-          </View>
-        </If>
-        <If when={phase === "network"}>
-          <Text
-            testID="verify-network-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            暂时无法验证邮箱
-          </Text>
-          <Text testID="verify-network-body" class="text-base text-muted-foreground">
-            网络异常，请稍后重试。
-          </Text>
-          <View
-            testID="verify-retry"
-            role="button"
-            onPress={() => {
-              if (cur.name === "verify_email") void runVerifyEmail(cur.token);
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">{PHASE2_COPY.retry}</Text>
-          </View>
-          <View
-            testID="verify-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.verifyBackLogin}</Text>
-          </View>
-        </If>
+            <Text testID="verify-missing-body" class="text-base text-muted-foreground">
+              {PHASE2_COPY.verifyMissingBody}
+            </Text>
+            <View
+              testID="verify-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {PHASE2_COPY.verifyBackLogin}
+              </Text>
+            </View>
+          </If>
+          <If when={phase === "network"}>
+            <Text
+              testID="verify-network-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
+              暂时无法验证邮箱
+            </Text>
+            <Text testID="verify-network-body" class="text-base text-muted-foreground">
+              网络异常，请稍后重试。
+            </Text>
+            <View
+              testID="verify-retry"
+              role="button"
+              onPress={() => {
+                if (cur.name === "verify_email") void runVerifyEmail(cur.token);
+              }}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">{PHASE2_COPY.retry}</Text>
+            </View>
+            <View
+              testID="verify-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+            >
+              <Text class="text-base font-semibold text-(--ink-2)">
+                {PHASE2_COPY.verifyBackLogin}
+              </Text>
+            </View>
+          </If>
         </View>
       </View>
     );
@@ -6890,199 +6897,202 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function renderResetPassword() {
     const phase = resetPhase();
     return (
-      <View
-        testID="reset-page"
-        class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24"
-      >
+      <View testID="reset-page" class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
         <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
           <View class="flex-row items-center gap-2">
             <BrandMark size={28} />
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
           </View>
-        <If when={phase === "missing"}>
-          <Text
-            testID="reset-missing-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {PHASE2_COPY.resetMissingTitle}
-          </Text>
-          <Text testID="reset-missing-body" class="text-base text-muted-foreground">
-            {PHASE2_COPY.resetMissingBody}
-          </Text>
-          <View
-            testID="reset-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {PHASE2_COPY.resetBackLogin}
-            </Text>
-          </View>
-        </If>
-        <If when={phase === "form"}>
-          <Text
-            testID="reset-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {PHASE2_COPY.resetTitle}
-          </Text>
-          <Text class="text-base text-muted-foreground">{PHASE2_COPY.resetSubtitle}</Text>
-          <View class="gap-1">
-            <Text class="text-sm font-semibold text-(--ink-2)">
-              {PHASE2_COPY.resetPasswordLabel}
-            </Text>
-            <Input
-              testID="reset-password"
-              value={resetPasswordValue()}
-              onChange={(e) => {
-                resetPasswordValue.set(e.value);
-                if (resetError() !== null) resetError.set(null);
-              }}
-              placeholder={PHASE2_COPY.resetPasswordPlaceholder}
-              masked={true}
-              autoComplete="new-password"
-              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-            />
-          </View>
-          <View class="gap-1">
-            <Text class="text-sm font-semibold text-(--ink-2)">
-              {PHASE2_COPY.resetConfirmLabel}
-            </Text>
-            <Input
-              testID="reset-confirm"
-              value={resetConfirmValue()}
-              onChange={(e) => {
-                resetConfirmValue.set(e.value);
-                if (resetError() !== null) resetError.set(null);
-              }}
-              placeholder={PHASE2_COPY.resetConfirmPlaceholder}
-              masked={true}
-              autoComplete="new-password"
-              onSubmit={() => {
-                void submitResetPassword();
-              }}
-              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-            />
-          </View>
-          <If when={resetError() !== null}>
-            <Text testID="reset-error" class="text-sm text-destructive">
-              {resetError() ?? ""}
-            </Text>
-          </If>
-          <View
-            testID="reset-submit"
-            role="button"
-            accessibilityState={{ disabled: resetBusy() }}
-            onPress={() => {
-              void submitResetPassword();
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {resetBusy() ? PHASE2_COPY.resetSubmitting : PHASE2_COPY.resetSubmit}
-            </Text>
-          </View>
-          <View
-            testID="reset-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.resetBackLogin}</Text>
-          </View>
-        </If>
-        <If when={phase === "success"}>
-          <View class="gap-1 rounded-(--radius-field) bg-(--green-soft) p-4">
+          <If when={phase === "missing"}>
             <Text
-              testID="reset-success-title"
+              testID="reset-missing-title"
               role="header"
               accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-(--green)"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
-              {PHASE2_COPY.resetSuccessTitle}
+              {PHASE2_COPY.resetMissingTitle}
             </Text>
-            <Text testID="reset-success-body" class="text-base text-(--green)">
-              {PHASE2_COPY.resetSuccessBody}
+            <Text testID="reset-missing-body" class="text-base text-muted-foreground">
+              {PHASE2_COPY.resetMissingBody}
             </Text>
-          </View>
-          <View
-            testID="reset-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {PHASE2_COPY.resetBackLogin}
+            <View
+              testID="reset-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {PHASE2_COPY.resetBackLogin}
+              </Text>
+            </View>
+          </If>
+          <If when={phase === "form"}>
+            <Text
+              testID="reset-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
+              {PHASE2_COPY.resetTitle}
             </Text>
-          </View>
-        </If>
-        <If when={phase === "expired"}>
-          <Text
-            testID="reset-expired-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {PHASE2_COPY.resetExpiredTitle}
-          </Text>
-          <Text testID="reset-expired-body" class="text-base text-muted-foreground">
-            {PHASE2_COPY.resetExpiredBody}
-          </Text>
-          <View
-            testID="reset-reobtain"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {PHASE2_COPY.resetRequestAgain}
+            <Text class="text-base text-muted-foreground">{PHASE2_COPY.resetSubtitle}</Text>
+            <View class="gap-1">
+              <Text class="text-sm font-semibold text-(--ink-2)">
+                {PHASE2_COPY.resetPasswordLabel}
+              </Text>
+              <Input
+                testID="reset-password"
+                value={resetPasswordValue()}
+                onChange={(e) => {
+                  resetPasswordValue.set(e.value);
+                  if (resetError() !== null) resetError.set(null);
+                }}
+                placeholder={PHASE2_COPY.resetPasswordPlaceholder}
+                masked={true}
+                autoComplete="new-password"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+              />
+            </View>
+            <View class="gap-1">
+              <Text class="text-sm font-semibold text-(--ink-2)">
+                {PHASE2_COPY.resetConfirmLabel}
+              </Text>
+              <Input
+                testID="reset-confirm"
+                value={resetConfirmValue()}
+                onChange={(e) => {
+                  resetConfirmValue.set(e.value);
+                  if (resetError() !== null) resetError.set(null);
+                }}
+                placeholder={PHASE2_COPY.resetConfirmPlaceholder}
+                masked={true}
+                autoComplete="new-password"
+                onSubmit={() => {
+                  void submitResetPassword();
+                }}
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+              />
+            </View>
+            <If when={resetError() !== null}>
+              <Text testID="reset-error" class="text-sm text-destructive">
+                {resetError() ?? ""}
+              </Text>
+            </If>
+            <View
+              testID="reset-submit"
+              role="button"
+              accessibilityState={{ disabled: resetBusy() }}
+              onPress={() => {
+                void submitResetPassword();
+              }}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {resetBusy() ? PHASE2_COPY.resetSubmitting : PHASE2_COPY.resetSubmit}
+              </Text>
+            </View>
+            <View
+              testID="reset-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+            >
+              <Text class="text-base font-semibold text-(--ink-2)">
+                {PHASE2_COPY.resetBackLogin}
+              </Text>
+            </View>
+          </If>
+          <If when={phase === "success"}>
+            <View class="gap-1 rounded-(--radius-field) bg-(--green-soft) p-4">
+              <Text
+                testID="reset-success-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-(--green)"
+              >
+                {PHASE2_COPY.resetSuccessTitle}
+              </Text>
+              <Text testID="reset-success-body" class="text-base text-(--green)">
+                {PHASE2_COPY.resetSuccessBody}
+              </Text>
+            </View>
+            <View
+              testID="reset-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {PHASE2_COPY.resetBackLogin}
+              </Text>
+            </View>
+          </If>
+          <If when={phase === "expired"}>
+            <Text
+              testID="reset-expired-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
+              {PHASE2_COPY.resetExpiredTitle}
             </Text>
-          </View>
-          <View
-            testID="reset-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.resetBackLogin}</Text>
-          </View>
-        </If>
-        <If when={phase === "invalid"}>
-          <Text
-            testID="reset-invalid-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {PHASE2_COPY.resetInvalidTitle}
-          </Text>
-          <Text testID="reset-invalid-body" class="text-base text-muted-foreground">
-            {PHASE2_COPY.resetInvalidBody}
-          </Text>
-          <View
-            testID="reset-reobtain"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {PHASE2_COPY.resetRequestAgain}
+            <Text testID="reset-expired-body" class="text-base text-muted-foreground">
+              {PHASE2_COPY.resetExpiredBody}
             </Text>
-          </View>
-          <View
-            testID="reset-back-login"
-            role="button"
-            onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.resetBackLogin}</Text>
-          </View>
-        </If>
+            <View
+              testID="reset-reobtain"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {PHASE2_COPY.resetRequestAgain}
+              </Text>
+            </View>
+            <View
+              testID="reset-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+            >
+              <Text class="text-base font-semibold text-(--ink-2)">
+                {PHASE2_COPY.resetBackLogin}
+              </Text>
+            </View>
+          </If>
+          <If when={phase === "invalid"}>
+            <Text
+              testID="reset-invalid-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
+              {PHASE2_COPY.resetInvalidTitle}
+            </Text>
+            <Text testID="reset-invalid-body" class="text-base text-muted-foreground">
+              {PHASE2_COPY.resetInvalidBody}
+            </Text>
+            <View
+              testID="reset-reobtain"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            >
+              <Text class="text-base font-bold text-primary-foreground">
+                {PHASE2_COPY.resetRequestAgain}
+              </Text>
+            </View>
+            <View
+              testID="reset-back-login"
+              role="button"
+              onPress={goToLogin}
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+            >
+              <Text class="text-base font-semibold text-(--ink-2)">
+                {PHASE2_COPY.resetBackLogin}
+              </Text>
+            </View>
+          </If>
         </View>
       </View>
     );
@@ -7096,7 +7106,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
           {past ? TRIPS_COPY.eyebrowPast : TRIPS_COPY.eyebrowUpcoming}
         </Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           {TRIPS_COPY.title}
         </Text>
         <View class="flex-row gap-2">
@@ -7113,9 +7127,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           >
             <Text
               class={
-                !past
-                  ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-(--ink-2)"
+                !past ? "text-sm font-semibold text-primary-foreground" : "text-sm text-(--ink-2)"
               }
             >
               {TRIPS_COPY.tabUpcoming}
@@ -7134,9 +7146,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           >
             <Text
               class={
-                past
-                  ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-(--ink-2)"
+                past ? "text-sm font-semibold text-primary-foreground" : "text-sm text-(--ink-2)"
               }
             >
               {TRIPS_COPY.tabPast}
@@ -7157,7 +7167,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           >
             <Text
               class={
-                tripsRole() === null ? "text-sm font-semibold text-primary-foreground" : "text-sm text-(--ink-2)"
+                tripsRole() === null
+                  ? "text-sm font-semibold text-primary-foreground"
+                  : "text-sm text-(--ink-2)"
               }
             >
               {TRIPS_COPY.roleAll}
@@ -7223,7 +7235,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </If>
 
         <If when={tripsError() !== null && items.length === 0}>
-          <View testID="trips-error" class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-4">
+          <View
+            testID="trips-error"
+            class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-4"
+          >
             <Text class="text-base text-destructive">{tripsError() ?? ""}</Text>
             <View
               testID="trips-retry"
@@ -7239,7 +7254,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </If>
 
         <If when={!tripsLoading() && tripsError() === null && items.length === 0}>
-          <View testID="trips-empty" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+          <View
+            testID="trips-empty"
+            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+          >
             <Text class="text-base font-bold text-foreground">
               {past ? TRIPS_COPY.emptyPastTitle : TRIPS_COPY.emptyTitle}
             </Text>
@@ -7261,7 +7279,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   }
                   class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-sm font-semibold text-(--ink-2)">{TRIPS_COPY.emptyDiscover}</Text>
+                  <Text class="text-sm font-semibold text-(--ink-2)">
+                    {TRIPS_COPY.emptyDiscover}
+                  </Text>
                 </View>
                 <View
                   testID="trips-empty-publish"
@@ -7269,7 +7289,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => navigate({ name: "publish" })}
                   class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-sm font-bold text-primary-foreground">{TRIPS_COPY.emptyPublish}</Text>
+                  <Text class="text-sm font-bold text-primary-foreground">
+                    {TRIPS_COPY.emptyPublish}
+                  </Text>
                 </View>
               </View>
             </If>
@@ -7324,12 +7346,19 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function meContent() {
     const profile = me();
-    const displayName = profile?.nickname ?? profile?.name ?? session()?.nickname ?? session()?.name ?? null;
+    const displayName =
+      profile?.nickname ?? profile?.name ?? session()?.nickname ?? session()?.name ?? null;
     const email = profile?.email ?? session()?.email ?? null;
     return (
       <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{ME_COPY.eyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          {ME_COPY.eyebrow}
+        </Text>
+        <Text
+          role="header"
+          accessibilityLevel={1}
+          class="text-2xl font-extrabold tracking-tight text-foreground"
+        >
           {ME_COPY.title}
         </Text>
         <View class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
@@ -7358,7 +7387,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </If>
 
         <If when={meError() !== null && profile === null}>
-          <View testID="me-error" class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-4">
+          <View
+            testID="me-error"
+            class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-4"
+          >
             <Text class="text-base text-destructive">{meError() ?? ""}</Text>
             <View
               testID="me-retry"
@@ -7374,14 +7406,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </If>
 
         <If when={profile !== null && profile?.email_verified === false}>
-          <View testID="me-unverified" class="gap-1 rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft) p-4">
+          <View
+            testID="me-unverified"
+            class="gap-1 rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft) p-4"
+          >
             <Text class="text-base font-bold text-(--amber-ink)">{ME_COPY.unverifiedTitle}</Text>
             <Text class="text-sm text-(--amber-ink)">{ME_COPY.unverifiedBody}</Text>
           </View>
         </If>
 
         <If when={profile !== null}>
-          <View testID="profile-form" class="gap-4 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+          <View
+            testID="profile-form"
+            class="gap-4 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+          >
             <Text class="text-lg font-bold text-foreground">{ME_COPY.editTitle}</Text>
             <View class="gap-1">
               <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.nicknameLabel}</Text>
@@ -7542,7 +7580,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         heading ?? (kind === "trips" ? "我的行程" : kind === "messages" ? "消息" : "我的");
       return (
         <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
-          <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
+          <Text
+            role="header"
+            accessibilityLevel={1}
+            class="text-2xl font-extrabold tracking-tight text-foreground"
+          >
             {title}
           </Text>
           <Text class="text-base text-muted-foreground">登录后查看。</Text>
@@ -7634,7 +7676,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               <Scroll testID="discover-detail-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full max-w-[560px] self-center gap-4">
                   <If when={selectedActivityId() === null}>
-                    <View testID="discover-guide" class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+                    <View
+                      testID="discover-guide"
+                      class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
+                    >
                       <Text class="text-lg font-bold text-foreground">
                         {ACTION_COPY.discoverGuideTitle}
                       </Text>
@@ -7671,7 +7716,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full max-w-[560px] self-center gap-4">
                   <If when={selectedPlaceId() === null}>
-                    <View testID="places-guide" class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+                    <View
+                      testID="places-guide"
+                      class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
+                    >
                       <Text class="text-lg font-bold text-foreground">
                         {ACTION_COPY.placesGuideTitle}
                       </Text>
@@ -7744,12 +7792,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <View testID="messages-detail-pane" class="flex-1">
               <Scroll testID="conversation-wide-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full max-w-[560px] self-center gap-4">
-                  <If when={cur.name !== "conversation"}>
-                    {messagesGuideContent()}
-                  </If>
-                  <If when={cur.name === "conversation"}>
-                    {conversationContent()}
-                  </If>
+                  <If when={cur.name !== "conversation"}>{messagesGuideContent()}</If>
+                  <If when={cur.name === "conversation"}>{conversationContent()}</If>
                 </View>
               </Scroll>
             </View>
@@ -7794,12 +7838,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 contentClass="p-5"
               >
                 <View class="w-full max-w-[560px] self-center gap-4">
-                  <If when={cur.name === "notices"}>
-                    {noticesListContent()}
-                  </If>
-                  <If when={cur.name === "notice"}>
-                    {noticeDetailContent()}
-                  </If>
+                  <If when={cur.name === "notices"}>{noticesListContent()}</If>
+                  <If when={cur.name === "notice"}>{noticeDetailContent()}</If>
                 </View>
               </Scroll>
             </View>
@@ -7883,189 +7923,192 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
           </View>
 
-        <If when={isOAuth}>
-          <View class="gap-3">
-            <Text
-              testID="login-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {loginMode() === "sign-up" ? "注册 GoMate" : "登录 GoMate"}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{CONSENT_COPY.loginSubtitleOAuth}</Text>
-            <Input
-              testID="email"
-              value={email()}
-              onChange={(e) => email.set(e.value)}
-              placeholder="邮箱"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-            />
-            <Input
-              testID="password"
-              value={password()}
-              onChange={(e) => password.set(e.value)}
-              placeholder="密码"
-              masked={true}
-              autoComplete={loginMode() === "sign-up" ? "new-password" : "current-password"}
-              onSubmit={() => {
-                void submitLogin();
-              }}
-              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-            />
-            <If when={loginError() !== null}>
-              <Text testID="login-error" class="text-base text-destructive">
-                {loginError() ?? ""}
+          <If when={isOAuth}>
+            <View class="gap-3">
+              <Text
+                testID="login-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-foreground"
+              >
+                {loginMode() === "sign-up" ? "注册 GoMate" : "登录 GoMate"}
               </Text>
-            </If>
-            <View
-              testID="sign-in"
-              role="button"
-              accessibilityState={{ disabled: loginBusy() }}
-              onPress={() => {
-                void submitLogin();
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {loginBusy()
-                  ? loginMode() === "sign-up"
-                    ? "注册中…"
-                    : "登录中…"
-                  : loginMode() === "sign-up"
-                    ? "注册"
-                    : "登录"}
-              </Text>
-            </View>
-            <View
-              testID="toggle-auth-mode"
-              role="button"
-              onPress={() => {
-                loginError.set(null);
-                loginMode.set(loginMode() === "sign-in" ? "sign-up" : "sign-in");
-              }}
-              class="self-start py-2"
-            >
-              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-                {loginMode() === "sign-in" ? "还没有账号？注册" : "已有账号？登录"}
-              </Text>
-            </View>
-            <Text testID="login-oauth-footer" class="text-sm text-muted-foreground">
-              {CONSENT_COPY.loginFooter}
-            </Text>
-          </View>
-        </If>
-
-        <If when={!isOAuth}>
-          <View class="gap-3">
-            <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-              {targetActivity ? "会话 / 保留原活动" : "登录 / 注册"}
-            </Text>
-            <Text
-              testID="login-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {loginMode() === "sign-up"
-                ? targetActivity
-                  ? "注册后，回到这场活动"
-                  : "注册 GoMate"
-                : targetActivity
-                  ? "登录后，回到这场活动"
-                  : "登录 GoMate"}
-            </Text>
-            <If when={targetActivity && summary !== null}>
-              <View testID="login-activity-summary" class="gap-1 rounded-(--radius-field) bg-muted p-4">
-                <Text testID="login-activity-title" class="text-base font-bold text-foreground">
-                  {summary?.title ?? ""}
+              <Text class="text-sm text-muted-foreground">{CONSENT_COPY.loginSubtitleOAuth}</Text>
+              <Input
+                testID="email"
+                value={email()}
+                onChange={(e) => email.set(e.value)}
+                placeholder="邮箱"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+              />
+              <Input
+                testID="password"
+                value={password()}
+                onChange={(e) => password.set(e.value)}
+                placeholder="密码"
+                masked={true}
+                autoComplete={loginMode() === "sign-up" ? "new-password" : "current-password"}
+                onSubmit={() => {
+                  void submitLogin();
+                }}
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+              />
+              <If when={loginError() !== null}>
+                <Text testID="login-error" class="text-base text-destructive">
+                  {loginError() ?? ""}
                 </Text>
-                <Text class="text-sm text-muted-foreground">
-                  {`${activityListTime(summary?.starts_at ?? "", summary?.timezone ?? "Asia/Shanghai")} · ${cityName()}`}
+              </If>
+              <View
+                testID="sign-in"
+                role="button"
+                accessibilityState={{ disabled: loginBusy() }}
+                onPress={() => {
+                  void submitLogin();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+              >
+                <Text class="text-base font-bold text-primary-foreground">
+                  {loginBusy()
+                    ? loginMode() === "sign-up"
+                      ? "注册中…"
+                      : "登录中…"
+                    : loginMode() === "sign-up"
+                      ? "注册"
+                      : "登录"}
                 </Text>
               </View>
-            </If>
-            <Text class="text-sm text-muted-foreground">
-              {targetActivity ? ACTION_COPY.loginReturnSubtitle : ACTION_COPY.loginPlainSubtitle}
-            </Text>
-            <Input
-              testID="email"
-              value={email()}
-              onChange={(e) => email.set(e.value)}
-              placeholder="邮箱"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-            />
-            <Input
-              testID="password"
-              value={password()}
-              onChange={(e) => password.set(e.value)}
-              placeholder="密码"
-              masked={true}
-              autoComplete={loginMode() === "sign-up" ? "new-password" : "current-password"}
-              onSubmit={() => {
-                void submitLogin();
-              }}
-              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-            />
-            <If when={loginError() !== null}>
-              <Text testID="login-error" class="text-base text-destructive">
-                {loginError() ?? ""}
-              </Text>
-            </If>
-            <View
-              testID="sign-in"
-              role="button"
-              accessibilityState={{ disabled: loginBusy() }}
-              onPress={() => {
-                void submitLogin();
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {loginBusy()
-                  ? loginMode() === "sign-up"
-                    ? "注册中…"
-                    : "登录中…"
-                  : loginMode() === "sign-up"
-                    ? "注册"
-                    : targetActivity
-                      ? ACTION_COPY.loginContinue
-                      : "登录"}
+              <View
+                testID="toggle-auth-mode"
+                role="button"
+                onPress={() => {
+                  loginError.set(null);
+                  loginMode.set(loginMode() === "sign-in" ? "sign-up" : "sign-in");
+                }}
+                class="self-start py-2"
+              >
+                <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
+                  {loginMode() === "sign-in" ? "还没有账号？注册" : "已有账号？登录"}
+                </Text>
+              </View>
+              <Text testID="login-oauth-footer" class="text-sm text-muted-foreground">
+                {CONSENT_COPY.loginFooter}
               </Text>
             </View>
-            <View
-              testID="toggle-auth-mode"
-              role="button"
-              onPress={() => {
-                loginError.set(null);
-                loginMode.set(loginMode() === "sign-in" ? "sign-up" : "sign-in");
-              }}
-              class="self-start py-2"
-            >
-              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-                {loginMode() === "sign-in" ? "还没有账号？注册" : "已有账号？登录"}
+          </If>
+
+          <If when={!isOAuth}>
+            <View class="gap-3">
+              <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+                {targetActivity ? "会话 / 保留原活动" : "登录 / 注册"}
               </Text>
-            </View>
-            <View
-              testID="back-to-activity"
-              role="button"
-              onPress={() => navigate(loginBackTarget(next))}
-              class="px-2 py-2"
-            >
-              <Text class="text-sm text-muted-foreground underline">
-                {targetActivity ? ACTION_COPY.loginCancelBack : ACTION_COPY.loginBack}
+              <Text
+                testID="login-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-foreground"
+              >
+                {loginMode() === "sign-up"
+                  ? targetActivity
+                    ? "注册后，回到这场活动"
+                    : "注册 GoMate"
+                  : targetActivity
+                    ? "登录后，回到这场活动"
+                    : "登录 GoMate"}
               </Text>
+              <If when={targetActivity && summary !== null}>
+                <View
+                  testID="login-activity-summary"
+                  class="gap-1 rounded-(--radius-field) bg-muted p-4"
+                >
+                  <Text testID="login-activity-title" class="text-base font-bold text-foreground">
+                    {summary?.title ?? ""}
+                  </Text>
+                  <Text class="text-sm text-muted-foreground">
+                    {`${activityListTime(summary?.starts_at ?? "", summary?.timezone ?? "Asia/Shanghai")} · ${cityName()}`}
+                  </Text>
+                </View>
+              </If>
+              <Text class="text-sm text-muted-foreground">
+                {targetActivity ? ACTION_COPY.loginReturnSubtitle : ACTION_COPY.loginPlainSubtitle}
+              </Text>
+              <Input
+                testID="email"
+                value={email()}
+                onChange={(e) => email.set(e.value)}
+                placeholder="邮箱"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+              />
+              <Input
+                testID="password"
+                value={password()}
+                onChange={(e) => password.set(e.value)}
+                placeholder="密码"
+                masked={true}
+                autoComplete={loginMode() === "sign-up" ? "new-password" : "current-password"}
+                onSubmit={() => {
+                  void submitLogin();
+                }}
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+              />
+              <If when={loginError() !== null}>
+                <Text testID="login-error" class="text-base text-destructive">
+                  {loginError() ?? ""}
+                </Text>
+              </If>
+              <View
+                testID="sign-in"
+                role="button"
+                accessibilityState={{ disabled: loginBusy() }}
+                onPress={() => {
+                  void submitLogin();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+              >
+                <Text class="text-base font-bold text-primary-foreground">
+                  {loginBusy()
+                    ? loginMode() === "sign-up"
+                      ? "注册中…"
+                      : "登录中…"
+                    : loginMode() === "sign-up"
+                      ? "注册"
+                      : targetActivity
+                        ? ACTION_COPY.loginContinue
+                        : "登录"}
+                </Text>
+              </View>
+              <View
+                testID="toggle-auth-mode"
+                role="button"
+                onPress={() => {
+                  loginError.set(null);
+                  loginMode.set(loginMode() === "sign-in" ? "sign-up" : "sign-in");
+                }}
+                class="self-start py-2"
+              >
+                <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
+                  {loginMode() === "sign-in" ? "还没有账号？注册" : "已有账号？登录"}
+                </Text>
+              </View>
+              <View
+                testID="back-to-activity"
+                role="button"
+                onPress={() => navigate(loginBackTarget(next))}
+                class="px-2 py-2"
+              >
+                <Text class="text-sm text-muted-foreground underline">
+                  {targetActivity ? ACTION_COPY.loginCancelBack : ACTION_COPY.loginBack}
+                </Text>
+              </View>
             </View>
-          </View>
-        </If>
+          </If>
         </View>
       </View>
     );
@@ -8270,7 +8313,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 }}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.blockCancel}</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">
+                  {PHASE2_COPY.blockCancel}
+                </Text>
               </View>
             </View>
           </Dialog>
@@ -8388,7 +8433,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={closeReportDialog}
                   class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.reportCancel}</Text>
+                  <Text class="text-base font-semibold text-(--ink-2)">
+                    {PHASE2_COPY.reportCancel}
+                  </Text>
                 </View>
               </View>
             </If>
@@ -8448,9 +8495,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     >
                       <Text class="text-base text-foreground">{cityDisplayName(city.name)}</Text>
                       <If when={currentCityId() === city.id}>
-                        <Text class="text-sm text-muted-foreground">
-                          {ACTION_COPY.cityCurrent}
-                        </Text>
+                        <Text class="text-sm text-muted-foreground">{ACTION_COPY.cityCurrent}</Text>
                       </If>
                     </View>
                   );
@@ -8466,7 +8511,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={applyCity}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base font-bold text-primary-foreground">{ACTION_COPY.cityApply}</Text>
+                <Text class="text-base font-bold text-primary-foreground">
+                  {ACTION_COPY.cityApply}
+                </Text>
               </View>
               <View
                 testID="city-cancel"
@@ -8548,7 +8595,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={applyLocationPicker}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base font-bold text-primary-foreground">{PUBLISH_COPY.locationApply}</Text>
+                <Text class="text-base font-bold text-primary-foreground">
+                  {PUBLISH_COPY.locationApply}
+                </Text>
               </View>
               <View
                 testID="location-cancel"
@@ -8664,7 +8713,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 }}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base font-bold text-primary-foreground">{ACTION_COPY.shareCopy}</Text>
+                <Text class="text-base font-bold text-primary-foreground">
+                  {ACTION_COPY.shareCopy}
+                </Text>
               </View>
               <If when={canSystemShare()}>
                 <View
@@ -8675,7 +8726,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   }}
                   class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-base font-semibold text-(--ink-2)">{ACTION_COPY.shareSystem}</Text>
+                  <Text class="text-base font-semibold text-(--ink-2)">
+                    {ACTION_COPY.shareSystem}
+                  </Text>
                 </View>
               </If>
               <View
@@ -8684,7 +8737,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => shareOpen.set(false)}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base font-semibold text-(--ink-2)">{ACTION_COPY.shareCancel}</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">
+                  {ACTION_COPY.shareCancel}
+                </Text>
               </View>
             </View>
           </Dialog>
@@ -8750,7 +8805,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   {`${cityName()} ⌄`}
                 </Text>
               </View>
-              <Text testID="page-title" class="text-lg font-extrabold tracking-tight text-foreground">
+              <Text
+                testID="page-title"
+                class="text-lg font-extrabold tracking-tight text-foreground"
+              >
                 {pageTitle()}
               </Text>
             </View>
@@ -8888,194 +8946,202 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
             </View>
 
-          <If when={consent().phase === "loading"}>
-            <Text
-              testID="consent-loading"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-muted-foreground"
-            >
-              {CONSENT_COPY.loading}
-            </Text>
-          </If>
-
-          <If when={consent().phase === "expired"}>
-            <Text
-              testID="consent-expired-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {CONSENT_COPY.expiredTitle}
-            </Text>
-            <Text testID="consent-expired-body" class="text-base text-muted-foreground">
-              {CONSENT_COPY.expiredBody}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{CONSENT_COPY.expiredFooter}</Text>
-            <View
-              testID="consent-close"
-              role="button"
-              onPress={closeThisPage}
-              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
-            </View>
-          </If>
-
-          <If when={consent().phase === "abnormal"}>
-            <Text
-              testID="consent-abnormal-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-destructive"
-            >
-              {CONSENT_COPY.abnormalTitle}
-            </Text>
-            <Text testID="consent-abnormal-body" class="text-base text-muted-foreground">
-              {CONSENT_COPY.abnormalBody}
-            </Text>
-            <View
-              testID="consent-close"
-              role="button"
-              onPress={closeThisPage}
-              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
-            </View>
-          </If>
-
-          <If when={consent().phase === "failed"}>
-            <Text testID="consent-failed" class="text-base text-destructive">
-              {CONSENT_COPY.submitFailed}
-            </Text>
-            <View
-              testID="consent-close"
-              role="button"
-              onPress={closeThisPage}
-              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
-            </View>
-          </If>
-
-          <If when={consent().phase === "accepted" || consent().phase === "cancelled"}>
-            <Text
-              testID="consent-terminal-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {consent().phase === "accepted"
-                ? CONSENT_COPY.terminalAllowTitle
-                : CONSENT_COPY.terminalCancelTitle}
-            </Text>
-            <Text testID="consent-terminal-body" class="text-base text-muted-foreground">
-              {CONSENT_COPY.terminalBody}
-            </Text>
-            <View
-              testID="consent-close"
-              role="button"
-              onPress={closeThisPage}
-              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
-            </View>
-          </If>
-
-          <If when={consent().phase === "ready"}>
-            <Text
-              testID="consent-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {consentTitle(consent().phase === "ready" ? (consent() as { appName: string }).appName : "")}
-            </Text>
-            <Text testID="consent-description" class="text-base text-muted-foreground">
-              {consentDescription(consent().phase === "ready" ? (consent() as { appName: string }).appName : "")}
-            </Text>
-
-            <View role="list" class="gap-2">
-              <If when={consentScopes().identity !== null}>
-                <View role="row">
-                  <Text testID="consent-scope" class="text-base text-foreground">
-                    {consentScopes().identity ?? ""}
-                  </Text>
-                </View>
-              </If>
-              <If when={consentScopes().offline}>
-                <View role="row" class="gap-1">
-                  <Text testID="consent-scope" class="text-base text-foreground">
-                    在这台设备上保持登录（30 天）
-                  </Text>
-                  <Text testID="consent-scope-note" class="text-sm text-muted-foreground">
-                    {CONSENT_COPY.offlineNote}
-                  </Text>
-                </View>
-              </If>
-            </View>
-
-            <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
-              <Text class="text-sm text-muted-foreground">{CONSENT_COPY.redirectLabel}</Text>
-              <Text testID="consent-redirect-uri" class="text-sm font-medium text-foreground">
-                {consent().phase === "ready" ? (consent() as { redirectUri: string }).redirectUri : ""}
-              </Text>
-            </View>
-
-            <View class="gap-1">
-              <Text testID="consent-account" class="text-sm text-muted-foreground">
-                {currentAccountLabel(consent().phase === "ready" ? (consent() as { account: string }).account : "")}
-              </Text>
-              <View
-                testID="consent-switch-account"
-                role="button"
-                accessibilityState={{ disabled: consentBusy() }}
-                onPress={() => {
-                  void switchAccount();
-                }}
-                class="self-start py-2"
+            <If when={consent().phase === "loading"}>
+              <Text
+                testID="consent-loading"
+                role="header"
+                accessibilityLevel={1}
+                class="text-xl font-extrabold tracking-tight text-muted-foreground"
               >
-                <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-                  {CONSENT_COPY.switchAccount}
-                </Text>
-              </View>
-            </View>
-
-            <If when={consentError() !== null}>
-              <Text testID="consent-error" class="text-base text-destructive">
-                {consentError() ?? ""}
+                {CONSENT_COPY.loading}
               </Text>
             </If>
 
-            <View class="gap-2">
-              <View
-                testID="consent-allow"
-                role="button"
-                accessibilityState={{ disabled: consentBusy() }}
-                onPress={() => {
-                  void submitConsent(true);
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+            <If when={consent().phase === "expired"}>
+              <Text
+                testID="consent-expired-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-foreground"
               >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {consentBusy() && consentAction() === "accept"
-                    ? CONSENT_COPY.allowing
-                    : CONSENT_COPY.allow}
+                {CONSENT_COPY.expiredTitle}
+              </Text>
+              <Text testID="consent-expired-body" class="text-base text-muted-foreground">
+                {CONSENT_COPY.expiredBody}
+              </Text>
+              <Text class="text-sm text-muted-foreground">{CONSENT_COPY.expiredFooter}</Text>
+              <View
+                testID="consent-close"
+                role="button"
+                onPress={closeThisPage}
+                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+              >
+                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
+              </View>
+            </If>
+
+            <If when={consent().phase === "abnormal"}>
+              <Text
+                testID="consent-abnormal-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-destructive"
+              >
+                {CONSENT_COPY.abnormalTitle}
+              </Text>
+              <Text testID="consent-abnormal-body" class="text-base text-muted-foreground">
+                {CONSENT_COPY.abnormalBody}
+              </Text>
+              <View
+                testID="consent-close"
+                role="button"
+                onPress={closeThisPage}
+                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+              >
+                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
+              </View>
+            </If>
+
+            <If when={consent().phase === "failed"}>
+              <Text testID="consent-failed" class="text-base text-destructive">
+                {CONSENT_COPY.submitFailed}
+              </Text>
+              <View
+                testID="consent-close"
+                role="button"
+                onPress={closeThisPage}
+                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+              >
+                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
+              </View>
+            </If>
+
+            <If when={consent().phase === "accepted" || consent().phase === "cancelled"}>
+              <Text
+                testID="consent-terminal-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-foreground"
+              >
+                {consent().phase === "accepted"
+                  ? CONSENT_COPY.terminalAllowTitle
+                  : CONSENT_COPY.terminalCancelTitle}
+              </Text>
+              <Text testID="consent-terminal-body" class="text-base text-muted-foreground">
+                {CONSENT_COPY.terminalBody}
+              </Text>
+              <View
+                testID="consent-close"
+                role="button"
+                onPress={closeThisPage}
+                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+              >
+                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
+              </View>
+            </If>
+
+            <If when={consent().phase === "ready"}>
+              <Text
+                testID="consent-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-foreground"
+              >
+                {consentTitle(
+                  consent().phase === "ready" ? (consent() as { appName: string }).appName : "",
+                )}
+              </Text>
+              <Text testID="consent-description" class="text-base text-muted-foreground">
+                {consentDescription(
+                  consent().phase === "ready" ? (consent() as { appName: string }).appName : "",
+                )}
+              </Text>
+
+              <View role="list" class="gap-2">
+                <If when={consentScopes().identity !== null}>
+                  <View role="row">
+                    <Text testID="consent-scope" class="text-base text-foreground">
+                      {consentScopes().identity ?? ""}
+                    </Text>
+                  </View>
+                </If>
+                <If when={consentScopes().offline}>
+                  <View role="row" class="gap-1">
+                    <Text testID="consent-scope" class="text-base text-foreground">
+                      在这台设备上保持登录（30 天）
+                    </Text>
+                    <Text testID="consent-scope-note" class="text-sm text-muted-foreground">
+                      {CONSENT_COPY.offlineNote}
+                    </Text>
+                  </View>
+                </If>
+              </View>
+
+              <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
+                <Text class="text-sm text-muted-foreground">{CONSENT_COPY.redirectLabel}</Text>
+                <Text testID="consent-redirect-uri" class="text-sm font-medium text-foreground">
+                  {consent().phase === "ready"
+                    ? (consent() as { redirectUri: string }).redirectUri
+                    : ""}
                 </Text>
               </View>
-              <View
-                testID="consent-cancel"
-                role="button"
-                accessibilityState={{ disabled: consentBusy() }}
-                onPress={() => {
-                  void submitConsent(false);
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.cancel}</Text>
+
+              <View class="gap-1">
+                <Text testID="consent-account" class="text-sm text-muted-foreground">
+                  {currentAccountLabel(
+                    consent().phase === "ready" ? (consent() as { account: string }).account : "",
+                  )}
+                </Text>
+                <View
+                  testID="consent-switch-account"
+                  role="button"
+                  accessibilityState={{ disabled: consentBusy() }}
+                  onPress={() => {
+                    void switchAccount();
+                  }}
+                  class="self-start py-2"
+                >
+                  <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
+                    {CONSENT_COPY.switchAccount}
+                  </Text>
+                </View>
               </View>
-            </View>
-          </If>
+
+              <If when={consentError() !== null}>
+                <Text testID="consent-error" class="text-base text-destructive">
+                  {consentError() ?? ""}
+                </Text>
+              </If>
+
+              <View class="gap-2">
+                <View
+                  testID="consent-allow"
+                  role="button"
+                  accessibilityState={{ disabled: consentBusy() }}
+                  onPress={() => {
+                    void submitConsent(true);
+                  }}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+                >
+                  <Text class="text-base font-bold text-primary-foreground">
+                    {consentBusy() && consentAction() === "accept"
+                      ? CONSENT_COPY.allowing
+                      : CONSENT_COPY.allow}
+                  </Text>
+                </View>
+                <View
+                  testID="consent-cancel"
+                  role="button"
+                  accessibilityState={{ disabled: consentBusy() }}
+                  onPress={() => {
+                    void submitConsent(false);
+                  }}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+                >
+                  <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.cancel}</Text>
+                </View>
+              </View>
+            </If>
           </View>
         </View>
       </If>

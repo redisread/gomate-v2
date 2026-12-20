@@ -95,7 +95,10 @@ export async function listActivities(params: ActivityListParams): Promise<Paged<
   const { data } = await apiRequest<Paged<ActivityPublic>>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor: typeof data?.next_cursor === "string" && data.next_cursor.length > 0 ? data.next_cursor : null,
+    next_cursor:
+      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
+        ? data.next_cursor
+        : null,
   };
 }
 
@@ -116,7 +119,10 @@ export async function listLocations(params: LocationListParams): Promise<Paged<L
   const { data } = await apiRequest<Paged<LocationPublic>>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor: typeof data?.next_cursor === "string" && data.next_cursor.length > 0 ? data.next_cursor : null,
+    next_cursor:
+      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
+        ? data.next_cursor
+        : null,
   };
 }
 
@@ -235,10 +241,11 @@ export async function getMeWithToken(
   accessToken: string,
 ): Promise<{ id?: string; email?: string | null; nickname?: string | null } | null> {
   try {
-    const { data } = await apiRequest<{ id?: string; email?: string | null; nickname?: string | null }>(
-      "/v1/me",
-      { origin: apiBase, accessToken },
-    );
+    const { data } = await apiRequest<{
+      id?: string;
+      email?: string | null;
+      nickname?: string | null;
+    }>("/v1/me", { origin: apiBase, accessToken });
     return data ?? null;
   } catch {
     return null;
@@ -348,9 +355,7 @@ export interface MyActivitiesParams {
   limit?: number;
 }
 
-export async function listMyActivities(
-  params: MyActivitiesParams,
-): Promise<Paged<ActivityDetail>> {
+export async function listMyActivities(params: MyActivitiesParams): Promise<Paged<ActivityDetail>> {
   const path = withQuery("/v1/me/activities", {
     role: params.role ?? null,
     when: params.when ?? null,
@@ -414,15 +419,17 @@ export async function listConversations(
   const { data } = await apiRequest<Paged<Conversation>>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor: typeof data?.next_cursor === "string" && data.next_cursor.length > 0 ? data.next_cursor : null,
+    next_cursor:
+      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
+        ? data.next_cursor
+        : null,
   };
 }
 
 export async function getConversation(id: string): Promise<Conversation> {
-  const { data } = await apiRequest<Conversation>(
-    `/v1/conversations/${encodeURIComponent(id)}`,
-    { origin: apiOrigin() },
-  );
+  const { data } = await apiRequest<Conversation>(`/v1/conversations/${encodeURIComponent(id)}`, {
+    origin: apiOrigin(),
+  });
   return data;
 }
 
@@ -444,10 +451,14 @@ export async function markConversationRead(
 ): Promise<{ last_read_message_id: string | null; unread_count: number }> {
   const body: Record<string, unknown> = { last_read_message_id: lastReadMessageId };
   if (joinNo !== undefined && joinNo !== null) body.join_no = joinNo;
-  const { data } = await apiRequest<{ last_read_message_id?: string | null; unread_count?: number }>(
-    `/v1/conversations/${encodeURIComponent(id)}/read`,
-    { origin: apiOrigin(), method: "POST", body },
-  );
+  const { data } = await apiRequest<{
+    last_read_message_id?: string | null;
+    unread_count?: number;
+  }>(`/v1/conversations/${encodeURIComponent(id)}/read`, {
+    origin: apiOrigin(),
+    method: "POST",
+    body,
+  });
   return {
     last_read_message_id: data?.last_read_message_id ?? null,
     unread_count: Number(data?.unread_count ?? 0),
@@ -472,7 +483,10 @@ export async function listMessages(
   const { data } = await apiRequest<Paged<Message>>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
-    next_cursor: typeof data?.next_cursor === "string" && data.next_cursor.length > 0 ? data.next_cursor : null,
+    next_cursor:
+      typeof data?.next_cursor === "string" && data.next_cursor.length > 0
+        ? data.next_cursor
+        : null,
   };
 }
 
@@ -501,7 +515,11 @@ export async function sendMessage(
   return { message: data, replayed: status === 200 };
 }
 
-export async function askHost(activityId: string, opKey: string, body: string): Promise<AskHostResult> {
+export async function askHost(
+  activityId: string,
+  opKey: string,
+  body: string,
+): Promise<AskHostResult> {
   const { data } = await apiRequest<AskHostResult>(
     `/v1/activities/${encodeURIComponent(activityId)}/ask-host`,
     { origin: apiOrigin(), method: "POST", body: { op_key: opKey, body } },

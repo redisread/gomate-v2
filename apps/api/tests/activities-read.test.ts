@@ -28,7 +28,12 @@ interface Detail {
   plan_revision: number;
   recruitment_open: boolean;
   created_at: string;
-  primary_location: { id: string; name: string; address: string | null; cover_image: string | null };
+  primary_location: {
+    id: string;
+    name: string;
+    address: string | null;
+    cover_image: string | null;
+  };
   viewer: {
     role: string;
     joined: boolean;
@@ -102,7 +107,12 @@ async function publishOk(
   return (await res.json()) as Detail;
 }
 
-function action(user: BearerUser, activityId: string, name: string, body?: unknown): Promise<Response> {
+function action(
+  user: BearerUser,
+  activityId: string,
+  name: string,
+  body?: unknown,
+): Promise<Response> {
   return api(`/v1/activities/${activityId}/${name}`, jsonRequest(body ?? {}, bearer(user.token)));
 }
 
@@ -126,9 +136,7 @@ describe("GET /v1/activities (public discovery)", () => {
     expect(unknownLocation.status).toBe(404);
     expect(((await unknownLocation.json()) as Problem).code).toBe("not_found");
 
-    const mismatch = await api(
-      `/v1/activities?city_id=nope&location_id=${catalog.locationId}`,
-    );
+    const mismatch = await api(`/v1/activities?city_id=nope&location_id=${catalog.locationId}`);
     expect(mismatch.status).toBe(400);
     expect(((await mismatch.json()) as Problem).code).toBe("validation_failed");
 
@@ -179,7 +187,10 @@ describe("GET /v1/activities (public discovery)", () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("list-public@example.com");
     await testEnv.DB.prepare("UPDATE location SET images = ? WHERE id = ?")
-      .bind(JSON.stringify(["https://cdn.example/cover.webp", "https://cdn.example/2.webp"]), catalog.locationId)
+      .bind(
+        JSON.stringify(["https://cdn.example/cover.webp", "https://cdn.example/2.webp"]),
+        catalog.locationId,
+      )
       .run();
     const activity = await publishOk(host, catalog.locationId, { tag_ids: [catalog.tagId] });
 
@@ -209,7 +220,10 @@ describe("GET /v1/activities (public discovery)", () => {
     const catalog = await seedCatalog();
     const host = await createBearerUser("list-scope-host@example.com");
     const member = await createBearerUser("list-scope-member@example.com");
-    const included = await publishOk(host, catalog.locationId, { starts_at: futureIso(48), ends_at: futureIso(51) });
+    const included = await publishOk(host, catalog.locationId, {
+      starts_at: futureIso(48),
+      ends_at: futureIso(51),
+    });
 
     const full = await publishOk(host, catalog.locationId, {
       capacity: 2,
@@ -292,7 +306,9 @@ describe("GET /v1/activities (public discovery)", () => {
     });
     const tieSorted = [tieA.id, tieB.id].sort();
 
-    const all = (await (await api(`/v1/activities?city_id=${catalog.cityId}`)).json()) as ListResponse<Detail>;
+    const all = (await (
+      await api(`/v1/activities?city_id=${catalog.cityId}`)
+    ).json()) as ListResponse<Detail>;
     expect(all.items.map((a) => a.id)).toEqual([early.id, ...tieSorted, late.id]);
 
     const byType = (await (
@@ -311,7 +327,9 @@ describe("GET /v1/activities (public discovery)", () => {
     expect(tag1.items.map((a) => a.id)).toEqual([early.id, tieB.id, late.id]);
 
     const bothTags = (await (
-      await api(`/v1/activities?city_id=${catalog.cityId}&tag_ids=${catalog.tagId},${catalog.tag2Id}`)
+      await api(
+        `/v1/activities?city_id=${catalog.cityId}&tag_ids=${catalog.tagId},${catalog.tag2Id}`,
+      )
     ).json()) as ListResponse<Detail>;
     expect(bothTags.items.map((a) => a.id)).toEqual([tieB.id, late.id]);
 
@@ -364,7 +382,9 @@ describe("GET /v1/activities/{id}/members", () => {
       [mLeft, "退出"],
       [mRemoved, "移除"],
     ] as const) {
-      await testEnv.DB.prepare("UPDATE users SET nickname = ? WHERE id = ?").bind(nick, user.userId).run();
+      await testEnv.DB.prepare("UPDATE users SET nickname = ? WHERE id = ?")
+        .bind(nick, user.userId)
+        .run();
     }
     for (const user of [mB, mE, mA, mLeft, mRemoved]) {
       const joined = await action(user, activity.id, "join", { plan_revision: 1 });
@@ -388,7 +408,9 @@ describe("GET /v1/activities/{id}/members", () => {
     await setJoined(mB, t0);
     await setJoined(mE, t0);
     await setJoined(mA, t0 + 2000);
-    const tieSorted = [mB, mE].sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
+    const tieSorted = [mB, mE].sort((a, b) =>
+      a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0,
+    );
 
     const expected = [
       {
@@ -424,11 +446,15 @@ describe("GET /v1/activities/{id}/members", () => {
     expect(anon.status).toBe(401);
     expect(((await anon.json()) as Problem).code).toBe("unauthenticated");
 
-    const hostRes = await api(`/v1/activities/${activity.id}/members`, { headers: bearer(host.token) });
+    const hostRes = await api(`/v1/activities/${activity.id}/members`, {
+      headers: bearer(host.token),
+    });
     expect(hostRes.status).toBe(200);
     expect(((await hostRes.json()) as { items: MemberItem[] }).items).toEqual(expected);
 
-    const memberRes = await api(`/v1/activities/${activity.id}/members`, { headers: bearer(mA.token) });
+    const memberRes = await api(`/v1/activities/${activity.id}/members`, {
+      headers: bearer(mA.token),
+    });
     expect(memberRes.status).toBe(200);
     expect(((await memberRes.json()) as { items: MemberItem[] }).items).toEqual(expected);
 
@@ -438,21 +464,31 @@ describe("GET /v1/activities/{id}/members", () => {
       [mLeft, "withdrawn"],
       [mRemoved, "removed"],
     ] as const) {
-      const res = await api(`/v1/activities/${activity.id}/members`, { headers: bearer(user.token) });
+      const res = await api(`/v1/activities/${activity.id}/members`, {
+        headers: bearer(user.token),
+      });
       expect(res.status, label).toBe(404);
       expect(((await res.json()) as Problem).code).toBe("not_found");
     }
 
-    const unknown = await api(`/v1/activities/does-not-exist/members`, { headers: bearer(host.token) });
+    const unknown = await api(`/v1/activities/does-not-exist/members`, {
+      headers: bearer(host.token),
+    });
     expect(unknown.status).toBe(404);
 
     // Terminal state keeps read access for the host and retained effective members.
     expect((await action(host, activity.id, "cancel")).status).toBe(200);
-    const hostTerminal = await api(`/v1/activities/${activity.id}/members`, { headers: bearer(host.token) });
+    const hostTerminal = await api(`/v1/activities/${activity.id}/members`, {
+      headers: bearer(host.token),
+    });
     expect(hostTerminal.status).toBe(200);
-    const memberTerminal = await api(`/v1/activities/${activity.id}/members`, { headers: bearer(mA.token) });
+    const memberTerminal = await api(`/v1/activities/${activity.id}/members`, {
+      headers: bearer(mA.token),
+    });
     expect(memberTerminal.status).toBe(200);
-    const formerTerminal = await api(`/v1/activities/${activity.id}/members`, { headers: bearer(mLeft.token) });
+    const formerTerminal = await api(`/v1/activities/${activity.id}/members`, {
+      headers: bearer(mLeft.token),
+    });
     expect(formerTerminal.status).toBe(404);
   });
 });
@@ -467,21 +503,39 @@ describe("GET /v1/me/activities", () => {
     const at = (offsetHours: number) => new Date(base + offsetHours * 3600_000).toISOString();
 
     // Host's own activities: pending/confirmed upcoming + cancelled past.
-    const hPending = await publishOk(host, catalog.locationId, { starts_at: at(10), ends_at: at(11) });
-    const hCancelled = await publishOk(host, catalog.locationId, { starts_at: at(20), ends_at: at(21) });
+    const hPending = await publishOk(host, catalog.locationId, {
+      starts_at: at(10),
+      ends_at: at(11),
+    });
+    const hCancelled = await publishOk(host, catalog.locationId, {
+      starts_at: at(20),
+      ends_at: at(21),
+    });
     expect((await action(host, hCancelled.id, "cancel")).status).toBe(200);
-    const hConfirmed = await publishOk(host, catalog.locationId, { starts_at: at(30), ends_at: at(31) });
+    const hConfirmed = await publishOk(host, catalog.locationId, {
+      starts_at: at(30),
+      ends_at: at(31),
+    });
     expect((await action(host, hConfirmed.id, "confirm", { plan_revision: 1 })).status).toBe(200);
 
     // Member's joined activities.
-    const mPending = await publishOk(other, catalog.locationId, { starts_at: at(40), ends_at: at(41) });
+    const mPending = await publishOk(other, catalog.locationId, {
+      starts_at: at(40),
+      ends_at: at(41),
+    });
     expect((await action(member, mPending.id, "join", { plan_revision: 1 })).status).toBe(201);
 
-    const mLeft = await publishOk(other, catalog.locationId, { starts_at: at(50), ends_at: at(51) });
+    const mLeft = await publishOk(other, catalog.locationId, {
+      starts_at: at(50),
+      ends_at: at(51),
+    });
     expect((await action(member, mLeft.id, "join", { plan_revision: 1 })).status).toBe(201);
     expect((await action(member, mLeft.id, "leave")).status).toBe(200);
 
-    const mRemoved = await publishOk(other, catalog.locationId, { starts_at: at(60), ends_at: at(61) });
+    const mRemoved = await publishOk(other, catalog.locationId, {
+      starts_at: at(60),
+      ends_at: at(61),
+    });
     expect((await action(member, mRemoved.id, "join", { plan_revision: 1 })).status).toBe(201);
     expect(
       (
@@ -492,22 +546,37 @@ describe("GET /v1/me/activities", () => {
       ).status,
     ).toBe(200);
 
-    const mEnded = await publishOk(other, catalog.locationId, { starts_at: at(70), ends_at: at(71) });
+    const mEnded = await publishOk(other, catalog.locationId, {
+      starts_at: at(70),
+      ends_at: at(71),
+    });
     expect((await action(member, mEnded.id, "join", { plan_revision: 1 })).status).toBe(201);
     expect((await action(other, mEnded.id, "confirm", { plan_revision: 1 })).status).toBe(200);
 
-    const mCancelled = await publishOk(other, catalog.locationId, { starts_at: at(80), ends_at: at(81) });
+    const mCancelled = await publishOk(other, catalog.locationId, {
+      starts_at: at(80),
+      ends_at: at(81),
+    });
     expect((await action(member, mCancelled.id, "join", { plan_revision: 1 })).status).toBe(201);
     expect((await action(other, mCancelled.id, "cancel")).status).toBe(200);
 
-    const mUnformed = await publishOk(other, catalog.locationId, { starts_at: at(90), ends_at: at(91) });
+    const mUnformed = await publishOk(other, catalog.locationId, {
+      starts_at: at(90),
+      ends_at: at(91),
+    });
     expect((await action(member, mUnformed.id, "join", { plan_revision: 1 })).status).toBe(201);
 
-    const mInProgress = await publishOk(other, catalog.locationId, { starts_at: at(110), ends_at: at(111) });
+    const mInProgress = await publishOk(other, catalog.locationId, {
+      starts_at: at(110),
+      ends_at: at(111),
+    });
     expect((await action(member, mInProgress.id, "join", { plan_revision: 1 })).status).toBe(201);
     expect((await action(other, mInProgress.id, "confirm", { plan_revision: 1 })).status).toBe(200);
 
-    const mHosted = await publishOk(member, catalog.locationId, { starts_at: at(100), ends_at: at(101) });
+    const mHosted = await publishOk(member, catalog.locationId, {
+      starts_at: at(100),
+      ends_at: at(101),
+    });
 
     const now = Date.now();
     const pastStart = now - 3600_000;

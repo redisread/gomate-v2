@@ -49,7 +49,10 @@ describe("OpenAPI snapshot static auth entries", () => {
 
   it("uses Problem Details for account routes and RFC 6749 errors for token/revoke", () => {
     const doc = JSON.parse(buildOpenApiDocument()) as OpenApiDoc;
-    const signIn429 = doc.paths["/v1/auth/sign-in/email"]?.post?.responses as Record<string, unknown>;
+    const signIn429 = doc.paths["/v1/auth/sign-in/email"]?.post?.responses as Record<
+      string,
+      unknown
+    >;
     expect(JSON.stringify(signIn429["429"])).toContain("application/problem+json");
     expect(JSON.stringify(signIn429["429"])).toContain("Retry-After");
 

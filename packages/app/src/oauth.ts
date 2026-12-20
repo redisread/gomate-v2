@@ -43,7 +43,10 @@ export function extractOAuthQuery(
   const raw = rawSearch.startsWith("?") ? rawSearch.slice(1) : rawSearch;
   if (raw.length === 0) return null;
   if (pathname === "/consent" || pathname === "/consent/") return raw;
-  if (searchParams.has("client_id") && (searchParams.has("sig") || searchParams.has("response_type"))) {
+  if (
+    searchParams.has("client_id") &&
+    (searchParams.has("sig") || searchParams.has("response_type"))
+  ) {
     return raw;
   }
   return null;
@@ -133,7 +136,10 @@ export function scopeCopy(scopes: readonly string[]): ScopeCopy {
 export type ConsentFailure = "expired" | "abnormal" | "unauthenticated" | "generic";
 
 /** Maps a consent/load error to the page state of design §5/§9. */
-export function classifyConsentError(code: string | null | undefined, status: number | null): ConsentFailure {
+export function classifyConsentError(
+  code: string | null | undefined,
+  status: number | null,
+): ConsentFailure {
   const normalized = (code ?? "").toLowerCase();
   if (
     normalized === "invalid_signature" ||

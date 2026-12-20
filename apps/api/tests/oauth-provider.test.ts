@@ -94,7 +94,11 @@ async function authorizeAndExchange(email: string): Promise<{
     },
     body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
   });
-  const consentBody = (await consentRes.json()) as { redirect?: boolean; url?: string; error?: string };
+  const consentBody = (await consentRes.json()) as {
+    redirect?: boolean;
+    url?: string;
+    error?: string;
+  };
   console.log("CONSENT", consentRes.status, JSON.stringify(consentBody));
   expect(consentRes.status).toBe(200);
   expect(consentBody.redirect).toBe(true);
@@ -156,7 +160,9 @@ describe("OAuth 2.1 provider (opaque tokens, PKCE S256)", () => {
     expect(await me.json()).toMatchObject({ user_id: user.userId, email: "oauth@example.com" });
 
     const before = await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM oauth_access_token").first();
-    const beforeR = await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM oauth_refresh_token").first();
+    const beforeR = await testEnv.DB.prepare(
+      "SELECT COUNT(*) AS n FROM oauth_refresh_token",
+    ).first();
     console.log("BEFORE_REFRESH", JSON.stringify(before), JSON.stringify(beforeR));
     // Refresh rotates: a new access + refresh pair is issued immediately.
     const refreshed = await web(
@@ -226,7 +232,9 @@ describe("OAuth 2.1 provider (opaque tokens, PKCE S256)", () => {
       .run();
 
     // Session ended -> token no longer usable.
-    const row = await testEnv.DB.prepare("SELECT session_id FROM oauth_access_token WHERE token = ?")
+    const row = await testEnv.DB.prepare(
+      "SELECT session_id FROM oauth_access_token WHERE token = ?",
+    )
       .bind(hash)
       .first<{ session_id: string }>();
     await testEnv.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?")
@@ -238,9 +246,13 @@ describe("OAuth 2.1 provider (opaque tokens, PKCE S256)", () => {
       .run();
 
     // Client disabled.
-    await testEnv.DB.prepare("UPDATE oauth_client SET disabled = 1 WHERE client_id = ?").bind(CLIENT_ID).run();
+    await testEnv.DB.prepare("UPDATE oauth_client SET disabled = 1 WHERE client_id = ?")
+      .bind(CLIENT_ID)
+      .run();
     expect((await me()).status).toBe(401);
-    await testEnv.DB.prepare("UPDATE oauth_client SET disabled = 0 WHERE client_id = ?").bind(CLIENT_ID).run();
+    await testEnv.DB.prepare("UPDATE oauth_client SET disabled = 0 WHERE client_id = ?")
+      .bind(CLIENT_ID)
+      .run();
 
     expect((await me()).status).toBe(200);
   });
@@ -267,7 +279,11 @@ describe("OAuth 2.1 provider (opaque tokens, PKCE S256)", () => {
     const consentUrl = new URL(authorizeRes.headers.get("location") ?? "", APP_ORIGIN);
     const consentRes = await web("/v1/auth/oauth2/consent", {
       method: "POST",
-      headers: { "content-type": "application/json", origin: APP_ORIGIN, cookie: cookieHeader(jar) },
+      headers: {
+        "content-type": "application/json",
+        origin: APP_ORIGIN,
+        cookie: cookieHeader(jar),
+      },
       body: JSON.stringify({ accept: true, oauth_query: consentUrl.search.slice(1) }),
     });
     const { url } = (await consentRes.json()) as { url: string };

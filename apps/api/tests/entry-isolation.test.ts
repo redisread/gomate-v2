@@ -61,7 +61,9 @@ describe("public API entry", () => {
       const body = (await res.json()) as { code: string };
       expect(body.code).toBe("not_found");
     }
-    const count = await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
+    const count = await testEnv.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{
+      n: number;
+    }>();
     expect(count?.n).toBe(0);
   });
 
@@ -85,20 +87,30 @@ describe("public API entry", () => {
     const user = await createBearerUser("bearer@example.com", "Bearer User");
     const ok = await api("/v1/me", { headers: bearer(user.token) });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ user_id: user.userId, name: "Bearer User", status: "active" });
+    expect(await ok.json()).toMatchObject({
+      user_id: user.userId,
+      name: "Bearer User",
+      status: "active",
+    });
   });
 });
 
 describe("web service-binding entry", () => {
   it("rejects cookie-dependent writes without the app Origin", async () => {
-    const missing = await web("/v1/auth/sign-up/email", jsonRequest({ email: "a@example.com", password: "password123", name: "A" }));
+    const missing = await web(
+      "/v1/auth/sign-up/email",
+      jsonRequest({ email: "a@example.com", password: "password123", name: "A" }),
+    );
     expect(missing.status).toBe(403);
     const body = (await missing.json()) as { code: string };
     expect(body.code).toBe("origin_not_allowed");
 
     const wrong = await web(
       "/v1/auth/sign-up/email",
-      jsonRequest({ email: "a@example.com", password: "password123", name: "A" }, { origin: "https://evil.example" }),
+      jsonRequest(
+        { email: "a@example.com", password: "password123", name: "A" },
+        { origin: "https://evil.example" },
+      ),
     );
     expect(wrong.status).toBe(403);
     expect(((await wrong.json()) as { code: string }).code).toBe("origin_not_allowed");
@@ -114,7 +126,11 @@ describe("web service-binding entry", () => {
     const res = await web("/v1/auth/oauth2/token", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "authorization_code", code: "x", client_id: "nope" }).toString(),
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: "x",
+        client_id: "nope",
+      }).toString(),
     });
     expect(res.status).not.toBe(403);
     expect(res.status).toBeGreaterThanOrEqual(400);
@@ -127,11 +143,16 @@ describe("web service-binding entry", () => {
   it("sets a host-only HttpOnly Secure SameSite=Lax session cookie on sign-up", async () => {
     const res = await web(
       "/v1/auth/sign-up/email",
-      jsonRequest({ email: "cookie@example.com", password: "password123", name: "Cookie" }, { origin: APP_ORIGIN }),
+      jsonRequest(
+        { email: "cookie@example.com", password: "password123", name: "Cookie" },
+        { origin: APP_ORIGIN },
+      ),
     );
     expect(res.status).toBe(200);
     const setCookies = res.headers.getSetCookie();
-    const sessionCookie = setCookies.find((line) => /(?:^|;)__Secure-better-auth\.session_token=/.test(`;${line}`));
+    const sessionCookie = setCookies.find((line) =>
+      /(?:^|;)__Secure-better-auth\.session_token=/.test(`;${line}`),
+    );
     expect(sessionCookie).toBeDefined();
     expect(sessionCookie).toMatch(/HttpOnly/i);
     expect(sessionCookie).toMatch(/Secure/i);
@@ -143,7 +164,11 @@ describe("web service-binding entry", () => {
     mergeCookies(jar, res);
     const me = await web("/v1/me", { headers: { cookie: cookieHeader(jar) } });
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({ email: "cookie@example.com", role: "user", status: "active" });
+    expect(await me.json()).toMatchObject({
+      email: "cookie@example.com",
+      role: "user",
+      status: "active",
+    });
   });
 
   it("does not accept a bearer token on the web entry", async () => {
@@ -164,7 +189,9 @@ describe("web service-binding entry", () => {
     expect(meta.token_endpoint).toBe(`${APP_ORIGIN}/v1/auth/oauth2/token`);
     expect(meta.revocation_endpoint).toBe(`${APP_ORIGIN}/v1/auth/oauth2/revoke`);
     expect(meta.code_challenge_methods_supported).toContain("S256");
-    expect(meta.scopes_supported).toEqual(expect.arrayContaining(["profile", "email", "offline_access"]));
+    expect(meta.scopes_supported).toEqual(
+      expect.arrayContaining(["profile", "email", "offline_access"]),
+    );
     expect(meta.response_types_supported).toContain("code");
     // No openid -> opaque tokens: no id_token signing advertised.
     expect(meta.id_token_signing_alg_values_supported).toBeUndefined();

@@ -133,7 +133,11 @@ function shell(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function launch(start: string, network: Net, options: { width?: number; height?: number } = {}) {
+async function launch(
+  start: string,
+  network: Net,
+  options: { width?: number; height?: number } = {},
+) {
   return open("./oauth-test-entry.tsx", {
     platform: "web",
     width: options.width ?? 390,
@@ -440,8 +444,12 @@ test("edit refreshes on plan_changed and reports locked and capacity errors", as
         revision = 2;
         return problem(409, "plan_changed", { current_plan_revision: 2 });
       }
-      if (body.plan_revision !== 2) return problem(409, "plan_changed", { current_plan_revision: 2 });
-      return { status: 200, body: detail({ ...base, title: body.title ?? base.title, plan_revision: 3 }) };
+      if (body.plan_revision !== 2)
+        return problem(409, "plan_changed", { current_plan_revision: 2 });
+      return {
+        status: 200,
+        body: detail({ ...base, title: body.title ?? base.title, plan_revision: 3 }),
+      };
     },
   });
   const app = await launch("/activities/act-1/edit", network);
@@ -574,7 +582,10 @@ test("my trips filters by when and role, paginates with a cursor, and keeps canc
         return { status: 200, body: { items: [pastItem], next_cursor: null } };
       }
       if (role === "hosted") {
-        return { status: 200, body: { items: [hostedPending, hostedCancelled], next_cursor: null } };
+        return {
+          status: 200,
+          body: { items: [hostedPending, hostedCancelled], next_cursor: null },
+        };
       }
       if (role === "joined") {
         return { status: 200, body: { items: [joinedConfirmed], next_cursor: null } };
@@ -729,9 +740,7 @@ test("me shows the profile, validates and saves changes, and signs out with conf
   await app.press("id:profile-save");
   await app.waitFor("id:profile-notice");
   expect(app.texts()).toContain("资料已保存");
-  expect(patchBodies).toEqual([
-    { nickname: "林默", bio: "喜欢城市漫步", gender: "female" },
-  ]);
+  expect(patchBodies).toEqual([{ nickname: "林默", bio: "喜欢城市漫步", gender: "female" }]);
   expect(app.accessibility("id:profile-gender-female")?.selected).toBe(true);
 
   // Blank bio and no gender are sent as null.

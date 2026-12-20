@@ -7,9 +7,7 @@ export const ErrorResponseSchema = z
     status: z.number().int(),
     code: z.string(),
     request_id: z.string(),
-    errors: z
-      .array(z.object({ path: z.string(), code: z.string() }))
-      .optional(),
+    errors: z.array(z.object({ path: z.string(), code: z.string() })).optional(),
   })
   .passthrough()
   .openapi("Problem");
@@ -48,9 +46,7 @@ export const LocationPublicSchema = z
     name: z.string(),
     description: z.string(),
     address: z.string().nullable(),
-    suitable_activity_types: z.array(
-      z.enum(["travel", "citywalk", "hiking", "food_and_drink"]),
-    ),
+    suitable_activity_types: z.array(z.enum(["travel", "citywalk", "hiking", "food_and_drink"])),
     images: z.array(z.string()),
     open_activity_count: z.number().int(),
   })
@@ -111,9 +107,7 @@ export const ActivityViewerSchema = z
   .object({
     role: z.enum(["host", "member", "none", "former_member"]),
     joined: z.boolean(),
-    membership: z
-      .object({ joined_at: z.string(), join_no: z.number().int() })
-      .nullable(),
+    membership: z.object({ joined_at: z.string(), join_no: z.number().int() }).nullable(),
     conversation_id: z.string().nullable(),
     left_reason: z.enum(["withdrawn", "removed"]).nullable(),
     can_join: z.boolean(),
@@ -178,9 +172,7 @@ export const PatchActivityBodySchema = z
   })
   .strict();
 
-export const PlanRevisionBodySchema = z
-  .object({ plan_revision: z.number().int().min(1) })
-  .strict();
+export const PlanRevisionBodySchema = z.object({ plan_revision: z.number().int().min(1) }).strict();
 
 export const EmptyBodySchema = z.object({}).strict();
 
@@ -326,9 +318,7 @@ export const ConversationMessagesQuerySchema = z.object({
   after: z.string().regex(/^\d+$/u).optional(),
 });
 
-export const UpdateAnnouncementBodySchema = z
-  .object({ body: z.string().nullable() })
-  .strict();
+export const UpdateAnnouncementBodySchema = z.object({ body: z.string().nullable() }).strict();
 
 export const MarkReadBodySchema = z
   .object({

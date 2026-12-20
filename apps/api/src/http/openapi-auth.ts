@@ -151,7 +151,11 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
       description: "End the current session and clear the Web session cookie.",
       responses: {
         200: jsonResponse(
-          { type: "object", properties: { success: { type: "boolean" } }, additionalProperties: true },
+          {
+            type: "object",
+            properties: { success: { type: "boolean" } },
+            additionalProperties: true,
+          },
           "Signed out",
         ),
       },
@@ -195,7 +199,11 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
       }),
       responses: {
         200: jsonResponse(
-          { type: "object", properties: { status: { type: "boolean" } }, additionalProperties: true },
+          {
+            type: "object",
+            properties: { status: { type: "boolean" } },
+            additionalProperties: true,
+          },
           "Verification email request accepted",
         ),
         400: problemResponse("Validation failed"),
@@ -213,7 +221,11 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
       ],
       responses: {
         200: jsonResponse(
-          { type: "object", properties: { status: { type: "boolean" } }, additionalProperties: true },
+          {
+            type: "object",
+            properties: { status: { type: "boolean" } },
+            additionalProperties: true,
+          },
           "Email verified",
         ),
         302: { description: "Redirected to `callbackURL` after verification" },
@@ -236,7 +248,11 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
       }),
       responses: {
         200: jsonResponse(
-          { type: "object", properties: { status: { type: "boolean" } }, additionalProperties: true },
+          {
+            type: "object",
+            properties: { status: { type: "boolean" } },
+            additionalProperties: true,
+          },
           "Password reset request accepted",
         ),
         400: problemResponse("Validation failed"),
@@ -258,7 +274,11 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
       }),
       responses: {
         200: jsonResponse(
-          { type: "object", properties: { status: { type: "boolean" } }, additionalProperties: true },
+          {
+            type: "object",
+            properties: { status: { type: "boolean" } },
+            additionalProperties: true,
+          },
           "Password updated",
         ),
         400: problemResponse("Validation failed or invalid token"),
@@ -274,7 +294,12 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
       description:
         "Browser authorization endpoint (system browser). Redirects to Web `/login` or `/consent`, or back to `redirect_uri` with `code` and `state`. Unknown client or mismatched `redirect_uri` redirects to `/v1/auth/error?error=invalid_client|invalid_redirect`.",
       parameters: [
-        { name: "response_type", in: "query", required: true, schema: { type: "string", enum: ["code"] } },
+        {
+          name: "response_type",
+          in: "query",
+          required: true,
+          schema: { type: "string", enum: ["code"] },
+        },
         { name: "client_id", in: "query", required: true, schema: { type: "string" } },
         { name: "redirect_uri", in: "query", required: true, schema: { type: "string" } },
         { name: "scope", in: "query", required: false, schema: { type: "string" } },
@@ -289,7 +314,9 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
         { name: "resource", in: "query", required: false, schema: { type: "string" } },
       ],
       responses: {
-        302: { description: "Redirect to login/consent, auth error page, or redirect_uri with code" },
+        302: {
+          description: "Redirect to login/consent, auth error page, or redirect_uri with code",
+        },
       },
     },
   },
@@ -413,7 +440,8 @@ export const STATIC_AUTH_PATHS: Record<string, Record<string, unknown>> = {
   },
   "/.well-known/oauth-authorization-server/v1/auth": {
     get: {
-      description: "OAuth 2.1 authorization server metadata (RFC 8414 path-insertion form), Web entry.",
+      description:
+        "OAuth 2.1 authorization server metadata (RFC 8414 path-insertion form), Web entry.",
       responses: {
         200: jsonResponse(
           { type: "object", additionalProperties: true },

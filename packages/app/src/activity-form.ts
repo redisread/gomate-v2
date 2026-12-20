@@ -181,7 +181,10 @@ export function changedFieldLabels(original: ActivityDetail, value: ValidDraft):
   if (value.title !== original.title) labels.push("活动标题");
   if (value.description !== original.description) labels.push("路线与说明");
   if (value.type !== original.type) labels.push("主要玩法");
-  if (JSON.stringify(sortedIds(value.tag_ids)) !== JSON.stringify(sortedIds(original.tags.map((tag) => tag.id)))) {
+  if (
+    JSON.stringify(sortedIds(value.tag_ids)) !==
+    JSON.stringify(sortedIds(original.tags.map((tag) => tag.id)))
+  ) {
     labels.push("标签");
   }
   if (value.capacity !== original.capacity) labels.push("总容量");
@@ -197,7 +200,10 @@ export function changedFieldLabels(original: ActivityDetail, value: ValidDraft):
 }
 
 /** Only changed fields travel in the PATCH body; `plan_revision` is always sent. */
-export function buildActivityPatch(original: ActivityDetail, value: ValidDraft): PatchActivityInput {
+export function buildActivityPatch(
+  original: ActivityDetail,
+  value: ValidDraft,
+): PatchActivityInput {
   const patch: PatchActivityInput = { plan_revision: original.plan_revision };
   if (value.title !== original.title) patch.title = value.title;
   if (value.description !== original.description) patch.description = value.description;
