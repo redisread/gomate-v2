@@ -13,10 +13,13 @@ function signedWith(overrides: Record<string, string>): string {
 
 type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
 
-async function launch(start: string, network: Net) {
+async function launch(start: string, network: Net, hostHandlers?: Record<string, unknown>) {
   return open("./oauth-test-entry.tsx", {
     platform: "web",
-    host: { params: { api_base: ORIGIN, start } },
+    host: {
+      params: { api_base: ORIGIN, start },
+      ...(hostHandlers ? { handlers: hostHandlers } : {}),
+    },
     network,
   });
 }
@@ -58,6 +61,7 @@ test("consent shows app name, scopes, callback and account, then allows back to 
         };
       },
     }),
+    { "navigate.top": { navigated: true } },
   );
 
   await app.waitFor("id:consent-title");
@@ -78,6 +82,8 @@ test("consent shows app name, scopes, callback and account, then allows back to 
   await app.waitUntil(() => app.openedUrls().length === 1);
   expect(consentBody).toEqual({ accept: true, oauth_query: SIGNED });
   expect(app.openedUrls()).toEqual([`gomate-auth://auth/callback?code=code-1&state=${STATE}`]);
+  // A successful new tab keeps the desktop flow: no top-level navigation.
+  expect(app.host.calls()).toEqual([]);
 
   // This tab enters the terminal state: no actions, no account switch, no more requests.
   await app.waitFor("id:consent-terminal-title");
@@ -150,7 +156,35 @@ test("consent cancel returns access_denied to the app without confirmation", asy
   expect(app.requests().length).toBe(requestsAfterCancel);
 });
 
-test("a blocked popup keeps the ready page with the submit-failed copy so it can be retried", async () => {
+test("a blocked popup falls back to top-level navigation and still completes consent", async () => {
+  let calls = 0;
+  const callback = `gomate-auth://auth/callback?code=code-1&state=${STATE}`;
+  const app = await launch(
+    `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
+    network({
+      "POST */v1/auth/oauth2/consent": () => {
+        calls += 1;
+        return { status: 200, body: { redirect: true, url: callback } };
+      },
+    }),
+    { "navigate.top": { navigated: true } },
+  );
+  await app.waitFor("id:consent-allow");
+  await app.failOpenUrls("gomate-auth://*");
+  await app.press("id:consent-allow");
+  await app.waitFor("id:consent-terminal-title");
+  expect(app.texts()).toContain("正在回到 GoMate…");
+  expect(app.texts()).toContain("已交给 GoMate，可以关闭这个标签页了。");
+  expect(app.shows("id:consent-allow")).toBe(false);
+  expect(app.shows("id:consent-cancel")).toBe(false);
+  expect(app.shows("id:consent-switch-account")).toBe(false);
+  // The popup was blocked, but the callback URL reached the top-level host.
+  expect(app.openedUrls()).toEqual([callback]);
+  expect(app.host.calls()).toEqual([{ name: "navigate.top", data: { url: callback } }]);
+  expect(calls).toBe(1);
+});
+
+test("a failed top-level fallback keeps the ready page with the submit-failed copy", async () => {
   let calls = 0;
   const app = await launch(
     `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
@@ -163,6 +197,11 @@ test("a blocked popup keeps the ready page with the submit-failed copy so it can
         };
       },
     }),
+    {
+      "navigate.top": () => {
+        throw new Error("navigation blocked");
+      },
+    },
   );
   await app.waitFor("id:consent-allow");
   await app.failOpenUrls("gomate-auth://*");
@@ -174,7 +213,53 @@ test("a blocked popup keeps the ready page with the submit-failed copy so it can
   expect(app.shows("id:consent-switch-account")).toBe(true);
   expect(app.texts()).toContain("允许并回到 GoMate");
   expect(app.shows("id:consent-terminal-title")).toBe(false);
+  expect(app.host.calls()).toEqual([
+    {
+      name: "navigate.top",
+      data: { url: `gomate-auth://auth/callback?code=code-1&state=${STATE}` },
+    },
+  ]);
   expect(calls).toBe(1);
+});
+
+test("invalid consent redirect or state never hands a callback to the system", async () => {
+  const valid = `gomate-auth://auth/callback?code=code-1&state=${STATE}`;
+  const cases: Array<{ label: string; body: unknown }> = [
+    { label: "redirect false", body: { redirect: false, url: valid } },
+    { label: "missing redirect", body: { url: valid } },
+    { label: "foreign callback", body: { redirect: true, url: "https://evil.example/cb?code=1" } },
+    {
+      label: "missing code",
+      body: { redirect: true, url: `gomate-auth://auth/callback?state=${STATE}` },
+    },
+    {
+      label: "state mismatch",
+      body: { redirect: true, url: "gomate-auth://auth/callback?code=code-1&state=st-2" },
+    },
+  ];
+  for (const { label, body } of cases) {
+    let calls = 0;
+    const app = await launch(
+      `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
+      network({
+        "POST */v1/auth/oauth2/consent": () => {
+          calls += 1;
+          return { status: 200, body };
+        },
+      }),
+      { "navigate.top": { navigated: true } },
+    );
+    await app.waitFor("id:consent-allow");
+    await app.press("id:consent-allow");
+    await app.waitFor("id:consent-error");
+    if (app.texts().indexOf("操作未成功，请稍后重试") === -1) {
+      throw new Error(`${label}: expected the submit-failed copy`);
+    }
+    expect(app.openedUrls()).toEqual([]);
+    expect(app.host.calls()).toEqual([]);
+    expect(app.shows("id:consent-terminal-title")).toBe(false);
+    expect(calls).toBe(1);
+  }
 });
 
 test("an unknown or disabled client (404) is blocked as abnormal with no consent actions", async () => {
