@@ -502,6 +502,24 @@ test("draw result survives a place detail visit and activity rows open public de
   expect(app.shows("id:guest-home")).toBe(false);
 });
 
+test("guest cards open detail and the back link returns to the guest home", async () => {
+  const app = await launch("/", baseNetwork());
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-activity-act-1");
+  await app.press("id:guest-activity-act-1");
+  await app.waitFor("id:activity-title");
+  expect(app.shows("id:activity-back")).toBe(true);
+  await app.press("id:activity-back");
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-place-loc-1");
+  await app.press("id:guest-place-loc-1");
+  await app.waitFor("id:place-name");
+  expect(app.shows("id:place-back")).toBe(true);
+  await app.press("id:place-back");
+  await app.waitFor("id:guest-home");
+  expect(app.shows("id:place-name")).toBe(false);
+});
+
 test("city switch reloads lists, clears the draw and expansion, and keeps the recent record", async () => {
   const app = await launch("/", baseNetwork());
   await app.waitFor("id:guest-home");

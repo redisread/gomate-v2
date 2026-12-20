@@ -343,6 +343,7 @@ test("D01W wide discover: sidebar + split panes, guide while unselected, selecti
 
   await app.press("id:activity-card-act-1");
   await app.waitFor("id:activity-title");
+  expect(app.shows("id:activity-back")).toBe(false);
   expect(app.texts()).toContain("南头古城巷弄散步");
   expect(app.texts()).toContain("活动详情 / 城市漫步");
   expect(app.texts()).toContain("待确认");
@@ -478,6 +479,7 @@ test("P01W wide places: list + detail pane and guide while unselected", async ()
       status: 200,
       body: { items: [activity()], next_cursor: null },
     },
+    "GET */v1/activities/act-1": { status: 200, body: detail({ id: "act-1", viewer: null }) },
   });
   const app = await launch("/places", network, { width: 1280, height: 900 });
   await app.waitFor("id:places-split");
@@ -487,8 +489,83 @@ test("P01W wide places: list + detail pane and guide while unselected", async ()
   await app.press("id:location-card-loc-1");
   await app.waitFor("id:place-name");
   expect(app.shows("id:places-guide")).toBe(false);
+  expect(app.shows("id:place-back")).toBe(false);
   expect(app.texts()).toContain("这里的活动");
   await app.waitFor("id:activity-card-act-1");
+
+  // Standalone activity from the detail pane shows back and restores the split.
+  await app.press("id:activity-card-act-1");
+  await app.waitFor("id:activity-title");
+  expect(app.shows("id:activity-back")).toBe(true);
+  await app.press("id:activity-back");
+  await app.waitFor("id:places-split");
+  await app.waitFor("id:place-name");
+  expect(app.shows("id:activity-title")).toBe(false);
+  expect(app.shows("id:places-guide")).toBe(false);
+  expect(app.accessibility("id:location-card-loc-1")?.selected).toBe(true);
+});
+
+test("mobile back: discover keeps filters, places chain walks back, deep links fall back", async () => {
+  const a1 = activity({ id: "act-1", tags: [TAG_1] });
+  const loc1 = location({ id: "loc-1", open_activity_count: 1 });
+  const network = signedIn({
+    "GET */v1/activities?*": (request: Req) => {
+      const query = new URL(request.url).searchParams;
+      if (query.get("location_id") === "loc-1") {
+        return { status: 200, body: { items: [a1], next_cursor: null } };
+      }
+      return { status: 200, body: { items: [a1], next_cursor: null } };
+    },
+    "GET */v1/activities/act-1": { status: 200, body: detail({ id: "act-1", viewer: null }) },
+    "GET */v1/locations?*": { status: 200, body: { items: [loc1], next_cursor: null } },
+    "GET */v1/locations/loc-1": { status: 200, body: loc1 },
+  });
+
+  // Discover with a filter → activity detail → back keeps the filter.
+  const discover = await launch("/", network);
+  await discover.waitFor("id:activity-card-act-1");
+  expect(discover.shows("id:activity-back")).toBe(false);
+  expect(discover.shows("id:place-back")).toBe(false);
+  await discover.press("id:filter-type-citywalk");
+  await discover.waitUntil(
+    () => discover.accessibility("id:filter-type-citywalk")?.selected === true,
+  );
+  await discover.press("id:activity-card-act-1");
+  await discover.waitFor("id:activity-title");
+  expect(discover.shows("id:activity-back")).toBe(true);
+  expect(discover.texts()).toContain("‹ 返回");
+  await discover.press("id:activity-back");
+  await discover.waitFor("id:discover-scroll");
+  await discover.waitFor("id:activity-card-act-1");
+  expect(discover.shows("id:activity-title")).toBe(false);
+  expect(discover.accessibility("id:filter-type-citywalk")?.selected).toBe(true);
+
+  // Places list → place → activity → place → places list.
+  const places = await launch("/places", network);
+  await places.waitFor("id:location-card-loc-1");
+  expect(places.shows("id:place-back")).toBe(false);
+  await places.press("id:location-card-loc-1");
+  await places.waitFor("id:place-name");
+  expect(places.shows("id:place-back")).toBe(true);
+  await places.waitFor("id:activity-card-act-1");
+  await places.press("id:activity-card-act-1");
+  await places.waitFor("id:activity-title");
+  await places.press("id:activity-back");
+  await places.waitFor("id:place-name");
+  expect(places.shows("id:activity-title")).toBe(false);
+  await places.press("id:place-back");
+  await places.waitFor("id:location-card-loc-1");
+  expect(places.shows("id:place-name")).toBe(false);
+
+  // Deep links have no back entry and fall back to the tab roots.
+  const deepActivity = await launch("/activities/act-1", network);
+  await deepActivity.waitFor("id:activity-title");
+  await deepActivity.press("id:activity-back");
+  await deepActivity.waitFor("id:discover-scroll");
+  const deepPlace = await launch("/places/loc-1", network);
+  await deepPlace.waitFor("id:place-name");
+  await deepPlace.press("id:place-back");
+  await deepPlace.waitFor("id:location-card-loc-1");
 });
 
 test("A02 member view: join carries plan_revision, leave confirms first, and the group entry reaches messages", async () => {

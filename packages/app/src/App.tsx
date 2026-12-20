@@ -364,6 +364,27 @@ function isIdentityRoute(route: Route): boolean {
   );
 }
 
+/** Maximum entries kept in the in-app back stack. */
+const BACK_STACK_LIMIT = 30;
+
+/** One place the user can return to with the in-app back link. */
+type BackEntry = {
+  route: Route;
+  activityId: string | null;
+  placeId: string | null;
+};
+
+/** Tab roots: entering one starts a fresh back stack. */
+function isTopLevelRoute(route: Route): boolean {
+  return (
+    route.name === "discover" ||
+    route.name === "places" ||
+    route.name === "trips" ||
+    route.name === "messages" ||
+    route.name === "me"
+  );
+}
+
 function isEmailAlreadyVerifiedError(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
   if (error.code === "EMAIL_ALREADY_VERIFIED") return true;
@@ -395,6 +416,9 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   const nativeIdentityStart = runtime !== null && isIdentityRoute(initial);
   const start = nativeIdentityStart ? DEFAULT_ROUTE : initial;
   const route = signal<Route>(start);
+  // In-app back stack for secondary pages. Deep links and browser history
+  // changes clear it; tab roots reset it.
+  const backStack = signal<BackEntry[]>([]);
   const narrow = (): boolean => windowSize().width < WIDE_BREAKPOINT;
 
   // Session and shell data.
@@ -645,6 +669,14 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     const preferred = preferredCityId();
     if (preferred !== null) return preferred;
     return cities()[0]?.id ?? null;
+  }
+
+  function discoverRouteForBack(): Route {
+    return { name: "discover", cityId: currentCityId(), type: null, tagIds: [] };
+  }
+
+  function placesRouteForBack(): Route {
+    return { name: "places", cityId: currentCityId() };
   }
 
   function cityName(): string {
@@ -3498,12 +3530,37 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     else if (next.name === "reset_password") startResetPassword(next.token);
   }
 
-  function navigate(next: Route, updateAddress = true): void {
+  function navigate(
+    next: Route,
+    updateAddress = true,
+    options: { history?: "push" | "replace"; recordBack?: boolean } = {},
+  ): void {
     if (runtime !== null && isIdentityRoute(next)) {
       // Native hosts: every sign-in entry (guest home, protected pages, 401)
       // starts the system-browser flow instead of the Web identity pages.
       runtime.signIn();
       return;
+    }
+    const previous = route();
+    const nextPath = routeToPath(next);
+    const previousPath = routeToPath(previous);
+    if (options.recordBack !== false) {
+      if (!updateAddress || isTopLevelRoute(next) || isIdentityRoute(next)) {
+        backStack.set([]);
+      } else if (previousPath !== nextPath && !isIdentityRoute(previous)) {
+        const stack = backStack();
+        const loopAt = stack.findIndex((entry) => routeToPath(entry.route) === nextPath);
+        if (loopAt >= 0) {
+          backStack.set(stack.slice(0, loopAt));
+        } else {
+          const entry: BackEntry = {
+            route: previous,
+            activityId: selectedActivityId(),
+            placeId: selectedPlaceId(),
+          };
+          backStack.set([...stack, entry].slice(-BACK_STACK_LIMIT));
+        }
+      }
     }
     actionError.set(null);
     notice.set(null);
@@ -3579,12 +3636,32 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
 
     if (updateAddress) {
       try {
-        UrlScheme.setUrl(routeToPath(next), { history: "push" });
+        UrlScheme.setUrl(nextPath, { history: options.history ?? "push" });
       } catch {
         // The address bar is best effort; in-app state still drives the flow.
       }
     }
     enterRoute(next);
+  }
+
+  function goBack(fallback: Route): void {
+    const currentPath = routeToPath(route());
+    const stack = backStack();
+    let index = stack.length - 1;
+    while (index >= 0 && routeToPath(stack[index].route) === currentPath) index--;
+    if (index < 0) {
+      backStack.set([]);
+      navigate(fallback, true, { history: "replace", recordBack: false });
+      return;
+    }
+    const target = stack[index];
+    backStack.set(stack.slice(0, index));
+    navigate(target.route, true, { history: "replace", recordBack: false });
+    if (target.route.name === "places" && target.placeId !== null) {
+      selectPlace(target.placeId);
+    } else if (target.route.name === "discover" && target.activityId !== null) {
+      selectActivity(target.activityId);
+    }
   }
 
   async function submitLogin(): Promise<void> {
@@ -4314,6 +4391,16 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     const activities = placeActivities();
     return (
       <View class="gap-4">
+        <If when={route().name === "place"}>
+          <View
+            testID="place-back"
+            role="button"
+            onPress={() => goBack(placesRouteForBack())}
+            class="min-h-11 self-start justify-center px-1"
+          >
+            <Text class="text-sm text-muted-foreground">{ACTION_COPY.back}</Text>
+          </View>
+        </If>
         <If when={placeLoading()}>
           <Text testID="place-loading" class="text-base text-muted-foreground">
             加载中…
@@ -4516,6 +4603,16 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     const stateCopy = current ? activityStateCopy(current.lifecycle, current.spots_left) : null;
     return (
       <View class="gap-4">
+        <If when={route().name === "activity"}>
+          <View
+            testID="activity-back"
+            role="button"
+            onPress={() => goBack(discoverRouteForBack())}
+            class="min-h-11 self-start justify-center px-1"
+          >
+            <Text class="text-sm text-muted-foreground">{ACTION_COPY.back}</Text>
+          </View>
+        </If>
         <If when={loading()}>
           <Text testID="loading" class="text-base text-muted-foreground">
             加载中…
@@ -5969,7 +6066,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     const title = directChatTitle(host);
     const goActivity = () => {
       if (cur.name === "ask_host") {
-        navigate({ name: "activity", id: cur.activityId });
+        goBack({ name: "activity", id: cur.activityId });
       }
     };
     return (
@@ -6104,7 +6201,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
               <View
                 testID="conversation-back"
                 role="button"
-                onPress={() => navigate({ name: "messages" })}
+                onPress={() => goBack({ name: "messages" })}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
                 <Text class="text-base font-bold text-primary-foreground">
@@ -6147,7 +6244,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
               <View
                 testID="conversation-back"
                 role="button"
-                onPress={() => navigate({ name: "messages" })}
+                onPress={() => goBack({ name: "messages" })}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
                 <Text class="text-base font-semibold text-(--ink-2)">
@@ -6195,7 +6292,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
               <View
                 testID="conversation-back"
                 role="button"
-                onPress={() => navigate({ name: "messages" })}
+                onPress={() => goBack({ name: "messages" })}
                 class="min-h-11 justify-center px-1"
               >
                 <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
@@ -6502,7 +6599,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         <View
           testID="notices-back"
           role="button"
-          onPress={() => navigate({ name: "messages" })}
+          onPress={() => goBack({ name: "messages" })}
           class="min-h-11 self-start justify-center px-1"
         >
           <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
@@ -6713,7 +6810,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           <View
             testID="notice-back"
             role="button"
-            onPress={() => navigate({ name: "notices" })}
+            onPress={() => goBack({ name: "notices" })}
             class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
             <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticeBack}</Text>
@@ -6724,7 +6821,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             <View
               testID="notice-back"
               role="button"
-              onPress={() => navigate({ name: "notices" })}
+              onPress={() => goBack({ name: "notices" })}
               class="min-h-11 self-start justify-center px-1"
             >
               <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticeBack}</Text>
@@ -6800,7 +6897,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             <View
               testID="notice-back-bottom"
               role="button"
-              onPress={() => navigate({ name: "notices" })}
+              onPress={() => goBack({ name: "notices" })}
               class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
               <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticeBack}</Text>
