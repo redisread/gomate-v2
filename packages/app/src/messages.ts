@@ -120,6 +120,7 @@ export function activityStateCopy(lifecycle: string, spotsLeft: number): string 
 
 /** Dialog and action copy from the product boards (A03/A04/H06/H07/H08). */
 export const ACTION_COPY = {
+  back: "‹ 返回",
   joinHint: "还空着 {spots} 个位，来吗？",
   joinNote: "待确认 · 参加人数含发起人。",
   anonymousHint: "等发起人确认后才成行，私聊不占名额。",
