@@ -34,3 +34,4 @@ export class WebEntry extends WorkerEntrypoint<Env> {
 }
 
 // turborepo affected-build measurement (both)
+// sample 2
