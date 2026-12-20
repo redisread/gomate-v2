@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "nsh check",
-    "test": "nsh test",
+    "test": "nsh test && node --test scripts/verify-ios-package.test.mjs",
     "typecheck": "nsh check"
   },
   "dependencies": {

@@ -94,6 +94,12 @@ jobs:
       - name: Smoke-package iOS host (unsigned)
         run: pnpm --filter @gomate/mobile exec nsh package --target ios
 
+      # Fails if the packaged GoMate.app lacks the AppIcon resources or the
+      # Info.plist CFBundleIcons entries (for example when nsh.json loses its
+      # `icon` and NSH silently emits an icon-less bundle).
+      - name: Verify iOS package icon
+        run: pnpm --filter @gomate/mobile exec node scripts/verify-ios-package.mjs
+
       # Packaging may resolve nshm versions and rewrite `apps/mobile/nsh.lock`;
       # a lockfile drift must be committed, not hidden.
       - name: Ensure packaging did not rewrite tracked files
