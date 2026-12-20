@@ -245,6 +245,31 @@ test("guest home: safe areas, public lists, and sign-in entry render", async () 
   await capture(app, "01-guest-home.png");
 }, 120_000);
 
+test("in-app login: form, password input and sign-in stay reachable with the keyboard", async () => {
+  const app = await openShowcase("guest");
+  await app.waitFor("id:guest-home");
+  await app.press("id:guest-login");
+  await app.waitFor("id:login-page");
+  await app.waitFor("id:login-title");
+
+  expect(app.texts()).toContain("登录 GoMate");
+  expect(app.shows("id:login-oauth-footer")).toBe(false);
+  expect(app.shows("id:native-waiting")).toBe(false);
+  expect(app.shows("id:native-cancel")).toBe(false);
+
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  expect(app.value("id:email")).toBe("linmo@example.com");
+  expect(app.value("id:password")).toBe("secret123");
+  expect(app.enabled("id:sign-in")).toBe(true);
+  await capture(app, "02-login.png");
+
+  await app.press("id:sign-in");
+  await app.waitFor("id:app-shell");
+  await app.waitFor("id:discover-summary");
+  expect(app.texts()).toContain("深圳 · 3 个活动可加入");
+}, 120_000);
+
 test("signed-in flow: discover, activity detail back, place detail back, and me", async () => {
   const app = await openShowcase("signedIn");
   await app.waitFor("id:app-shell");
@@ -256,7 +281,7 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   expect(app.shows("id:bottom-nav")).toBe(true);
   expect(app.shows("id:sidebar")).toBe(false);
   expect(app.shows("id:guest-home")).toBe(false);
-  await capture(app, "02-discover.png");
+  await capture(app, "03-discover.png");
 
   // #45: activity detail shows a back entry and returns to discover.
   await app.press("id:activity-card-act-1");
@@ -265,7 +290,7 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   await app.waitFor("id:activity-host");
   expect(app.texts()).toContain("南头古城巷弄散步");
   expect(app.texts()).toContain("活动详情 / 城市漫步");
-  await capture(app, "03-activity-detail.png");
+  await capture(app, "04-activity-detail.png");
 
   await app.press("id:activity-back");
   await app.waitFor("id:discover-summary");
@@ -281,7 +306,7 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   await app.waitFor("id:activity-card-act-1");
   expect(app.texts()).toContain("地点 / 地点介绍");
   expect(app.texts()).toContain("南头古城");
-  await capture(app, "04-place-detail.png");
+  await capture(app, "05-place-detail.png");
 
   await app.press("id:place-back");
   await app.waitFor("id:location-card-loc-1");
@@ -293,14 +318,14 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   await app.waitFor("id:me-email");
   expect(app.texts()).toContain("林默");
   expect(app.texts()).toContain("linmo@example.com");
-  await capture(app, "05-me.png");
+  await capture(app, "06-me.png");
 
   // Sign-out confirmation dialog.
   await app.press("id:sign-out");
   await app.waitFor("id:confirm-dialog");
   await app.waitFor("id:confirm-title");
   expect(app.texts()).toContain("退出当前账号？");
-  await capture(app, "06-signout-confirm.png");
+  await capture(app, "07-signout-confirm.png");
 
   await app.press("id:confirm-cancel");
   await app.waitFor("id:me-content");

@@ -4,7 +4,8 @@
  * Mounts the shared `GoMateApp` with a fake runtime so the screenshot test
  * never reaches real native modules, the preview API, or D1. The test file
  * supplies fixed API responses through `open(..., { network })`; `host.params`
- * selects whether the fixture starts signed in or as a guest.
+ * selects whether the fixture starts signed in or as a guest, and the fake
+ * sign-in flips the in-memory session without touching the network.
  *
  * This entry only uses options a real `--target ios` run supports (no
  * `modules`, `width`/`height`, `url` or `host.handlers`), so the same file runs
@@ -26,7 +27,7 @@ const ACCESS_TOKEN = "fixture-access-token";
 function showcase() {
   const params = host.params as Record<string, unknown> | undefined;
   const mode = typeof params?.mode === "string" ? params.mode : "signedIn";
-  const signedIn = mode !== "guest";
+  let signedIn = mode !== "guest";
 
   const runtime = {
     apiBase: "https://gomate-v2-api-preview.wujiahong2013.workers.dev",
@@ -35,8 +36,15 @@ function showcase() {
     refreshAccessToken: async () => (signedIn ? ACCESS_TOKEN : null),
     onUnauthorized: () => undefined,
     getSession: async () => (signedIn ? ME : null),
-    signIn: () => undefined,
-    signOut: async () => undefined,
+    signInWithPassword: async () => {
+      signedIn = true;
+    },
+    signUpWithPassword: async () => {
+      signedIn = true;
+    },
+    signOut: async () => {
+      signedIn = false;
+    },
     sendVerificationEmail: async () => undefined,
   };
 

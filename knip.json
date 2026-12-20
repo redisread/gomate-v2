@@ -29,6 +29,7 @@
         "scripts/*.mjs"
       ],
       "ignoreDependencies": ["gomate-native"]
+    }
   },
   "ignoreExportsUsedInFile": true,
   "ignoreDependencies": ["nsh", "cloudflare"],

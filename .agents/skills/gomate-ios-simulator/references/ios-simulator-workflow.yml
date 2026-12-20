@@ -1,0 +1,162 @@
+# 按需 iOS Simulator 截图 workflow 模板（不常驻 CI）。
+#
+# 用法：需要截图时复制为 .github/workflows/ios-simulator-screenshots.yml 推到 PR 分支；
+# 在 PR 上触发（paths 命中或 workflow_dispatch），下载 artifact 看 PNG；
+# **合并前必须 git rm 这个文件并 push**，main 不保留常驻的 iOS Simulator workflow。
+#
+# 实测耗时（2026-12-21，本机 macOS 26.6.1 + Xcode 27.3 + nsh 0.10.1，iPhone 18 Pro / iOS 27.0，
+# 共享构建机锁 + CARGO_BUILD_JOBS=4；不是 GitHub runner 的数字）：
+#   - 冷跑（首次编译 iOS 模拟器开发宿主）：10m 1s（其中 Rust 开发宿主 9m 33s）
+#   - 热跑（缓存后，3 个用例）：26s
+#   - 改 nsh.json 依赖后的增量重建：宿主 9.7s，整轮 66s
+# GitHub Actions runner 上的冷/热耗时未实测；默认 runner 用 macos-15（与 ci.yml 的
+# native (macos-arm64) / native-nightly.yml 一致）。若该镜像缺少 iOS Simulator runtime，
+# 先执行 xcodebuild -downloadPlatform iOS（或改用 workflow_dispatch 的 macos-26）。
+# action SHA 沿用仓库现有固定版本；upload-artifact 使用已固定的 v7.0.2 SHA。
+name: iOS Simulator Screenshots (temporary, remove before merge)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS GitHub Actions runner image
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-26
+      test_path:
+        description: apps/mobile 下的 nsh test 文件（相对 apps/mobile）
+        type: string
+        default: test/ios-simulator-screenshots.test.tsx
+  pull_request:
+    paths:
+      - .github/workflows/ios-simulator-screenshots.yml
+      - apps/mobile/test/ios-simulator-screenshots.test.tsx
+      - apps/mobile/test/fixtures/ios-simulator-showcase.tsx
+      - apps/mobile/App.tsx
+      - apps/mobile/nsh.json
+      - packages/app/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-simulator:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Rust iOS Simulator target and rustfmt
+        run: |
+          rustup default stable
+          rustup target add aarch64-apple-ios-sim
+          rustup component add rustfmt
+          RUSTFMT="$(command -v rustfmt)"
+          test -n "$RUSTFMT" && test -x "$RUSTFMT"
+          echo "RUSTFMT=$RUSTFMT" >> "$GITHUB_ENV"
+          echo "CARGO_BUILD_JOBS=4" >> "$GITHUB_ENV"
+
+      - name: Read Rust toolchain version
+        id: rust-version
+        run: |
+          version="$(rustc -vV | awk '/^release:/{release=$2} /^host:/{host=$2} END{print release "-" host}')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up NSH
+        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: v0.10.1
+          components: ios
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 缓存路径沿用 ci.yml / native-nightly.yml 的 nsh、Cargo 与构建目录。
+      # 若 runner 上 actions/cache 漏掉隐藏目录（Cargo .fingerprint、.nsh/rust）导致
+      # 每次都冷编译，可按 ci.yml 的 nsh-target-cache.tar.zst 方式改为归档缓存。
+      - name: Cache NSH, Cargo registry and build targets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nsh/nshms
+            ~/.nsh/builds
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            apps/mobile/.nsh
+            apps/mobile/target
+            ext/gomate-native/target
+          key: ios-sim-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
+          restore-keys: |
+            ios-sim-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+
+      - name: Boot newest available iPhone Simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available
+          udid=$(xcrun simctl list devices available -j | node -e '
+            let s = ""; process.stdin.on("data", (d) => s += d).on("end", () => {
+              const data = JSON.parse(s);
+              const runtimes = Object.keys(data.devices).filter((r) => r.includes("iOS")).sort().reverse();
+              for (const r of runtimes) {
+                const iphones = (data.devices[r] || []).filter((d) => d.isAvailable && d.name.startsWith("iPhone"));
+                const pick = iphones.find((d) => /iPhone (18|17|16|15) Pro$/.test(d.name)) || iphones[0];
+                if (pick) { console.log(pick.udid); process.exit(0); }
+              }
+              process.exit(1);
+            });
+          ')
+          echo "Selected simulator UDID: $udid"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override \
+            --time "9:41" --batteryState charged --batteryLevel 100 \
+            --wifiBars 3 --cellularMode active --cellularBars 4 || true
+
+      - name: Run iOS Simulator screenshot test
+        env:
+          TEST_PATH: ${{ inputs.test_path || 'test/ios-simulator-screenshots.test.tsx' }}
+        run: |
+          set -euo pipefail
+          rm -rf apps/mobile/.nsh/ios-screenshots
+          mkdir -p apps/mobile/.nsh/ios-screenshots
+          pnpm --filter @gomate/mobile exec nsh test -v --target ios --device "$SIM_UDID" "$TEST_PATH"
+          ls -lh apps/mobile/.nsh/ios-screenshots
+
+      - name: Upload iOS Simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-simulator-screenshots
+          path: apps/mobile/.nsh/ios-screenshots/*.png
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Ensure test run did not rewrite tracked files
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::nsh test modified tracked files (for example apps/mobile/nsh.lock); commit the resolved lockfile."
+            git status --short
+            exit 1
+          fi
