@@ -15,11 +15,13 @@
     "openapi:check": "turbo run openapi:check --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
     "knip": "knip --no-config-hints",
     "fmt": "dprint fmt",
-    "fmt:check": "dprint check"
+    "fmt:check": "dprint check",
+    "prepare": "lefthook install"
   },
   "devDependencies": {
     "dprint": "0.60.1",
     "knip": "5.88.1",
+    "lefthook": "2.3.3",
     "turbo": "2.11.17"
   }
 }

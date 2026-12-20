@@ -5,6 +5,9 @@ packages:
 allowBuilds:
   dprint: true
   esbuild: true
+  # Hooks are installed by the root "prepare" script; lefthook is not a
+  # built native dependency, so its own postinstall is skipped.
+  lefthook: false
   workerd: true
 
 minimumReleaseAgeExclude:
