@@ -100,7 +100,25 @@ export function buildShenzhenLegacyImportStatements(): string[] {
 }
 
 export const SHENZHEN_LEGACY_IMPORT_STATEMENTS = buildShenzhenLegacyImportStatements();
-export const SHENZHEN_LEGACY_IMPORT_SQL = `${SHENZHEN_LEGACY_IMPORT_STATEMENTS.join(";\n")};`;
+
+/** Keep each D1 HTTP request small; large multi-statement payloads can reset the fetch. */
+function chunkImportStatements(statements: readonly string[]): string[] {
+  const chunks: string[] = [];
+  let current: string[] = [];
+  let currentLength = 0;
+  for (const statement of statements) {
+    const nextLength = currentLength + statement.length + 2;
+    if (current.length > 0 && (current.length >= 8 || nextLength > 4000)) {
+      chunks.push(`${current.join(";\n")};`);
+      current = [];
+      currentLength = 0;
+    }
+    current.push(statement);
+    currentLength += statement.length + 2;
+  }
+  if (current.length > 0) chunks.push(`${current.join(";\n")};`);
+  return chunks;
+}
 
 export interface ShenzhenLegacyImportSnapshot {
   region: Record<string, unknown> | undefined;
@@ -554,7 +572,9 @@ function main(): void {
     process.exit(1);
   }
 
-  executeSql(SHENZHEN_LEGACY_IMPORT_SQL, options, envArgs);
+  for (const chunk of chunkImportStatements(SHENZHEN_LEGACY_IMPORT_STATEMENTS)) {
+    executeSql(chunk, options, envArgs);
+  }
   const after = queryRows(countSql(), options, envArgs)[0];
   const problems = shenzhenLegacyImportProblems(readSnapshot(options, envArgs));
   process.stdout.write(
