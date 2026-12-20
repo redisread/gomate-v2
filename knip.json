@@ -21,7 +21,7 @@
       "ignoreDependencies": ["nsh-oauth2", "gomate-native"]
     },
     "apps/mobile": {
-      "entry": ["App.tsx", "*.test.tsx"],
+      "entry": ["App.tsx", "*.test.tsx", "scripts/*.mjs"],
       "ignoreDependencies": ["nsh-oauth2", "gomate-native"]
     }
   },
