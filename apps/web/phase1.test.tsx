@@ -116,6 +116,24 @@ function shell(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** Shell fixtures with a signed-in member session (D01 / protected pages). */
+function signedIn(overrides: Record<string, unknown> = {}) {
+  return shell({
+    "GET */v1/auth/get-session": {
+      status: 200,
+      body: {
+        user: {
+          id: "u-me",
+          email: "linmo@example.com",
+          name: "林默",
+          nickname: "林默",
+        },
+      },
+    },
+    ...overrides,
+  });
+}
+
 async function launch(
   start: string,
   network: Net,
@@ -173,7 +191,7 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   });
   const listRequests: string[] = [];
 
-  const network = shell({
+  const network = signedIn({
     "GET */v1/activities?*": (request: Req) => {
       listRequests.push(request.url);
       const query = new URL(request.url).searchParams;
@@ -287,7 +305,7 @@ test("D01W wide discover: sidebar + split panes, guide while unselected, selecti
     description: "沿着海滨栈道走到红树林。",
     type: "hiking",
   });
-  const network = shell({
+  const network = signedIn({
     "GET */v1/activities?*": { status: 200, body: { items: [a1, a2], next_cursor: null } },
     "GET */v1/activities/act-1": { status: 200, body: detail({ id: "act-1", viewer: null }) },
     "GET */v1/activities/act-2": {
@@ -311,8 +329,9 @@ test("D01W wide discover: sidebar + split panes, guide while unselected, selecti
   expect(app.shows("id:discover-guide")).toBe(true);
   expect(app.texts()).toContain("在左侧选一场活动");
   expect(app.texts()).toContain("查看时间、主地点和还空着几个位，再决定要不要加入。");
-  expect(app.shows("id:account-login")).toBe(true);
-  expect(app.texts()).toContain("登录");
+  expect(app.shows("id:account-profile")).toBe(true);
+  expect(app.shows("id:account-login")).toBe(false);
+  expect(app.texts()).toContain("林默");
   expect(app.shows("id:activity-title")).toBe(false);
 
   await app.press("id:activity-card-act-1");
@@ -428,7 +447,9 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
   await emptyApp.press("id:location-card-loc-2");
   await emptyApp.waitFor("id:place-empty");
   await emptyApp.press("id:place-see-all");
-  await emptyApp.waitFor("id:discover-summary");
+  // Guests land on the guest home for discover and still load the city's public activities.
+  await emptyApp.waitFor("id:guest-home");
+  await emptyApp.waitFor("id:guest-activity-act-1");
   expect(
     emptyApp
       .requests()
@@ -800,8 +821,11 @@ test("anonymous full activity shows the blocked state and leads to other activit
   expect(app.texts()).toContain("这场已满，未能加入。");
   expect(app.shows("id:login-to-join")).toBe(false);
   await app.press("id:see-other-activities");
-  await app.waitFor("id:activity-card-act-9");
-  expect(app.texts()).toContain("发现 / 找可加入的活动");
+  // Anonymous visitors return to the guest home, which lists the city's public activities.
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-activity-act-9");
+  expect(app.texts()).toContain("热门活动");
+  expect(app.texts()).toContain("别的活动");
 });
 
 test("join error activity_full maps the copy, refreshes the detail and hides the join button", async () => {
@@ -1130,8 +1154,8 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
   expect(app.openedUrls()).toEqual([]);
   expect(app.requests().some((request) => request.url.includes("evil.example"))).toBe(false);
 
-  // Guest can browse discover and places, but trips/messages/me ask to sign in first.
-  const guestApp = await launch("/", shell({
+  // Guests see the guest home (public activities, no shell tabs); protected pages ask to sign in first.
+  const guestNetwork = shell({
     "GET */v1/activities?*": {
       status: 200,
       body: { items: [activity({ id: "act-1" })], next_cursor: null },
@@ -1161,17 +1185,19 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
         user: { id: "u-1", email: "linmo@example.com", nickname: "林默" },
       },
     },
-  }));
-  await guestApp.waitFor("id:activity-card-act-1");
-  await guestApp.press("id:nav-places");
-  await guestApp.waitFor("id:places-empty");
-  expect(guestApp.shows("id:login-title")).toBe(false);
-  await guestApp.press("id:nav-trips");
+  });
+  const guestApp = await launch("/", guestNetwork);
+  await guestApp.waitFor("id:guest-home");
+  await guestApp.waitFor("id:guest-activity-act-1");
+  expect(guestApp.shows("id:bottom-nav")).toBe(false);
+  expect(guestApp.shows("id:discover-summary")).toBe(false);
+  await guestApp.press("id:guest-login");
   await guestApp.waitFor("id:login-title");
-  expect(guestApp.texts()).toContain("返回");
   await guestApp.type("id:email", "linmo@example.com");
   await guestApp.type("id:password", "secret123");
   await guestApp.press("id:sign-in");
+  await guestApp.waitFor("id:discover-summary");
+  await guestApp.press("id:nav-trips");
   await guestApp.waitFor("id:trips-empty");
   expect(guestApp.accessibility("id:nav-trips")?.selected).toBe(true);
   await guestApp.press("id:nav-messages");
@@ -1180,6 +1206,10 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
   await guestApp.waitFor("id:me-nickname");
   expect(guestApp.texts()).toContain("林默");
   expect(guestApp.texts()).toContain("已登录 · 深圳");
+
+  // Protected pages still gate guests behind sign-in.
+  const tripsApp = await launch("/trips", shell({}));
+  await tripsApp.waitFor("id:require-login");
 });
 
 test("wide sidebar account: guest sees 登录, signs in, and returns with the account shown", async () => {
@@ -1197,8 +1227,10 @@ test("wide sidebar account: guest sees 登录, signs in, and returns with the ac
     },
   });
   const app = await launch("/", network, { width: 1280, height: 900 });
-  await app.waitFor("id:account-login");
-  await app.press("id:account-login");
+  await app.waitFor("id:guest-home-wide");
+  expect(app.shows("id:account-login")).toBe(false);
+  expect(app.shows("id:guest-register")).toBe(true);
+  await app.press("id:guest-login");
   await app.waitFor("id:login-title");
   await app.type("id:email", "linmo@example.com");
   await app.type("id:password", "secret123");
