@@ -187,7 +187,7 @@ NSH 0.10.1 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
   - 已满员：`bg-(--amber-soft) text-(--amber-ink)`（border `border-(--amber-border)` 可选）。
   - 已取消 / 已结束 / 已过期 / 中性信息（同行人数、标签）：`bg-muted text-muted-foreground` 或 `bg-muted text-foreground`。
 - 未读徽标（底栏消息 tab、通知列表、会话行）：`bg-destructive text-destructive-foreground`（`text-xs font-semibold`）。未读圆点可用 `bg-(--amber-deep)`；未读行可加 `bg-(--amber-soft)` 或左侧 `border-l-2 border-(--amber-line)` 标记，二者选一，全应用一致。
-- 头像圆：默认 `bg-muted` + `text-foreground`；账户/本人头像用 `bg-primary text-primary-foreground font-bold`。
+- 头像圆：默认 `bg-muted` + `text-foreground`；账户/本人头像用 `bg-primary text-primary-foreground font-bold`。（2026-12-20 起用户头像改为 winkfold Doodles 默认头像图，首字圆圈作为加载失败或无 `user_id` 时的回退，配色规则不变；见 `docs/design-default-avatar.md`。）
 
 ### 4.5 导航外壳
 
@@ -247,7 +247,7 @@ NSH 0.10.1 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 ## 6. 不做的事
 
 - 不写深色模式（系统深色下保持同一套暖色，与游客首页一致）。
-- 不新增图标包、不引入远程图片或字体；不改变布局尺寸与信息层级（除把方按钮改胶囊、圆角按 §3 调整外，不改间距与排布）。
+- 不新增图标包、不引入远程图片或字体；不改变布局尺寸与信息层级（除把方按钮改胶囊、圆角按 §3 调整外，不改间距与排布）。（以上为暖色主题任务范围；之后默认头像任务 #31 引入 API 生成的同源 SVG 并补充 CSP `img-src`，见 `docs/design-default-avatar.md`。）
 - 不改任何路由、文案、接口、数据口径与交互流程；不重命名 testID。
 - 不动游客首页的版式与除 `muted` 外的颜色。
 
