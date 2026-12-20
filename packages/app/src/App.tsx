@@ -552,15 +552,24 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     return tagsPromise;
   }
 
-  async function loadSession(): Promise<void> {
-    try {
-      const current = await getWebSession();
-      session.set(current?.user ?? null);
-    } catch {
-      // Stays a guest; protected pages offer sign-in.
-    } finally {
-      sessionReady.set(true);
-    }
+  let sessionPromise: Promise<void> | null = null;
+
+  function loadSession(): Promise<void> {
+    // Startup and the discover route can both ask before the first answer
+    // arrives; share the in-flight request instead of sending it twice.
+    if (sessionPromise !== null) return sessionPromise;
+    sessionPromise = (async () => {
+      try {
+        const current = await getWebSession();
+        session.set(current?.user ?? null);
+      } catch {
+        // Stays a guest; protected pages offer sign-in.
+      } finally {
+        sessionPromise = null;
+        sessionReady.set(true);
+      }
+    })();
+    return sessionPromise;
   }
 
   function accountNickname(): string {
@@ -3605,7 +3614,18 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const cur = route();
     const ready = sessionReady();
     const user = session();
-    if (!ready || cur.name !== "discover") return;
+    if (!ready) {
+      // Starts on /consent, /verify-email or /reset-password never ran the
+      // session check; if the visitor then lands on discover without signing
+      // in, run it now instead of staying on the startup state.
+      if (cur.name === "discover") {
+        untracked(() => {
+          void loadSession();
+        });
+      }
+      return;
+    }
+    if (cur.name !== "discover") return;
     if (user === null) {
       untracked(() => {
         void loadGuestPlaces();

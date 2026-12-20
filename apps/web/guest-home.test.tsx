@@ -805,3 +805,120 @@ test("drawing still shows the result when the user prefers reduced motion", asyn
   expect(resultName(app).length).toBeGreaterThan(0);
   expect(app.texts()).toContain("每个地点机会均等，不按热度排名");
 });
+
+type Layout = NonNullable<ReturnType<TestApp["layout"]>>;
+
+function expectInside(inner: Layout | null, outer: Layout | null, label: string): void {
+  if (inner === null || outer === null) throw new Error(`${label}: missing layout`);
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+  expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+}
+
+function expectOnScreen(rect: Layout | null, viewportWidth: number, label: string): void {
+  if (rect === null) throw new Error(`${label}: missing layout`);
+  expect(rect.x).toBeGreaterThanOrEqual(0);
+  expect(rect.x + rect.width).toBeLessThanOrEqual(viewportWidth);
+  expect(rect.clipped).toBe(false);
+}
+
+test("wide hero keeps the deck and result card inside the draw panel from 900px up", async () => {
+  for (const width of [900, 960, 1024, 1280]) {
+    const app = await launch("/", baseNetwork(), { width, height: 900 });
+    await app.waitFor("id:guest-home-wide");
+    await app.waitFor("id:guest-draw-count");
+
+    const panel = app.layout("id:guest-draw");
+    const deck = app.layout("id:guest-deck");
+    const title = app.layout("id:guest-hero-title");
+    expectInside(deck, panel, `${width}px deck`);
+    expectOnScreen(deck, width, `${width}px deck`);
+    expectOnScreen(panel, width, `${width}px panel`);
+    if (title === null || panel === null) throw new Error(`${width}px: missing hero layout`);
+    // The two H1 lines stay on two lines and the copy column never overlaps the panel.
+    expect(title.height).toBeGreaterThan(120);
+    expect(title.height).toBeLessThan(160);
+    expect(title.x + title.width).toBeLessThanOrEqual(panel.x);
+
+    await app.press("id:guest-draw-button");
+    await app.waitFor("id:guest-result-card");
+    const drawnPanel = app.layout("id:guest-draw");
+    const card = app.layout("id:guest-result-card");
+    const name = app.layout("id:guest-result-name");
+    expectInside(card, drawnPanel, `${width}px result card`);
+    expectOnScreen(card, width, `${width}px result card`);
+    expectInside(name, card, `${width}px result name`);
+    expect(name?.width ?? 0).toBeGreaterThanOrEqual(190);
+  }
+});
+
+test("resizing within the wide range re-flows the hero columns without losing the draw", async () => {
+  const app = await launch("/", baseNetwork(), { width: 900, height: 900 });
+  await app.waitFor("id:guest-home-wide");
+  await app.waitFor("id:guest-draw-count");
+  expectInside(app.layout("id:guest-deck"), app.layout("id:guest-draw"), "900 deck");
+
+  await app.setViewport(1280, 900);
+  await app.waitFor("id:guest-home-wide");
+  const wideDeck = app.layout("id:guest-deck");
+  expectInside(wideDeck, app.layout("id:guest-draw"), "1280 deck");
+  expectOnScreen(wideDeck, 1280, "1280 deck");
+  expect(wideDeck?.width ?? 0).toBe(330);
+
+  await app.setViewport(900, 900);
+  const narrowDeck = app.layout("id:guest-deck");
+  expectInside(narrowDeck, app.layout("id:guest-draw"), "900 deck again");
+  expectOnScreen(narrowDeck, 900, "900 deck again");
+  expect(narrowDeck?.width ?? 0).toBeLessThanOrEqual(300);
+
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  const drawn = resultName(app);
+  expectInside(app.layout("id:guest-result-card"), app.layout("id:guest-draw"), "900 card");
+  expectOnScreen(app.layout("id:guest-result-card"), 900, "900 card");
+
+  await app.setViewport(1280, 900);
+  await app.waitFor("id:guest-home-wide");
+  const wideCard = app.layout("id:guest-result-card");
+  expectInside(wideCard, app.layout("id:guest-draw"), "1280 card");
+  expectOnScreen(wideCard, 1280, "1280 card");
+  expect(wideCard?.width ?? 0).toBeGreaterThanOrEqual(440);
+
+  await app.setViewport(900, 900);
+  await app.waitFor("id:guest-home-wide");
+  const narrowCard = app.layout("id:guest-result-card");
+  expectInside(narrowCard, app.layout("id:guest-draw"), "900 card again");
+  expectOnScreen(narrowCard, 900, "900 card again");
+  expect(resultName(app)).toBe(drawn);
+});
+
+test("a non-session start path reaching discover resolves the session instead of staying on startup", async () => {
+  const app = await launch("/reset-password", baseNetwork());
+  await app.waitFor("id:reset-back-login");
+  await app.press("id:reset-back-login");
+  await app.waitFor("id:back-to-activity");
+  expect(app.requests().some((request) => request.url.includes("/v1/auth/get-session"))).toBe(
+    false,
+  );
+  await app.press("id:back-to-activity");
+  await app.waitFor("id:guest-home");
+  expect(app.shows("id:session-startup")).toBe(false);
+  await app.waitFor("id:guest-draw-count");
+  expect(app.texts()).toContain("深圳 · 5 个地点");
+  expect(app.shows("id:bottom-nav")).toBe(false);
+
+  const memberApp = await launch(
+    "/reset-password",
+    baseNetwork({
+      "GET */v1/auth/get-session": { status: 200, body: { user: signedInUser() } },
+    }),
+  );
+  await memberApp.waitFor("id:reset-back-login");
+  await memberApp.press("id:reset-back-login");
+  await memberApp.waitFor("id:back-to-activity");
+  await memberApp.press("id:back-to-activity");
+  await memberApp.waitFor("id:discover-summary");
+  expect(memberApp.shows("id:session-startup")).toBe(false);
+  expect(memberApp.shows("id:guest-home")).toBe(false);
+});

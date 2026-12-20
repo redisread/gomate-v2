@@ -313,6 +313,21 @@ export function GuestHome(props: GuestHomeProps) {
     };
   }
 
+  // Wide hero columns: the copy column keeps up to 560px and yields width
+  // first, so the draw panel never drops below 372px (a 330px deck plus the
+  // panel's 20px padding and 1px border on each side) across the whole ≥900px
+  // range instead of overflowing between 900px and ~1040px.
+  function wideHeroLayout(): { left: number; gap: number; right: number } {
+    const inner = Math.min(props.width(), 1180) - 48;
+    const gap = 56;
+    const left = Math.max(360, Math.min(560, inner - gap - 372));
+    return { left, gap, right: inner - gap - left };
+  }
+
+  function drawPanelInnerWidth(): number {
+    return wideHeroLayout().right - 42;
+  }
+
   function cityButton(wide: boolean) {
     const wideStyle: ViewStyle = {
       ...PRESSABLE,
@@ -491,12 +506,27 @@ export function GuestHome(props: GuestHomeProps) {
 
   function heroTitleStyle(): TextStyle {
     const wide = !props.narrow();
+    if (!wide) {
+      return {
+        marginTop: 14,
+        fontSize: 38,
+        lineHeight: 44,
+        fontWeight: 800,
+        letterSpacing: -0.76,
+        color: C.ink,
+      };
+    }
+    // Both H1 lines are seven CJK glyphs: shrink the type with the copy column
+    // so neither line breaks at the narrow end of the wide layout (900–960px).
+    const { left } = wideHeroLayout();
+    const fontSize = Math.min(62, Math.floor((left - 8) / 7));
+    const scale = fontSize / 62;
     return {
-      marginTop: wide ? 18 : 14,
-      fontSize: wide ? 62 : 38,
-      lineHeight: wide ? 69 : 44,
+      marginTop: 18,
+      fontSize,
+      lineHeight: Math.round(69 * scale),
       fontWeight: 800,
-      letterSpacing: wide ? -1.55 : -0.76,
+      letterSpacing: Math.round(-1.55 * scale * 100) / 100,
       color: C.ink,
     };
   }
@@ -714,7 +744,11 @@ export function GuestHome(props: GuestHomeProps) {
   // ---- Draw panel -------------------------------------------------------
 
   function deckCardWidth(): number {
-    if (!props.narrow()) return 330;
+    if (!props.narrow()) {
+      // Leave room beside the deck for the two rotated back cards inside the
+      // panel padding when the panel is at its 372px minimum.
+      return Math.min(330, Math.max(216, drawPanelInnerWidth() - 48));
+    }
     return Math.min(262, Math.max(216, props.width() - 76));
   }
 
@@ -1126,6 +1160,9 @@ export function GuestHome(props: GuestHomeProps) {
 
   function drawPanel() {
     const wide = !props.narrow();
+    // The side-by-side result card needs room for the 208px cover plus
+    // readable text; in a narrower panel (900–~1145px) it stacks like narrow.
+    const rowCard = wide && drawPanelInnerWidth() >= 440;
     return (
       <View
         testID="guest-draw"
@@ -1181,7 +1218,7 @@ export function GuestHome(props: GuestHomeProps) {
         </If>
 
         <If when={props.placesError() === null}>
-          <If when={props.drawn() !== null}>{resultCard(wide)}</If>
+          <If when={props.drawn() !== null}>{resultCard(rowCard)}</If>
           <If when={props.drawn() === null}>
             <If when={props.placesLoading() || props.places().length > 0}>
               {emptyDeck()}
@@ -1916,10 +1953,10 @@ export function GuestHome(props: GuestHomeProps) {
                   paddingBottom: 40,
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 56,
+                  gap: wideHeroLayout().gap,
                 }}
               >
-                <View style={{ width: 560, flexShrink: 0 }}>{heroCopy()}</View>
+                <View style={{ width: wideHeroLayout().left, flexShrink: 0 }}>{heroCopy()}</View>
                 <View style={{ flex: 1, minWidth: 0 }}>{drawPanel()}</View>
               </View>
               <View style={{ marginTop: 12, flexDirection: "row", alignItems: "flex-start", gap: 48 }}>
