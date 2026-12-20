@@ -1,7 +1,60 @@
 import { expect, open, test } from "nsh/test";
+import type { StubRequest, StubResponse } from "nsh/test";
 
 const AUTH = "https://gomate-v2-web-preview.wujiahong2013.workers.dev";
 const API = "https://gomate-v2-api-preview.wujiahong2013.workers.dev";
+const CITY = { id: "city-sz", name: "深圳" };
+const TAG = { id: "tag-1", name: "古建" };
+const ME = {
+  user_id: "u-1",
+  name: "林墨",
+  nickname: "林墨",
+  email: "linmo@example.com",
+  email_verified: false,
+  avatar_url: null,
+  bio: null,
+  gender: null,
+  role: "user",
+  status: "active",
+  created_at: "2026-12-19T08:00:00.000Z",
+};
+const ACTIVITY = {
+  id: "act-1",
+  title: "南头古城巷弄散步",
+  description: "从南门牌坊走到中山公园，约 2 公里。",
+  type: "citywalk",
+  tags: [TAG],
+  primary_location: { id: "loc-1", name: "南头古城", address: "深圳市南山区", cover_image: null },
+  is_multi_stop: false,
+  starts_at: "2026-12-26T08:30:00.000Z",
+  ends_at: "2026-12-26T10:00:00.000Z",
+  timezone: "Asia/Shanghai",
+  capacity: 5,
+  going_count: 3,
+  spots_left: 2,
+  recruitment_open: true,
+  lifecycle: "pending_confirmation",
+  plan_revision: 1,
+  confirmed_at: null,
+  cancelled_at: null,
+  host: { nickname: "阿晴", avatar_url: null },
+  created_at: "2026-12-19T08:00:00.000Z",
+  updated_at: "2026-12-19T08:00:00.000Z",
+};
+const LOCATION = {
+  id: "loc-1",
+  region_id: "region-1",
+  name: "南头古城",
+  description: "街巷里是城墙遗迹、老屋和小店。",
+  address: "深圳市南山区",
+  suitable_activity_types: ["citywalk"],
+  images: [],
+  open_activity_count: 2,
+};
+
+type Req = StubRequest;
+type Handler = (request: StubRequest) => StubResponse | Promise<StubResponse>;
+type StubNet = Record<string, StubResponse | Handler>;
 
 function fakeStore(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -45,33 +98,77 @@ function tokens(access: string, refresh: string) {
   };
 }
 
-test("mobile sign in uses PKCE, keeps the refresh token in SecureStore, and revokes on logout", async () => {
-  const store = fakeStore();
-  const tokenBodies: Record<string, string>[] = [];
-  const revokeBodies: Record<string, string>[] = [];
-  let meAuth: string | null = null;
-  const app = await open("./App.tsx", {
+function header(request: Req, name: string): string | null {
+  const headers = request.headers ?? {};
+  const key = Object.keys(headers).find((entry) => entry.toLowerCase() === name);
+  return key ? (headers[key] ?? null) : null;
+}
+
+function unauthorized() {
+  return {
+    status: 401,
+    body: {
+      type: "urn:gomate:problem:unauthenticated",
+      title: "unauthenticated",
+      status: 401,
+      code: "unauthenticated",
+    },
+  };
+}
+
+/** Public API fixtures shared by the guest home and the signed-in app. */
+function apiRoutes(overrides: StubNet = {}): StubNet {
+  return {
+    "GET */v1/me": (request: StubRequest) => {
+      const auth = header(request, "authorization");
+      if (auth !== null && auth.startsWith("Bearer ")) return { status: 200, body: ME };
+      return unauthorized();
+    },
+    "GET */v1/cities": { status: 200, body: { items: [CITY] } },
+    "GET */v1/tags": { status: 200, body: { items: [TAG] } },
+    "GET */v1/me/unread": {
+      status: 200,
+      body: { total: 0, direct: 0, activity_group: 0, notices: 0 },
+    },
+    "GET */v1/activities?*": { status: 200, body: { items: [ACTIVITY], next_cursor: null } },
+    "GET */v1/locations?*": { status: 200, body: { items: [LOCATION], next_cursor: null } },
+    "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/notices?*": { status: 200, body: { items: [], next_cursor: null } },
+    ...overrides,
+  };
+}
+
+function launch(
+  store: ReturnType<typeof fakeStore>,
+  network: StubNet,
+  storage?: Record<string, string>,
+) {
+  return open("./App.tsx", {
     platform: "ios",
     host: { params: { auth_base: AUTH, api_base: API } },
     modules: store.modules,
-    network: {
-      [`POST ${AUTH}/v1/auth/oauth2/token`]: (request) => {
-        tokenBodies.push(form(request.body));
-        return tokens("at-m1", "rt-m1");
-      },
-      [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request) => {
-        revokeBodies.push(form(request.body));
-        return { status: 200, body: {} };
-      },
-      [`GET ${API}/v1/me`]: (request) => {
-        meAuth = request.headers?.["authorization"] ?? request.headers?.["Authorization"] ?? null;
-        return { status: 200, body: { id: "u-1", email: "linmo@example.com" } };
-      },
+    network,
+    storage: storage ?? null,
+  });
+}
+
+test("guest home sign-in uses PKCE, keeps only the refresh token, and discover calls the API with the bearer token", async () => {
+  const store = fakeStore();
+  const tokenBodies: Record<string, string>[] = [];
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
+      tokenBodies.push(form(request.body));
+      return tokens("at-m1", "rt-m1");
     },
+    [`POST ${AUTH}/v1/auth/oauth2/revoke`]: { status: 200, body: {} },
   });
 
-  await app.waitFor("id:native-sign-in");
-  await app.press("id:native-sign-in");
+  // Signed out: the shared guest home renders and its public lists load from the API origin.
+  await app.waitFor("id:guest-login");
+  await app.waitFor("text:南头古城巷弄散步");
+
+  await app.press("id:guest-login");
   await app.waitFor("id:native-waiting");
   expect(app.openedUrls().length).toBe(1);
   const authorize = new URL(app.openedUrls()[0] ?? "");
@@ -85,61 +182,55 @@ test("mobile sign in uses PKCE, keeps the refresh token in SecureStore, and revo
   await app.openWithUrl(
     `gomate-auth://auth/callback?code=code-m1&state=${encodeURIComponent(state)}`,
   );
-  await app.waitFor("id:native-signed-in");
-  expect(app.texts()).toContain("linmo@example.com");
-  expect(meAuth).toBe("Bearer at-m1");
+  // Signed in: GoMateApp loads GET /v1/me with the bearer token and shows discover.
+  await app.waitFor("id:app-shell");
+  await app.waitUntil(() => app.texts().includes("南头古城巷弄散步"));
+
   expect(tokenBodies[0]?.["grant_type"]).toBe("authorization_code");
   expect(tokenBodies[0]?.["code_verifier"]?.length).toBeGreaterThanOrEqual(43);
   expect(store.data.get("refresh_token")).toBe("rt-m1");
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-m1");
 
-  await app.press("id:native-sign-out");
-  await app.waitFor("id:native-title");
-  expect(revokeBodies[0]).toEqual({
-    token: "rt-m1",
-    token_type_hint: "refresh_token",
-    client_id: "gomate-native",
-  });
-  expect(revokeBodies[1]).toEqual({
-    token: "at-m1",
-    token_type_hint: "access_token",
-    client_id: "gomate-native",
-  });
-  expect(store.data.size).toBe(0);
+  const signedInRequests = app
+    .requests()
+    .slice(app.requests().findIndex((r) => r.url.endsWith("/v1/me")));
+  expect(signedInRequests.length).toBeGreaterThan(0);
+  for (const request of signedInRequests) {
+    expect(request.url.startsWith(API)).toBe(true);
+    expect(header(request, "authorization")).toBe("Bearer at-m1");
+  }
+  const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
+  expect(header(meRequest as Req, "authorization")).toBe("Bearer at-m1");
+  expect(app.requests().some((r) => r.url.startsWith(`${API}/v1/activities?`))).toBe(true);
 });
 
-test("mobile restore refreshes a stored session and clears an invalid refresh token", async () => {
+test("restore rotates the stored refresh token and signs into discover; an invalid one returns to guest home", async () => {
   const store = fakeStore({ refresh_token: "rt-old" });
-  const app = await open("./App.tsx", {
-    platform: "ios",
-    host: { params: { auth_base: AUTH, api_base: API } },
-    modules: store.modules,
-    network: {
-      [`POST ${AUTH}/v1/auth/oauth2/token`]: (request) => {
-        const body = form(request.body);
-        if (body["refresh_token"] === "rt-old") return tokens("at-r", "rt-r");
-        return { status: 400, body: { error: "invalid_grant" } };
-      },
-      [`GET ${API}/v1/me`]: { status: 200, body: { id: "u-1", email: "linmo@example.com" } },
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
+      const body = form(request.body);
+      if (body["refresh_token"] === "rt-old") return tokens("at-r", "rt-r");
+      return { status: 400, body: { error: "invalid_grant" } };
     },
   });
-  await app.waitFor("id:native-signed-in");
+  await app.waitFor("id:app-shell");
+  await app.waitUntil(() => app.texts().includes("南头古城巷弄散步"));
   expect(store.data.get("refresh_token")).toBe("rt-r");
+  const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
+  expect(header(meRequest as Req, "authorization")).toBe("Bearer at-r");
 
   const dead = fakeStore({ refresh_token: "rt-dead" });
-  const app2 = await open("./App.tsx", {
-    platform: "ios",
-    host: { params: { auth_base: AUTH, api_base: API } },
-    modules: dead.modules,
-    network: {
-      [`POST ${AUTH}/v1/auth/oauth2/token`]: {
-        status: 400,
-        body: { error: "invalid_grant" },
-      },
+  const app2 = await launch(dead, {
+    ...apiRoutes(),
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: {
+      status: 400,
+      body: { error: "invalid_grant" },
     },
   });
-  await app2.waitFor("id:native-title");
+  await app2.waitFor("id:guest-login");
+  await app2.waitFor("id:native-error");
   expect(app2.texts()).toContain("登录已失效，请重新登录");
   expect(dead.data.has("refresh_token")).toBe(false);
 });
@@ -150,22 +241,17 @@ test("mobile revokes the newly issued refresh token when the keychain write fail
   store.modules["gomate-native"]["SecureStore.set"] = async () => {
     throw new Error("keychain unavailable");
   };
-  const app = await open("./App.tsx", {
-    platform: "ios",
-    host: { params: { auth_base: AUTH, api_base: API } },
-    modules: store.modules,
-    network: {
-      [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-m2", "rt-m2"),
-      [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request) => {
-        revokeBodies.push(form(request.body));
-        return { status: 200, body: {} };
-      },
-      [`GET ${API}/v1/me`]: { status: 200, body: { id: "u-1", email: "linmo@example.com" } },
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-m2", "rt-m2"),
+    [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request: StubRequest) => {
+      revokeBodies.push(form(request.body));
+      return { status: 200, body: {} };
     },
   });
 
-  await app.waitFor("id:native-sign-in");
-  await app.press("id:native-sign-in");
+  await app.waitFor("id:guest-login");
+  await app.press("id:guest-login");
   await app.waitFor("id:native-waiting");
   const state = new URL(app.openedUrls()[0] ?? "").searchParams.get("state") ?? "";
   await app.openWithUrl(
@@ -173,10 +259,350 @@ test("mobile revokes the newly issued refresh token when the keychain write fail
   );
   await app.waitFor("id:native-error");
   expect(app.texts()).toContain("无法安全保存登录信息，请稍后重试");
-  expect(app.shows("id:native-signed-in")).toBe(false);
+  expect(app.shows("id:app-shell")).toBe(false);
   expect(revokeBodies).toEqual([
     { token: "rt-m2", token_type_hint: "refresh_token", client_id: "gomate-native" },
   ]);
   expect(store.data.size).toBe(0);
   expect(app.requests().some((r) => r.url.endsWith("/v1/me"))).toBe(false);
+});
+
+test("401 rotates the refresh token once for concurrent requests and retries with the new token", async () => {
+  const store = fakeStore({ refresh_token: "rt-old" });
+  const tokenBodies: Record<string, string>[] = [];
+  let unreadAttempts = 0;
+  let citiesAttempts = 0;
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`GET */v1/me/unread`]: (request: StubRequest) => {
+      unreadAttempts++;
+      if (header(request, "authorization") === "Bearer at-new") {
+        return { status: 200, body: { total: 0, direct: 0, activity_group: 0, notices: 0 } };
+      }
+      return unauthorized();
+    },
+    [`GET */v1/cities`]: (request: StubRequest) => {
+      citiesAttempts++;
+      if (header(request, "authorization") === "Bearer at-new") {
+        return { status: 200, body: { items: [CITY] } };
+      }
+      return unauthorized();
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
+      const body = form(request.body);
+      tokenBodies.push(body);
+      if (body["refresh_token"] === "rt-old") return tokens("at-first", "rt-mid");
+      if (body["refresh_token"] === "rt-mid") {
+        return { ...tokens("at-new", "rt-new"), delay: 20 };
+      }
+      return { status: 400, body: { error: "invalid_grant" } };
+    },
+  });
+
+  expect(tokenBodies[0]?.["grant_type"]).toBe("refresh_token");
+  await app.waitFor("id:app-shell");
+  await app.waitUntil(() => app.texts().includes("南头古城巷弄散步"));
+
+  const refreshes = tokenBodies.filter((body) => body["grant_type"] === "refresh_token");
+  // Restore rotation (rt-old → rt-mid) plus one shared rotation for the two 401s.
+  expect(refreshes.map((body) => body["refresh_token"])).toEqual(["rt-old", "rt-mid"]);
+  expect(store.data.get("refresh_token")).toBe("rt-new");
+  expect(unreadAttempts).toBe(2);
+  expect(citiesAttempts).toBe(2);
+  const retried = app.requests().filter((r) => r.url.endsWith("/v1/me/unread"));
+  expect(retried.some((r) => header(r, "authorization") === "Bearer at-new")).toBe(true);
+});
+
+test("a failed refresh signs out: guest home shows the notice and the keychain entry is cleared", async () => {
+  const store = fakeStore({ refresh_token: "rt-old" });
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`GET */v1/me`]: (request: StubRequest) => {
+      if (header(request, "authorization") === "Bearer at-first") return unauthorized();
+      return { status: 200, body: ME };
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
+      const body = form(request.body);
+      if (body["refresh_token"] === "rt-old") return tokens("at-first", "rt-mid");
+      return { status: 400, body: { error: "invalid_grant" } };
+    },
+  });
+
+  await app.waitFor("id:guest-login");
+  await app.waitFor("id:native-error");
+  expect(app.texts()).toContain("登录已失效，请重新登录");
+  expect(store.data.has("refresh_token")).toBe(false);
+  expect(store.calls.some((call) => call.op === "delete" && call.key === "refresh_token")).toBe(
+    true,
+  );
+});
+
+test("signing out from 我的 revokes both tokens, clears the keychain, and returns to the guest home", async () => {
+  const store = fakeStore({ refresh_token: "rt-1" });
+  const revokeBodies: Record<string, string>[] = [];
+  const events: string[] = [];
+  const deleteSpy = store.modules["gomate-native"]["SecureStore.delete"];
+  store.modules["gomate-native"]["SecureStore.delete"] = async (key: string) => {
+    events.push(`delete:${key}`);
+    await deleteSpy(key);
+  };
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+    [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request: StubRequest) => {
+      const body = form(request.body);
+      revokeBodies.push(body);
+      events.push(`revoke:${body["token_type_hint"] ?? ""}`);
+      return { status: 200, body: {} };
+    },
+  });
+
+  await app.waitFor("id:app-shell");
+  await app.press("id:nav-me");
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:me-email");
+  expect(app.texts()).toContain("linmo@example.com");
+
+  await app.press("id:sign-out");
+  await app.waitFor("id:confirm-action");
+  await app.press("id:confirm-action");
+
+  await app.waitFor("id:guest-login");
+  expect(revokeBodies).toEqual([
+    { token: "rt-1", token_type_hint: "refresh_token", client_id: "gomate-native" },
+    { token: "at-1", token_type_hint: "access_token", client_id: "gomate-native" },
+  ]);
+  expect(store.data.size).toBe(0);
+  expect(events.indexOf("revoke:refresh_token")).toBeLessThan(
+    events.indexOf("delete:refresh_token"),
+  );
+  expect(app.shows("id:app-shell")).toBe(false);
+});
+
+test("signed-in discover reads the stored city and a city switch persists it through Storage", async () => {
+  const store = fakeStore({ refresh_token: "rt-1" });
+  const cities = { items: [{ id: "city-sh", name: "上海" }, CITY] };
+  const app = await launch(
+    store,
+    {
+      ...apiRoutes({
+        "GET */v1/cities": { status: 200, body: cities },
+      }),
+      [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+    },
+    { "gm:city-id": "city-sz" },
+  );
+
+  await app.waitFor("id:app-shell");
+  await app.waitUntil(() =>
+    app.requests().some((r) => {
+      if (!r.url.includes("/v1/activities?")) return false;
+      const cityId = new URL(r.url).searchParams.get("city_id");
+      return cityId === "city-sz";
+    }),
+  );
+  expect(app.texts().some((text) => text.includes("深圳"))).toBe(true);
+
+  await app.press("id:city-switch");
+  await app.waitFor("id:city-option-city-sh");
+  await app.press("id:city-option-city-sh");
+  await app.press("id:city-apply");
+  await app.waitUntil(() => app.storage()["gm:city-id"] === "city-sh");
+  await app.waitUntil(() =>
+    app.requests().some((r) => {
+      if (!r.url.includes("/v1/activities?")) return false;
+      return new URL(r.url).searchParams.get("city_id") === "city-sh";
+    }),
+  );
+});
+
+test("guest recent places round-trip through nsh Storage", async () => {
+  const store = fakeStore();
+  const places = [LOCATION, { ...LOCATION, id: "loc-2", name: "深圳湾公园" }];
+  const app = await launch(
+    store,
+    apiRoutes({
+      "GET */v1/locations?*": { status: 200, body: { items: places, next_cursor: null } },
+    }),
+    { "gm:guest-recent-places": JSON.stringify(["loc-1"]) },
+  );
+
+  await app.waitFor("id:guest-login");
+  await app.waitFor("id:guest-draw-button");
+  await app.press("id:guest-draw-button");
+  // The stored recent place is avoided while another candidate remains.
+  await app.waitUntil(() => {
+    try {
+      const recent = JSON.parse(app.storage()["gm:guest-recent-places"] ?? "[]");
+      return Array.isArray(recent) && recent.length === 2 && recent[1] === "loc-2";
+    } catch {
+      return false;
+    }
+  });
+  expect(JSON.parse(app.storage()["gm:guest-recent-places"] ?? "[]")).toEqual(["loc-1", "loc-2"]);
+  expect(app.texts()).toContain("深圳湾公园");
+});
+
+test("the verification email action calls the native bearer endpoint and reports success", async () => {
+  const store = fakeStore({ refresh_token: "rt-1" });
+  let verificationCalls = 0;
+  let verificationAuth: string | null = null;
+  let verificationMethod: string | null = null;
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${API}/v1/me/verification-email`]: (request: StubRequest) => {
+      verificationCalls++;
+      verificationAuth = header(request, "authorization");
+      verificationMethod = request.method;
+      return { status: 204 };
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+  });
+
+  await app.waitFor("id:app-shell");
+  await app.press("id:nav-me");
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:me-send-verification");
+  await app.press("id:me-send-verification");
+  await app.waitFor("text:已发送，请查收邮箱；没收到可以看看垃圾邮件");
+  expect(verificationCalls).toBe(1);
+  expect(verificationAuth).toBe("Bearer at-1");
+  expect(verificationMethod).toBe("POST");
+});
+
+test("already-verified verification response refreshes the profile so 我的 shows 已验证", async () => {
+  const store = fakeStore({ refresh_token: "rt-1" });
+  let verified = false;
+  let meCalls = 0;
+  const app = await launch(store, {
+    ...apiRoutes(),
+    "GET */v1/me": () => {
+      meCalls++;
+      return { status: 200, body: { ...ME, email_verified: verified } };
+    },
+    [`POST ${API}/v1/me/verification-email`]: () => {
+      verified = true;
+      return {
+        status: 400,
+        body: {
+          type: "urn:gomate:problem:validation_failed",
+          title: "validation_failed",
+          status: 400,
+          code: "validation_failed",
+          errors: [{ path: "body", code: "EMAIL_ALREADY_VERIFIED" }],
+        },
+      };
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+  });
+
+  await app.waitFor("id:app-shell");
+  await app.press("id:nav-me");
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:me-send-verification");
+  const before = meCalls;
+  await app.press("id:me-send-verification");
+  await app.waitUntil(() => app.texts().includes("已验证"));
+  expect(app.shows("id:me-send-verification")).toBe(false);
+  expect(meCalls).toBeGreaterThan(before);
+  expect(app.texts()).not.toContain("没发出去，请检查网络后重试");
+});
+
+test("a 429 with Retry-After shows the throttle note and honors the retry delay", async () => {
+  const store = fakeStore({ refresh_token: "rt-1" });
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${API}/v1/me/verification-email`]: {
+      status: 429,
+      headers: { "Retry-After": "120" },
+      body: {
+        type: "urn:gomate:problem:rate_limited",
+        title: "rate_limited",
+        status: 429,
+        code: "rate_limited",
+      },
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+  });
+
+  await app.waitFor("id:app-shell");
+  await app.press("id:nav-me");
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:me-send-verification");
+  await app.press("id:me-send-verification");
+  await app.waitUntil(() => app.texts().includes("发送太频繁，请稍后再试"));
+  await app.waitUntil(() => app.texts().some((text) => /^\d+ 秒后可重新发送$/.test(text)));
+  const cooldown = app.texts().find((text) => /^\d+ 秒后可重新发送$/.test(text)) ?? "";
+  const seconds = Number(cooldown.split(" ")[0]);
+  expect(seconds).toBeGreaterThan(60);
+  expect(seconds).toBeLessThanOrEqual(120);
+  expect(app.enabled("id:me-send-verification")).toBe(false);
+});
+
+test("returning to the foreground re-reads the session and profile after email verification", async () => {
+  const store = fakeStore({ refresh_token: "rt-1" });
+  let verified = false;
+  let meCalls = 0;
+  const app = await launch(store, {
+    ...apiRoutes(),
+    "GET */v1/me": () => {
+      meCalls++;
+      return { status: 200, body: { ...ME, email_verified: verified } };
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+  });
+
+  await app.waitFor("id:app-shell");
+  await app.press("id:nav-me");
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:me-send-verification");
+  const before = meCalls;
+  verified = true;
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  await app.waitUntil(
+    () => app.texts().includes("已验证") && !app.shows("id:me-send-verification"),
+  );
+  expect(meCalls).toBeGreaterThan(before);
+});
+
+test("an identity deep link starts the native sign-in flow instead of a Web login page", async () => {
+  const store = fakeStore();
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: { status: 500, body: {} },
+  });
+  await app.waitFor("id:guest-login");
+  await app.openWithUrl("gomate:///login?next=/me");
+  await app.waitFor("id:native-waiting");
+  expect(app.shows("id:login-page")).toBe(false);
+  expect(app.openedUrls().length).toBe(1);
+  const authorize = new URL(app.openedUrls()[0] ?? "");
+  expect(authorize.origin + authorize.pathname).toBe(`${AUTH}/v1/auth/oauth2/authorize`);
+});
+
+test("a 403 account_inactive is not treated as a refreshable 401", async () => {
+  const store = fakeStore({ refresh_token: "rt-1" });
+  const tokenBodies: Record<string, string>[] = [];
+  const app = await launch(store, {
+    ...apiRoutes(),
+    "GET */v1/me": {
+      status: 403,
+      body: {
+        type: "urn:gomate:problem:account_inactive",
+        title: "account_inactive",
+        status: 403,
+        code: "account_inactive",
+      },
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
+      tokenBodies.push(form(request.body));
+      return tokens("at-1", "rt-1");
+    },
+  });
+
+  await app.waitFor("id:guest-login");
+  // Only the startup restore rotation ran; the 403 did not trigger another.
+  expect(tokenBodies.length).toBe(1);
+  expect(app.shows("id:native-error")).toBe(false);
 });

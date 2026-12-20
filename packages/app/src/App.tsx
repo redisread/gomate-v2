@@ -131,6 +131,7 @@ import {
   type ConsentFailure,
 } from "./oauth";
 import { GuestHome } from "./GuestHome";
+import { setAppRuntime, type AppRuntime } from "./runtime";
 import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
@@ -358,6 +359,23 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试";
 }
 
+/** Native hosts: routes that only exist for the Web identity pages. */
+function isIdentityRoute(route: Route): boolean {
+  return (
+    route.name === "login" ||
+    route.name === "consent" ||
+    route.name === "verify_email" ||
+    route.name === "reset_password"
+  );
+}
+
+function isEmailAlreadyVerifiedError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.code === "EMAIL_ALREADY_VERIFIED") return true;
+  const issues = error.problem?.errors;
+  return Array.isArray(issues) && issues.some((issue) => issue.code === "EMAIL_ALREADY_VERIFIED");
+}
+
 /** `window.close()` is best effort in the Web sandbox; failure has no effect. */
 function closeThisPage(): void {
   try {
@@ -372,8 +390,15 @@ function closeThisPage(): void {
   }
 }
 
-export function GoMateApp(props: { initialRoute?: Route } = {}) {
-  const start = props.initialRoute ?? initialRoute();
+export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } = {}) {
+  const runtime = props.runtime ?? null;
+  setAppRuntime(runtime);
+  const initial = props.initialRoute ?? initialRoute();
+  // Native hosts never show the Web identity pages: sign-in goes through the
+  // system browser (`runtime.signIn`), so an identity address (deep link
+  // included) starts the native flow and falls back home.
+  const nativeIdentityStart = runtime !== null && isIdentityRoute(initial);
+  const start = nativeIdentityStart ? DEFAULT_ROUTE : initial;
   const route = signal<Route>(start);
   const narrow = (): boolean => windowSize().width < WIDE_BREAKPOINT;
 
@@ -697,8 +722,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (sessionPromise !== null) return sessionPromise;
     sessionPromise = (async () => {
       try {
-        const current = await getWebSession();
-        session.set(current?.user ?? null);
+        const user =
+          runtime !== null ? await runtime.getSession() : ((await getWebSession())?.user ?? null);
+        session.set(user);
       } catch {
         // Stays a guest; protected pages offer sign-in.
       } finally {
@@ -2104,15 +2130,32 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const seq = ++verificationSeq;
     verificationSending.set(true);
     try {
-      await sendVerificationEmail(emailValue);
+      if (runtime !== null) await runtime.sendVerificationEmail();
+      else await sendVerificationEmail(emailValue);
       if (seq !== verificationSeq) return;
       verificationSent.set(true);
       verificationCooldown.set(60);
       emailFeedback.set("sent");
     } catch (error) {
       if (seq !== verificationSeq) return;
-      if (error instanceof ApiError && (error.status === 429 || error.code === "rate_limited")) {
+      if (isEmailAlreadyVerifiedError(error)) {
+        // Verified elsewhere (another tab or device): refresh the profile so
+        // 「我的」 shows 已验证 instead of an error.
+        try {
+          const profile = await getMe();
+          if (seq !== verificationSeq) return;
+          applyMe(profile);
+          emailFeedback.set("sent");
+        } catch {
+          if (seq === verificationSeq) emailFeedback.set("failed");
+        }
+      } else if (
+        error instanceof ApiError &&
+        (error.status === 429 || error.code === "rate_limited")
+      ) {
         emailFeedback.set("rate_limited");
+        const retryAfter = error.retryAfter;
+        if (retryAfter !== null && retryAfter > 0) verificationCooldown.set(retryAfter);
       } else {
         emailFeedback.set("failed");
       }
@@ -2129,7 +2172,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     profileNotice.set(null);
     confirmDialog.set(null);
     try {
-      await signOutWeb();
+      if (runtime !== null) await runtime.signOut();
+      else await signOutWeb();
       session.set(null);
       clearPrivateState();
       me.set(null);
@@ -2138,6 +2182,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       resetEmailVerification();
       tripsItems.set([]);
       tripsCursor.set(null);
+      if (runtime !== null) {
+        navigate({ name: "discover", cityId: null, type: null, tagIds: [] });
+      }
     } catch {
       profileError.set(ME_COPY.signOutFailed);
     } finally {
@@ -3616,6 +3663,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   }
 
   function navigate(next: Route, updateAddress = true): void {
+    if (runtime !== null && isIdentityRoute(next)) {
+      // Native hosts: every sign-in entry (guest home, protected pages, 401)
+      // starts the system-browser flow instead of the Web identity pages.
+      runtime.signIn();
+      return;
+    }
     actionError.set(null);
     notice.set(null);
     loginError.set(null);
@@ -3823,6 +3876,68 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     return ME_COPY.title;
   }
 
+  function resetNativeSession(): void {
+    session.set(null);
+    clearPrivateState();
+    me.set(null);
+    profileEditing.set(false);
+    resetProfileDraft();
+    resetEmailVerification();
+    tripsItems.set([]);
+    tripsCursor.set(null);
+  }
+
+  // Native hosts: a 401 that could not be refreshed ends the session; drop
+  // private state and return to the guest home.
+  effect(() => {
+    if (runtime === null || runtime.onSessionExpired === undefined) return;
+    return runtime.onSessionExpired(() => {
+      untracked(resetNativeSession);
+      navigate({ name: "discover", cityId: null, type: null, tagIds: [] });
+    });
+  });
+
+  // Native hosts: an identity deep link starts the native sign-in flow.
+  effect(() => {
+    if (!nativeIdentityStart || runtime === null) return;
+    void Promise.resolve().then(() => {
+      runtime.signIn();
+    });
+  });
+
+  // Native hosts may finish email verification in the system browser: when
+  // the app comes back to the foreground, re-read the session and profile so
+  // 「我的」 reflects 已验证.
+  async function refreshNativeProfile(): Promise<void> {
+    if (runtime === null || session() === null) return;
+    try {
+      const user = await runtime.getSession();
+      if (user === null) return;
+      if (session() === null) return;
+      session.set(user);
+      if (route().name !== "me") return;
+      const profile = await getMe();
+      if (route().name === "me" && session()?.id === user.id) applyMe(profile);
+    } catch {
+      // Keep the current state; a 401 already reset it via onSessionExpired.
+    }
+  }
+
+  let appBackgrounded = false;
+  effect(() => {
+    if (runtime === null) return;
+    const state = lifecycle();
+    if (state !== "active") {
+      appBackgrounded = true;
+      return;
+    }
+    if (!appBackgrounded) return;
+    appBackgrounded = false;
+    untracked(() => {
+      void refreshNativeProfile();
+    });
+  });
+
   // Discover data follows the route and the resolved session: D01 for
   // signed-in members, guest pools for visitors. Runs on return and on
   // city switches; never before the session check settles.
@@ -3926,6 +4041,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     };
     UrlScheme.on("change", follow);
     UrlScheme.on("open", follow);
+    if (runtime !== null) {
+      UrlScheme.on("open", () => {
+        untracked(() => {
+          void refreshNativeProfile();
+        });
+      });
+    }
   } catch {
     // Some hosts have no address bar yet; host params seed the first route.
   }
@@ -8625,7 +8747,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) closeAnnouncementEditor();
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text class="text-xs text-muted-foreground">
@@ -8710,7 +8832,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open && !announcementBusy()) withdrawDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -8769,7 +8891,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open && !blockBusy()) blockDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -8826,7 +8948,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) closeReportDialog();
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -8954,7 +9076,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) cityDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -9033,7 +9155,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) locationDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -9064,26 +9186,33 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 {PUBLISH_COPY.locationEmpty}
               </Text>
             </If>
-            <View role="list" class="gap-2">
-              <Each of={publishLocations()} key={(entry) => entry.id}>
-                {(entry) => (
-                  <View
-                    testID={`location-option-${entry().id}`}
-                    role="button"
-                    accessibilityState={{ selected: locationDraft() === entry().id }}
-                    onPress={() => locationDraft.set(entry().id)}
-                    class={
-                      locationDraft() === entry().id
-                        ? "gap-0 rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
-                        : "gap-0 rounded-(--radius-field) border border-transparent px-4 py-3"
-                    }
-                  >
-                    <Text class="text-base text-foreground">{entry().name}</Text>
-                    <Text class="text-xs text-muted-foreground">{entry().address}</Text>
-                  </View>
-                )}
-              </Each>
-            </View>
+            <Scroll
+              testID="location-options"
+              class="w-full flex-none"
+              contentClass="gap-2"
+              style={{ maxHeight: 320 }}
+            >
+              <View role="list" class="gap-2">
+                <Each of={publishLocations()} key={(entry) => entry.id}>
+                  {(entry) => (
+                    <View
+                      testID={`location-option-${entry().id}`}
+                      role="button"
+                      accessibilityState={{ selected: locationDraft() === entry().id }}
+                      onPress={() => locationDraft.set(entry().id)}
+                      class={
+                        locationDraft() === entry().id
+                          ? "gap-0 rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
+                          : "gap-0 rounded-(--radius-field) border border-transparent px-4 py-3"
+                      }
+                    >
+                      <Text class="text-base text-foreground">{entry().name}</Text>
+                      <Text class="text-xs text-muted-foreground">{entry().address}</Text>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </Scroll>
             <View class="gap-2">
               <View
                 testID="location-apply"
@@ -9117,7 +9246,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) confirmDialog.set(null);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -9181,7 +9310,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) shareOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text

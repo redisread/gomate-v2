@@ -19,7 +19,9 @@
     "network": {
       "hosts": [
         "gomate-v2-web-preview.wujiahong2013.workers.dev",
-        "gomate-v2-api-preview.wujiahong2013.workers.dev"
+        "gomate-v2-api-preview.wujiahong2013.workers.dev",
+        "cos.gomate.live",
+        "images.unsplash.com"
       ]
     }
   },
