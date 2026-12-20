@@ -66,26 +66,24 @@ function tokens(access: string, refresh: string) {
   };
 }
 
-function sha256Base64Url(input: string): Promise<string> {
-  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(input)).then((digest) => {
-    let out = "";
-    const bytes = new Uint8Array(digest);
-    const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    for (let i = 0; i < bytes.length; i += 3) {
-      const a = bytes[i] ?? 0;
-      const b = bytes[i + 1];
-      const c = bytes[i + 2];
-      out += table[a >> 2] ?? "";
-      out += table[((a & 3) << 4) | ((b ?? 0) >> 4)] ?? "";
-      if (b !== undefined) out += table[((b & 15) << 2) | ((c ?? 0) >> 6)] ?? "";
-      if (c !== undefined) out += table[c & 63] ?? "";
-    }
-    return out;
-  });
-}
-
 function form(body: string | null | undefined): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(body ?? ""));
+}
+
+function jsonBody(body: string | null | undefined): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(body ?? "{}");
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function problem(status: number, code: string): StubResponse {
+  return {
+    status,
+    body: { type: `urn:gomate:problem:${code}`, title: code, status, code },
+  };
 }
 
 function header(request: Req, name: string): string | null {
@@ -167,10 +165,10 @@ test("restore rotates the stored refresh token and uses the access token in memo
   expect(JSON.stringify(store.calls)).not.toContain("at-new");
 });
 
-test("sign in uses PKCE, stores only the refresh token, and logout revokes before deleting", async () => {
+test("in-app sign-in posts credentials, stores only the refresh token, and logout revokes before deleting", async () => {
   const store = fakeStore();
   const events: string[] = [];
-  const tokenBodies: Record<string, string>[] = [];
+  const signInBodies: Record<string, unknown>[] = [];
   const revokeBodies: Record<string, string>[] = [];
   const setSpy = store.modules["gomate-native"]["SecureStore.set"];
   const deleteSpy = store.modules["gomate-native"]["SecureStore.delete"];
@@ -186,8 +184,8 @@ test("sign in uses PKCE, stores only the refresh token, and logout revokes befor
   let meAuth: string | null = null;
   const app = await launch(store, {
     ...apiRoutes(),
-    [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
-      tokenBodies.push(form(request.body));
+    [`POST ${API}/v1/auth/native/sign-in`]: (request: StubRequest) => {
+      signInBodies.push(jsonBody(request.body));
       return tokens("at-1", "rt-1");
     },
     [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request: StubRequest) => {
@@ -204,32 +202,22 @@ test("sign in uses PKCE, stores only the refresh token, and logout revokes befor
 
   await app.waitFor("id:guest-login");
   await app.press("id:guest-login");
-  await app.waitFor("id:native-waiting");
-  expect(app.openedUrls().length).toBe(1);
-  const authorize = new URL(app.openedUrls()[0] ?? "");
-  expect(authorize.origin + authorize.pathname).toBe(`${AUTH}/v1/auth/oauth2/authorize`);
-  const params = authorize.searchParams;
-  expect(params.get("response_type")).toBe("code");
-  expect(params.get("client_id")).toBe("gomate-native");
-  expect(params.get("redirect_uri")).toBe("gomate-auth://auth/callback");
-  expect(params.get("scope")).toBe("profile email offline_access");
-  expect(params.get("code_challenge_method")).toBe("S256");
-  const state = params.get("state") ?? "";
-  const challenge = params.get("code_challenge") ?? "";
-  expect(state.length).toBeGreaterThanOrEqual(16);
-  expect(challenge.length).toBe(43);
+  await app.waitFor("id:login-page");
+  await app.waitFor("id:login-title");
+  expect(app.texts()).toContain("登录 GoMate");
+  expect(app.shows("id:native-waiting")).toBe(false);
+  expect(app.openedUrls().length).toBe(0);
 
-  await app.openWithUrl(
-    `gomate-auth://auth/callback?code=code-1&state=${encodeURIComponent(state)}`,
-  );
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
   await app.waitFor("id:app-shell");
-  expect(tokenBodies.length).toBe(1);
-  const exchange = tokenBodies[0] ?? {};
-  expect(exchange["grant_type"]).toBe("authorization_code");
-  expect(exchange["code"]).toBe("code-1");
-  expect(exchange["redirect_uri"]).toBe("gomate-auth://auth/callback");
-  expect(exchange["client_id"]).toBe("gomate-native");
-  expect(await sha256Base64Url(exchange["code_verifier"] ?? "")).toBe(challenge);
+  expect(signInBodies).toEqual([{ email: "linmo@example.com", password: "secret123" }]);
+  expect(
+    app.requests().some((r) => r.method === "POST" && r.url === `${API}/v1/auth/native/sign-in`),
+  ).toBe(true);
+  expect(app.requests().some((r) => r.url.includes("/oauth2/"))).toBe(false);
+  expect(app.openedUrls().length).toBe(0);
   expect(meAuth).toBe("Bearer at-1");
   expect(store.data.get("refresh_token")).toBe("rt-1");
   expect(store.data.size).toBe(1);
@@ -258,51 +246,87 @@ test("sign in uses PKCE, stores only the refresh token, and logout revokes befor
   expect(app.shows("id:app-shell")).toBe(false);
 });
 
-test("desktop Cancel closes the waiting session and shows 已取消登录 without token exchange", async () => {
-  const store = fakeStore();
-  const app = await launch(store, {
+test("desktop sign-up lands signed in and credential errors render the login page copy", async () => {
+  const signupStore = fakeStore();
+  const signUpBodies: Record<string, unknown>[] = [];
+  const signupApp = await launch(signupStore, {
     ...apiRoutes(),
-    [`POST ${AUTH}/v1/auth/oauth2/token`]: { status: 500, body: {} },
+    [`POST ${API}/v1/auth/native/sign-up`]: (request: StubRequest) => {
+      signUpBodies.push(jsonBody(request.body));
+      return tokens("at-new", "rt-new");
+    },
   });
+  await signupApp.waitFor("id:guest-login");
+  await signupApp.press("id:guest-login");
+  await signupApp.waitFor("id:login-title");
+  await signupApp.press("id:toggle-auth-mode");
+  await signupApp.waitUntil(() => signupApp.texts().includes("注册 GoMate"));
+  await signupApp.type("id:email", "new@example.com");
+  await signupApp.type("id:password", "secret123");
+  await signupApp.press("id:sign-in");
+  await signupApp.waitFor("id:app-shell");
+  expect(signUpBodies).toEqual([{ email: "new@example.com", password: "secret123" }]);
+  expect(signupStore.data.get("refresh_token")).toBe("rt-new");
 
-  await app.waitFor("id:guest-login");
-  await app.press("id:guest-login");
-  await app.waitFor("id:native-waiting");
-  expect(app.texts()).toContain("正在等待浏览器登录…");
-  await app.press("id:native-cancel");
-  await app.waitFor("id:guest-login");
-  await app.waitFor("id:native-notice");
-  expect(app.texts()).toContain("已取消登录");
-  expect(app.requests().some((r) => r.url.includes("/oauth2/token"))).toBe(false);
-  expect(store.data.size).toBe(0);
+  const wrongStore = fakeStore();
+  const wrongApp = await launch(wrongStore, {
+    ...apiRoutes(),
+    [`POST ${API}/v1/auth/native/sign-in`]: problem(400, "invalid_credentials"),
+  });
+  await wrongApp.waitFor("id:guest-login");
+  await wrongApp.press("id:guest-login");
+  await wrongApp.waitFor("id:login-title");
+  await wrongApp.type("id:email", "linmo@example.com");
+  await wrongApp.type("id:password", "wrong-password");
+  await wrongApp.press("id:sign-in");
+  await wrongApp.waitFor("id:login-error");
+  expect(wrongApp.texts()).toContain("邮箱或密码不正确");
+  expect(wrongApp.shows("id:app-shell")).toBe(false);
+  expect(wrongStore.data.size).toBe(0);
+  expect(wrongApp.openedUrls().length).toBe(0);
+
+  const dupStore = fakeStore();
+  const dupApp = await launch(dupStore, {
+    ...apiRoutes(),
+    [`POST ${API}/v1/auth/native/sign-up`]: problem(409, "email_taken"),
+  });
+  await dupApp.waitFor("id:guest-login");
+  await dupApp.press("id:guest-login");
+  await dupApp.waitFor("id:login-title");
+  await dupApp.press("id:toggle-auth-mode");
+  await dupApp.waitUntil(() => dupApp.texts().includes("注册 GoMate"));
+  await dupApp.type("id:email", "linmo@example.com");
+  await dupApp.type("id:password", "secret123");
+  await dupApp.press("id:sign-in");
+  await dupApp.waitFor("id:login-error");
+  expect(dupApp.texts()).toContain("该邮箱已注册，请直接登录");
+  expect(dupApp.shows("id:app-shell")).toBe(false);
+  expect(dupStore.data.size).toBe(0);
 });
 
-test("an access_denied callback shows 已取消登录 and a state mismatch is rejected", async () => {
+test("a login deep link opens the in-app form with no browser waiting card", async () => {
   const store = fakeStore();
   const app = await launch(store, {
     ...apiRoutes(),
-    [`POST ${AUTH}/v1/auth/oauth2/token`]: { status: 500, body: {} },
+    [`POST ${API}/v1/auth/native/sign-in`]: () => tokens("at-1", "rt-1"),
   });
+  await app.waitFor("id:guest-login");
+  await app.openWithUrl("gomate:///login?next=/me");
+  await app.waitFor("id:login-page");
+  await app.waitFor("id:login-title");
+  expect(app.shows("id:native-waiting")).toBe(false);
+  expect(app.shows("id:login-oauth-footer")).toBe(false);
+  expect(app.texts()).not.toContain("正在等待浏览器登录…");
+  expect(app.texts()).not.toContain("请在浏览器中完成登录；完成后会自动回到 GoMate。");
+  expect(app.openedUrls().length).toBe(0);
 
-  await app.waitFor("id:guest-login");
-  await app.press("id:guest-login");
-  await app.waitFor("id:native-waiting");
-  const state = new URL(app.openedUrls()[0] ?? "").searchParams.get("state") ?? "";
-  await app.openWithUrl(
-    `gomate-auth://auth/callback?error=access_denied&error_description=User+denied+access&state=${encodeURIComponent(state)}`,
-  );
-  await app.waitFor("id:native-notice");
-  expect(app.texts()).toContain("已取消登录");
-  await app.waitFor("id:guest-login");
-
-  await app.press("id:guest-login");
-  await app.waitFor("id:native-waiting");
-  await app.openWithUrl("gomate-auth://auth/callback?code=code-x&state=wrong-state");
-  await app.waitFor("id:native-error");
-  expect(app.texts()).toContain("登录未完成，请稍后重试");
-  await app.waitFor("id:guest-login");
-  expect(app.requests().some((r) => r.url.includes("/oauth2/token"))).toBe(false);
-  expect(store.data.size).toBe(0);
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
+  await app.waitFor("id:app-shell");
+  await app.waitFor("id:me-content");
+  expect(app.texts()).toContain("linmo@example.com");
+  expect(store.data.get("refresh_token")).toBe("rt-1");
 });
 
 test("restore with an invalid_grant removes the unusable keychain entry", async () => {
@@ -324,7 +348,7 @@ test("restore with an invalid_grant removes the unusable keychain entry", async 
   );
 });
 
-test("a keychain write failure after token exchange revokes the refresh token and does not sign in", async () => {
+test("a keychain write failure after native sign-in revokes the refresh token and does not sign in", async () => {
   const store = fakeStore();
   const revokeBodies: Record<string, string>[] = [];
   store.modules["gomate-native"]["SecureStore.set"] = async () => {
@@ -332,7 +356,7 @@ test("a keychain write failure after token exchange revokes the refresh token an
   };
   const app = await launch(store, {
     ...apiRoutes(),
-    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+    [`POST ${API}/v1/auth/native/sign-in`]: () => tokens("at-1", "rt-1"),
     [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request: StubRequest) => {
       revokeBodies.push(form(request.body));
       return { status: 200, body: {} };
@@ -341,12 +365,11 @@ test("a keychain write failure after token exchange revokes the refresh token an
 
   await app.waitFor("id:guest-login");
   await app.press("id:guest-login");
-  await app.waitFor("id:native-waiting");
-  const state = new URL(app.openedUrls()[0] ?? "").searchParams.get("state") ?? "";
-  await app.openWithUrl(
-    `gomate-auth://auth/callback?code=code-1&state=${encodeURIComponent(state)}`,
-  );
-  await app.waitFor("id:native-error");
+  await app.waitFor("id:login-title");
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
+  await app.waitFor("id:login-error");
   expect(app.texts()).toContain("无法安全保存登录信息，请稍后重试");
   expect(app.shows("id:app-shell")).toBe(false);
   expect(revokeBodies).toEqual([
@@ -354,5 +377,5 @@ test("a keychain write failure after token exchange revokes the refresh token an
   ]);
   expect(store.data.size).toBe(0);
   expect(app.requests().some((r) => r.url.endsWith("/v1/me"))).toBe(false);
-  expect(JSON.stringify(store.calls)).not.toContain("rt-1");
+  expect(JSON.stringify(store.calls)).not.toContain("at-1");
 });

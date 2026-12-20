@@ -1,39 +1,34 @@
 /**
- * Native shell shared by the desktop and mobile hosts (contract §8, task #43):
- * system-browser OAuth 2.1 with PKCE S256 via `nsh-oauth2`, opaque access
- * token kept in memory only, refresh token in the OS keychain via the
- * self-built `gomate-native` nshm (`SecureStore`), refresh rotation on start,
- * and logout that revokes before deleting the keychain entry.
+ * Native shell shared by the desktop and mobile hosts (contract §8):
+ * in-app email + password sign-in/sign-up against the public API
+ * (`/v1/auth/native/sign-in|sign-up`), opaque access token kept in memory
+ * only, refresh token in the OS keychain via the self-built `gomate-native`
+ * nshm (`SecureStore`), refresh rotation on start, and logout that revokes
+ * before deleting the keychain entry. Refresh and revoke still use
+ * `/v1/auth/oauth2/token` and `/v1/auth/oauth2/revoke`.
  *
  * Signed in and signed out both render the shared `GoMateApp`: signed out it
- * shows the guest home, and every sign-in entry calls the native flow below.
+ * shows the guest home, and every sign-in entry opens the in-app login page.
  * The runtime it passes wires the public API origin + bearer token, 401
  * refresh-and-retry, the session (`GET /v1/me`), sign-out and the native
- * verification-email endpoint. The desktop waiting screen offers Cancel
- * (`closeAuthSession`); closing the browser or an `access_denied` callback
- * shows 「已取消登录」.
+ * verification-email endpoint.
  */
 
 import { host, safeArea, signal, Storage, Text, View } from "nsh";
+import { ApiError, apiRequest } from "@gomate/api-client";
 import { GoMateApp } from "./App";
 import { getMe, sendVerificationEmailNative } from "./api";
 import type { AppRuntime, SessionUser } from "./runtime";
 import { BrandMark } from "./warm-ui";
 import {
-  buildAuthorizeUrl,
-  makePkce,
-  NATIVE_CALLBACK_SCHEME,
   NATIVE_CLIENT_ID,
-  NATIVE_REDIRECT_URI,
   NativeAuthError,
-  parseAuthCallback,
+  parseCredentialTokenSet,
   parseTokenSet,
-  randomUrlSafe,
   REFRESH_TOKEN_KEY,
   resolveNativeConfig,
-  type NativeBridge,
   type NativeConfig,
-  type TokenSet,
+  type NativeSecureStore,
 } from "./native-auth";
 
 interface FormResult {
@@ -64,7 +59,7 @@ async function postForm(url: string, fields: Record<string, string>): Promise<Fo
 }
 
 export interface GoMateNativeProps {
-  bridge: NativeBridge;
+  secureStore: NativeSecureStore;
   /** Overrides the preview origins; tests and other builds pass `host.params`. */
   config?: Partial<NativeConfig>;
 }
@@ -80,7 +75,7 @@ interface StorageLike {
 }
 
 export function GoMateNativeApp(props: GoMateNativeProps) {
-  const bridge = props.bridge;
+  const secureStore = props.secureStore;
   const params = host.params as Record<string, unknown> | undefined;
   const fromHost = resolveNativeConfig(params);
   const config: NativeConfig = {
@@ -88,9 +83,8 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     apiBase: props.config?.apiBase ?? fromHost.apiBase,
   };
 
-  const phase = signal<"checking" | "signedOut" | "waiting" | "signedIn">("checking");
+  const phase = signal<"checking" | "signedOut" | "signedIn">("checking");
   const busy = signal(false);
-  const notice = signal<string | null>(null);
   const error = signal<string | null>(null);
 
   // Access token: memory only. Refresh token: only in the OS keychain.
@@ -158,17 +152,6 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     }
   }
 
-  async function exchangeCode(code: string, verifier: string): Promise<TokenSet> {
-    const result = await postForm(`${config.authBase}/v1/auth/oauth2/token`, {
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: NATIVE_REDIRECT_URI,
-      client_id: NATIVE_CLIENT_ID,
-      code_verifier: verifier,
-    });
-    return parseTokenSet(result.data, result.status);
-  }
-
   async function rotateRefreshToken(refreshToken: string): Promise<string> {
     const result = await postForm(`${config.authBase}/v1/auth/oauth2/token`, {
       grant_type: "refresh_token",
@@ -179,10 +162,10 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     // Rotation invalidates the old refresh token immediately
     // (`refreshTokenReuseInterval: 0`): persist the new one before using it.
     try {
-      await bridge.secureStore.set(REFRESH_TOKEN_KEY, next.refreshToken);
+      await secureStore.set(REFRESH_TOKEN_KEY, next.refreshToken);
     } catch {
       try {
-        await bridge.secureStore.delete(REFRESH_TOKEN_KEY);
+        await secureStore.delete(REFRESH_TOKEN_KEY);
       } catch {
         // Best effort: the rotated value is already unusable.
       }
@@ -194,7 +177,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
 
   async function storedRefreshToken(): Promise<string | null> {
     try {
-      return await bridge.secureStore.get(REFRESH_TOKEN_KEY);
+      return await secureStore.get(REFRESH_TOKEN_KEY);
     } catch {
       return null;
     }
@@ -214,7 +197,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       } catch (err) {
         if (err instanceof NativeAuthError && err.code === "invalid_grant") {
           try {
-            await bridge.secureStore.delete(REFRESH_TOKEN_KEY);
+            await secureStore.delete(REFRESH_TOKEN_KEY);
           } catch {
             // Already unusable.
           }
@@ -262,7 +245,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       if (err instanceof NativeAuthError) {
         if (err.code === "invalid_grant") {
           try {
-            await bridge.secureStore.delete(REFRESH_TOKEN_KEY);
+            await secureStore.delete(REFRESH_TOKEN_KEY);
           } catch {
             // Already unusable.
           }
@@ -275,72 +258,43 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     }
   }
 
-  async function startSignIn(): Promise<void> {
-    if (busy() || phase() === "checking" || phase() === "waiting") return;
-    busy.set(true);
-    notice.set(null);
+  async function authenticate(
+    path: "/v1/auth/native/sign-in" | "/v1/auth/native/sign-up",
+    emailValue: string,
+    passwordValue: string,
+  ): Promise<void> {
+    // Clear a stale session banner; a failed attempt changes no login state
+    // and the login page maps the thrown error's code to its own copy.
     error.set(null);
+    const { data, status } = await apiRequest<unknown>(path, {
+      origin: config.apiBase,
+      method: "POST",
+      body: { email: emailValue, password: passwordValue },
+    });
+    const tokens = parseCredentialTokenSet(data, status);
     try {
-      const pkce = await makePkce();
-      const state = randomUrlSafe(16);
-      const url = buildAuthorizeUrl(config, { state, codeChallenge: pkce.challenge });
-      phase.set("waiting");
-      const callback = await bridge.openAuthSession({
-        url,
-        callbackScheme: NATIVE_CALLBACK_SCHEME,
-        ephemeral: false,
-      });
-      if (callback === null) {
-        phase.set("signedOut");
-        notice.set("已取消登录");
-        return;
-      }
-      const parsed = parseAuthCallback(callback, state);
-      if (parsed.kind === "cancelled") {
-        phase.set("signedOut");
-        notice.set("已取消登录");
-        return;
-      }
-      if (parsed.kind === "error") {
-        phase.set("signedOut");
-        error.set("登录未完成，请稍后重试");
-        return;
-      }
-      const tokens = await exchangeCode(parsed.code, pkce.verifier);
-      try {
-        await bridge.secureStore.set(REFRESH_TOKEN_KEY, tokens.refreshToken);
-      } catch {
-        // The refresh token could not be stored securely: never leave it
-        // usable, revoke it with the server before giving up.
-        await revokeToken(tokens.refreshToken, "refresh_token");
-        phase.set("signedOut");
-        error.set("无法安全保存登录信息，请稍后重试");
-        return;
-      }
-      accessToken = tokens.accessToken;
-      phase.set("signedIn");
-    } catch (err) {
-      phase.set("signedOut");
-      if (err instanceof NativeAuthError) error.set("登录未完成，请稍后重试");
-      else error.set("网络异常，请稍后重试");
-    } finally {
-      busy.set(false);
+      await secureStore.set(REFRESH_TOKEN_KEY, tokens.refreshToken);
+    } catch {
+      // The refresh token could not be stored securely: never leave it
+      // usable, revoke it with the server before giving up.
+      await revokeToken(tokens.refreshToken, "refresh_token");
+      throw new ApiError(0, "keychain_write_failed", null);
     }
+    accessToken = tokens.accessToken;
+    phase.set("signedIn");
   }
 
-  async function cancelSignIn(): Promise<void> {
-    if (phase() !== "waiting") return;
-    try {
-      await bridge.closeAuthSession();
-    } catch {
-      // The waiting session may already have ended.
-    }
+  async function signInWithPassword(emailValue: string, passwordValue: string): Promise<void> {
+    await authenticate("/v1/auth/native/sign-in", emailValue, passwordValue);
+  }
+
+  async function signUpWithPassword(emailValue: string, passwordValue: string): Promise<void> {
+    await authenticate("/v1/auth/native/sign-up", emailValue, passwordValue);
   }
 
   async function signOut(): Promise<void> {
     if (busy()) return;
     busy.set(true);
-    notice.set(null);
     error.set(null);
     try {
       const stored = await storedRefreshToken();
@@ -349,7 +303,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       if (accessToken) await revokeToken(accessToken, "access_token");
     } finally {
       try {
-        await bridge.secureStore.delete(REFRESH_TOKEN_KEY);
+        await secureStore.delete(REFRESH_TOKEN_KEY);
       } catch {
         // Best effort; nothing else can be done from here.
       }
@@ -390,9 +344,10 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       };
     },
     getSession: () => loadNativeSession(),
-    signIn: () => {
-      void startSignIn();
-    },
+    signInWithPassword: (emailValue, passwordValue) =>
+      signInWithPassword(emailValue, passwordValue),
+    signUpWithPassword: (emailValue, passwordValue) =>
+      signUpWithPassword(emailValue, passwordValue),
     signOut: () => signOut(),
     sendVerificationEmail: () => sendVerificationEmailNative(),
   };
@@ -409,18 +364,11 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
         paddingRight: safeArea().right,
       }}
     >
-      <If when={error() !== null || notice() !== null}>
+      <If when={error() !== null}>
         <View class="w-full items-center gap-1 px-4 pt-3">
-          <If when={error() !== null}>
-            <Text testID="native-error" class="text-base text-destructive">
-              {error() ?? ""}
-            </Text>
-          </If>
-          <If when={notice() !== null}>
-            <Text testID="native-notice" class="text-base text-foreground">
-              {notice() ?? ""}
-            </Text>
-          </If>
+          <Text testID="native-error" class="text-base text-destructive">
+            {error() ?? ""}
+          </Text>
         </View>
       </If>
 
@@ -434,40 +382,6 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
             <Text testID="native-checking" class="text-base text-muted-foreground">
               正在恢复登录状态…
             </Text>
-          </View>
-        </View>
-      </If>
-
-      <If when={phase() === "waiting"}>
-        <View class="w-full max-w-[420px] self-center flex-1 gap-4 p-5">
-          <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
-            <View class="flex-row items-center gap-2">
-              <BrandMark size={28} />
-              <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
-            </View>
-            <View class="gap-3">
-              <Text
-                testID="native-waiting"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-foreground"
-              >
-                正在等待浏览器登录…
-              </Text>
-              <Text class="text-sm text-muted-foreground">
-                请在浏览器中完成登录；完成后会自动回到 GoMate。
-              </Text>
-              <View
-                testID="native-cancel"
-                role="button"
-                onPress={() => {
-                  void cancelSignIn();
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
-              </View>
-            </View>
           </View>
         </View>
       </If>

@@ -38,8 +38,14 @@ export interface AppRuntime {
   onSessionExpired?(listener: () => void): () => void;
   /** Current account in the Web session shape, or null when signed out. */
   getSession(): Promise<SessionUser | null>;
-  /** Starts the native sign-in flow (system browser + PKCE). */
-  signIn(): void;
+  /**
+   * Signs in with email + password. Rejects with an `ApiError` carrying the
+   * server's stable `code`/`status` (or a transport error on network failure);
+   * a rejected attempt leaves the session state unchanged.
+   */
+  signInWithPassword(email: string, password: string): Promise<void>;
+  /** Registers with email + password and signs in; same errors as sign-in. */
+  signUpWithPassword(email: string, password: string): Promise<void>;
   /** Native sign-out: revoke tokens, delete the keychain entry. */
   signOut(): Promise<void>;
   /** Sends the verification email to the signed-in user. */
