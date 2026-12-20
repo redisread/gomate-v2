@@ -1,0 +1,13 @@
+# Git hooks, installed by the root `prepare` script (`lefthook install`).
+#
+# pre-commit only formats staged files with dprint and re-stages them.
+# All verification checks (build, typecheck, lint, test, knip) run in CI
+# and manually via `pnpm ...`.
+assert_lefthook_installed: true
+rc: ./scripts/lefthook-rc.sh
+
+pre-commit:
+  jobs:
+    - name: format
+      run: pnpm exec dprint fmt --allow-no-files {staged_files}
+      stage_fixed: true
