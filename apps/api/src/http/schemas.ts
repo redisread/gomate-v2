@@ -176,11 +176,6 @@ export const PlanRevisionBodySchema = z.object({ plan_revision: z.number().int()
 
 export const EmptyBodySchema = z.object({}).strict();
 
-export const PageQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(50).default(20).optional(),
-  cursor: z.string().optional(),
-});
-
 export const ListActivitiesQuerySchema = z.object({
   city_id: z.string().optional(),
   location_id: z.string().optional(),

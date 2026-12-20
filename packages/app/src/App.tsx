@@ -1353,12 +1353,6 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     );
   }
 
-  function draftLocation(): LocationPublic | null {
-    const id = draftLocationId();
-    if (id === null) return null;
-    return publishLocations().find((item) => item.id === id) ?? null;
-  }
-
   function draftLocationLabel(): string {
     const id = draftLocationId();
     if (id === null) return PUBLISH_COPY.locationPlaceholder;
@@ -6716,20 +6710,6 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </View>
           </If>
         </If>
-      </View>
-    );
-  }
-
-  function noticesGuideContent() {
-    return (
-      <View
-        testID="notices-guide"
-        class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
-      >
-        <Text class="text-lg font-bold text-foreground">{PHASE2_COPY.noticesTitle}</Text>
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {PHASE2_COPY.noticesEyebrow}
-        </Text>
       </View>
     );
   }

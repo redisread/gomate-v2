@@ -21,8 +21,6 @@ import { activityListTime } from "./format";
 import { activityTypeLabel, hostCredit, spotsLabel } from "./messages";
 import {
   GUEST_COLORS,
-  coverInitial,
-  coverPalette,
   hotActivities as pickHotActivities,
   hotPlaces as pickHotPlaces,
 } from "./guest-home";

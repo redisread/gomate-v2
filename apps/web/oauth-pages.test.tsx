@@ -297,7 +297,6 @@ test("an unauthenticated consent redirects to login and returns to consent after
   expect(app.shows("id:back-to-activity")).toBe(false);
 
   // A failed sign-in keeps the OAuth context on the login page.
-  app.requests().length;
   await app.type("id:email", "linmo@example.com");
   await app.type("id:password", "secret123");
   await app.press("id:sign-in");
