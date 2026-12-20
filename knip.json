@@ -21,7 +21,13 @@
       "ignoreDependencies": ["gomate-native"]
     },
     "apps/mobile": {
-      "entry": ["App.tsx", "*.test.tsx", "scripts/*.mjs"],
+      "entry": [
+        "App.tsx",
+        "*.test.tsx",
+        "test/**/*.test.tsx",
+        "test/fixtures/*.tsx",
+        "scripts/*.mjs"
+      ],
       "ignoreDependencies": ["gomate-native"]
     }
   },

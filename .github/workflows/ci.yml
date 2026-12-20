@@ -138,8 +138,8 @@ jobs:
     # nshm crates and the headless runners into Cargo target directories.
     # Compilation is cached with sccache (GitHub Actions cache backend), the
     # nsh and cargo caches below, and a single exact-key archive of the nsh
-    # target directories (`.nsh/rust`, `apps/*/target`, `ext/gomate-native/target`,
-    # `vendor/nsh-oauth2/target`). The archive key includes the rustc and nsh
+    # target directories (`.nsh/rust`, `apps/*/target`, `ext/gomate-native/target`).
+    # The archive key includes the rustc and nsh
     # versions plus all Rust inputs, so any Rust or config change misses and
     # rebuilds, while an unchanged tree restores fingerprints and linked
     # binaries. The unsigned iOS smoke package runs nightly in
@@ -218,7 +218,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/desktop/nsh.json', 'apps/desktop/nsh.lock', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'vendor/nsh-oauth2/Cargo.toml') }}
+          key: nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/desktop/nsh.json', 'apps/desktop/nsh.lock', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
           restore-keys: |
             nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
 
@@ -233,7 +233,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: nsh-target-cache.tar.zst
-          key: nsh-target-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/desktop/nsh.json', 'apps/desktop/nsh.lock', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**', 'vendor/nsh-oauth2/Cargo.toml', 'vendor/nsh-oauth2/src/**', 'vendor/nsh-oauth2/tests/**') }}
+          key: nsh-target-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/desktop/nsh.json', 'apps/desktop/nsh.lock', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
 
       - name: Restore nsh build targets
         if: steps.target-cache.outputs.cache-hit == 'true'
@@ -244,10 +244,10 @@ jobs:
           # Generated workspace sources are inputs; touch them first so the
           # build outputs in target/ end up newest.
           for dir in apps/desktop/.nsh/rust apps/mobile/.nsh/rust; do
-            [ -d "$dir" ] && find "$dir" -type f -exec touch {} +
+            if [ -d "$dir" ]; then find "$dir" -type f -exec touch {} +; fi
           done
-          for dir in apps/desktop/target apps/mobile/target ext/gomate-native/target vendor/nsh-oauth2/target; do
-            [ -d "$dir" ] && find "$dir" -type f -exec touch {} +
+          for dir in apps/desktop/target apps/mobile/target ext/gomate-native/target; do
+            if [ -d "$dir" ]; then find "$dir" -type f -exec touch {} +; fi
           done
 
       - name: Install dependencies
@@ -270,8 +270,8 @@ jobs:
         if: steps.target-cache.outputs.cache-hit != 'true' && success()
         run: |
           dirs=()
-          for dir in apps/desktop/.nsh/rust apps/mobile/.nsh/rust apps/desktop/target apps/mobile/target ext/gomate-native/target vendor/nsh-oauth2/target; do
-            [ -d "$dir" ] && dirs+=("$dir")
+          for dir in apps/desktop/.nsh/rust apps/mobile/.nsh/rust apps/desktop/target apps/mobile/target ext/gomate-native/target; do
+            if [ -d "$dir" ]; then dirs+=("$dir"); fi
           done
           test "${#dirs[@]}" -gt 0
           /opt/homebrew/bin/gtar -cf - -P "${dirs[@]}" | zstd -T0 -3 -q -f -o nsh-target-cache.tar.zst
