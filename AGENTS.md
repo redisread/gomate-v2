@@ -45,5 +45,6 @@ Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与�
 ## 代码风格
 
 - TypeScript strict；遵循根 `tsconfig.base.json`。
+- 格式化统一用 dprint（根 `dprint.json`：`@dprint/biome` + `@dprint/json` 插件，版本锁定；`lineWidth: 100`、2 空格缩进、LF、双引号）。提交前运行 `pnpm fmt`，CI 的 `workspace` job 始终运行 `pnpm fmt:check`（不随受影响过滤跳过）。`docs/**`、`AGENTS.md`、`packages/api-client/contract/openapi.json`、`pnpm-lock.yaml` 与生成目录不参与格式化；不要手改格式或绕过 `fmt:check`。首次全仓格式化的 commit hash 记录在 `.git-blame-ignore-revs`，可用 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 让 `git blame` 跳过它。
 - 保持简单、可读、可维护；修改后运行相关检查（`pnpm typecheck`、`pnpm lint`、`pnpm test`）与契约导出比对。
 - 术语：UI 文案以设计稿 product-ui 为准（「活动」不写「场次」，空位写「还空着 N 个位」不用「余位」），DTO 与错误码使用稳定英文 code。

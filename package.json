@@ -13,9 +13,12 @@
     "test": "turbo run test --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
     "build": "turbo run build --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
     "openapi:check": "turbo run openapi:check --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
-    "knip": "knip --no-config-hints"
+    "knip": "knip --no-config-hints",
+    "fmt": "dprint fmt",
+    "fmt:check": "dprint check"
   },
   "devDependencies": {
+    "dprint": "0.60.1",
     "knip": "5.88.1",
     "turbo": "2.11.17"
   }
