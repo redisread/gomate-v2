@@ -5448,7 +5448,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             item.lifecycle === "confirmed" || item.lifecycle === "in_progress"
               ? "self-start rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
               : item.lifecycle === "pending_confirmation"
-                ? "self-start rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1"
+                ? "self-start rounded-(--radius-chip) bg-(--pink) px-3 py-1"
                 : "self-start rounded-(--radius-chip) bg-muted px-3 py-1"
           }
         >
@@ -5458,7 +5458,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               item.lifecycle === "confirmed" || item.lifecycle === "in_progress"
                 ? "text-xs font-semibold text-(--green)"
                 : item.lifecycle === "pending_confirmation"
-                  ? "text-xs font-semibold text-(--amber-ink)"
+                  ? "text-xs font-semibold text-(--pink-ink)"
                   : "text-xs font-semibold text-muted-foreground"
             }
           >
@@ -5647,7 +5647,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     selected
                       ? "flex-row items-center gap-3 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-4 shadow-card"
                       : item.unread_count > 0
-                        ? "flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-(--amber-soft) p-4 shadow-card"
+                        ? "flex-row items-center gap-3 rounded-(--radius-card) border border-border border-l-2 border-l-(--amber-line) bg-card p-4 shadow-card"
                         : "flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
                   }
                 >
@@ -6532,7 +6532,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => navigate({ name: "notice", id: item.id })}
                   class={
                     item.read_at === null
-                      ? "flex-row items-start gap-3 rounded-(--radius-card) border border-border bg-(--amber-soft) p-4 shadow-card"
+                      ? "flex-row items-start gap-3 rounded-(--radius-card) border border-border border-l-2 border-l-(--amber-line) bg-card p-4 shadow-card"
                       : "flex-row items-start gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
                   }
                 >
