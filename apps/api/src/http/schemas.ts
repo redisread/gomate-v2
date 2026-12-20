@@ -440,3 +440,27 @@ export const NoticeReadAllResultSchema = z
     updated: z.number().int(),
   })
   .openapi("NoticeReadAllResult");
+
+export const NativeSignInBodySchema = z
+  .object({
+    email: z.email().max(254),
+    password: z.string().min(1).max(128),
+  })
+  .strict();
+
+export const NativeSignUpBodySchema = z
+  .object({
+    email: z.email().max(254),
+    password: z.string().min(8).max(128),
+  })
+  .strict();
+
+export const NativeTokenResponseSchema = z
+  .object({
+    access_token: z.string(),
+    refresh_token: z.string(),
+    token_type: z.literal("Bearer"),
+    expires_in: z.number().int(),
+    scope: z.string(),
+  })
+  .openapi("NativeTokenResponse");

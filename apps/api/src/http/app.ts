@@ -33,9 +33,11 @@ import {
   sendMessage,
   updateAnnouncement,
 } from "../modules/messaging";
+import { signInNative, signUpNative } from "../modules/native-auth";
 import { getNotice, listNotices, markAllNoticesRead, markNoticeRead } from "../modules/notices";
 import { consumeThrottle, THROTTLE_POLICIES, type ThrottlePolicy } from "../throttle";
-import { ApiError, errorResponse, type ErrorCode } from "./problem";
+import { authErrorCode } from "./auth-error";
+import { ApiError, errorResponse } from "./problem";
 import {
   ActivityDetailSchema,
   ActivityMemberSchema,
@@ -61,6 +63,9 @@ import {
   MessageReportResultSchema,
   MessageSchema,
   MyActivitiesQuerySchema,
+  NativeSignInBodySchema,
+  NativeSignUpBodySchema,
+  NativeTokenResponseSchema,
   NoticeListQuerySchema,
   NoticeReadAllResultSchema,
   NoticeReadResultSchema,
@@ -209,28 +214,9 @@ async function normalizeAuthError(c: AppContext, res: Response): Promise<Respons
     }
   }
 
-  let code: ErrorCode;
-  if (authCode === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" || authCode === "USER_ALREADY_EXISTS") {
-    code = "email_taken";
-  } else if (authCode === "INVALID_EMAIL_OR_PASSWORD") {
-    code = "invalid_credentials";
-  } else if (authCode === "FAILED_TO_CREATE_SESSION") {
-    code = "account_inactive";
-  } else if (res.status === 429) {
-    code = "rate_limited";
-  } else if (res.status === 401) {
-    code = "unauthenticated";
-  } else if (res.status === 403) {
-    code = "forbidden";
-  } else if (res.status === 404) {
-    code = "not_found";
-  } else if (res.status >= 500) {
+  const code = authErrorCode(authCode, res.status);
+  if (code === "internal_error") {
     console.error("auth_internal_error", res.status, authCode || "unknown");
-    code = "internal_error";
-  } else if (res.status === 400 || res.status === 422) {
-    code = "validation_failed";
-  } else {
-    code = "validation_failed";
   }
 
   const headers: Record<string, string> = {};
@@ -388,7 +374,79 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
       return normalizeAuthError(c, res);
     });
   } else {
-    // Public API never exposes Better Auth routes (contract §0.1/§8).
+    // Native in-app sign-in / sign-up live on the public API entry: Better
+    // Auth checks the credential and creates the session, then opaque OAuth
+    // tokens for `gomate-native` are issued directly (contract §8). No cookie
+    // and no Origin check; throttled in D1 before Better Auth runs.
+    app.openapi(
+      createRoute({
+        method: "post",
+        path: "/v1/auth/native/sign-in",
+        request: { body: { content: { "application/json": { schema: NativeSignInBodySchema } } } },
+        responses: {
+          200: jsonResponse(NativeTokenResponseSchema, "Native opaque access and refresh tokens"),
+          400: problemResponse("Validation failed or invalid credentials"),
+          403: problemResponse("Account is not active"),
+          429: problemResponse("Rate limited"),
+        },
+      }),
+      async (c) => {
+        const body = c.req.valid("json");
+        const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+        const throttle = await consumeThrottle(c.env, THROTTLE_POLICIES.authSignIn, {
+          ip,
+          email: body.email,
+        });
+        if (!throttle.allowed) {
+          throw new ApiError("rate_limited", {
+            headers: { "Retry-After": String(throttle.retryAfterSeconds) },
+          });
+        }
+        return c.json(
+          await signInNative(c.env, body, {
+            ip: c.req.header("cf-connecting-ip"),
+            userAgent: c.req.header("user-agent"),
+          }),
+          200,
+        );
+      },
+    );
+
+    app.openapi(
+      createRoute({
+        method: "post",
+        path: "/v1/auth/native/sign-up",
+        request: { body: { content: { "application/json": { schema: NativeSignUpBodySchema } } } },
+        responses: {
+          200: jsonResponse(NativeTokenResponseSchema, "Native opaque access and refresh tokens"),
+          400: problemResponse("Validation failed"),
+          409: problemResponse("Email already registered (`email_taken`)"),
+          429: problemResponse("Rate limited"),
+        },
+      }),
+      async (c) => {
+        const body = c.req.valid("json");
+        const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+        const throttle = await consumeThrottle(c.env, THROTTLE_POLICIES.authSignUp, {
+          ip,
+          email: body.email,
+        });
+        if (!throttle.allowed) {
+          throw new ApiError("rate_limited", {
+            headers: { "Retry-After": String(throttle.retryAfterSeconds) },
+          });
+        }
+        return c.json(
+          await signUpNative(c.env, body, {
+            ip: c.req.header("cf-connecting-ip"),
+            userAgent: c.req.header("user-agent"),
+          }),
+          200,
+        );
+      },
+    );
+
+    // Public API never exposes the remaining Better Auth routes (contract §0.1/§8).
     app.all("/v1/auth/*", () => {
       throw new ApiError("not_found");
     });

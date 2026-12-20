@@ -9,6 +9,12 @@ import { sendIdentityEmail, type MailAdapter } from "./mail";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const SESSION_UPDATE_AGE_SECONDS = 60 * 60 * 24;
 
+/** Shared native client (desktop + mobile); seeded by `oauth:seed-client`. */
+export const NATIVE_OAUTH_CLIENT_ID = "gomate-native";
+/** OAuth opaque token lifetimes; also used by the native in-app sign-in routes. */
+export const OAUTH_ACCESS_TOKEN_TTL_SECONDS = 3600;
+export const OAUTH_REFRESH_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
+
 /**
  * Better Auth instance backed by D1.
  *
@@ -129,8 +135,8 @@ export function createAuth(env: Env, mailAdapter?: MailAdapter | null) {
         loginPage: "/login",
         consentPage: "/consent",
         scopes: ["profile", "email", "offline_access"],
-        accessTokenExpiresIn: 3600,
-        refreshTokenExpiresIn: 60 * 60 * 24 * 30,
+        accessTokenExpiresIn: OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+        refreshTokenExpiresIn: OAUTH_REFRESH_TOKEN_TTL_SECONDS,
         refreshTokenReuseInterval: 0,
         codeExpiresIn: 600,
         allowDynamicClientRegistration: false,

@@ -553,6 +553,8 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 ## 8. 原生登录 OAuth 2.1（定稿口径，待 Victor 确认后恢复实现）
 
+> **2026-12-20 更新（原生 App 内登录）**：原生端（iOS / 桌面）的登录/注册改为 App 内邮箱密码直连公开 API：`POST /v1/auth/native/sign-in` 与 `POST /v1/auth/native/sign-up`，校验通过后直接签发与本节同一体系的 opaque access token + refresh token（格式、哈希、`client_id=gomate-native`、TTL 与 refresh 轮换/撤销行为不变，详见「原生账号动作」）。本节描述的 OAuth 2.1 系统浏览器授权流程（`authorize` → `/login` → `/consent` → `token`）**保留**，作为第三方接入与兼容路径，`/login`、`/consent` 页面行为不变。公开 API 仍不暴露其余 `/v1/auth/*`（404）。
+
 依据 #10 调研（2026-12-19，卢曼）与 @Steve 对齐结论：服务端用 Better Auth 1.7 官方 `@better-auth/oauth-provider`（1.7.31），baseURL = 应用域 origin，basePath = `/v1/auth`；**OAuth 端点全在应用域（gomate-web）**，由 Web Worker 原样代理（`redirect: "manual"`，保留 `Set-Cookie`）；**API 域不暴露 `/v1/auth/*`（直接 404）**，只承接业务路由与 Bearer opaque。
 
 | 用途 | 方法与路径（应用域） |
@@ -585,6 +587,13 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 原生宿主走公开 API 域 + `Authorization: Bearer <opaque access token>`，公开 API 不挂 `/v1/auth/*`（404，见上）；需要在登录态下执行的账号动作在公开 API 提供 Bearer 等价端点：
 
+- `POST /v1/auth/native/sign-in` / `POST /v1/auth/native/sign-up`（原生 App 内登录/注册，公开 API 入口，不依赖 Cookie、不校验 Origin）。
+  - 请求体 JSON `{ "email", "password" }`（未知字段拒绝）；`sign-in` 密码 1–128 字符，`sign-up` 密码 8–128 字符（与 Web 注册规则一致，`name` 取邮箱 @ 前缀）。
+  - 校验邮箱密码复用 Better Auth（不另造密码校验、不记录密码）：`sign-in` 走 `signInEmail`，`sign-up` 走 `signUpEmail`；`session.create.before` 钩子拒绝非 active/已删除账号，不创建会话、不签发令牌。
+  - 成功后签发与 §8 OAuth 同一体系的令牌并绑定该会话：`client_id=gomate-native`（scopes 取该客户端配置的 `profile email offline_access`），opaque access token（32 位 `[A-Za-z]`，TTL 3600s）与 refresh token（TTL 30 天），D1 只存 `base64url(SHA-256(token))`，写入 `oauth_refresh_token` + `oauth_access_token`（`refresh_id` 关联，字段与插件 `createUserTokens` 一致）。响应 `200` JSON `{ access_token, refresh_token, token_type: "Bearer", expires_in: 3600, scope }`，不下发 Cookie；既有 `POST /v1/auth/oauth2/token` 的 `refresh_token` 轮换/重放检测与 `POST /v1/auth/oauth2/revoke` 不改即可工作。
+  - 节流先于校验：`sign-in` 用 `THROTTLE_POLICIES.authSignIn`（IP 5/分 + 邮箱 5/分），`sign-up` 用 `authSignUp`（IP 3/分 + 邮箱 3/分），D1 跨 isolate，超限 429 `rate_limited` + `Retry-After`（秒）。
+  - 错误按 §0.3 Problem Details：`invalid_credentials` 400（错误密码/未知邮箱同一句）、`email_taken` 409、`validation_failed` 400（`errors` 给出字段与 Better Auth / zod 错误码）、`account_inactive` 403、`rate_limited` 429。令牌只在响应体出现，D1 不存原文。
+  - 公开入口其余 `/v1/auth/*` 仍 404；Web 入口不提供这两个原生路由（仍校验 Origin，落到 404）。OAuth 2.1 浏览器授权流程（上表 `/oauth2/*`、`/login`、`/consent`）保留。
 - `POST /v1/me/verification-email` ↔ Web `POST /v1/auth/send-verification-email`。
   - 鉴权：`requireAuth` 同其它 `/v1/me*` 路由（Bearer opaque；无/无效/过期/已撤销 token → 401 `unauthenticated`；停用/封禁账号 → 403 `account_inactive`）。
   - 发信对象固定为 bearer 解析出的当前用户，请求体不接受也不读取 `email`（不能给别人发）。复用 Better Auth 的验证 token 与 `verify_email` 邮件（`sendIdentityEmail`）：token 为 HS256 签名 JWT（含 email、userId，1 小时有效，不写 `verifications` 表），链接仍落地 Web 域 `<APP_URL>/verify-email?token=…`，验证走 §9 第 1 条的 `GET /v1/auth/verify-email`。
