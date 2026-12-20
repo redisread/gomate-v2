@@ -14,7 +14,7 @@
  * shows 「已取消登录」.
  */
 
-import { host, signal, Storage, Text, View } from "nsh";
+import { host, safeArea, signal, Storage, Text, View } from "nsh";
 import { GoMateApp } from "./App";
 import { getMe, sendVerificationEmailNative } from "./api";
 import type { AppRuntime, SessionUser } from "./runtime";
@@ -400,7 +400,15 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
   void restore();
 
   return (
-    <View class="flex-1 bg-background">
+    <View
+      class="flex-1 bg-background"
+      style={{
+        paddingTop: safeArea().top,
+        paddingBottom: safeArea().bottom,
+        paddingLeft: safeArea().left,
+        paddingRight: safeArea().right,
+      }}
+    >
       <If when={error() !== null || notice() !== null}>
         <View class="w-full items-center gap-1 px-4 pt-3">
           <If when={error() !== null}>

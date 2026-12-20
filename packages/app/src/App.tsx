@@ -8747,7 +8747,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             onOpenChange={(event) => {
               if (!event.open) closeAnnouncementEditor();
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text class="text-xs text-muted-foreground">
@@ -8832,7 +8832,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             onOpenChange={(event) => {
               if (!event.open && !announcementBusy()) withdrawDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -8891,7 +8891,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             onOpenChange={(event) => {
               if (!event.open && !blockBusy()) blockDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -8948,7 +8948,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             onOpenChange={(event) => {
               if (!event.open) closeReportDialog();
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -9076,7 +9076,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             onOpenChange={(event) => {
               if (!event.open) cityDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -9155,7 +9155,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             onOpenChange={(event) => {
               if (!event.open) locationDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -9186,26 +9186,33 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                 {PUBLISH_COPY.locationEmpty}
               </Text>
             </If>
-            <View role="list" class="gap-2">
-              <Each of={publishLocations()} key={(entry) => entry.id}>
-                {(entry) => (
-                  <View
-                    testID={`location-option-${entry().id}`}
-                    role="button"
-                    accessibilityState={{ selected: locationDraft() === entry().id }}
-                    onPress={() => locationDraft.set(entry().id)}
-                    class={
-                      locationDraft() === entry().id
-                        ? "gap-0 rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
-                        : "gap-0 rounded-(--radius-field) border border-transparent px-4 py-3"
-                    }
-                  >
-                    <Text class="text-base text-foreground">{entry().name}</Text>
-                    <Text class="text-xs text-muted-foreground">{entry().address}</Text>
-                  </View>
-                )}
-              </Each>
-            </View>
+            <Scroll
+              testID="location-options"
+              class="w-full flex-none"
+              contentClass="gap-2"
+              style={{ maxHeight: 320 }}
+            >
+              <View role="list" class="gap-2">
+                <Each of={publishLocations()} key={(entry) => entry.id}>
+                  {(entry) => (
+                    <View
+                      testID={`location-option-${entry().id}`}
+                      role="button"
+                      accessibilityState={{ selected: locationDraft() === entry().id }}
+                      onPress={() => locationDraft.set(entry().id)}
+                      class={
+                        locationDraft() === entry().id
+                          ? "gap-0 rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
+                          : "gap-0 rounded-(--radius-field) border border-transparent px-4 py-3"
+                      }
+                    >
+                      <Text class="text-base text-foreground">{entry().name}</Text>
+                      <Text class="text-xs text-muted-foreground">{entry().address}</Text>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </Scroll>
             <View class="gap-2">
               <View
                 testID="location-apply"
@@ -9239,7 +9246,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             onOpenChange={(event) => {
               if (!event.open) confirmDialog.set(null);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
@@ -9303,7 +9310,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             onOpenChange={(event) => {
               if (!event.open) shareOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
             <Text
