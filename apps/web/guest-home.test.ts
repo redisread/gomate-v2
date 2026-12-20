@@ -12,6 +12,7 @@ import {
   hotActivities,
   hotPlaces,
   normalizeRecent,
+  placeCoverSrc,
   readRecent,
   writeRecent,
   type GuestRecentStorage,
@@ -249,6 +250,20 @@ test("cover placeholders are deterministic by place id and use the first charact
   expect(coverInitial("")).toBe("?");
   expect(coverInitial("  ")).toBe("?");
   expect(coverInitial("𠮷野家")).toBe("𠮷");
+});
+
+test("placeCoverSrc takes the first non-empty cover URL from a place's images", () => {
+  expect(placeCoverSrc(["https://cos.gomate.live/a.jpg", "https://cos.gomate.live/b.jpg"])).toBe(
+    "https://cos.gomate.live/a.jpg",
+  );
+  expect(placeCoverSrc(["  https://images.unsplash.com/photo-1?w=800&q=80  "])).toBe(
+    "https://images.unsplash.com/photo-1?w=800&q=80",
+  );
+  expect(placeCoverSrc([])).toBe(null);
+  expect(placeCoverSrc([""])).toBe(null);
+  expect(placeCoverSrc(["   "])).toBe(null);
+  expect(placeCoverSrc(null)).toBe(null);
+  expect(placeCoverSrc(undefined)).toBe(null);
 });
 
 test("hostCredit falls back to 发起人 when the host has no nickname", () => {
