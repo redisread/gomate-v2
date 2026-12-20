@@ -22,6 +22,13 @@ Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与�
 - 不提交密钥、`.dev.vars`、令牌或真实用户数据；日志与错误不记录令牌、邮箱或消息正文。
 - 本地命令使用预览/本地绑定；`apps/api` 默认 `wrangler.jsonc` 指向生产，本地验证必须显式使用本地或 preview 配置与 `--local`；不要对生产 D1/R2/KV/Worker 执行未经授权的写入或部署。
 
+## 构建与任务图（Turborepo）
+
+- 根脚本 `pnpm typecheck / lint / test / build / openapi:check` 都经 `turbo run` 执行，任务图与 `inputs`/`outputs` 声明在根 `turbo.json`。新增任务或包脚本时同步在 `turbo.json` 声明；跨包输入（如 `packages/app/**`、`packages/api-client/**`、契约快照）必须写进相关任务的 `inputs`，文档改动（`**/*.md`）不计入缓存输入。
+- `apps/desktop`、`apps/mobile` 只由 `native` job 的 `nsh check` / `nsh test` 覆盖，根脚本用 `--filter` 排除，不进 workspace 的 turbo 任务图。
+- CI 的 `workspace` job 在 PR 上用 `turbo run … --filter=...[base]` 只跑受影响包及其依赖方（push 到 main 全量），任务结果从 `.turbo/cache` 恢复（actions/cache）；纯文档改动不运行 workspace 的 typecheck/lint/test/build 任务（OpenAPI 快照检查仍照常执行）。`@gomate/web` 的 nsh 任务需要 `PATH` 里的 `nsh` 与 `HOME` 下的 `~/.nsh`（见 `turbo.json` 的 `globalPassThroughEnv`）。
+- 本地缓存默认在仓库根 `.turbo/cache`（已 gitignore）；跨 worktree 共享可设 `TURBO_CACHE_DIR`（例如 `export TURBO_CACHE_DIR="$HOME/.cache/gomate-turbo"`）。
+
 ## 原生构建与 Rust 工具链
 
 - 本机编译 Rust / 原生宿主统一使用 [huacnlee/cargo](https://github.com/huacnlee/cargo)（官方 Cargo 的 fork：多个 worktree / agent 共用构建缓存、自动清理、磁盘占用有上限），不再使用官方 rustup 自带的 Cargo。适用于 `ext/gomate-native`、`vendor/nsh-oauth2` 的 `cargo test|build|check|fmt`，以及 `apps/desktop`、`apps/mobile` 的 `nsh check|test|package`（底层调用 cargo）。

@@ -8,9 +8,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "pnpm -r --if-present run typecheck",
-    "lint": "pnpm -r --if-present run lint",
-    "test": "pnpm -r --if-present run test",
-    "build": "pnpm -r --if-present run build"
+    "typecheck": "turbo run typecheck --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
+    "lint": "turbo run lint --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
+    "test": "turbo run test --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
+    "build": "turbo run build --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
+    "openapi:check": "turbo run openapi:check --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\""
+  },
+  "devDependencies": {
+    "turbo": "2.11.17"
   }
 }

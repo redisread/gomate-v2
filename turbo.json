@@ -1,0 +1,47 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [
+    "package.json",
+    "tsconfig.base.json",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "turbo.json"
+  ],
+  "globalPassThroughEnv": ["HOME", "PATH", "TMPDIR"],
+  "tasks": {
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
+    },
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
+    },
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": ["dist/**"]
+    },
+    "openapi:check": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/api-client/contract/openapi.json"],
+      "outputs": []
+    },
+    "@gomate/web#typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/app/**", "$TURBO_ROOT$/packages/api-client/**"],
+      "outputs": []
+    },
+    "@gomate/web#test": {
+      "dependsOn": ["typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/app/**", "$TURBO_ROOT$/packages/api-client/**"],
+      "outputs": []
+    },
+    "@gomate/web#build": {
+      "dependsOn": ["typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/app/**", "$TURBO_ROOT$/packages/api-client/**"],
+      "outputs": ["dist/**", ".nsh/web/**"]
+    }
+  }
+}
