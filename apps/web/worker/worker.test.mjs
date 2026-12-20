@@ -222,6 +222,39 @@ test("OAuth discovery paths under /.well-known/ and /v1/auth/ go to the API; dom
   assert.equal(unknown.calls.api.length, 0);
 });
 
+test("PWA manifest and hashed icons are served from static assets unchanged", async () => {
+  const assets = {
+    "/manifest.webmanifest": () =>
+      new Response('{"icons":[{"src":"/icons/180.abc.png","sizes":"180x180"}]}', {
+        status: 200,
+        headers: {
+          "content-type": "application/manifest+json",
+          "cache-control": "no-cache",
+        },
+      }),
+    "/icons/180.abc.png": () =>
+      new Response("png", {
+        status: 200,
+        headers: {
+          "content-type": "image/png",
+          "cache-control": "public, max-age=31536000, immutable",
+        },
+      }),
+  };
+  for (const path of ["/manifest.webmanifest", "/icons/180.abc.png"]) {
+    const { response, calls } = await fetchWorker(path, { headers: { accept: "*/*" } }, { assets });
+    assert.equal(response.status, 200, path);
+    assert.equal(calls.api.length, 0, path);
+    assert.equal(calls.assets.length, 1, path);
+  }
+  const manifest = await fetchWorker(
+    "/manifest.webmanifest",
+    { headers: { accept: "application/manifest+json" } },
+    { assets },
+  );
+  assert.equal(manifest.response.headers.get("cache-control"), "no-cache");
+});
+
 test("API binding failure returns 502 Problem Details", async () => {
   const { response } = await fetchWorker(
     "/v1/__echo",

@@ -1,0 +1,149 @@
+// Node test runner checks for the web build post-processing and assets.
+// Run with `node --test scripts/build.test.mjs` from apps/web.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  APP_TITLE,
+  HTML_LANG,
+  WARM_BACKGROUND,
+  finalizeIndexHtml,
+  finalizeManifest,
+  verifyWebBuild,
+} from "./build.mjs";
+
+const scriptsDir = dirname(fileURLToPath(import.meta.url));
+const webDir = resolve(scriptsDir, "..");
+
+const NSH_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>GoMate</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/32.aaa.png">
+<link rel="apple-touch-icon" href="/icons/180.bbb.png">
+</head>
+<body></body>
+</html>
+`;
+
+const NSH_MANIFEST = JSON.stringify({
+  id: "com.gomate.web",
+  name: "GoMate",
+  short_name: "GoMate",
+  start_url: "./",
+  scope: "./",
+  display: "standalone",
+  background_color: "#ffffff",
+  theme_color: "#ffffff",
+  icons: [
+    { src: "/icons/192.ccc.png", sizes: "192x192", type: "image/png" },
+    { src: "/icons/512.ddd.png", sizes: "512x512", type: "image/png" },
+  ],
+});
+
+function pngHeader(width, height) {
+  const bytes = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes, 0);
+  bytes.writeUInt32BE(13, 8);
+  bytes.write("IHDR", 12, "ascii");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes;
+}
+
+test("apps/web/icon.png is a 1024 square opaque PNG", () => {
+  const bytes = readFileSync(join(webDir, "icon.png"));
+  assert.deepEqual(
+    bytes.subarray(0, 8),
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  );
+  assert.equal(bytes.subarray(12, 16).toString("ascii"), "IHDR");
+  assert.equal(bytes.readUInt32BE(16), 1024);
+  assert.equal(bytes.readUInt32BE(20), 1024);
+  assert.equal(bytes[24], 8, "bit depth");
+  assert.equal(bytes[25], 2, "RGB colour type without alpha (opaque canvas)");
+  assert.ok(bytes.length > 1024, "icon should contain image data");
+});
+
+test("finalizeIndexHtml sets zh-CN, warm theme-color and iOS standalone meta", () => {
+  const html = finalizeIndexHtml(NSH_HTML);
+  assert.match(html, new RegExp(`<html lang="${HTML_LANG}">`));
+  assert.match(html, /<meta name="color-scheme" content="light">/);
+  assert.equal(html.match(/<meta name="theme-color"/g)?.length, 1);
+  assert.ok(html.includes(`<meta name="theme-color" content="${WARM_BACKGROUND}">`));
+  assert.ok(!html.includes("#ffffff"));
+  assert.ok(!html.includes("#000000"));
+  assert.ok(html.includes('<meta name="apple-mobile-web-app-capable" content="yes">'));
+  assert.ok(html.includes('<meta name="apple-mobile-web-app-status-bar-style" content="default">'));
+  assert.ok(html.includes(`<meta name="apple-mobile-web-app-title" content="${APP_TITLE}">`));
+  assert.ok(html.includes('<meta name="mobile-web-app-capable" content="yes">'));
+  // Packaged links survive untouched.
+  assert.ok(html.includes('<link rel="manifest" href="/manifest.webmanifest">'));
+  assert.ok(html.includes('<link rel="apple-touch-icon" href="/icons/180.bbb.png">'));
+  assert.ok(
+    html.includes('<link rel="icon" type="image/png" sizes="32x32" href="/icons/32.aaa.png">'),
+  );
+  assert.equal(finalizeIndexHtml(html), html, "post-processing is idempotent");
+});
+
+test("finalizeManifest keeps icons and sets warm colors", () => {
+  const manifest = JSON.parse(finalizeManifest(NSH_MANIFEST));
+  assert.equal(manifest.background_color, WARM_BACKGROUND);
+  assert.equal(manifest.theme_color, WARM_BACKGROUND);
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.icons.length, 2);
+  assert.equal(manifest.icons[0].src, "/icons/192.ccc.png");
+  assert.ok(finalizeManifest(NSH_MANIFEST).endsWith("\n"));
+});
+
+test("verifyWebBuild accepts a complete site and rejects missing icons", () => {
+  const dist = mkdtempSync(join(tmpdir(), "gomate-web-build-"));
+  try {
+    writeFileSync(join(dist, "index.html"), finalizeIndexHtml(NSH_HTML));
+    writeFileSync(join(dist, "manifest.webmanifest"), finalizeManifest(NSH_MANIFEST));
+    mkdirSync(join(dist, "icons"), { recursive: true });
+    writeFileSync(join(dist, "icons", "32.aaa.png"), pngHeader(32, 32));
+    writeFileSync(join(dist, "icons", "180.bbb.png"), pngHeader(180, 180));
+    writeFileSync(join(dist, "icons", "192.ccc.png"), pngHeader(192, 192));
+    writeFileSync(join(dist, "icons", "512.ddd.png"), pngHeader(512, 512));
+
+    const summary = verifyWebBuild(dist);
+    assert.equal(summary.icons, 2);
+    assert.equal(summary.themeColor, WARM_BACKGROUND);
+
+    // A manifest without icons (what missing nsh.json icon produced) fails.
+    writeFileSync(
+      join(dist, "manifest.webmanifest"),
+      JSON.stringify({ ...JSON.parse(finalizeManifest(NSH_MANIFEST)), icons: [] }),
+    );
+    assert.throws(() => verifyWebBuild(dist), /manifest has no icons/);
+
+    // A wrong-sized icon file fails against its manifest size.
+    writeFileSync(
+      join(dist, "manifest.webmanifest"),
+      finalizeManifest(
+        JSON.stringify({
+          ...JSON.parse(NSH_MANIFEST),
+          icons: [{ src: "/icons/32.aaa.png", sizes: "512x512", type: "image/png" }],
+        }),
+      ),
+    );
+    assert.throws(() => verifyWebBuild(dist), /expected 512x512, got 32x32/);
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
+});
+
+test("static/_headers keeps manifest revalidated and hashed icons immutable", () => {
+  const headers = readFileSync(join(webDir, "static", "_headers"), "utf8");
+  assert.match(headers, /\/manifest\.webmanifest\n {2}Cache-Control: no-cache/);
+  assert.match(headers, /\/icons\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/);
+});
