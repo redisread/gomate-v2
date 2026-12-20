@@ -57,3 +57,5 @@ pnpm build
 | KV | `gomate-v2-config` |
 
 预览与生产使用各自独立的绑定与密钥；首版先用 `workers.dev` 预览域。
+
+Turborepo affected-build measurement note.
