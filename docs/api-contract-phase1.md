@@ -172,6 +172,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 | `DELETE /v1/me/blocks/{user_id}` | 需要 | 解除屏蔽；幂等。返回 204。 |
 | `GET /v1/me/blocks` | 需要 | 返回 `{ items: [{ user_id, nickname, avatar_url, created_at }] }` |
 | `GET /v1/me/unread` | 需要 | 未读合计：`{ "total": 3, "direct": 0, "activity_group": 1, "notices": 2 }`。徽标只挂在「消息」，`total` 为零隐藏。 |
+| `GET /v1/avatars/{seed}.svg` | 无 | 默认头像（winkfold Doodles 静态 SVG，见 `docs/design-default-avatar.md`）。`seed` = `user_id`，接受 Better Auth 默认的 32 位字母数字 id 或 UUID；响应 `image/svg+xml; charset=utf-8`、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff`；非法 seed → 400 `validation_failed` + `no-store`；不读 DB。 |
 
 ---
 
