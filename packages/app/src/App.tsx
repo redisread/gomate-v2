@@ -115,7 +115,8 @@ import {
   scopeCopy,
   type ConsentFailure,
 } from "./oauth";
-import { BrandMark, GuestHome } from "./GuestHome";
+import { GuestHome } from "./GuestHome";
+import { BrandMark, PlaceCover } from "./warm-ui";
 import {
   GUEST_COLORS,
   GUEST_PAGE_LIMIT,
@@ -3715,6 +3716,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   // ---- Render helpers ---------------------------------------------------
 
+  function activityStatusTone(item: ActivityPublic): "pink" | "amber" | "green" | "muted" {
+    if (item.lifecycle !== "pending_confirmation") {
+      return item.lifecycle === "confirmed" || item.lifecycle === "in_progress" ? "green" : "muted";
+    }
+    if (item.spots_left <= 0) return "amber";
+    if (!item.recruitment_open) return "muted";
+    return "pink";
+  }
+
   function activityCard(item: ActivityPublic, source: "discover" | "place") {
     const onPress = () => {
       if (source === "discover" && !narrow()) {
@@ -3733,20 +3743,43 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         onPress={onPress}
         class={
           source === "discover" && selectedActivityId() === item.id
-            ? "gap-1 rounded-(--radius) border border-primary bg-muted p-4"
-            : "gap-1 rounded-(--radius) border border-border bg-background p-4"
+            ? "gap-1 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-4 shadow-card"
+            : "gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
         }
       >
-        <Text class="text-base font-semibold text-foreground">{item.title}</Text>
+        <Text class="text-base font-bold text-foreground">{item.title}</Text>
         <Text testID={`activity-card-time-${item.id}`} class="text-sm text-muted-foreground">
           {activityListTime(item.starts_at, item.timezone)}
         </Text>
         <Text class="text-sm text-muted-foreground">
           {`${item.primary_location.name} · ${hostCredit(item.host.nickname)}`}
         </Text>
-        <Text testID={`activity-card-spots-${item.id}`} class="text-sm text-muted-foreground">
-          {activityCardStatus(item)}
-        </Text>
+        <View
+          class={
+            activityStatusTone(item) === "pink"
+              ? "self-start rounded-(--radius-chip) bg-(--pink) px-3 py-1"
+              : activityStatusTone(item) === "amber"
+                ? "self-start rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1"
+                : activityStatusTone(item) === "green"
+                  ? "self-start rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
+                  : "self-start rounded-(--radius-chip) bg-muted px-3 py-1"
+          }
+        >
+          <Text
+            testID={`activity-card-spots-${item.id}`}
+            class={
+              activityStatusTone(item) === "pink"
+                ? "text-xs font-semibold text-(--pink-ink)"
+                : activityStatusTone(item) === "amber"
+                  ? "text-xs font-semibold text-(--amber-ink)"
+                  : activityStatusTone(item) === "green"
+                    ? "text-xs font-semibold text-(--green)"
+                    : "text-xs font-semibold text-muted-foreground"
+            }
+          >
+            {activityCardStatus(item)}
+          </Text>
+        </View>
       </View>
     );
   }
@@ -3791,15 +3824,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   }}
                   class={
                     discoverFilterState().type === option.value
-                      ? "rounded-full bg-primary px-3 py-1"
-                      : "rounded-full border border-border px-3 py-1"
+                      ? "rounded-(--radius-chip) bg-primary px-3 py-1"
+                      : "rounded-(--radius-chip) border border-border bg-card px-3 py-1"
                   }
                 >
                   <Text
                     class={
                       discoverFilterState().type === option.value
-                        ? "text-xs text-primary-foreground"
-                        : "text-xs text-foreground"
+                        ? "text-xs font-semibold text-primary-foreground"
+                        : "text-xs text-(--ink-2)"
                     }
                   >
                     {option.label}
@@ -3831,15 +3864,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     }}
                     class={
                       discoverFilterState().tagIds.includes(tag.id)
-                        ? "rounded-full bg-primary px-3 py-1"
-                        : "rounded-full border border-border px-3 py-1"
+                        ? "rounded-(--radius-chip) bg-primary px-3 py-1"
+                        : "rounded-(--radius-chip) border border-border bg-card px-3 py-1"
                     }
                   >
                     <Text
                       class={
                         discoverFilterState().tagIds.includes(tag.id)
-                          ? "text-xs text-primary-foreground"
-                          : "text-xs text-foreground"
+                          ? "text-xs font-semibold text-primary-foreground"
+                          : "text-xs text-(--ink-2)"
                       }
                     >
                       {tag.name}
@@ -3876,8 +3909,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function discoverListContent() {
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">发现 / 找可加入的活动</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">发现 / 找可加入的活动</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           想出门，和谁一起去？
         </Text>
         <Text testID="discover-summary" class="text-sm text-muted-foreground">
@@ -3901,9 +3934,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void loadDiscover(true);
             }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-5 py-2"
+            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">重试</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
           </View>
         </If>
 
@@ -3914,8 +3947,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             discoverItems().length === 0
           }
         >
-          <View testID="discover-empty" class="gap-2 rounded-(--radius) border border-border p-4">
-            <Text class="text-base font-medium text-foreground">
+          <View testID="discover-empty" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+            <Text class="text-base font-bold text-foreground">
               {ACTION_COPY.discoverEmptyTitle}
             </Text>
             <Text class="text-sm text-muted-foreground">{ACTION_COPY.discoverEmptyBody}</Text>
@@ -3933,9 +3966,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     tagIds: [],
                   });
                 }}
-                class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
               >
-                <Text class="text-sm text-foreground">{ACTION_COPY.discoverClearFilters}</Text>
+                <Text class="text-sm font-semibold text-(--ink-2)">{ACTION_COPY.discoverClearFilters}</Text>
               </View>
             </If>
           </View>
@@ -3961,9 +3994,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 if (!discoverLoadingMore()) void loadDiscover(false);
               }}
-              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">
+              <Text class="text-sm font-semibold text-(--ink-2)">
                 {discoverLoadingMore() ? "加载中…" : ACTION_COPY.discoverLoadMore}
               </Text>
             </View>
@@ -3994,11 +4027,18 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         onPress={onPress}
         class={
           selectedPlaceId() === item.id
-            ? "gap-1 rounded-(--radius) border border-primary bg-muted p-4"
-            : "gap-1 rounded-(--radius) border border-border bg-background p-4"
+            ? "gap-1 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-4 shadow-card"
+            : "gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
         }
       >
-        <Text class="text-base font-semibold text-foreground">{item.name}</Text>
+        <PlaceCover
+          place={item}
+          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: GUEST_COLORS.line }}
+          monogramSize={64}
+          decorSize={104}
+          radius={12}
+        />
+        <Text class="text-base font-bold text-foreground">{item.name}</Text>
         <Text class="text-sm text-muted-foreground">{item.description}</Text>
         <Text testID={`location-count-${item.id}`} class="text-sm text-muted-foreground">
           {item.open_activity_count > 0
@@ -4012,8 +4052,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function placesListContent() {
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">地点 / 地点列表</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">地点 / 地点列表</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           {`逛${cityName()}的地点`}
         </Text>
 
@@ -4033,9 +4073,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void loadPlaces(true);
             }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-5 py-2"
+            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">重试</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
           </View>
         </If>
 
@@ -4044,8 +4084,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             !placesLoading() && placesError() === null && placesItems().length === 0
           }
         >
-          <View testID="places-empty" class="gap-2 rounded-(--radius) border border-border p-4">
-            <Text class="text-base font-medium text-foreground">这座城市还没有开放的地点</Text>
+          <View testID="places-empty" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+            <Text class="text-base font-bold text-foreground">这座城市还没有开放的地点</Text>
             <Text class="text-sm text-muted-foreground">等有新的地点开放后再来看看。</Text>
           </View>
         </If>
@@ -4064,9 +4104,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 if (!placesLoadingMore()) void loadPlaces(false);
               }}
-              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">
+              <Text class="text-sm font-semibold text-(--ink-2)">
                 {placesLoadingMore() ? "加载中…" : "加载更多地点"}
               </Text>
             </View>
@@ -4098,19 +4138,26 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               const id = currentPlaceId();
               if (id !== null) void loadPlace(id);
             }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-5 py-2"
+            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">重试</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
           </View>
         </If>
 
         <If when={!placeLoading() && placeError() === null && place !== null}>
-          <Text class="text-sm text-muted-foreground">地点 / 地点介绍</Text>
+          <PlaceCover
+            place={place ?? { id: "", name: "" }}
+            style={{ width: "100%", height: 136, borderWidth: 1, borderColor: GUEST_COLORS.line }}
+            monogramSize={72}
+            decorSize={116}
+            radius={12}
+          />
+          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">地点 / 地点介绍</Text>
           <Text
             testID="place-name"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {place?.name ?? ""}
           </Text>
@@ -4124,7 +4171,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           </If>
 
           <View class="gap-1">
-            <Text class="text-lg font-semibold text-foreground">这里的活动</Text>
+            <Text class="text-lg font-bold text-foreground">这里的活动</Text>
             <Text testID="place-activity-count" class="text-sm text-muted-foreground">
               {`${place?.open_activity_count ?? 0} 个活动`}
             </Text>
@@ -4147,9 +4194,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 const id = currentPlaceId();
                 if (id !== null) void loadPlaceActivities(id, true);
               }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-5 py-2"
+              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-base text-foreground">重试</Text>
+              <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
             </View>
           </If>
 
@@ -4160,8 +4207,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               activities.length === 0
             }
           >
-            <View testID="place-empty" class="gap-3 rounded-(--radius) border border-border p-4">
-              <Text class="text-base font-medium text-foreground">
+            <View testID="place-empty" class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+              <Text class="text-base font-bold text-foreground">
                 {ACTION_COPY.placeActivitiesEmptyTitle}
               </Text>
               <Text class="text-sm text-muted-foreground">
@@ -4177,9 +4224,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     selectedPlaceId.set(null);
                     navigate({ name: "places", cityId: currentCityId() });
                   }}
-                  class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                  class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-sm text-foreground">{ACTION_COPY.placeSeeOtherPlaces}</Text>
+                  <Text class="text-sm font-semibold text-(--ink-2)">{ACTION_COPY.placeSeeOtherPlaces}</Text>
                 </View>
                 <View
                   testID="place-see-all"
@@ -4192,9 +4239,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                       tagIds: [],
                     })
                   }
-                  class="min-h-11 items-center justify-center rounded-(--radius) bg-primary px-4 py-2"
+                  class="min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-sm text-primary-foreground">
+                  <Text class="text-sm font-bold text-primary-foreground">
                     {narrow() ? ACTION_COPY.placeSeeAll : ACTION_COPY.placeSeeAllWide}
                   </Text>
                 </View>
@@ -4219,9 +4266,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     void loadPlaceActivities(id, false);
                   }
                 }}
-                class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-sm text-foreground">
+                <Text class="text-sm font-semibold text-(--ink-2)">
                   {placeActivitiesLoading() ? "加载中…" : "加载更多活动"}
                 </Text>
               </View>
@@ -4240,6 +4287,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (current.lifecycle === "ended") return "已加入，活动已结束";
     if (current.lifecycle === "cancelled") return "已加入，活动已取消";
     return "已加入";
+  }
+
+  function lifecycleTone(lifecycle: string): "pink" | "green" | "muted" {
+    if (lifecycle === "pending_confirmation") return "pink";
+    if (lifecycle === "confirmed" || lifecycle === "in_progress") return "green";
+    return "muted";
   }
 
   function detailSpotsText(current: ActivityDetail): string {
@@ -4279,36 +4332,53 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               const id = currentActivityId();
               if (id !== null) void loadActivity(id);
             }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-5 py-2"
+            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">重试</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
           </View>
         </If>
 
         <If when={!loading() && loadError() === null && current !== null}>
           <View class="gap-1">
-            <Text class="text-sm text-muted-foreground">
+            <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
               {`活动详情 / ${activityTypeLabel(current?.type ?? "")}`}
             </Text>
-            <Text testID="activity-title" class="text-2xl font-semibold text-foreground">
+            <Text testID="activity-title" class="text-2xl font-extrabold tracking-tight text-foreground">
               {current?.title ?? ""}
             </Text>
           </View>
 
           <View class="flex-row flex-wrap items-center gap-2">
-            <View class="rounded-full bg-muted px-3 py-1">
-              <Text testID="activity-lifecycle" class="text-xs font-medium text-foreground">
+            <View
+              class={
+                lifecycleTone(lifecycle) === "pink"
+                  ? "rounded-(--radius-chip) bg-(--pink) px-3 py-1"
+                  : lifecycleTone(lifecycle) === "green"
+                    ? "rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
+                    : "rounded-(--radius-chip) bg-muted px-3 py-1"
+              }
+            >
+              <Text
+                testID="activity-lifecycle"
+                class={
+                  lifecycleTone(lifecycle) === "pink"
+                    ? "text-xs font-semibold text-(--pink-ink)"
+                    : lifecycleTone(lifecycle) === "green"
+                      ? "text-xs font-semibold text-(--green)"
+                      : "text-xs font-semibold text-muted-foreground"
+                }
+              >
                 {lifecycleLabel(lifecycle)}
               </Text>
             </View>
-            <View class="rounded-full bg-muted px-3 py-1">
+            <View class="rounded-(--radius-chip) bg-muted px-3 py-1">
               <Text testID="activity-going" class="text-xs text-foreground">
                 {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人同行`}
               </Text>
             </View>
             <If when={(current?.lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0) === true}>
-              <View class="rounded-full bg-muted px-3 py-1">
-                <Text testID="activity-full-badge" class="text-xs text-foreground">
+              <View class="rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1">
+                <Text testID="activity-full-badge" class="text-xs font-semibold text-(--amber-ink)">
                   已满员
                 </Text>
               </View>
@@ -4321,15 +4391,38 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </Text>
           </If>
 
-          <Text testID="activity-spots" class="text-sm text-muted-foreground">
-            {current ? detailSpotsText(current) : ""}
-          </Text>
+          <View
+            class={
+              lifecycle === "pending_confirmation" &&
+              (current?.spots_left ?? 0) > 0 &&
+              current?.recruitment_open === true
+                ? "self-start rounded-(--radius-chip) bg-(--pink) px-3 py-1"
+                : lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
+                  ? "self-start rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1"
+                  : "self-start rounded-(--radius-chip) bg-muted px-3 py-1"
+            }
+          >
+            <Text
+              testID="activity-spots"
+              class={
+                lifecycle === "pending_confirmation" &&
+                (current?.spots_left ?? 0) > 0 &&
+                current?.recruitment_open === true
+                  ? "text-sm font-semibold text-(--pink-ink)"
+                  : lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
+                    ? "text-sm font-semibold text-(--amber-ink)"
+                    : "text-sm text-muted-foreground"
+              }
+            >
+              {current ? detailSpotsText(current) : ""}
+            </Text>
+          </View>
 
-          <View class="gap-1 rounded-(--radius) bg-muted p-4">
+          <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
             <Text testID="activity-date" class="text-sm text-muted-foreground">
               {activityDateLine(current?.starts_at ?? "", timezone)}
             </Text>
-            <Text testID="activity-time" class="text-lg font-semibold text-foreground">
+            <Text testID="activity-time" class="text-lg font-bold text-foreground">
               {activityTimeRange(
                 current?.starts_at ?? "",
                 current?.ends_at ?? "",
@@ -4350,7 +4443,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           </View>
 
           <View class="gap-1">
-            <Text class="text-sm font-medium text-muted-foreground">路线与说明</Text>
+            <Text class="text-sm font-semibold text-(--ink-2)">路线与说明</Text>
             <Text testID="activity-description" class="text-base text-foreground">
               {current && current.description.length > 0
                 ? current.description
@@ -4362,8 +4455,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <View class="flex-row flex-wrap gap-2">
               <Each of={current?.tags ?? []} key={(entry) => entry.id}>
                 {(entry) => (
-                  <View class="rounded-full bg-muted px-3 py-1">
-                    <Text class="text-xs text-foreground">{entry().name}</Text>
+                  <View class="rounded-(--radius-chip) border border-border bg-card px-3 py-1">
+                    <Text class="text-xs text-(--ink-2)">{entry().name}</Text>
                   </View>
                 )}
               </Each>
@@ -4381,9 +4474,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="share-activity"
               role="button"
               onPress={openShare}
-              class="min-h-11 flex-row items-center rounded-(--radius) px-2 py-1"
+              class="min-h-11 flex-row items-center rounded-(--radius-chip) px-2 py-1"
             >
-              <Text class="text-sm text-foreground underline">分享活动 ↗</Text>
+              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">分享活动 ↗</Text>
             </View>
           </View>
 
@@ -4416,9 +4509,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                       });
                     }
                   }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-base text-primary-foreground">加入活动</Text>
+                  <Text class="text-base font-bold text-primary-foreground">加入活动</Text>
                 </View>
               </If>
               <If when={!publicCanJoin}>
@@ -4436,9 +4529,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                       tagIds: [],
                     })
                   }
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-sm text-foreground">看看其他活动</Text>
+                  <Text class="text-sm font-semibold text-(--ink-2)">看看其他活动</Text>
                 </View>
               </If>
             </View>
@@ -4459,9 +4552,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => {
                     if (!busy()) void join();
                   }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-base text-primary-foreground">
+                  <Text class="text-base font-bold text-primary-foreground">
                     {busy() && pendingKind() === "join" ? "加入中…" : "加入活动"}
                   </Text>
                 </View>
@@ -4504,9 +4597,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                         tagIds: [],
                       })
                     }
-                    class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                    class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
                   >
-                    <Text class="text-sm text-foreground">看看其他活动</Text>
+                    <Text class="text-sm font-semibold text-(--ink-2)">看看其他活动</Text>
                   </View>
                 </If>
               </If>
@@ -4521,15 +4614,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 const id = current?.id;
                 if (id) navigate({ name: "ask_host", activityId: id });
               }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-base text-foreground">问发起人</Text>
+              <Text class="text-base font-semibold text-(--ink-2)">问发起人</Text>
             </View>
           </If>
 
           <If when={viewer !== null && viewer.joined === true && current !== null}>
             <View class="gap-2">
-              <Text testID="joined-status" class="text-base font-medium text-foreground">
+              <Text testID="joined-status" class="text-base font-bold text-foreground">
                 {current ? joinedStatusText(current) : ""}
               </Text>
               <If when={viewer?.role !== "host"}>
@@ -4552,9 +4645,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                         navigate({ name: "conversation", id: conversationId });
                       }
                     }}
-                    class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                    class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
                   >
-                    <Text class="text-base text-primary-foreground">{ACTION_COPY.enterGroup}</Text>
+                    <Text class="text-base font-bold text-primary-foreground">{ACTION_COPY.enterGroup}</Text>
                   </View>
                 </If>
                 <If when={viewer?.can_leave === true}>
@@ -4563,9 +4656,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     role="button"
                     accessibilityState={{ disabled: busy() }}
                     onPress={() => openConfirm({ kind: "leave" })}
-                    class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                    class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
                   >
-                    <Text class="text-base text-foreground">{ACTION_COPY.leave}</Text>
+                    <Text class="text-base font-semibold text-destructive">{ACTION_COPY.leave}</Text>
                   </View>
                 </If>
               </If>
@@ -4573,8 +4666,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           </If>
 
           <If when={viewer?.role === "host"}>
-            <View class="gap-2 rounded-(--radius) border border-border p-4">
-              <Text class="text-base font-semibold text-foreground">{ACTION_COPY.hostManageTitle}</Text>
+            <View class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+              <Text class="text-base font-bold text-foreground">{ACTION_COPY.hostManageTitle}</Text>
               <Text class="text-sm text-muted-foreground">
                 {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人 · 仅发起人可管理`}
               </Text>
@@ -4586,9 +4679,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     const id = current?.id;
                     if (id) navigate({ name: "activity_edit", id });
                   }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-base text-foreground">{ACTION_COPY.editActivity}</Text>
+                  <Text class="text-base font-semibold text-(--ink-2)">{ACTION_COPY.editActivity}</Text>
                 </View>
               </If>
               <If when={viewer?.can_confirm === true}>
@@ -4597,9 +4690,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   role="button"
                   accessibilityState={{ disabled: busy() }}
                   onPress={() => openConfirm({ kind: "confirm" })}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-base text-primary-foreground">
+                  <Text class="text-base font-bold text-primary-foreground">
                     {busy() && pendingKind() === "confirm" ? "处理中…" : ACTION_COPY.confirm}
                   </Text>
                 </View>
@@ -4610,9 +4703,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   role="button"
                   accessibilityState={{ disabled: busy() }}
                   onPress={() => openConfirm({ kind: "cancel" })}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-destructive px-5 py-3"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
                 >
-                  <Text class="text-base text-destructive">
+                  <Text class="text-base font-semibold text-destructive">
                     {busy() && pendingKind() === "cancel" ? "处理中…" : ACTION_COPY.cancelActivity}
                   </Text>
                 </View>
@@ -4632,7 +4725,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
           <If when={viewer?.can_view_members === true}>
             <View class="gap-2">
-              <Text class="text-lg font-semibold text-foreground">{ACTION_COPY.membersTitle}</Text>
+              <Text class="text-lg font-bold text-foreground">{ACTION_COPY.membersTitle}</Text>
               <If when={membersLoading() && members().length === 0}>
                 <Text testID="members-loading" class="text-sm text-muted-foreground">
                   加载中…
@@ -4649,9 +4742,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     const id = current?.id;
                     if (id) void loadMembers(id);
                   }}
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-sm text-foreground">重试</Text>
+                  <Text class="text-sm font-semibold text-(--ink-2)">重试</Text>
                 </View>
               </If>
               <View role="list" class="gap-2">
@@ -4661,7 +4754,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     return (
                       <View
                         testID={`member-${member.user_id}`}
-                        class="flex-row items-center justify-between gap-2 rounded-(--radius) border border-border px-3 py-2"
+                        class="flex-row items-center justify-between gap-2 rounded-(--radius-card) border border-border bg-card px-3 py-2 shadow-card"
                       >
                         <View class="flex-row items-center gap-2">
                           <View class="h-8 w-8 items-center justify-center rounded-full bg-muted">
@@ -4670,7 +4763,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                             </Text>
                           </View>
                           <View class="gap-0">
-                            <Text class="text-sm font-medium text-foreground">
+                            <Text class="text-sm font-semibold text-foreground">
                               {memberNickname(member)}
                             </Text>
                             <Text class="text-xs text-muted-foreground">
@@ -4694,9 +4787,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                                 nickname: memberNickname(member),
                               })
                             }
-                            class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-1"
+                            class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-3 py-1 active:bg-(--pink)"
                           >
-                            <Text class="text-sm text-destructive">{ACTION_COPY.remove}</Text>
+                            <Text class="text-sm font-semibold text-destructive">{ACTION_COPY.remove}</Text>
                           </View>
                         </If>
                       </View>
@@ -4713,8 +4806,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function loginGate(title: string, prompt: string, nextPath: string) {
     return (
-      <View class="gap-3">
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+      <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           {title}
         </Text>
         <Text class="text-base text-muted-foreground">{prompt}</Text>
@@ -4722,9 +4815,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           testID="require-login"
           role="button"
           onPress={() => navigate({ name: "login", next: nextPath, oauthQuery: null, mode: "sign-in" })}
-          class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
         >
-          <Text class="text-base text-primary-foreground">登录</Text>
+          <Text class="text-base font-bold text-primary-foreground">登录</Text>
         </View>
       </View>
     );
@@ -4745,22 +4838,22 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     return (
       <View class="gap-4">
         <View class="gap-1">
-          <Text class="text-sm font-medium text-foreground">{PUBLISH_COPY.titleLabel}</Text>
+          <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.titleLabel}</Text>
           <Input
             testID={`${prefix}-title`}
             value={draftTitle()}
             onChange={(e) => draftTitle.set(e.value)}
             placeholder={PUBLISH_COPY.titlePlaceholder}
-            class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+            class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
 
         <View class="gap-1">
-          <Text class="text-sm font-medium text-foreground">
+          <Text class="text-sm font-semibold text-(--ink-2)">
             {keyLocked ? EDIT_COPY.lockedLocationLabel : PUBLISH_COPY.locationLabel}
           </Text>
           <If when={keyLocked}>
-            <View class="min-h-11 justify-center rounded-(--radius) border border-border bg-muted px-3 py-2">
+            <View class="min-h-11 justify-center rounded-(--radius-field) border border-border bg-muted px-3 py-2">
               <Text testID={`${prefix}-location`} class="text-base text-foreground">
                 {draftLocationLabel()}
               </Text>
@@ -4771,7 +4864,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID={`${prefix}-location`}
               role="button"
               onPress={openLocationPicker}
-              class="min-h-11 flex-row items-center justify-between rounded-(--radius) border border-border bg-background px-3 py-2"
+              class="min-h-11 flex-row items-center justify-between rounded-(--radius-field) border border-(--input) bg-card px-3 py-2"
             >
               <Text class="text-base text-foreground">{draftLocationLabel()}</Text>
               <Text class="text-sm text-muted-foreground">选择 ⌄</Text>
@@ -4785,11 +4878,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </View>
 
         <View class="gap-1">
-          <Text class="text-sm font-medium text-foreground">
+          <Text class="text-sm font-semibold text-(--ink-2)">
             {keyLocked ? EDIT_COPY.lockedScheduleLabel : PUBLISH_COPY.scheduleLabel}
           </Text>
           <If when={keyLocked}>
-            <View class="min-h-11 justify-center rounded-(--radius) border border-border bg-muted px-3 py-2">
+            <View class="min-h-11 justify-center rounded-(--radius-field) border border-border bg-muted px-3 py-2">
               <Text testID={`${prefix}-schedule`} class="text-base text-foreground">
                 {draftScheduleText()}
               </Text>
@@ -4802,14 +4895,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 value={draftStartDate()}
                 onChange={(e) => draftStartDate.set(e.value)}
                 placeholder={PUBLISH_COPY.startDatePlaceholder}
-                class="h-11 flex-1 rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+                class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
               />
               <Input
                 testID={`${prefix}-start-time`}
                 value={draftStartTime()}
                 onChange={(e) => draftStartTime.set(e.value)}
                 placeholder={PUBLISH_COPY.startTimePlaceholder}
-                class="h-11 w-[130px] rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+                class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
             <View class="flex-row gap-2">
@@ -4818,33 +4911,33 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 value={draftEndDate()}
                 onChange={(e) => draftEndDate.set(e.value)}
                 placeholder={PUBLISH_COPY.endDatePlaceholder}
-                class="h-11 flex-1 rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+                class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
               />
               <Input
                 testID={`${prefix}-end-time`}
                 value={draftEndTime()}
                 onChange={(e) => draftEndTime.set(e.value)}
                 placeholder={PUBLISH_COPY.endTimePlaceholder}
-                class="h-11 w-[130px] rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+                class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
           </If>
         </View>
 
         <View class="gap-1">
-          <Text class="text-sm font-medium text-foreground">{PUBLISH_COPY.capacityLabel}</Text>
+          <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.capacityLabel}</Text>
           <Input
             testID={`${prefix}-capacity`}
             value={draftCapacity()}
             onChange={(e) => draftCapacity.set(e.value)}
             placeholder={PUBLISH_COPY.capacityPlaceholder}
             keyboardType="number-pad"
-            class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+            class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
 
         <View class="gap-2">
-          <Text class="text-sm font-medium text-foreground">{PUBLISH_COPY.typeLabel}</Text>
+          <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.typeLabel}</Text>
           <Text class="text-xs text-muted-foreground">{PUBLISH_COPY.typeSingle}</Text>
           <View class="flex-row flex-wrap gap-2">
             <Each of={ACTIVITY_TYPES} key={(entry) => entry.value}>
@@ -4856,15 +4949,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => draftType.set(entry().value)}
                   class={
                     draftType() === entry().value
-                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
                   }
                 >
                   <Text
                     class={
                       draftType() === entry().value
-                        ? "text-sm text-primary-foreground"
-                        : "text-sm text-foreground"
+                        ? "text-sm font-semibold text-primary-foreground"
+                        : "text-sm text-(--ink-2)"
                     }
                   >
                     {entry().label}
@@ -4889,15 +4982,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => toggleDraftTag(entry().id)}
                   class={
                     draftTagIds().includes(entry().id)
-                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
                   }
                 >
                   <Text
                     class={
                       draftTagIds().includes(entry().id)
-                        ? "text-sm text-primary-foreground"
-                        : "text-sm text-foreground"
+                        ? "text-sm font-semibold text-primary-foreground"
+                        : "text-sm text-(--ink-2)"
                     }
                   >
                     {entry().name}
@@ -4914,7 +5007,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             role="button"
             accessibilityState={{ selected: draftMultiStop() }}
             onPress={() => draftMultiStop.set(!draftMultiStop())}
-            class="min-h-11 flex-row items-center gap-2 self-start rounded-(--radius) border border-border px-3 py-2"
+            class="min-h-11 flex-row items-center gap-2 self-start rounded-(--radius-chip) border border-border bg-card px-3 py-2"
           >
             <Text class="text-base text-foreground">
               {draftMultiStop() ? "☑" : "☐"}
@@ -4925,14 +5018,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </View>
 
         <View class="gap-1">
-          <Text class="text-sm font-medium text-foreground">{PUBLISH_COPY.descriptionLabel}</Text>
+          <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.descriptionLabel}</Text>
           <Input
             testID={`${prefix}-description`}
             value={draftDescription()}
             onChange={(e) => draftDescription.set(e.value)}
             placeholder={PUBLISH_COPY.descriptionPlaceholder}
             multiline={true}
-            class="min-h-24 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+            class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
       </View>
@@ -4941,8 +5034,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function draftSummaryCard(prefix: string, value: ValidDraft, timezone: string) {
     return (
-      <View testID={`${prefix}-summary`} class="gap-2 rounded-(--radius) border border-border p-4">
-        <Text testID={`${prefix}-summary-title`} class="text-lg font-semibold text-foreground">
+      <View testID={`${prefix}-summary`} class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+        <Text testID={`${prefix}-summary-title`} class="text-lg font-bold text-foreground">
           {value.title}
         </Text>
         <Text testID={`${prefix}-summary-description`} class="text-base text-foreground">
@@ -4951,7 +5044,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         <Text testID={`${prefix}-summary-date`} class="text-sm text-muted-foreground">
           {activityDateLine(value.starts_at, timezone)}
         </Text>
-        <Text testID={`${prefix}-summary-time`} class="text-base font-semibold text-foreground">
+        <Text testID={`${prefix}-summary-time`} class="text-base font-bold text-foreground">
           {activityTimeRange(value.starts_at, value.ends_at, timezone)}
         </Text>
         <Text testID={`${prefix}-summary-location`} class="text-sm text-foreground">
@@ -4978,8 +5071,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function draftErrorBlock(prefix: string, error: DraftError | null, withReload: boolean) {
     return (
       <If when={error !== null}>
-        <View testID={`${prefix}-error`} class="gap-1 rounded-(--radius) border border-destructive p-3">
-          <Text class="text-base font-medium text-destructive">{error?.title ?? ""}</Text>
+        <View testID={`${prefix}-error`} class="gap-1 rounded-(--radius-field) border border-destructive bg-card p-3">
+          <Text class="text-base font-semibold text-destructive">{error?.title ?? ""}</Text>
           <If when={(error?.hint ?? "").length > 0}>
             <Text class="text-sm text-muted-foreground">{error?.hint ?? ""}</Text>
           </If>
@@ -4990,9 +5083,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void reloadEdit();
               }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">{EDIT_COPY.reload}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{EDIT_COPY.reload}</Text>
             </View>
           </If>
         </View>
@@ -5012,8 +5105,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function publishFormContent() {
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.formEyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PUBLISH_COPY.formEyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           {PUBLISH_COPY.formTitle}
         </Text>
         {draftFields("publish", false)}
@@ -5024,17 +5117,17 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             role="button"
             accessibilityState={{ disabled: publishBusy() }}
             onPress={nextPublishStep}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">{PUBLISH_COPY.next}</Text>
+            <Text class="text-base font-bold text-primary-foreground">{PUBLISH_COPY.next}</Text>
           </View>
           <View
             testID="publish-cancel"
             role="button"
             onPress={() => navigate({ name: "trips" })}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PUBLISH_COPY.cancel}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PUBLISH_COPY.cancel}</Text>
           </View>
         </View>
       </View>
@@ -5046,8 +5139,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (!checked.ok) return publishFormContent();
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.reviewEyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PUBLISH_COPY.reviewEyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           {PUBLISH_COPY.reviewTitle}
         </Text>
         {draftSummaryCard("publish", checked.value, "Asia/Shanghai")}
@@ -5067,9 +5160,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void submitPublish();
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {publishBusy() ? PUBLISH_COPY.submitting : PUBLISH_COPY.submit}
             </Text>
           </View>
@@ -5080,9 +5173,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               publishError.set(null);
               publishStep.set("form");
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PUBLISH_COPY.back}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PUBLISH_COPY.back}</Text>
           </View>
         </View>
       </View>
@@ -5094,24 +5187,24 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const timezone = created?.timezone || "Asia/Shanghai";
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.successEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PUBLISH_COPY.successEyebrow}</Text>
         <Text
           testID="publish-success-title"
           role="header"
           accessibilityLevel={1}
-          class="text-2xl font-semibold text-foreground"
+          class="text-2xl font-extrabold tracking-tight text-foreground"
         >
           {PUBLISH_COPY.successTitle}
         </Text>
         <Text testID="publish-success-body" class="text-base text-muted-foreground">
           {PUBLISH_COPY.successBody}
         </Text>
-        <View testID="publish-success-summary" class="gap-2 rounded-(--radius) border border-border p-4">
-          <Text class="text-lg font-semibold text-foreground">{created?.title ?? ""}</Text>
+        <View testID="publish-success-summary" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+          <Text class="text-lg font-bold text-foreground">{created?.title ?? ""}</Text>
           <Text class="text-sm text-muted-foreground">
             {activityDateLine(created?.starts_at ?? "", timezone)}
           </Text>
-          <Text class="text-base font-semibold text-foreground">
+          <Text class="text-base font-bold text-foreground">
             {activityTimeRange(created?.starts_at ?? "", created?.ends_at ?? "", timezone)}
           </Text>
           <Text class="text-sm text-foreground">
@@ -5126,9 +5219,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               const id = publishResult()?.id;
               if (id) navigate({ name: "activity", id });
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">{PUBLISH_COPY.manage}</Text>
+            <Text class="text-base font-bold text-primary-foreground">{PUBLISH_COPY.manage}</Text>
           </View>
           <View
             testID="publish-view"
@@ -5137,9 +5230,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               const id = publishResult()?.id;
               if (id) navigate({ name: "activity", id });
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PUBLISH_COPY.viewPublic}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PUBLISH_COPY.viewPublic}</Text>
           </View>
         </View>
       </View>
@@ -5166,8 +5259,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (editLoadError() !== null) {
       return (
         <View class="gap-3">
-          <Text class="text-sm text-muted-foreground">{EDIT_COPY.eyebrow}</Text>
-          <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{EDIT_COPY.eyebrow}</Text>
+          <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
             {EDIT_COPY.title}
           </Text>
           <Text testID="edit-load-error" class="text-base text-destructive">
@@ -5180,9 +5273,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               if (id !== null) navigate({ name: "activity", id });
               else navigate({ name: "trips" });
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{EDIT_COPY.backToActivity}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.backToActivity}</Text>
           </View>
         </View>
       );
@@ -5191,8 +5284,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const original = editOriginal();
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">{EDIT_COPY.eyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{EDIT_COPY.eyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           {EDIT_COPY.title}
         </Text>
         <If when={editKeyLocked()}>
@@ -5208,9 +5301,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             role="button"
             accessibilityState={{ disabled: editBusy() }}
             onPress={nextEditStep}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">{EDIT_COPY.next}</Text>
+            <Text class="text-base font-bold text-primary-foreground">{EDIT_COPY.next}</Text>
           </View>
           <View
             testID="edit-cancel"
@@ -5219,9 +5312,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               if (original !== null) navigate({ name: "activity", id: original.id });
               else navigate({ name: "trips" });
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{EDIT_COPY.cancel}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.cancel}</Text>
           </View>
         </View>
       </View>
@@ -5247,9 +5340,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="edit-back"
             role="button"
             onPress={() => editStep.set("form")}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{EDIT_COPY.back}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.back}</Text>
           </View>
         </View>
       );
@@ -5259,24 +5352,24 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const descriptionChanged = value.description !== original.description;
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">{EDIT_COPY.reviewEyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{EDIT_COPY.reviewEyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           {EDIT_COPY.reviewTitle}
         </Text>
-        <View testID="edit-diff" class="gap-2 rounded-(--radius) border border-border p-4">
-          <Text class="text-base font-medium text-foreground">
+        <View testID="edit-diff" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+          <Text class="text-base font-bold text-foreground">
             {`${EDIT_COPY.changedPrefix}${labels.join("、")}`}
           </Text>
           <Text class="text-xs text-muted-foreground">{EDIT_COPY.unchangedNote}</Text>
         </View>
         <If when={descriptionChanged}>
-          <View class="gap-1 rounded-(--radius) bg-muted p-4">
+          <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
             <Text class="text-xs text-muted-foreground">{EDIT_COPY.originalDescription}</Text>
             <Text testID="edit-old-description" class="text-base text-foreground">
               {original.description.length > 0 ? original.description : PUBLISH_COPY.noDescription}
             </Text>
           </View>
-          <View class="gap-1 rounded-(--radius) bg-muted p-4">
+          <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
             <Text class="text-xs text-muted-foreground">{EDIT_COPY.newDescription}</Text>
             <Text testID="edit-new-description" class="text-base text-foreground">
               {value.description.length > 0 ? value.description : PUBLISH_COPY.noDescription}
@@ -5301,9 +5394,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void submitEdit();
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {editBusy() ? EDIT_COPY.saving : EDIT_COPY.save}
             </Text>
           </View>
@@ -5315,17 +5408,17 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               editErrorReload.set(false);
               editStep.set("form");
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{EDIT_COPY.back}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.back}</Text>
           </View>
           <View
             testID="edit-discard"
             role="button"
             onPress={() => navigate({ name: "activity", id: original.id })}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{EDIT_COPY.discard}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.discard}</Text>
           </View>
         </View>
       </View>
@@ -5339,20 +5432,39 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         testID={`trip-item-${item.id}`}
         role="button"
         onPress={() => navigate({ name: "activity", id: item.id })}
-        class="gap-1 rounded-(--radius) border border-border bg-background p-4"
+        class="gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
       >
         <Text testID={`trip-date-${item.id}`} class="text-xs text-muted-foreground">
           {tripDateLabel(item.starts_at, timezone)}
         </Text>
-        <Text testID={`trip-title-${item.id}`} class="text-base font-semibold text-foreground">
+        <Text testID={`trip-title-${item.id}`} class="text-base font-bold text-foreground">
           {item.title}
         </Text>
         <Text class="text-sm text-muted-foreground">
           {`${activityTimeRange(item.starts_at, item.ends_at, timezone)} · ${item.primary_location.name}`}
         </Text>
-        <Text testID={`trip-status-${item.id}`} class="text-sm text-foreground">
-          {tripStatusText(item)}
-        </Text>
+        <View
+          class={
+            item.lifecycle === "confirmed" || item.lifecycle === "in_progress"
+              ? "self-start rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
+              : item.lifecycle === "pending_confirmation"
+                ? "self-start rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1"
+                : "self-start rounded-(--radius-chip) bg-muted px-3 py-1"
+          }
+        >
+          <Text
+            testID={`trip-status-${item.id}`}
+            class={
+              item.lifecycle === "confirmed" || item.lifecycle === "in_progress"
+                ? "text-xs font-semibold text-(--green)"
+                : item.lifecycle === "pending_confirmation"
+                  ? "text-xs font-semibold text-(--amber-ink)"
+                  : "text-xs font-semibold text-muted-foreground"
+            }
+          >
+            {tripStatusText(item)}
+          </Text>
+        </View>
         <Text class="text-sm text-muted-foreground">{TRIPS_COPY.viewDetail}</Text>
       </View>
     );
@@ -5430,13 +5542,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const cur = route();
     return (
       <View testID="messages-page" class="gap-4">
-        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.messagesEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PHASE2_COPY.messagesEyebrow}</Text>
         <View class="flex-row items-center justify-between gap-2">
           <Text
             testID="messages-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {PHASE2_COPY.messagesTitle}
           </Text>
@@ -5444,9 +5556,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="messages-blocks-entry"
             role="button"
             onPress={() => navigate({ name: "blocks" })}
-            class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+            class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm text-foreground">{PHASE2_COPY.blockEntry}</Text>
+            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.blockEntry}</Text>
           </View>
         </View>
 
@@ -5454,28 +5566,28 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           testID="messages-notices-entry"
           role="button"
           onPress={() => navigate({ name: "notices" })}
-          class="flex-row items-center gap-3 rounded-(--radius) border border-border p-4"
+          class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
         >
           <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
-            <Text class="text-base font-semibold text-foreground">通</Text>
+            <Text class="text-base font-bold text-foreground">通</Text>
           </View>
           <View class="flex-1 gap-0">
-            <Text class="text-base font-medium text-foreground">正式通知</Text>
+            <Text class="text-base font-bold text-foreground">正式通知</Text>
             <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesRowSubtitle}</Text>
           </View>
           <If when={noticeCount > 0}>
             <View
               testID="messages-notices-badge"
-              class="min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5"
+              class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
             >
-              <Text class="text-xs font-semibold text-primary-foreground">
+              <Text class="text-xs font-semibold text-destructive-foreground">
                 {String(noticeCount)}
               </Text>
             </View>
           </If>
         </View>
 
-        <Text class="text-sm font-medium text-muted-foreground">
+        <Text class="text-sm font-semibold text-(--ink-2)">
           {PHASE2_COPY.conversationsSection}
         </Text>
 
@@ -5494,9 +5606,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void loadConversations(true);
             }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm text-foreground">{PHASE2_COPY.retry}</Text>
+            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
           </View>
         </If>
         <If
@@ -5508,9 +5620,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         >
           <View
             testID="messages-empty"
-            class="gap-2 rounded-(--radius) border border-border p-4"
+            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
-            <Text class="text-base font-medium text-foreground">
+            <Text class="text-base font-bold text-foreground">
               {PHASE2_COPY.conversationsEmptyTitle}
             </Text>
             <Text class="text-sm text-muted-foreground">
@@ -5533,8 +5645,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => navigate({ name: "conversation", id: item.id })}
                   class={
                     selected
-                      ? "flex-row items-center gap-3 rounded-(--radius) border border-primary bg-muted p-4"
-                      : "flex-row items-center gap-3 rounded-(--radius) border border-border bg-background p-4"
+                      ? "flex-row items-center gap-3 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-4 shadow-card"
+                      : item.unread_count > 0
+                        ? "flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-(--amber-soft) p-4 shadow-card"
+                        : "flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
                   }
                 >
                   <View class="h-10 w-10 items-center justify-center rounded-full bg-muted">
@@ -5545,7 +5659,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     </Text>
                   </View>
                   <View class="flex-1 gap-0">
-                    <Text class="text-base font-medium text-foreground">
+                    <Text class="text-base font-bold text-foreground">
                       {conversationTitle(item)}
                     </Text>
                     <Text class="text-sm text-muted-foreground">
@@ -5555,9 +5669,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   <If when={item.unread_count > 0}>
                     <View
                       testID={`conversation-unread-${item.id}`}
-                      class="min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5"
+                      class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
                     >
-                      <Text class="text-xs font-semibold text-primary-foreground">
+                      <Text class="text-xs font-semibold text-destructive-foreground">
                         {String(item.unread_count)}
                       </Text>
                     </View>
@@ -5576,9 +5690,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               if (!conversationsLoadingMore()) void loadConversations(false);
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm text-foreground">
+            <Text class="text-sm font-semibold text-(--ink-2)">
               {conversationsLoadingMore() ? PHASE2_COPY.loading : "加载更多"}
             </Text>
           </View>
@@ -5589,8 +5703,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function messagesGuideContent() {
     return (
-      <View testID="messages-guide" class="gap-2 rounded-(--radius) border border-border p-5">
-        <Text class="text-lg font-semibold text-foreground">{PHASE2_COPY.messagesTitle}</Text>
+      <View testID="messages-guide" class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+        <Text class="text-lg font-bold text-foreground">{PHASE2_COPY.messagesTitle}</Text>
         <Text class="text-sm text-muted-foreground">{PHASE2_COPY.conversationsSection}</Text>
       </View>
     );
@@ -5611,7 +5725,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           testID="blocks-title"
           role="header"
           accessibilityLevel={1}
-          class="text-2xl font-semibold text-foreground"
+          class="text-2xl font-extrabold tracking-tight text-foreground"
         >
           {PHASE2_COPY.blockedListTitle}
         </Text>
@@ -5630,9 +5744,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void loadBlocks();
             }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm text-foreground">{PHASE2_COPY.retry}</Text>
+            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
           </View>
         </If>
         <If
@@ -5644,9 +5758,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         >
           <View
             testID="blocks-empty"
-            class="gap-2 rounded-(--radius) border border-border p-4"
+            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
-            <Text class="text-base font-medium text-foreground">
+            <Text class="text-base font-bold text-foreground">
               {PHASE2_COPY.blockedListEmpty}
             </Text>
           </View>
@@ -5658,7 +5772,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               return (
                 <View
                   testID={`blocked-${item.user_id}`}
-                  class="flex-row items-center gap-3 rounded-(--radius) border border-border p-4"
+                  class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
                 >
                   <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
                     <Text class="text-sm font-semibold text-foreground">
@@ -5674,9 +5788,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     onPress={() => {
                       void unblockFromList(item.user_id);
                     }}
-                    class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                    class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
                   >
-                    <Text class="text-sm text-foreground">{PHASE2_COPY.unblock}</Text>
+                    <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.unblock}</Text>
                   </View>
                 </View>
               );
@@ -5699,12 +5813,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     };
     return (
       <View testID="ask-host-page" class="gap-4">
-        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.directEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PHASE2_COPY.directEyebrow}</Text>
         <Text
           testID="ask-host-title"
           role="header"
           accessibilityLevel={1}
-          class="text-2xl font-semibold text-foreground"
+          class="text-2xl font-extrabold tracking-tight text-foreground"
         >
           {title}
         </Text>
@@ -5721,9 +5835,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="ask-host-back-activity"
             role="button"
             onPress={goActivity}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.backToActivity}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.backToActivity}</Text>
           </View>
         </If>
         <If when={activity !== null}>
@@ -5731,7 +5845,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="ask-host-context"
             role="button"
             onPress={goActivity}
-            class="gap-1 rounded-(--radius) bg-muted p-3"
+            class="gap-1 rounded-(--radius-field) bg-muted p-3"
           >
             <Text class="text-xs text-muted-foreground">{PHASE2_COPY.fromActivity}</Text>
             <Text class="text-sm text-foreground">
@@ -5739,7 +5853,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </Text>
           </View>
           <View class="gap-1">
-            <Text class="text-base font-semibold text-foreground">
+            <Text class="text-base font-bold text-foreground">
               {PHASE2_COPY.firstMessageTitle}
             </Text>
             <Text class="text-sm text-muted-foreground">
@@ -5755,7 +5869,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             }}
             placeholder={PHASE2_COPY.messageInputPlaceholder}
             multiline={true}
-            class="min-h-24 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+            class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
           />
           <Text class="text-xs text-muted-foreground">{PHASE2_COPY.firstMessageHint}</Text>
           <If when={askError() !== null}>
@@ -5770,9 +5884,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void submitAskHost();
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {askBusy() ? PHASE2_COPY.sending : PHASE2_COPY.askFirst}
             </Text>
           </View>
@@ -5780,9 +5894,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="ask-host-back-activity"
             role="button"
             onPress={goActivity}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.backToActivity}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.backToActivity}</Text>
           </View>
         </If>
       </View>
@@ -5816,13 +5930,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     return (
       <View testID="conversation-page" class="gap-4">
         <If when={conversationAccessLost()}>
-          <View testID="group-access-lost" class="gap-3 rounded-(--radius) border border-border p-4">
+          <View testID="group-access-lost" class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
             <If when={lostDirect}>
               <Text
                 testID="conversation-lost-title"
                 role="header"
                 accessibilityLevel={1}
-                class="text-xl font-semibold text-foreground"
+                class="text-xl font-extrabold tracking-tight text-foreground"
               >
                 会话不存在或无法查看
               </Text>
@@ -5833,9 +5947,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 testID="conversation-back"
                 role="button"
                 onPress={() => navigate({ name: "messages" })}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">{PHASE2_COPY.noticesBack}</Text>
+                <Text class="text-base font-bold text-primary-foreground">{PHASE2_COPY.noticesBack}</Text>
               </View>
             </If>
             <If when={!lostDirect}>
@@ -5846,7 +5960,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 testID="group-access-lost-title"
                 role="header"
                 accessibilityLevel={1}
-                class="text-xl font-semibold text-foreground"
+                class="text-xl font-extrabold tracking-tight text-foreground"
               >
                 {PHASE2_COPY.groupAccessLostBody}
               </Text>
@@ -5866,9 +5980,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                       tagIds: [],
                     });
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">
+                <Text class="text-base font-bold text-primary-foreground">
                   {PHASE2_COPY.viewPublicActivity}
                 </Text>
               </View>
@@ -5876,9 +5990,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 testID="conversation-back"
                 role="button"
                 onPress={() => navigate({ name: "messages" })}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">{PHASE2_COPY.noticesBack}</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticesBack}</Text>
               </View>
             </If>
           </View>
@@ -5906,9 +6020,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               if (cur.name === "conversation") void loadConversation(cur.id);
             }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm text-foreground">{PHASE2_COPY.retry}</Text>
+            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
           </View>
         </If>
 
@@ -5936,21 +6050,21 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 testID="open-block-dialog"
                 role="button"
                 onPress={openBlockDialog}
-                class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
               >
-                <Text class="text-sm text-foreground">{PHASE2_COPY.blockEntry}</Text>
+                <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.blockEntry}</Text>
               </View>
             </If>
           </View>
 
-          <Text class="text-sm text-muted-foreground">
+          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
             {isGroup ? PHASE2_COPY.groupEyebrow : PHASE2_COPY.directEyebrow}
           </Text>
           <Text
             testID="conversation-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {title}
           </Text>
@@ -5962,7 +6076,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 if (contextId) navigate({ name: "activity", id: contextId });
               }}
-              class="gap-1 rounded-(--radius) bg-muted p-3"
+              class="gap-1 rounded-(--radius-field) bg-muted p-3"
             >
               <Text class="text-xs text-muted-foreground">{PHASE2_COPY.fromActivity}</Text>
               <Text class="text-sm text-foreground">
@@ -5974,9 +6088,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           <If when={isGroup && conv?.announcement !== null && conv?.announcement !== undefined}>
             <View
               testID="announcement-bar"
-              class="gap-2 rounded-(--radius) border border-border p-3"
+              class="gap-2 rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft) p-3"
             >
-              <Text class="text-xs text-muted-foreground">
+              <Text class="text-xs font-semibold text-(--amber-ink)">
                 {groupAnnouncementLabel(hostName)}
               </Text>
               <Text testID="announcement-body" class="text-base text-foreground">
@@ -5987,9 +6101,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   testID="edit-announcement"
                   role="button"
                   onPress={openAnnouncementEditor}
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-sm text-foreground">编辑公告</Text>
+                  <Text class="text-sm font-semibold text-(--ink-2)">编辑公告</Text>
                 </View>
               </If>
             </View>
@@ -6006,9 +6120,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="set-announcement"
               role="button"
               onPress={openAnnouncementEditor}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">{PHASE2_COPY.announcementEditorTitle}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.announcementEditorTitle}</Text>
             </View>
           </If>
 
@@ -6039,9 +6153,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void loadOlderMessages();
               }}
-              class="min-h-11 self-center items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+              class="min-h-11 self-center items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">
+              <Text class="text-sm font-semibold text-(--ink-2)">
                 {messagesLoadingOlder() ? PHASE2_COPY.loading : PHASE2_COPY.loadMoreOlder}
               </Text>
             </View>
@@ -6099,15 +6213,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     <View
                       class={
                         mine
-                          ? "max-w-[85%] rounded-(--radius) bg-primary px-4 py-2"
-                          : "max-w-[85%] rounded-(--radius) bg-muted px-4 py-2"
+                          ? "max-w-[85%] rounded-(--radius-field) bg-primary px-4 py-2"
+                          : "max-w-[85%] rounded-(--radius-field) bg-muted px-4 py-2"
                       }
                     >
                       <Text
                         testID={`message-body-${item.id}`}
                         class={
                           mine
-                            ? "text-base text-primary-foreground"
+                            ? "text-base font-semibold text-primary-foreground"
                             : "text-base text-foreground"
                         }
                       >
@@ -6135,7 +6249,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           <If when={conv?.kind === "direct" && conv?.blocked_by_me === true}>
             <View
               testID="blocked-by-me-banner"
-              class="gap-2 rounded-(--radius) border border-border p-3"
+              class="gap-2 rounded-(--radius-field) border border-border bg-muted p-3"
             >
               <Text class="text-sm text-foreground">{PHASE2_COPY.blockedByMeBanner}</Text>
               <Text class="text-xs text-muted-foreground">{PHASE2_COPY.blockedByMeHint}</Text>
@@ -6146,9 +6260,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   const peerId = conv?.peer?.user_id;
                   if (peerId) void unblockPeer(peerId);
                 }}
-                class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
               >
-                <Text class="text-sm text-foreground">{PHASE2_COPY.unblock}</Text>
+                <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.unblock}</Text>
               </View>
               <If when={sendError() !== null}>
                 <Text testID="send-error" class="text-sm text-destructive">
@@ -6188,9 +6302,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <If when={failedSend() !== null}>
               <View
                 testID="send-failed"
-                class="gap-2 rounded-(--radius) border border-destructive p-3"
+                class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-3"
               >
-                <Text class="text-sm font-medium text-destructive">
+                <Text class="text-sm font-semibold text-destructive">
                   {PHASE2_COPY.sendFailedTitle}
                 </Text>
                 <Text class="text-xs text-muted-foreground">
@@ -6206,9 +6320,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   role="button"
                   accessibilityState={{ disabled: sendBusy() }}
                   onPress={retryFailedSend}
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius) bg-primary px-4 py-2 active:bg-primary/90"
+                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-sm text-primary-foreground">{PHASE2_COPY.retrySend}</Text>
+                  <Text class="text-sm font-bold text-primary-foreground">{PHASE2_COPY.retrySend}</Text>
                 </View>
               </View>
             </If>
@@ -6230,7 +6344,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 }}
                 placeholder={PHASE2_COPY.messageInputPlaceholder}
                 multiline={true}
-                class="min-h-11 flex-1 rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+                class="min-h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
               />
               <View
                 testID="message-send"
@@ -6239,9 +6353,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   disabled: sendBusy() || composerText().trim().length === 0,
                 }}
                 onPress={submitMessage}
-                class="min-h-11 items-center justify-center rounded-(--radius) bg-primary px-4 py-2 active:bg-primary/90"
+                class="min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">
+                <Text class="text-base font-bold text-primary-foreground">
                   {sendBusy() ? PHASE2_COPY.sending : PHASE2_COPY.send}
                 </Text>
               </View>
@@ -6282,23 +6396,23 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         >
           <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
         </View>
-        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesEyebrow}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PHASE2_COPY.noticesEyebrow}</Text>
         <View class="flex-row items-center justify-between gap-2">
           <View class="flex-row items-center gap-2">
             <Text
               testID="notices-title"
               role="header"
               accessibilityLevel={1}
-              class="text-2xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               {PHASE2_COPY.noticesTitle}
             </Text>
             <If when={noticesUnreadCount() > 0}>
               <View
                 testID="notices-unread-count"
-                class="min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5"
+                class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
               >
-                <Text class="text-xs font-semibold text-primary-foreground">
+                <Text class="text-xs font-semibold text-destructive-foreground">
                   {String(noticesUnreadCount())}
                 </Text>
               </View>
@@ -6311,9 +6425,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void readAllNotices();
               }}
-              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">{PHASE2_COPY.noticesReadAll}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.noticesReadAll}</Text>
             </View>
           </If>
         </View>
@@ -6330,15 +6444,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => noticesFilter.set("all")}
             class={
               noticesFilter() === "all"
-                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-3 py-2"
-                : "min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
+                : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-2"
             }
           >
             <Text
               class={
                 noticesFilter() === "all"
                   ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-foreground"
+                  : "text-sm text-(--ink-2)"
               }
             >
               {PHASE2_COPY.noticesAll}
@@ -6351,15 +6465,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => noticesFilter.set("unread")}
             class={
               noticesFilter() === "unread"
-                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-3 py-2"
-                : "min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
+                : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-2"
             }
           >
             <Text
               class={
                 noticesFilter() === "unread"
                   ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-foreground"
+                  : "text-sm text-(--ink-2)"
               }
             >
               {PHASE2_COPY.noticesUnread}
@@ -6382,9 +6496,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void loadNotices(true);
             }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm text-foreground">{PHASE2_COPY.retry}</Text>
+            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
           </View>
         </If>
         <If
@@ -6394,9 +6508,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         >
           <View
             testID="notices-empty"
-            class="gap-2 rounded-(--radius) border border-border p-4"
+            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
-            <Text class="text-base font-medium text-foreground">
+            <Text class="text-base font-bold text-foreground">
               {noticesFilter() === "unread"
                 ? PHASE2_COPY.noticesUnread
                 : PHASE2_COPY.noticesEmptyTitle}
@@ -6416,7 +6530,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   testID={`notice-${item.id}`}
                   role="button"
                   onPress={() => navigate({ name: "notice", id: item.id })}
-                  class="flex-row items-start gap-3 rounded-(--radius) border border-border bg-background p-4"
+                  class={
+                    item.read_at === null
+                      ? "flex-row items-start gap-3 rounded-(--radius-card) border border-border bg-(--amber-soft) p-4 shadow-card"
+                      : "flex-row items-start gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+                  }
                 >
                   <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
                     <Text class="text-sm font-semibold text-foreground">
@@ -6425,13 +6543,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   </View>
                   <View class="flex-1 gap-1">
                     <View class="flex-row items-center gap-2">
-                      <Text class="flex-1 text-base font-medium text-foreground">
+                      <Text class="flex-1 text-base font-bold text-foreground">
                         {noticeRowTitle(item.kind)}
                       </Text>
                       <If when={item.read_at === null}>
                         <View
                           testID={`notice-unread-${item.id}`}
-                          class="h-2 w-2 rounded-full bg-primary"
+                          class="h-2 w-2 rounded-full bg-(--amber-deep)"
                         ></View>
                       </If>
                     </View>
@@ -6453,9 +6571,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               if (!noticesLoadingMore()) void loadNotices(false);
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm text-foreground">
+            <Text class="text-sm font-semibold text-(--ink-2)">
               {noticesLoadingMore() ? PHASE2_COPY.loading : "加载更多"}
             </Text>
           </View>
@@ -6490,9 +6608,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="notice-back"
             role="button"
             onPress={() => navigate({ name: "notices" })}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.noticeBack}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticeBack}</Text>
           </View>
         </If>
         <If
@@ -6515,7 +6633,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="notice-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {noticeDetailTitle(item?.kind ?? "")}
           </Text>
@@ -6527,11 +6645,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               {noticeDetailBody(item?.kind ?? "")}
             </Text>
           </If>
-          <View class="gap-1 rounded-(--radius) bg-muted p-4">
+          <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
             <Text testID="notice-date" class="text-sm text-muted-foreground">
               {activityDateLine(startsAt, timezone)}
             </Text>
-            <Text testID="notice-time" class="text-lg font-semibold text-foreground">
+            <Text testID="notice-time" class="text-lg font-bold text-foreground">
               {activityTimeRange(startsAt, endsAt, timezone)}
             </Text>
             <View class="flex-row gap-2">
@@ -6554,9 +6672,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 const current = noticeDetail();
                 if (current) void markNoticeReadById(current);
               }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">{PHASE2_COPY.noticeReadAction}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.noticeReadAction}</Text>
             </View>
           </If>
           <View
@@ -6566,9 +6684,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               const activityId = item?.activity.id;
               if (activityId) navigate({ name: "activity", id: activityId });
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {removed ? PHASE2_COPY.viewPublicActivity : PHASE2_COPY.noticeOpenActivity}
             </Text>
           </View>
@@ -6577,9 +6695,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="notice-back-bottom"
               role="button"
               onPress={() => navigate({ name: "notices" })}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-base text-foreground">{PHASE2_COPY.noticeBack}</Text>
+              <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticeBack}</Text>
             </View>
           </If>
         </If>
@@ -6589,9 +6707,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function noticesGuideContent() {
     return (
-      <View testID="notices-guide" class="gap-2 rounded-(--radius) border border-border p-5">
-        <Text class="text-lg font-semibold text-foreground">{PHASE2_COPY.noticesTitle}</Text>
-        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesEyebrow}</Text>
+      <View testID="notices-guide" class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+        <Text class="text-lg font-bold text-foreground">{PHASE2_COPY.noticesTitle}</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{PHASE2_COPY.noticesEyebrow}</Text>
       </View>
     );
   }
@@ -6608,36 +6726,42 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         testID="verify-page"
         class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24"
       >
-        <Text class="text-base font-semibold text-foreground">GoMate</Text>
+        <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
+          <View class="flex-row items-center gap-2">
+            <BrandMark size={28} />
+            <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+          </View>
         <If when={phase === "loading"}>
           <Text
             testID="verify-loading"
             role="header"
             accessibilityLevel={1}
-            class="text-xl font-semibold text-muted-foreground"
+            class="text-xl font-extrabold tracking-tight text-muted-foreground"
           >
             {PHASE2_COPY.verifyPending}
           </Text>
         </If>
         <If when={phase === "success"}>
-          <Text
-            testID="verify-success-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
-          >
-            {PHASE2_COPY.verifySuccessTitle}
-          </Text>
-          <Text testID="verify-success-body" class="text-base text-muted-foreground">
-            {PHASE2_COPY.verifySuccessBody}
-          </Text>
+          <View class="gap-1 rounded-(--radius-field) bg-(--green-soft) p-4">
+            <Text
+              testID="verify-success-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-(--green)"
+            >
+              {PHASE2_COPY.verifySuccessTitle}
+            </Text>
+            <Text testID="verify-success-body" class="text-base text-(--green)">
+              {PHASE2_COPY.verifySuccessBody}
+            </Text>
+          </View>
           <View
             testID="verify-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {PHASE2_COPY.verifyBackLogin}
             </Text>
           </View>
@@ -6647,7 +6771,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-expired-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {PHASE2_COPY.verifyExpiredTitle}
           </Text>
@@ -6658,9 +6782,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-reobtain"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {PHASE2_COPY.resetRequestAgain}
             </Text>
           </View>
@@ -6668,9 +6792,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.verifyBackLogin}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.verifyBackLogin}</Text>
           </View>
         </If>
         <If when={phase === "invalid"}>
@@ -6678,7 +6802,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-invalid-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {PHASE2_COPY.verifyInvalidTitle}
           </Text>
@@ -6689,9 +6813,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-reobtain"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {PHASE2_COPY.resetRequestAgain}
             </Text>
           </View>
@@ -6699,9 +6823,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.verifyBackLogin}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.verifyBackLogin}</Text>
           </View>
         </If>
         <If when={phase === "missing"}>
@@ -6709,7 +6833,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-missing-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {PHASE2_COPY.verifyMissingTitle}
           </Text>
@@ -6720,9 +6844,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {PHASE2_COPY.verifyBackLogin}
             </Text>
           </View>
@@ -6732,7 +6856,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="verify-network-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             暂时无法验证邮箱
           </Text>
@@ -6745,19 +6869,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               if (cur.name === "verify_email") void runVerifyEmail(cur.token);
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">{PHASE2_COPY.retry}</Text>
+            <Text class="text-base font-bold text-primary-foreground">{PHASE2_COPY.retry}</Text>
           </View>
           <View
             testID="verify-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.verifyBackLogin}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.verifyBackLogin}</Text>
           </View>
         </If>
+        </View>
       </View>
     );
   }
@@ -6769,13 +6894,17 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         testID="reset-page"
         class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24"
       >
-        <Text class="text-base font-semibold text-foreground">GoMate</Text>
+        <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
+          <View class="flex-row items-center gap-2">
+            <BrandMark size={28} />
+            <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+          </View>
         <If when={phase === "missing"}>
           <Text
             testID="reset-missing-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {PHASE2_COPY.resetMissingTitle}
           </Text>
@@ -6786,9 +6915,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {PHASE2_COPY.resetBackLogin}
             </Text>
           </View>
@@ -6798,13 +6927,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {PHASE2_COPY.resetTitle}
           </Text>
           <Text class="text-base text-muted-foreground">{PHASE2_COPY.resetSubtitle}</Text>
           <View class="gap-1">
-            <Text class="text-sm font-medium text-foreground">
+            <Text class="text-sm font-semibold text-(--ink-2)">
               {PHASE2_COPY.resetPasswordLabel}
             </Text>
             <Input
@@ -6817,11 +6946,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               placeholder={PHASE2_COPY.resetPasswordPlaceholder}
               masked={true}
               autoComplete="new-password"
-              class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
             />
           </View>
           <View class="gap-1">
-            <Text class="text-sm font-medium text-foreground">
+            <Text class="text-sm font-semibold text-(--ink-2)">
               {PHASE2_COPY.resetConfirmLabel}
             </Text>
             <Input
@@ -6837,7 +6966,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onSubmit={() => {
                 void submitResetPassword();
               }}
-              class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
             />
           </View>
           <If when={resetError() !== null}>
@@ -6852,9 +6981,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => {
               void submitResetPassword();
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {resetBusy() ? PHASE2_COPY.resetSubmitting : PHASE2_COPY.resetSubmit}
             </Text>
           </View>
@@ -6862,30 +6991,32 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.resetBackLogin}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.resetBackLogin}</Text>
           </View>
         </If>
         <If when={phase === "success"}>
-          <Text
-            testID="reset-success-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
-          >
-            {PHASE2_COPY.resetSuccessTitle}
-          </Text>
-          <Text testID="reset-success-body" class="text-base text-muted-foreground">
-            {PHASE2_COPY.resetSuccessBody}
-          </Text>
+          <View class="gap-1 rounded-(--radius-field) bg-(--green-soft) p-4">
+            <Text
+              testID="reset-success-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-2xl font-extrabold tracking-tight text-(--green)"
+            >
+              {PHASE2_COPY.resetSuccessTitle}
+            </Text>
+            <Text testID="reset-success-body" class="text-base text-(--green)">
+              {PHASE2_COPY.resetSuccessBody}
+            </Text>
+          </View>
           <View
             testID="reset-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {PHASE2_COPY.resetBackLogin}
             </Text>
           </View>
@@ -6895,7 +7026,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-expired-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {PHASE2_COPY.resetExpiredTitle}
           </Text>
@@ -6906,9 +7037,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-reobtain"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {PHASE2_COPY.resetRequestAgain}
             </Text>
           </View>
@@ -6916,9 +7047,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.resetBackLogin}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.resetBackLogin}</Text>
           </View>
         </If>
         <If when={phase === "invalid"}>
@@ -6926,7 +7057,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-invalid-title"
             role="header"
             accessibilityLevel={1}
-            class="text-2xl font-semibold text-foreground"
+            class="text-2xl font-extrabold tracking-tight text-foreground"
           >
             {PHASE2_COPY.resetInvalidTitle}
           </Text>
@@ -6937,9 +7068,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-reobtain"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">
+            <Text class="text-base font-bold text-primary-foreground">
               {PHASE2_COPY.resetRequestAgain}
             </Text>
           </View>
@@ -6947,11 +7078,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="reset-back-login"
             role="button"
             onPress={goToLogin}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
-            <Text class="text-base text-foreground">{PHASE2_COPY.resetBackLogin}</Text>
+            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.resetBackLogin}</Text>
           </View>
         </If>
+        </View>
       </View>
     );
   }
@@ -6961,10 +7093,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const items = tripsItems();
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
           {past ? TRIPS_COPY.eyebrowPast : TRIPS_COPY.eyebrowUpcoming}
         </Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           {TRIPS_COPY.title}
         </Text>
         <View class="flex-row gap-2">
@@ -6975,15 +7107,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => setTripsWhen("upcoming")}
             class={
               !past
-                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-3 py-2"
-                : "min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
+                : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-2"
             }
           >
             <Text
               class={
                 !past
                   ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-foreground"
+                  : "text-sm text-(--ink-2)"
               }
             >
               {TRIPS_COPY.tabUpcoming}
@@ -6996,15 +7128,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => setTripsWhen("past")}
             class={
               past
-                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-3 py-2"
-                : "min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-3 py-2"
+                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
+                : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-2"
             }
           >
             <Text
               class={
                 past
                   ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-foreground"
+                  : "text-sm text-(--ink-2)"
               }
             >
               {TRIPS_COPY.tabPast}
@@ -7019,13 +7151,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => setTripsRole(null)}
             class={
               tripsRole() === null
-                ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
             }
           >
             <Text
               class={
-                tripsRole() === null ? "text-sm text-primary-foreground" : "text-sm text-foreground"
+                tripsRole() === null ? "text-sm font-semibold text-primary-foreground" : "text-sm text-(--ink-2)"
               }
             >
               {TRIPS_COPY.roleAll}
@@ -7038,15 +7170,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => setTripsRole("joined")}
             class={
               tripsRole() === "joined"
-                ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
             }
           >
             <Text
               class={
                 tripsRole() === "joined"
-                  ? "text-sm text-primary-foreground"
-                  : "text-sm text-foreground"
+                  ? "text-sm font-semibold text-primary-foreground"
+                  : "text-sm text-(--ink-2)"
               }
             >
               {TRIPS_COPY.roleFilterJoined}
@@ -7059,15 +7191,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onPress={() => setTripsRole("hosted")}
             class={
               tripsRole() === "hosted"
-                ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
             }
           >
             <Text
               class={
                 tripsRole() === "hosted"
-                  ? "text-sm text-primary-foreground"
-                  : "text-sm text-foreground"
+                  ? "text-sm font-semibold text-primary-foreground"
+                  : "text-sm text-(--ink-2)"
               }
             >
               {TRIPS_COPY.roleFilterHosted}
@@ -7079,9 +7211,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           testID="new-activity"
           role="button"
           onPress={() => navigate({ name: "publish" })}
-          class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+          class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
         >
-          <Text class="text-base text-primary-foreground">{TRIPS_COPY.newActivity}</Text>
+          <Text class="text-base font-bold text-primary-foreground">{TRIPS_COPY.newActivity}</Text>
         </View>
 
         <If when={tripsLoading() && items.length === 0}>
@@ -7091,7 +7223,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </If>
 
         <If when={tripsError() !== null && items.length === 0}>
-          <View testID="trips-error" class="gap-2 rounded-(--radius) border border-destructive p-4">
+          <View testID="trips-error" class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-4">
             <Text class="text-base text-destructive">{tripsError() ?? ""}</Text>
             <View
               testID="trips-retry"
@@ -7099,16 +7231,16 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void loadTrips(true);
               }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">{TRIPS_COPY.retry}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{TRIPS_COPY.retry}</Text>
             </View>
           </View>
         </If>
 
         <If when={!tripsLoading() && tripsError() === null && items.length === 0}>
-          <View testID="trips-empty" class="gap-2 rounded-(--radius) border border-border p-4">
-            <Text class="text-base font-medium text-foreground">
+          <View testID="trips-empty" class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+            <Text class="text-base font-bold text-foreground">
               {past ? TRIPS_COPY.emptyPastTitle : TRIPS_COPY.emptyTitle}
             </Text>
             <Text class="text-sm text-muted-foreground">
@@ -7127,17 +7259,17 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                       tagIds: [],
                     })
                   }
-                  class="min-h-11 flex-1 items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                  class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-sm text-foreground">{TRIPS_COPY.emptyDiscover}</Text>
+                  <Text class="text-sm font-semibold text-(--ink-2)">{TRIPS_COPY.emptyDiscover}</Text>
                 </View>
                 <View
                   testID="trips-empty-publish"
                   role="button"
                   onPress={() => navigate({ name: "publish" })}
-                  class="min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-4 py-2"
+                  class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-sm text-primary-foreground">{TRIPS_COPY.emptyPublish}</Text>
+                  <Text class="text-sm font-bold text-primary-foreground">{TRIPS_COPY.emptyPublish}</Text>
                 </View>
               </View>
             </If>
@@ -7151,7 +7283,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </Each>
           </View>
           <If when={tripsError() !== null}>
-            <View class="gap-2 rounded-(--radius) border border-destructive p-3">
+            <View class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-3">
               <Text class="text-sm text-destructive">{tripsError() ?? ""}</Text>
               <View
                 testID="trips-load-more-retry"
@@ -7159,9 +7291,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   void loadTrips(false);
                 }}
-                class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
               >
-                <Text class="text-sm text-foreground">{TRIPS_COPY.retry}</Text>
+                <Text class="text-sm font-semibold text-(--ink-2)">{TRIPS_COPY.retry}</Text>
               </View>
             </View>
           </If>
@@ -7173,9 +7305,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void loadTrips(false);
               }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">
+              <Text class="text-sm font-semibold text-(--ink-2)">
                 {tripsLoadingMore() ? TRIPS_COPY.loadingMore : TRIPS_COPY.loadMore}
               </Text>
             </View>
@@ -7196,16 +7328,16 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const email = profile?.email ?? session()?.email ?? null;
     return (
       <View class="gap-4">
-        <Text class="text-sm text-muted-foreground">{ME_COPY.eyebrow}</Text>
-        <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">{ME_COPY.eyebrow}</Text>
+        <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
           {ME_COPY.title}
         </Text>
-        <View class="flex-row items-center gap-3 rounded-(--radius) border border-border p-4">
+        <View class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
           <View class="h-10 w-10 items-center justify-center rounded-full bg-primary">
-            <Text class="text-base font-semibold text-primary-foreground">{accountInitial()}</Text>
+            <Text class="text-base font-bold text-primary-foreground">{accountInitial()}</Text>
           </View>
           <View class="gap-0">
-            <Text testID="me-nickname" class="text-base font-semibold text-foreground">
+            <Text testID="me-nickname" class="text-base font-bold text-foreground">
               {displayName ?? accountNickname()}
             </Text>
             <Text testID="me-status" class="text-sm text-muted-foreground">
@@ -7226,7 +7358,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </If>
 
         <If when={meError() !== null && profile === null}>
-          <View testID="me-error" class="gap-2 rounded-(--radius) border border-destructive p-4">
+          <View testID="me-error" class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-4">
             <Text class="text-base text-destructive">{meError() ?? ""}</Text>
             <View
               testID="me-retry"
@@ -7234,46 +7366,46 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void loadMe();
               }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
             >
-              <Text class="text-sm text-foreground">{ME_COPY.retry}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.retry}</Text>
             </View>
           </View>
         </If>
 
         <If when={profile !== null && profile?.email_verified === false}>
-          <View testID="me-unverified" class="gap-1 rounded-(--radius) border border-border p-4">
-            <Text class="text-base font-medium text-foreground">{ME_COPY.unverifiedTitle}</Text>
-            <Text class="text-sm text-muted-foreground">{ME_COPY.unverifiedBody}</Text>
+          <View testID="me-unverified" class="gap-1 rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft) p-4">
+            <Text class="text-base font-bold text-(--amber-ink)">{ME_COPY.unverifiedTitle}</Text>
+            <Text class="text-sm text-(--amber-ink)">{ME_COPY.unverifiedBody}</Text>
           </View>
         </If>
 
         <If when={profile !== null}>
-          <View testID="profile-form" class="gap-4 rounded-(--radius) border border-border p-4">
-            <Text class="text-lg font-semibold text-foreground">{ME_COPY.editTitle}</Text>
+          <View testID="profile-form" class="gap-4 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+            <Text class="text-lg font-bold text-foreground">{ME_COPY.editTitle}</Text>
             <View class="gap-1">
-              <Text class="text-sm font-medium text-foreground">{ME_COPY.nicknameLabel}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.nicknameLabel}</Text>
               <Input
                 testID="profile-nickname"
                 value={profileNickname()}
                 onChange={(e) => profileNickname.set(e.value)}
                 placeholder={ME_COPY.nicknamePlaceholder}
-                class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
             <View class="gap-1">
-              <Text class="text-sm font-medium text-foreground">{ME_COPY.bioLabel}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.bioLabel}</Text>
               <Input
                 testID="profile-bio"
                 value={profileBio()}
                 onChange={(e) => profileBio.set(e.value)}
                 placeholder={ME_COPY.bioPlaceholder}
                 multiline={true}
-                class="min-h-24 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+                class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
             <View class="gap-2">
-              <Text class="text-sm font-medium text-foreground">{ME_COPY.genderLabel}</Text>
+              <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.genderLabel}</Text>
               <View class="flex-row flex-wrap gap-2">
                 <View
                   testID="profile-gender-none"
@@ -7282,15 +7414,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => profileGender.set("")}
                   class={
                     profileGender() === ""
-                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
                   }
                 >
                   <Text
                     class={
                       profileGender() === ""
-                        ? "text-sm text-primary-foreground"
-                        : "text-sm text-foreground"
+                        ? "text-sm font-semibold text-primary-foreground"
+                        : "text-sm text-(--ink-2)"
                     }
                   >
                     {ME_COPY.genderNone}
@@ -7303,15 +7435,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => profileGender.set("male")}
                   class={
                     profileGender() === "male"
-                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
                   }
                 >
                   <Text
                     class={
                       profileGender() === "male"
-                        ? "text-sm text-primary-foreground"
-                        : "text-sm text-foreground"
+                        ? "text-sm font-semibold text-primary-foreground"
+                        : "text-sm text-(--ink-2)"
                     }
                   >
                     {ME_COPY.genderMale}
@@ -7324,15 +7456,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => profileGender.set("female")}
                   class={
                     profileGender() === "female"
-                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
                   }
                 >
                   <Text
                     class={
                       profileGender() === "female"
-                        ? "text-sm text-primary-foreground"
-                        : "text-sm text-foreground"
+                        ? "text-sm font-semibold text-primary-foreground"
+                        : "text-sm text-(--ink-2)"
                     }
                   >
                     {ME_COPY.genderFemale}
@@ -7345,15 +7477,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => profileGender.set("other")}
                   class={
                     profileGender() === "other"
-                      ? "min-h-11 items-center justify-center rounded-full border border-primary bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-full border border-border px-4 py-2"
+                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
+                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
                   }
                 >
                   <Text
                     class={
                       profileGender() === "other"
-                        ? "text-sm text-primary-foreground"
-                        : "text-sm text-foreground"
+                        ? "text-sm font-semibold text-primary-foreground"
+                        : "text-sm text-(--ink-2)"
                     }
                   >
                     {ME_COPY.genderOther}
@@ -7367,9 +7499,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               </Text>
             </If>
             <If when={profileNotice() !== null}>
-              <Text testID="profile-notice" class="text-sm text-foreground">
-                {profileNotice() ?? ""}
-              </Text>
+              <View class="rounded-(--radius-field) bg-(--green-soft) p-3">
+                <Text testID="profile-notice" class="text-sm font-semibold text-(--green)">
+                  {profileNotice() ?? ""}
+                </Text>
+              </View>
             </If>
             <View
               testID="profile-save"
@@ -7378,9 +7512,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void saveProfile();
               }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
             >
-              <Text class="text-base text-primary-foreground">
+              <Text class="text-base font-bold text-primary-foreground">
                 {profileSaving() ? ME_COPY.saving : ME_COPY.save}
               </Text>
             </View>
@@ -7392,9 +7526,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             testID="sign-out"
             role="button"
             onPress={() => confirmDialog.set({ kind: "signout" })}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
           >
-            <Text class="text-base text-foreground">{ME_COPY.signOut}</Text>
+            <Text class="text-base font-semibold text-destructive">{ME_COPY.signOut}</Text>
           </View>
           <Text class="text-xs text-muted-foreground">{ME_COPY.signOutNote}</Text>
         </View>
@@ -7407,8 +7541,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       const title =
         heading ?? (kind === "trips" ? "我的行程" : kind === "messages" ? "消息" : "我的");
       return (
-        <View class="gap-3">
-          <Text role="header" accessibilityLevel={1} class="text-2xl font-semibold text-foreground">
+        <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+          <Text role="header" accessibilityLevel={1} class="text-2xl font-extrabold tracking-tight text-foreground">
             {title}
           </Text>
           <Text class="text-base text-muted-foreground">登录后查看。</Text>
@@ -7424,9 +7558,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 mode: "sign-in",
               });
             }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
           >
-            <Text class="text-base text-primary-foreground">登录</Text>
+            <Text class="text-base font-bold text-primary-foreground">登录</Text>
           </View>
         </View>
       );
@@ -7450,18 +7584,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               class={
                 vertical
                   ? selectedTab() === tab.key
-                    ? "min-h-11 flex-row items-center rounded-(--radius) bg-primary px-4 py-3"
-                    : "min-h-11 flex-row items-center rounded-(--radius) px-4 py-3"
+                    ? "min-h-11 flex-row items-center rounded-(--radius-chip) bg-primary px-4 py-3"
+                    : "min-h-11 flex-row items-center rounded-(--radius-chip) px-4 py-3 active:bg-(--amber-soft)"
                   : selectedTab() === tab.key
-                    ? "min-h-11 flex-1 items-center justify-center rounded-(--radius) bg-primary px-2 py-2"
-                    : "min-h-11 flex-1 items-center justify-center rounded-(--radius) px-2 py-2"
+                    ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-2 py-2"
+                    : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) px-2 py-2 active:bg-(--amber-soft)"
               }
             >
               <Text
                 class={
                   selectedTab() === tab.key
-                    ? "text-sm font-semibold text-primary-foreground"
-                    : "text-sm text-muted-foreground"
+                    ? "text-sm font-bold text-primary-foreground"
+                    : vertical
+                      ? "text-sm text-(--ink-2)"
+                      : "text-sm text-muted-foreground"
                 }
               >
                 {tab.label}
@@ -7471,7 +7607,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   testID="nav-messages-badge"
                   class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
                 >
-                  <Text class="text-xs font-semibold text-primary-foreground">
+                  <Text class="text-xs font-semibold text-destructive-foreground">
                     {unread().total > 99 ? "99+" : String(unread().total)}
                   </Text>
                 </View>
@@ -7498,8 +7634,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               <Scroll testID="discover-detail-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full max-w-[560px] self-center gap-4">
                   <If when={selectedActivityId() === null}>
-                    <View testID="discover-guide" class="gap-2 rounded-(--radius) border border-border p-5">
-                      <Text class="text-lg font-semibold text-foreground">
+                    <View testID="discover-guide" class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+                      <Text class="text-lg font-bold text-foreground">
                         {ACTION_COPY.discoverGuideTitle}
                       </Text>
                       <Text class="text-sm text-muted-foreground">
@@ -7535,8 +7671,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full max-w-[560px] self-center gap-4">
                   <If when={selectedPlaceId() === null}>
-                    <View testID="places-guide" class="gap-2 rounded-(--radius) border border-border p-5">
-                      <Text class="text-lg font-semibold text-foreground">
+                    <View testID="places-guide" class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
+                      <Text class="text-lg font-bold text-foreground">
                         {ACTION_COPY.placesGuideTitle}
                       </Text>
                       <Text class="text-sm text-muted-foreground">
@@ -7740,8 +7876,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     const summary = loginSummary();
     const isOAuth = oauthQuery !== null;
     return (
-      <View testID="login-page" class="w-full max-w-[560px] self-center flex-1 gap-4 p-5">
-        <Text class="text-2xl font-semibold text-foreground">GoMate</Text>
+      <View testID="login-page" class="w-full max-w-[420px] self-center flex-1 gap-4 p-5">
+        <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
+          <View class="flex-row items-center gap-2">
+            <BrandMark size={28} />
+            <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+          </View>
 
         <If when={isOAuth}>
           <View class="gap-3">
@@ -7749,7 +7889,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="login-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               {loginMode() === "sign-up" ? "注册 GoMate" : "登录 GoMate"}
             </Text>
@@ -7763,7 +7903,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="email"
-              class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
             />
             <Input
               testID="password"
@@ -7775,7 +7915,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onSubmit={() => {
                 void submitLogin();
               }}
-              class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
             />
             <If when={loginError() !== null}>
               <Text testID="login-error" class="text-base text-destructive">
@@ -7789,9 +7929,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void submitLogin();
               }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
             >
-              <Text class="text-base text-primary-foreground">
+              <Text class="text-base font-bold text-primary-foreground">
                 {loginBusy()
                   ? loginMode() === "sign-up"
                     ? "注册中…"
@@ -7810,7 +7950,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               }}
               class="self-start py-2"
             >
-              <Text class="text-sm text-muted-foreground">
+              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
                 {loginMode() === "sign-in" ? "还没有账号？注册" : "已有账号？登录"}
               </Text>
             </View>
@@ -7822,14 +7962,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
         <If when={!isOAuth}>
           <View class="gap-3">
-            <Text class="text-sm text-muted-foreground">
+            <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
               {targetActivity ? "会话 / 保留原活动" : "登录 / 注册"}
             </Text>
             <Text
               testID="login-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               {loginMode() === "sign-up"
                 ? targetActivity
@@ -7840,8 +7980,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   : "登录 GoMate"}
             </Text>
             <If when={targetActivity && summary !== null}>
-              <View testID="login-activity-summary" class="gap-1 rounded-(--radius) bg-muted p-4">
-                <Text testID="login-activity-title" class="text-base font-semibold text-foreground">
+              <View testID="login-activity-summary" class="gap-1 rounded-(--radius-field) bg-muted p-4">
+                <Text testID="login-activity-title" class="text-base font-bold text-foreground">
                   {summary?.title ?? ""}
                 </Text>
                 <Text class="text-sm text-muted-foreground">
@@ -7861,7 +8001,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="email"
-              class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
             />
             <Input
               testID="password"
@@ -7873,7 +8013,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onSubmit={() => {
                 void submitLogin();
               }}
-              class="h-11 w-full rounded-(--radius) border border-border bg-background px-3 text-base text-foreground"
+              class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
             />
             <If when={loginError() !== null}>
               <Text testID="login-error" class="text-base text-destructive">
@@ -7887,9 +8027,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => {
                 void submitLogin();
               }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
             >
-              <Text class="text-base text-primary-foreground">
+              <Text class="text-base font-bold text-primary-foreground">
                 {loginBusy()
                   ? loginMode() === "sign-up"
                     ? "注册中…"
@@ -7910,7 +8050,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               }}
               class="self-start py-2"
             >
-              <Text class="text-sm text-muted-foreground">
+              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
                 {loginMode() === "sign-in" ? "还没有账号？注册" : "已有账号？登录"}
               </Text>
             </View>
@@ -7920,12 +8060,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               onPress={() => navigate(loginBackTarget(next))}
               class="px-2 py-2"
             >
-              <Text class="text-sm text-muted-foreground">
+              <Text class="text-sm text-muted-foreground underline">
                 {targetActivity ? ACTION_COPY.loginCancelBack : ACTION_COPY.loginBack}
               </Text>
             </View>
           </View>
         </If>
+        </View>
       </View>
     );
   }
@@ -7945,8 +8086,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) closeAnnouncementEditor();
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
-            backdropClass="bg-black/40"
+            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
           >
             <Text class="text-xs text-muted-foreground">
               {PHASE2_COPY.announcementEditorEyebrow}
@@ -7955,12 +8096,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="announcement-editor-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-xl font-extrabold tracking-tight text-foreground"
             >
               {PHASE2_COPY.announcementEditorTitle}
             </Text>
             <View class="gap-1">
-              <Text class="text-sm font-medium text-foreground">
+              <Text class="text-sm font-semibold text-(--ink-2)">
                 {PHASE2_COPY.announcementFieldLabel}
               </Text>
               <Input
@@ -7972,7 +8113,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 }}
                 placeholder={PHASE2_COPY.announcementPlaceholder}
                 multiline={true}
-                class="min-h-28 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+                class="min-h-28 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
             <Text class="text-xs text-muted-foreground">{PHASE2_COPY.announcementHint}</Text>
@@ -7989,9 +8130,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   void saveAnnouncement();
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">
+                <Text class="text-base font-bold text-primary-foreground">
                   {PHASE2_COPY.announcementUpdate}
                 </Text>
               </View>
@@ -8001,9 +8142,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   role="button"
                   accessibilityState={{ disabled: announcementBusy() }}
                   onPress={askWithdrawAnnouncement}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-destructive px-5 py-3"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
                 >
-                  <Text class="text-base text-destructive">
+                  <Text class="text-base font-semibold text-destructive">
                     {PHASE2_COPY.announcementWithdraw}
                   </Text>
                 </View>
@@ -8013,9 +8154,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 role="button"
                 accessibilityState={{ disabled: announcementBusy() }}
                 onPress={closeAnnouncementEditor}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">取消</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
               </View>
             </View>
           </Dialog>
@@ -8030,14 +8171,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open && !announcementBusy()) withdrawDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
-            backdropClass="bg-black/40"
+            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
           >
             <Text
               testID="withdraw-dialog-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-xl font-extrabold tracking-tight text-foreground"
             >
               {PHASE2_COPY.announcementWithdrawTitle}
             </Text>
@@ -8057,9 +8198,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   void confirmWithdrawAnnouncement();
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-destructive px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-destructive px-5 py-3 shadow-card"
               >
-                <Text class="text-base text-primary-foreground">
+                <Text class="text-base font-bold text-destructive-foreground">
                   {PHASE2_COPY.announcementWithdrawConfirm}
                 </Text>
               </View>
@@ -8070,9 +8211,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   if (!announcementBusy()) withdrawDialogOpen.set(false);
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">
+                <Text class="text-base font-semibold text-(--ink-2)">
                   {PHASE2_COPY.announcementWithdrawCancel}
                 </Text>
               </View>
@@ -8089,14 +8230,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open && !blockBusy()) blockDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
-            backdropClass="bg-black/40"
+            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
           >
             <Text
               testID="block-dialog-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-xl font-extrabold tracking-tight text-foreground"
             >
               {actionCopy(PHASE2_COPY.blockTitle, { nickname: peerName })}
             </Text>
@@ -8114,9 +8255,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   void confirmBlock();
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-destructive px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-destructive px-5 py-3 shadow-card"
               >
-                <Text class="text-base text-primary-foreground">
+                <Text class="text-base font-bold text-destructive-foreground">
                   {PHASE2_COPY.blockConfirm}
                 </Text>
               </View>
@@ -8127,9 +8268,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   if (!blockBusy()) blockDialogOpen.set(false);
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">{PHASE2_COPY.blockCancel}</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.blockCancel}</Text>
               </View>
             </View>
           </Dialog>
@@ -8144,33 +8285,35 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) closeReportDialog();
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
-            backdropClass="bg-black/40"
+            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
           >
             <Text
               testID="report-dialog-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-xl font-extrabold tracking-tight text-foreground"
             >
               {PHASE2_COPY.reportTitle}
             </Text>
             <If when={reportDone() !== null}>
-              <Text testID="report-done" class="text-base text-foreground">
-                {reportDone() ?? ""}
-              </Text>
+              <View class="rounded-(--radius-field) bg-(--green-soft) p-3">
+                <Text testID="report-done" class="text-base font-semibold text-(--green)">
+                  {reportDone() ?? ""}
+                </Text>
+              </View>
               <View
                 testID="report-close"
                 role="button"
                 onPress={closeReportDialog}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">完成</Text>
+                <Text class="text-base font-bold text-primary-foreground">完成</Text>
               </View>
             </If>
             <If when={reportDone() === null}>
               <View class="gap-1">
-                <Text class="text-sm font-medium text-foreground">
+                <Text class="text-sm font-semibold text-(--ink-2)">
                   {PHASE2_COPY.reportReasonLabel}
                 </Text>
                 <View role="radiogroup" class="gap-2">
@@ -8189,13 +8332,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                           }}
                           class={
                             selected
-                              ? "flex-row items-center justify-between rounded-(--radius) border border-primary bg-muted px-4 py-3"
-                              : "flex-row items-center justify-between rounded-(--radius) border border-border px-4 py-3"
+                              ? "flex-row items-center justify-between rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
+                              : "flex-row items-center justify-between rounded-(--radius-field) border border-border bg-card px-4 py-3"
                           }
                         >
                           <Text class="text-base text-foreground">{option.label}</Text>
                           <If when={selected}>
-                            <Text class="text-sm text-primary">已选</Text>
+                            <Text class="text-sm font-semibold text-(--amber-ink)">已选</Text>
                           </If>
                         </View>
                       );
@@ -8204,7 +8347,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 </View>
               </View>
               <View class="gap-1">
-                <Text class="text-sm font-medium text-foreground">
+                <Text class="text-sm font-semibold text-(--ink-2)">
                   {PHASE2_COPY.reportNoteLabel}
                 </Text>
                 <Input
@@ -8216,7 +8359,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   }}
                   placeholder={PHASE2_COPY.reportNotePlaceholder}
                   multiline={true}
-                  class="min-h-20 w-full rounded-(--radius) border border-border bg-background px-3 py-2 text-base text-foreground"
+                  class="min-h-20 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
                 />
               </View>
               <If when={reportError() !== null}>
@@ -8232,9 +8375,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => {
                     void submitReport();
                   }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
                 >
-                  <Text class="text-base text-primary-foreground">
+                  <Text class="text-base font-bold text-primary-foreground">
                     {PHASE2_COPY.reportSubmit}
                   </Text>
                 </View>
@@ -8243,9 +8386,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   role="button"
                   accessibilityState={{ disabled: reportBusy() }}
                   onPress={closeReportDialog}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-base text-foreground">{PHASE2_COPY.reportCancel}</Text>
+                  <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.reportCancel}</Text>
                 </View>
               </View>
             </If>
@@ -8267,14 +8410,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) cityDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
-            backdropClass="bg-black/40"
+            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
           >
             <Text
               testID="city-dialog-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-xl font-extrabold tracking-tight text-foreground"
             >
               {ACTION_COPY.cityTitle}
             </Text>
@@ -8299,8 +8442,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                       onPress={() => cityDraft.set(city.id)}
                       class={
                         cityDraft() === city.id
-                          ? "flex-row items-center justify-between rounded-(--radius) border border-primary bg-muted px-4 py-3"
-                          : "flex-row items-center justify-between rounded-(--radius) border border-border px-4 py-3"
+                          ? "flex-row items-center justify-between rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
+                          : "flex-row items-center justify-between rounded-(--radius-field) border border-transparent px-4 py-3"
                       }
                     >
                       <Text class="text-base text-foreground">{cityDisplayName(city.name)}</Text>
@@ -8321,17 +8464,17 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 role="button"
                 accessibilityState={{ disabled: cityDraft() === null }}
                 onPress={applyCity}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">{ACTION_COPY.cityApply}</Text>
+                <Text class="text-base font-bold text-primary-foreground">{ACTION_COPY.cityApply}</Text>
               </View>
               <View
                 testID="city-cancel"
                 role="button"
                 onPress={() => cityDialogOpen.set(false)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">取消</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
               </View>
             </View>
           </Dialog>
@@ -8346,14 +8489,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) locationDialogOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
-            backdropClass="bg-black/40"
+            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
           >
             <Text
               testID="location-dialog-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-xl font-extrabold tracking-tight text-foreground"
             >
               {PUBLISH_COPY.locationDialogTitle}
             </Text>
@@ -8387,8 +8530,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     onPress={() => locationDraft.set(entry().id)}
                     class={
                       locationDraft() === entry().id
-                        ? "gap-0 rounded-(--radius) border border-primary bg-muted px-4 py-3"
-                        : "gap-0 rounded-(--radius) border border-border px-4 py-3"
+                        ? "gap-0 rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
+                        : "gap-0 rounded-(--radius-field) border border-transparent px-4 py-3"
                     }
                   >
                     <Text class="text-base text-foreground">{entry().name}</Text>
@@ -8403,17 +8546,17 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 role="button"
                 accessibilityState={{ disabled: locationDraft() === null }}
                 onPress={applyLocationPicker}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">{PUBLISH_COPY.locationApply}</Text>
+                <Text class="text-base font-bold text-primary-foreground">{PUBLISH_COPY.locationApply}</Text>
               </View>
               <View
                 testID="location-cancel"
                 role="button"
                 onPress={() => locationDialogOpen.set(false)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">取消</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
               </View>
             </View>
           </Dialog>
@@ -8428,14 +8571,14 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) confirmDialog.set(null);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
-            backdropClass="bg-black/40"
+            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
           >
             <Text
               testID="confirm-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-xl font-extrabold tracking-tight text-foreground"
             >
               {confirmTitle()}
             </Text>
@@ -8448,20 +8591,22 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 role="button"
                 onPress={runConfirmDialog}
                 class={
+                  confirmDialog()?.kind === "leave" ||
                   confirmDialog()?.kind === "cancel" ||
                   confirmDialog()?.kind === "remove" ||
                   confirmDialog()?.kind === "signout"
-                    ? "min-h-11 w-full items-center justify-center rounded-(--radius) border border-destructive px-5 py-3"
-                    : "min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                    ? "min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
+                    : "min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
                 }
               >
                 <Text
                   class={
+                    confirmDialog()?.kind === "leave" ||
                     confirmDialog()?.kind === "cancel" ||
                     confirmDialog()?.kind === "remove" ||
                     confirmDialog()?.kind === "signout"
-                      ? "text-base text-destructive"
-                      : "text-base text-primary-foreground"
+                      ? "text-base font-semibold text-destructive"
+                      : "text-base font-bold text-primary-foreground"
                   }
                 >
                   {confirmActionLabel()}
@@ -8471,9 +8616,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 testID="confirm-cancel"
                 role="button"
                 onPress={() => confirmDialog.set(null)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">{confirmCancelLabel()}</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">{confirmCancelLabel()}</Text>
               </View>
             </View>
           </Dialog>
@@ -8488,19 +8633,19 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             onOpenChange={(event) => {
               if (!event.open) shareOpen.set(false);
             }}
-            class="w-full max-w-[420px] gap-4 rounded-(--radius) bg-background p-5"
-            backdropClass="bg-black/40"
+            class="w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
           >
             <Text
               testID="share-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-xl font-extrabold tracking-tight text-foreground"
             >
               {ACTION_COPY.shareTitle}
             </Text>
             <Text class="text-sm text-muted-foreground">{ACTION_COPY.shareBody}</Text>
-            <View class="rounded-(--radius) bg-muted p-3">
+            <View class="rounded-(--radius-field) bg-muted p-3">
               <Text testID="share-url" class="text-sm text-foreground">
                 {shareUrl()}
               </Text>
@@ -8517,9 +8662,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   void copyShareLink();
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">{ACTION_COPY.shareCopy}</Text>
+                <Text class="text-base font-bold text-primary-foreground">{ACTION_COPY.shareCopy}</Text>
               </View>
               <If when={canSystemShare()}>
                 <View
@@ -8528,18 +8673,18 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   onPress={() => {
                     void shareSystem();
                   }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
                 >
-                  <Text class="text-base text-foreground">{ACTION_COPY.shareSystem}</Text>
+                  <Text class="text-base font-semibold text-(--ink-2)">{ACTION_COPY.shareSystem}</Text>
                 </View>
               </If>
               <View
                 testID="share-cancel"
                 role="button"
                 onPress={() => shareOpen.set(false)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">{ACTION_COPY.shareCancel}</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">{ACTION_COPY.shareCancel}</Text>
               </View>
             </View>
           </Dialog>
@@ -8556,17 +8701,20 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           <View testID="shell-narrow" class="flex-1">
             <View
               testID="topbar-narrow"
-              class="flex-row items-center justify-between border-b border-border px-5 py-3"
+              class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
             >
-              <Text class="text-base font-semibold text-foreground">GoMate</Text>
+              <View class="flex-row items-center gap-2">
+                <BrandMark size={24} />
+                <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+              </View>
               <If when={showNarrowCitySwitch()}>
                 <View
                   testID="city-switch"
                   role="button"
                   onPress={openCityDialog}
-                  class="flex-row items-center gap-1 rounded-(--radius) px-2 py-1"
+                  class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
                 >
-                  <Text testID="city-name" class="text-sm text-foreground">
+                  <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
                     {`${cityName()} ⌄`}
                   </Text>
                 </View>
@@ -8576,7 +8724,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             <View
               testID="bottom-nav"
               role="tablist"
-              class="flex-row items-center justify-around gap-1 border-t border-border bg-background px-2 py-2"
+              class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
             >
               {renderTabItems(false)}
             </View>
@@ -8586,27 +8734,30 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           <View testID="shell-wide" class="flex-1">
             <View
               testID="topbar-wide"
-              class="flex-row items-center gap-4 border-b border-border px-5 py-3"
+              class="flex-row items-center gap-4 border-b border-border bg-(--bg-soft) px-5 py-3"
             >
-              <Text class="text-base font-semibold text-foreground">GoMate</Text>
+              <View class="flex-row items-center gap-2">
+                <BrandMark size={24} />
+                <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+              </View>
               <View
                 testID="city-switch"
                 role="button"
                 onPress={openCityDialog}
-                class="flex-row items-center gap-1 rounded-(--radius) border border-border px-3 py-1"
+                class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
               >
-                <Text testID="city-name" class="text-sm text-foreground">
+                <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
                   {`${cityName()} ⌄`}
                 </Text>
               </View>
-              <Text testID="page-title" class="text-lg font-semibold text-foreground">
+              <Text testID="page-title" class="text-lg font-extrabold tracking-tight text-foreground">
                 {pageTitle()}
               </Text>
             </View>
             <View class="flex-1 flex-row">
               <View
                 testID="sidebar"
-                class="w-[200px] gap-2 border-r border-border bg-background p-3"
+                class="w-[200px] gap-2 border-r border-border bg-(--bg-soft) p-3"
               >
                 <View class="flex-1 gap-1" role="tablist">
                   {renderTabItems(true)}
@@ -8624,9 +8775,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                           mode: "sign-in",
                         })
                       }
-                      class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-4 py-2"
+                      class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
                     >
-                      <Text class="text-base text-foreground">登录</Text>
+                      <Text class="text-base font-semibold text-(--ink-2)">登录</Text>
                     </View>
                   </If>
                   <If when={session() !== null}>
@@ -8634,15 +8785,15 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                       testID="account-profile"
                       role="button"
                       onPress={() => navigate({ name: "me" })}
-                      class="flex-row items-center gap-2 rounded-(--radius) px-2 py-2"
+                      class="flex-row items-center gap-2 rounded-(--radius-field) px-2 py-2 active:bg-(--amber-soft)"
                     >
                       <View class="h-8 w-8 items-center justify-center rounded-full bg-primary">
-                        <Text class="text-sm font-semibold text-primary-foreground">
+                        <Text class="text-sm font-bold text-primary-foreground">
                           {accountInitial()}
                         </Text>
                       </View>
                       <View class="flex-1 gap-0">
-                        <Text testID="account-nickname" class="text-sm font-medium text-foreground">
+                        <Text testID="account-nickname" class="text-sm font-bold text-foreground">
                           {accountNickname()}
                         </Text>
                         <Text testID="account-status" class="text-xs text-muted-foreground">
@@ -8731,14 +8882,18 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     <View class="flex-1 bg-background">
       <If when={route().name === "consent"}>
         <View class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
-          <Text class="text-base font-semibold text-foreground">GoMate</Text>
+          <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
+            <View class="flex-row items-center gap-2">
+              <BrandMark size={28} />
+              <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+            </View>
 
           <If when={consent().phase === "loading"}>
             <Text
               testID="consent-loading"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-muted-foreground"
+              class="text-xl font-extrabold tracking-tight text-muted-foreground"
             >
               {CONSENT_COPY.loading}
             </Text>
@@ -8749,7 +8904,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="consent-expired-title"
               role="header"
               accessibilityLevel={1}
-              class="text-2xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               {CONSENT_COPY.expiredTitle}
             </Text>
@@ -8761,9 +8916,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="consent-close"
               role="button"
               onPress={closeThisPage}
-              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-base text-foreground">{CONSENT_COPY.close}</Text>
+              <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
             </View>
           </If>
 
@@ -8772,7 +8927,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="consent-abnormal-title"
               role="header"
               accessibilityLevel={1}
-              class="text-2xl font-semibold text-destructive"
+              class="text-2xl font-extrabold tracking-tight text-destructive"
             >
               {CONSENT_COPY.abnormalTitle}
             </Text>
@@ -8783,9 +8938,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="consent-close"
               role="button"
               onPress={closeThisPage}
-              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-base text-foreground">{CONSENT_COPY.close}</Text>
+              <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
             </View>
           </If>
 
@@ -8797,9 +8952,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="consent-close"
               role="button"
               onPress={closeThisPage}
-              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-base text-foreground">{CONSENT_COPY.close}</Text>
+              <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
             </View>
           </If>
 
@@ -8808,7 +8963,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="consent-terminal-title"
               role="header"
               accessibilityLevel={1}
-              class="text-2xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               {consent().phase === "accepted"
                 ? CONSENT_COPY.terminalAllowTitle
@@ -8821,9 +8976,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="consent-close"
               role="button"
               onPress={closeThisPage}
-              class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-base text-foreground">{CONSENT_COPY.close}</Text>
+              <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
             </View>
           </If>
 
@@ -8832,7 +8987,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               testID="consent-title"
               role="header"
               accessibilityLevel={1}
-              class="text-2xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               {consentTitle(consent().phase === "ready" ? (consent() as { appName: string }).appName : "")}
             </Text>
@@ -8860,7 +9015,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               </If>
             </View>
 
-            <View class="gap-1 rounded-(--radius) bg-muted p-4">
+            <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
               <Text class="text-sm text-muted-foreground">{CONSENT_COPY.redirectLabel}</Text>
               <Text testID="consent-redirect-uri" class="text-sm font-medium text-foreground">
                 {consent().phase === "ready" ? (consent() as { redirectUri: string }).redirectUri : ""}
@@ -8880,7 +9035,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 }}
                 class="self-start py-2"
               >
-                <Text class="text-sm text-muted-foreground underline">
+                <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
                   {CONSENT_COPY.switchAccount}
                 </Text>
               </View>
@@ -8900,9 +9055,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   void submitConsent(true);
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base text-primary-foreground">
+                <Text class="text-base font-bold text-primary-foreground">
                   {consentBusy() && consentAction() === "accept"
                     ? CONSENT_COPY.allowing
                     : CONSENT_COPY.allow}
@@ -8915,12 +9070,13 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 onPress={() => {
                   void submitConsent(false);
                 }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
               >
-                <Text class="text-base text-foreground">{CONSENT_COPY.cancel}</Text>
+                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.cancel}</Text>
               </View>
             </View>
           </If>
+          </View>
         </View>
       </If>
 
