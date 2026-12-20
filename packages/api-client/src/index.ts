@@ -30,14 +30,32 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly problem: ProblemDetails | null;
+  /** `Retry-After` in seconds when the response carried one (429 throttles). */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, code: string, problem: ProblemDetails | null) {
+  constructor(
+    status: number,
+    code: string,
+    problem: ProblemDetails | null,
+    retryAfter: number | null = null,
+  ) {
     super(problem?.title ?? `HTTP ${status} (${code})`);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.problem = problem;
+    this.retryAfter = retryAfter;
   }
+}
+
+/** Seconds from a `Retry-After` header (delta-seconds or HTTP date), or null. */
+function parseRetryAfter(value: string | null): number | null {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  const date = Date.parse(trimmed);
+  if (Number.isNaN(date)) return null;
+  return Math.max(0, Math.ceil((date - Date.now()) / 1000));
 }
 
 export interface ApiRequestOptions {
@@ -109,7 +127,12 @@ export async function apiRequest<T>(
     const problem = isProblem(parsed) ? parsed : null;
     const oauthError = isOAuthError(parsed) ? parsed.error : null;
     const code = problem?.code ?? oauthError ?? `http_${response.status}`;
-    throw new ApiError(response.status, code, problem);
+    throw new ApiError(
+      response.status,
+      code,
+      problem,
+      parseRetryAfter(response.headers.get("retry-after")),
+    );
   }
 
   return { status: response.status, data: parsed as T };

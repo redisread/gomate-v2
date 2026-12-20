@@ -1,7 +1,12 @@
 /** Use-case calls of the Phase 1 Web app; all go through `@gomate/api-client`. */
 
 import { host, UrlScheme } from "nsh";
-import { apiRequest } from "@gomate/api-client";
+import {
+  ApiError,
+  apiRequest as sendRequest,
+  type ApiRequestOptions,
+  type ApiResponse,
+} from "@gomate/api-client";
 import type {
   ActivityDetail,
   ActivityMember,
@@ -22,13 +27,54 @@ import type {
   Tag,
   Unread,
 } from "./types";
+import { appRuntime } from "./runtime";
+
+/**
+ * Sends one API request. On the Web the page's own origin serves `/v1` and
+ * the host-only session cookie rides along. With a native runtime
+ * (`runtime.ts`) requests go to the API origin with the in-memory bearer
+ * access token: a 401 `unauthenticated` rotates the refresh token once (a
+ * single shared rotation for concurrent 401s) and retries the request; when
+ * the rotation fails the runtime is told and the error propagates.
+ */
+async function apiRequest<T>(path: string, options: ApiRequestOptions): Promise<ApiResponse<T>> {
+  const runtime = appRuntime();
+  if (runtime === null) return sendRequest<T>(path, options);
+  const send = (token: string | null) =>
+    sendRequest<T>(path, { ...options, origin: runtime.apiBase, accessToken: token });
+  const unauthenticated = (error: unknown): boolean =>
+    error instanceof ApiError && error.status === 401 && error.code === "unauthenticated";
+  try {
+    return await send(runtime.accessToken());
+  } catch (error) {
+    if (!unauthenticated(error)) throw error;
+    let next: string | null = null;
+    try {
+      next = await runtime.refreshAccessToken();
+    } catch {
+      next = null;
+    }
+    if (next === null) {
+      runtime.onUnauthorized();
+      throw error;
+    }
+    try {
+      return await send(next);
+    } catch (retryError) {
+      if (unauthenticated(retryError)) runtime.onUnauthorized();
+      throw retryError;
+    }
+  }
+}
 
 /**
  * The Web host serves the app and `/v1` from one origin: the page's own.
  * Hosts without an address bar (headless tests, native shells) pass
- * `api_base` through `host.params`.
+ * `api_base` through `host.params`; a native runtime names the API origin.
  */
 export function apiOrigin(): string {
+  const runtime = appRuntime();
+  if (runtime !== null) return runtime.apiBase;
   const address = UrlScheme.url();
   if (address !== null) {
     try {
@@ -50,9 +96,15 @@ export function apiOrigin(): string {
   return "";
 }
 
+/** Public Web origin for links shared with other people (never the API origin). */
+export function webOrigin(): string {
+  const runtime = appRuntime();
+  return runtime !== null ? runtime.webBase : apiOrigin();
+}
+
 /** Public link of an activity, used by the share dialog (§3.4). */
 export function activityShareUrl(id: string): string {
-  return `${apiOrigin()}/activities/${encodeURIComponent(id)}`;
+  return `${webOrigin()}/activities/${encodeURIComponent(id)}`;
 }
 
 function withQuery(path: string, params: Record<string, string | null | undefined>): string {
@@ -245,21 +297,13 @@ export async function sendVerificationEmail(email: string): Promise<void> {
   });
 }
 
-/** Native hosts: current user with the opaque bearer token (contract §8). */
-export async function getMeWithToken(
-  apiBase: string,
-  accessToken: string,
-): Promise<{ id?: string; email?: string | null; nickname?: string | null } | null> {
-  try {
-    const { data } = await apiRequest<{
-      id?: string;
-      email?: string | null;
-      nickname?: string | null;
-    }>("/v1/me", { origin: apiBase, accessToken });
-    return data ?? null;
-  } catch {
-    return null;
-  }
+/** Native hosts: sends the verification email to the signed-in user (204). */
+export async function sendVerificationEmailNative(): Promise<void> {
+  await apiRequest<unknown>("/v1/me/verification-email", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: {},
+  });
 }
 
 export async function joinActivity(id: string, planRevision: number): Promise<ActivityDetail> {
