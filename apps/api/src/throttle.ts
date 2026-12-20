@@ -50,7 +50,6 @@ export const THROTTLE_POLICIES = {
   },
 } as const satisfies Record<string, ThrottlePolicy>;
 
-export type ThrottlePolicyName = keyof typeof THROTTLE_POLICIES;
 
 export interface ThrottleResult {
   allowed: boolean;

@@ -147,8 +147,6 @@ export function createAuth(env: Env, mailAdapter?: MailAdapter | null) {
   });
 }
 
-export type Auth = ReturnType<typeof createAuth>;
-
 export interface SessionUser {
   id: string;
   name: string;

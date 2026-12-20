@@ -35,12 +35,6 @@ export function jsonRequest(body: unknown, headers: Record<string, string> = {})
   };
 }
 
-/** Extracts `name=value` cookie pairs from a response's Set-Cookie headers. */
-export function cookiesFrom(res: Response): string[] {
-  const raw = res.headers.getSetCookie?.() ?? [];
-  return raw.map((line) => line.split(";")[0] ?? "").filter((pair) => pair.length > 0);
-}
-
 export function mergeCookies(jar: Map<string, string>, res: Response): void {
   for (const line of res.headers.getSetCookie?.() ?? []) {
     const [pair] = line.split(";");

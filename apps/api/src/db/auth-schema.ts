@@ -299,4 +299,3 @@ export const authSchema = {
   oauthClientAssertion: oauthClientAssertions,
 };
 
-export type AuthSchema = typeof authSchema;

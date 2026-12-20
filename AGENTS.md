@@ -29,6 +29,11 @@ Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与�
 - CI 的 `workspace` job 在 PR 上用 `turbo run … --filter=...[base]` 只跑受影响包及其依赖方（push 到 main 全量），任务结果从 `.turbo/cache` 恢复（actions/cache）；纯文档改动不运行 workspace 的 typecheck/lint/test/build 任务（OpenAPI 快照检查仍照常执行）。`@gomate/web` 的 nsh 任务需要 `PATH` 里的 `nsh` 与 `HOME` 下的 `~/.nsh`（见 `turbo.json` 的 `globalPassThroughEnv`）。
 - 本地缓存默认在仓库根 `.turbo/cache`（已 gitignore）；跨 worktree 共享可设 `TURBO_CACHE_DIR`（例如 `export TURBO_CACHE_DIR="$HOME/.cache/gomate-turbo"`）。
 
+## 未使用代码与依赖检查（knip）
+
+- 根 `knip.json` 适配 NSH 约定（`App.tsx`、`*.test.tsx`、`oauth-test-entry.tsx` 等作为入口，`ignoreDependencies`/`ignoreBinaries` 只放宽 NSH 虚拟依赖与 `nsh.json` 清单里的原生模块：`nsh`、`cloudflare`、`nsh-oauth2`、`gomate-native`）。原生模块的 TypeScript 声明由 `nsh check` 生成在各自 `.nsh/` 里，本地跑过 `nsh check` 后能解析、全新 CI checkout 的 `workspace` job 里不能，所以 `knip` 脚本带 `--no-config-hints`，避免配置提示随本机 `.nsh` 是否存在而漂移。新代码不要留下未使用的文件、导出或依赖；本地用 `pnpm knip` 自检。
+- CI 的 `workspace` job 通过 turbo 任务 `//#knip` 执行 knip（输入覆盖全仓 tracked 文件，排除 `**/*.md` 与 `docs/**`；PR 上根包始终纳入，所以涉及任意包源码都会真实执行，纯文档改动按缓存命中跳过）；确属 NSH 约定或虚拟依赖的，在 `knip.json` 写明原因后再忽略，不要为过检查改动公共契约行为。
+
 ## 原生构建与 Rust 工具链
 
 - 本机编译 Rust / 原生宿主统一使用 [huacnlee/cargo](https://github.com/huacnlee/cargo)（官方 Cargo 的 fork：多个 worktree / agent 共用构建缓存、自动清理、磁盘占用有上限），不再使用官方 rustup 自带的 Cargo。适用于 `ext/gomate-native`、`vendor/nsh-oauth2` 的 `cargo test|build|check|fmt`，以及 `apps/desktop`、`apps/mobile` 的 `nsh check|test|package`（底层调用 cargo）。
