@@ -29,6 +29,10 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/api-client/contract/openapi.json"],
       "outputs": []
     },
+    "//#knip": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!docs/**"],
+      "outputs": []
+    },
     "@gomate/web#typecheck": {
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "$TURBO_ROOT$/packages/app/**", "$TURBO_ROOT$/packages/api-client/**"],
       "outputs": []

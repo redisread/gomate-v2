@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    "apps/api": {
+      "entry": ["tests/**/*.test.ts"]
+    },
+    "apps/web": {
+      "entry": ["App.tsx", "oauth-test-entry.tsx", "*.test.{ts,tsx}", "worker/*.ts", "scripts/*.mjs"]
+    },
+    "apps/desktop": {
+      "entry": ["App.tsx", "*.test.tsx"],
+      "ignoreDependencies": ["nsh-oauth2", "gomate-native"]
+    },
+    "apps/mobile": {
+      "entry": ["App.tsx", "*.test.tsx"],
+      "ignoreDependencies": ["nsh-oauth2", "gomate-native"]
+    }
+  },
+  "ignoreExportsUsedInFile": true,
+  "ignoreDependencies": ["nsh", "cloudflare"],
+  "ignoreBinaries": ["nsh"]
+}

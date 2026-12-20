@@ -74,14 +74,19 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # The workspace tasks run through Turborepo (`turbo.json`): typecheck,
-      # lint, test and build for @gomate/api and @gomate/web. @gomate/web's
-      # tasks invoke `nsh check`, `nsh test` and `nsh package` (which need the
-      # local `nsh` binary and `~/.nsh`; see `globalPassThroughEnv` in
-      # turbo.json). The native hosts need Rust and run in the `native` job on
-      # arm64 macOS; the root filters below keep them out of `turbo run`.
-      # Pull requests only run packages affected since the base commit (and
-      # their dependents); pushes to main run everything. Task results are
-      # restored from `.turbo/cache` when their inputs are unchanged.
+      # lint, test and build for @gomate/api and @gomate/web, plus `knip` for
+      # unused files, exports and dependencies (`//#knip`, reading the whole
+      # workspace). @gomate/web's tasks invoke `nsh check`, `nsh test` and
+      # `nsh package` (which need the local `nsh` binary and `~/.nsh`; see
+      # `globalPassThroughEnv` in turbo.json). The native hosts need Rust and
+      # run in the `native` job on arm64 macOS; the root filters below keep
+      # them out of `turbo run`. Pull requests only run packages affected since
+      # the base commit (and their dependents); pushes to main run everything.
+      # The root package `//` is always included on pull requests so `knip`
+      # runs whenever any source changes (its inputs cover every workspace
+      # package; docs are excluded, so docs-only changes hit its cache). Task
+      # results are restored from `.turbo/cache` when their inputs are
+      # unchanged.
       - name: Cache turbo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -90,16 +95,16 @@ jobs:
           restore-keys: |
             turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
 
-      - name: Typecheck, lint, test and build
+      - name: Typecheck, lint, test, build and knip
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           filters=()
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
-            filters+=("--filter=...[${BASE_SHA}]")
+            filters+=("--filter=...[${BASE_SHA}]" "--filter=//")
           fi
-          pnpm exec turbo run typecheck lint test build \
+          pnpm exec turbo run typecheck lint test build knip \
             "${filters[@]}" \
             --filter='!@gomate/desktop' \
             --filter='!@gomate/mobile'

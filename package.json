@@ -12,9 +12,11 @@
     "lint": "turbo run lint --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
     "test": "turbo run test --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
     "build": "turbo run build --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
-    "openapi:check": "turbo run openapi:check --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\""
+    "openapi:check": "turbo run openapi:check --filter=\"!@gomate/desktop\" --filter=\"!@gomate/mobile\"",
+    "knip": "knip --no-config-hints"
   },
   "devDependencies": {
+    "knip": "5.88.1",
     "turbo": "2.11.17"
   }
 }
