@@ -51,7 +51,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Full history so pull requests can diff against the base commit for
+      # Turborepo's affected-package filter (`--filter=...[base]`).
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
@@ -69,27 +73,42 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # `pnpm typecheck` and `pnpm test` invoke `nsh check` and `nsh test`
-      # for @gomate/web (`apps/web`), alongside the other workspace packages.
-      # The native hosts need Rust and run in the `native` job on arm64 macOS.
+      # The workspace tasks run through Turborepo (`turbo.json`): typecheck,
+      # lint, test and build for @gomate/api and @gomate/web. @gomate/web's
+      # tasks invoke `nsh check`, `nsh test` and `nsh package` (which need the
+      # local `nsh` binary and `~/.nsh`; see `globalPassThroughEnv` in
+      # turbo.json). The native hosts need Rust and run in the `native` job on
+      # arm64 macOS; the root filters below keep them out of `turbo run`.
+      # Pull requests only run packages affected since the base commit (and
+      # their dependents); pushes to main run everything. Task results are
+      # restored from `.turbo/cache` when their inputs are unchanged.
+      - name: Cache turbo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
 
-      - name: Typecheck
-        run: pnpm --filter '!@gomate/desktop' --filter '!@gomate/mobile' -r --if-present run typecheck
+      - name: Typecheck, lint, test and build
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          filters=()
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
+            filters+=("--filter=...[${BASE_SHA}]")
+          fi
+          pnpm exec turbo run typecheck lint test build \
+            "${filters[@]}" \
+            --filter='!@gomate/desktop' \
+            --filter='!@gomate/mobile'
 
-      - name: Lint
-        run: pnpm lint
-
+      # Always check the OpenAPI snapshot for drift (it is cheap and must not
+      # be skipped when only @gomate/api-client, which owns the snapshot, or a
+      # root config changed).
       - name: OpenAPI drift check
-        run: pnpm --filter @gomate/api run openapi:check
-
-      - name: Build web assets
-        run: pnpm --filter @gomate/web run build
-
-      - name: Test
-        run: pnpm --filter '!@gomate/desktop' --filter '!@gomate/mobile' -r --if-present run test
-
-      - name: API build (dry-run)
-        run: pnpm --filter @gomate/api run build
+        run: pnpm exec turbo run openapi:check --filter='@gomate/api'
 
   native:
     name: native (macos-arm64)

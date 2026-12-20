@@ -41,7 +41,7 @@ pnpm test
 pnpm build
 ```
 
-各子包的脚本随任务逐步补齐；根命令使用 `--if-present`，未定义脚本的包会被跳过。
+根命令由 [Turborepo](https://turborepo.com) 按 `turbo.json` 的任务图调度并缓存结果；未定义对应脚本的包会被跳过，桌面与原生宿主（`apps/desktop`、`apps/mobile`）不在根命令内（见 AGENTS.md）。本地缓存默认在 `.turbo/cache`，跨 worktree 共享可设置 `TURBO_CACHE_DIR`。
 
 ## 协作与分支规范
 
