@@ -2,10 +2,13 @@ import { expect, test } from "nsh/test";
 import { avatarSrc, defaultAvatarUrl } from "@gomate/app/avatar";
 
 const ORIGIN = "https://gomate.test";
-const USER_ID = "11111111-1111-4111-8111-111111111111";
+// Better Auth's default user id: 32 random [A-Za-z0-9] characters.
+const USER_ID = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+const UUID_USER_ID = "11111111-1111-4111-8111-111111111111";
 
 test("default avatar URL is the public /v1/avatars/<user_id>.svg route", () => {
   expect(defaultAvatarUrl(ORIGIN, USER_ID)).toBe(`${ORIGIN}/v1/avatars/${USER_ID}.svg`);
+  expect(defaultAvatarUrl(ORIGIN, UUID_USER_ID)).toBe(`${ORIGIN}/v1/avatars/${UUID_USER_ID}.svg`);
 });
 
 test("avatar src falls back to the generated default when avatar_url is null", () => {

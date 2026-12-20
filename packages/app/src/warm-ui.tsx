@@ -6,7 +6,7 @@
  */
 
 import { Text, View, type ViewStyle } from "nsh";
-import { Avatar } from "nsh/base";
+import { Avatar, type AvatarStatus } from "nsh/base";
 import { apiOrigin } from "./api";
 import { avatarSrc } from "./avatar";
 import { GUEST_COLORS, coverInitial, coverPalette } from "./guest-home";
@@ -105,6 +105,8 @@ export interface UserAvatarProps {
   textClass: string;
   /** `self` uses the primary tone (my account); `other` the muted tone. */
   tone?: "self" | "other";
+  /** Reports the image loading state; tests use it to observe load/failure. */
+  onStatusChange?: (event: { status: AvatarStatus }) => void;
   testID?: string;
 }
 
@@ -125,6 +127,7 @@ export function UserAvatar(props: UserAvatarProps) {
       imageClass="rounded-full"
       fallbackClass={`items-center justify-center rounded-full ${self ? "bg-primary" : "bg-muted"}`}
       fallback={<Text class={props.textClass}>{props.initial}</Text>}
+      onStatusChange={props.onStatusChange}
     />
   );
 }

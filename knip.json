@@ -8,6 +8,7 @@
       "entry": [
         "App.tsx",
         "oauth-test-entry.tsx",
+        "avatar-test-entry.tsx",
         "*.test.{ts,tsx}",
         "worker/*.ts",
         "scripts/*.mjs"

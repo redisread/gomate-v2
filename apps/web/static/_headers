@@ -4,9 +4,10 @@
 # and `/*` carries security headers only, so nothing served through the strict
 # SPA fallback in worker/index.ts can ever be cached as immutable.
 # The CSP is the minimum NSH prints for its web runtime (script-src needs
-# 'wasm-unsafe-eval'; img-src allows blob/data) plus the API origin for default
-# avatars (/v1/avatars/*.svg) and future avatar_url images; checked in headless
-# Chrome. Preview API origin is listed; add the production API origin when its
+# 'wasm-unsafe-eval'; img-src allows blob/data). On Web, default avatars
+# (/v1/avatars/*.svg) are same-origin (`apiOrigin()` is the page origin, /v1 is
+# proxied), so img-src 'self' covers them; the preview API origin is listed for
+# future remote avatar_url images. Add the production API origin when its
 # domain is fixed.
 /*
   X-Content-Type-Options: nosniff

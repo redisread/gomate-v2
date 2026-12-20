@@ -4,6 +4,16 @@ import type { Conversation } from "@gomate/app/types";
 const ORIGIN = "https://gomate.test";
 const CITY = { id: "city-sz", name: "深圳市" };
 const TAG_1 = { id: "tag-1", name: "古建" };
+// Better Auth's default user ids: 32 random [A-Za-z0-9] characters.
+const USER_ID = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+const PEER_ID = "ZzYyXxWwVvUuTtSsRrQqPpOoNnMm0011";
+const AVATAR_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#f00"/></svg>';
+const AVATAR_RESPONSE = {
+  status: 200,
+  headers: { "content-type": "image/svg+xml" },
+  body: AVATAR_SVG,
+};
 
 type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
 type App = Awaited<ReturnType<typeof launch>>;
@@ -13,7 +23,7 @@ interface TreeNode {
   children?: TreeNode[] | null;
 }
 
-const SESSION = { user: { id: "u-1", email: "linmo@example.com", nickname: "林默" } };
+const SESSION = { user: { id: USER_ID, email: "linmo@example.com", nickname: "林默" } };
 
 function directConversation(
   peer: Conversation["peer"],
@@ -43,7 +53,7 @@ function directConversation(
 
 function profile(overrides: Record<string, unknown> = {}) {
   return {
-    user_id: "u-1",
+    user_id: USER_ID,
     name: "linmo",
     nickname: "林默",
     email: "linmo@example.com",
@@ -69,6 +79,7 @@ function shell(overrides: Record<string, unknown> = {}) {
     "GET */v1/tags": { status: 200, body: { items: [TAG_1] } },
     "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
     "GET */v1/notices?*": { status: 200, body: { items: [], next_cursor: null, unread_count: 0 } },
+    "GET */v1/avatars/*": AVATAR_RESPONSE,
     ...overrides,
   };
 }
@@ -79,6 +90,16 @@ async function launch(start: string, network: Net, width = 390) {
     width,
     height: 844,
     host: { params: { api_base: ORIGIN, start } },
+    network,
+  });
+}
+
+async function launchAvatar(params: Record<string, unknown>, network: Net = shell()) {
+  return open("./avatar-test-entry.tsx", {
+    platform: "web",
+    width: 390,
+    height: 844,
+    host: { params: { api_base: ORIGIN, ...params } },
     network,
   });
 }
@@ -96,7 +117,7 @@ function imageCount(app: App): number {
 }
 
 test("avatar_url null: the avatar renders the generated image with the initial fallback", async () => {
-  const peer = { user_id: "u-2", nickname: "小满", avatar_url: null };
+  const peer = { user_id: PEER_ID, nickname: "小满", avatar_url: null };
   const network = shell({
     "GET */v1/conversations?*": {
       status: 200,
@@ -105,8 +126,8 @@ test("avatar_url null: the avatar renders the generated image with the initial f
   });
   const app = await launch("/messages", network);
   await app.waitFor("id:conversation-conv-dm");
-  // The image slot is present (headless images never finish loading, so the
-  // initial fallback stays on screen).
+  // NSH headless never finishes image loads, so the image slot stays and the
+  // initial fallback remains on screen; the URL it requests is asserted below.
   expect(imageCount(app)).toBe(1);
   expect(app.texts()).toContain("小");
   expect(app.texts()).toContain("与小满的私聊");
@@ -114,7 +135,7 @@ test("avatar_url null: the avatar renders the generated image with the initial f
 
 test("explicit avatar_url keeps the image slot and the initial fallback", async () => {
   const peer = {
-    user_id: "u-2",
+    user_id: PEER_ID,
     nickname: "小满",
     avatar_url: "https://cdn.example.com/avatars/xiaoman.svg",
   };
@@ -123,6 +144,7 @@ test("explicit avatar_url keeps the image slot and the initial fallback", async 
       status: 200,
       body: { items: [directConversation(peer)], next_cursor: null },
     },
+    "GET https://cdn.example.com/avatars/xiaoman.svg": AVATAR_RESPONSE,
   });
   const app = await launch("/messages", network);
   await app.waitFor("id:conversation-conv-dm");
@@ -131,7 +153,7 @@ test("explicit avatar_url keeps the image slot and the initial fallback", async 
 });
 
 test("failed avatar image keeps the initial fallback", async () => {
-  const peer = { user_id: "u-2", nickname: "小满", avatar_url: null };
+  const peer = { user_id: PEER_ID, nickname: "小满", avatar_url: null };
   const network = shell({
     "GET */v1/conversations?*": {
       status: 200,
@@ -140,7 +162,7 @@ test("failed avatar image keeps the initial fallback", async () => {
   });
   const app = await launch("/messages", network);
   await app.waitFor("id:conversation-conv-dm");
-  await app.failImages(`${ORIGIN}/v1/avatars/*`);
+  await app.failImages(`${ORIGIN}/v1/avatars/${PEER_ID}.svg`);
   expect(app.texts()).toContain("小");
 });
 
@@ -181,4 +203,41 @@ test("self avatar falls back to the initial without an image on narrow me page w
   await app.waitFor("id:profile-form");
   expect(imageCount(app)).toBe(0);
   expect(app.texts()).toContain("林");
+});
+
+test("UserAvatar requests /v1/avatars/<32-char user id>.svg for the generated default", async () => {
+  const app = await launchAvatar({ user_id: PEER_ID });
+  await app.waitFor("id:avatar-status");
+  expect(app.texts()).toContain("小");
+  expect(app.texts()).toContain("loading");
+
+  // NSH headless never completes image loads, but `failImages` fails only an
+  // image whose src equals the URL whole, so the status turning to "error"
+  // proves the component requested exactly this generated route.
+  await app.failImages(`${ORIGIN}/v1/avatars/NOT_THE_USER_ID.svg`);
+  expect(app.texts()).toContain("loading");
+  await app.failImages(`${ORIGIN}/v1/avatars/${PEER_ID}.svg`);
+  expect(app.texts()).toContain("error");
+  expect(app.texts()).toContain("小");
+});
+
+test("UserAvatar requests an explicit avatar_url instead of the generated route", async () => {
+  const custom = "https://cdn.example.com/avatars/xiaoman.svg";
+  const app = await launchAvatar({ user_id: PEER_ID, avatar_url: custom });
+  await app.waitFor("id:avatar-status");
+  expect(app.texts()).toContain("loading");
+
+  await app.failImages(`${ORIGIN}/v1/avatars/${PEER_ID}.svg`);
+  expect(app.texts()).toContain("loading");
+  await app.failImages(custom);
+  expect(app.texts()).toContain("error");
+  expect(app.texts()).toContain("小");
+});
+
+test("UserAvatar without user id or avatar_url stays on the initial fallback", async () => {
+  const app = await launchAvatar({});
+  await app.waitFor("id:avatar-status");
+  expect(imageCount(app)).toBe(0);
+  expect(app.texts()).toContain("小");
+  expect(app.texts()).toContain("idle");
 });

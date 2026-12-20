@@ -130,6 +130,8 @@ import {
 } from "./oauth";
 import { GuestHome } from "./GuestHome";
 import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
+
+export { UserAvatar } from "./warm-ui";
 import {
   GUEST_COLORS,
   GUEST_PAGE_LIMIT,
