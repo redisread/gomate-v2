@@ -91,6 +91,7 @@
   - 现状：`/me` 上 `currentCityId()` 只返回 `cities()[0]`，且 `applyCity()` 在非 discover/places 路由会跳去发现。
   - 本次补充设备本地的城市偏好：新增 `cityPreference` 信号（启动时从 `localStorage` 键 `gm:city-id` 读取，`try/catch` 保护，原生/无存储环境退化为内存信号）；`currentCityId()` 顺序：游客 `/discover` → `guestCityFromRoute()`；`discover`/`places` 路由 `cityId` → 偏好 → `cities()[0]`。`applyCity()` 总是记住所选城市；在 discover/places 保持现有跳转，在 `/me`（及其它页）只关闭弹层、留在原地，行值随之更新。登出不清除偏好（与「所选城市仍保存在本设备」一致）；游客路径不受影响。
 - **屏蔽名单**（`testID="me-blocks-row"`）：右 `›`，`navigate({ name: "blocks" })`。`blocks-back` 记住来源：从「我的」进入返回「我的」，从「消息」进入返回「消息」（App 内信号，不改 URL 路由）。
+  > 屏蔽与举报 UI 已于 2026-12-20 按产品决定下线，接口保留：`me-blocks-row`、消息页「屏蔽与举报」入口、会话页「屏蔽与举报」按钮与「举报」按钮、屏蔽确认与举报弹层及 `/messages/blocks` 页面均已移除；`/messages/blocks` 深链落到消息列表。已存在的屏蔽关系仍在私聊里显示「无法发送消息」并保留「解除屏蔽」入口。
 - **退出登录**（`testID="sign-out"`，沿用）：红字行 `text-destructive` 15px / 600 + `›`，点击弹出既有确认弹层（`confirm-dialog`）。确认弹层正文 `signOutBody` 改为「退出后需重新登录才能查看行程与消息。所选城市仍保存在本设备。」；页面底部旧脚注 `signOutNote` 删除。
 
 ## 6. 文案表（`packages/app/src/messages.ts` → `ME_COPY`）

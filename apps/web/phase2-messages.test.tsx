@@ -447,10 +447,9 @@ test("M06 read-only terminal group hides composer; M07 lost group access shows p
   expect(app2.texts()).toContain("南头古城巷弄散步");
 });
 
-test("M02/M03/M08 direct chat: ask-host first question, awaiting reply, block/unblock and report", async () => {
+test("M02/M03/M08 direct chat: ask-host first question, awaiting reply and blocked banner", async () => {
   let blocked = false;
   let askBody: unknown = null;
-  let reportBody: unknown = null;
   const network = shell({
     "GET */v1/activities/act-1": {
       status: 200,
@@ -519,12 +518,13 @@ test("M02/M03/M08 direct chat: ask-host first question, awaiting reply, block/un
   await app.waitFor("id:awaiting-reply");
   expect(app.shows("id:message-input")).toBe(false);
   expect(app.texts()).toContain("等待对方回复后，再继续聊天。");
-  await app.press("id:open-block-dialog");
-  await app.waitFor("id:block-dialog");
-  await app.press("id:block-cancel");
-  await app.waitUntil(() => !app.shows("id:block-dialog"));
+  // Block and report entries are retired from the chat UI.
+  expect(app.shows("id:open-block-dialog")).toBe(false);
+  expect(app.shows("id:report-message-m-1")).toBe(false);
+  expect(app.texts().join("\n")).not.toContain("屏蔽与举报");
+  expect(app.texts().join("\n")).not.toContain("举报");
 
-  // A blocked-by-me direct conversation shows the banner and can unblock.
+  // An existing blocked-by-me direct conversation keeps the banner and unblock escape.
   let unblockCalls = 0;
   const blockNet = shell({
     "GET */v1/conversations/conv-dm": () => ({
@@ -542,49 +542,31 @@ test("M02/M03/M08 direct chat: ask-host first question, awaiting reply, block/un
       unblockCalls += 1;
       return { status: 204, body: null };
     },
-    "POST */v1/messages/m-1/report": (request: Req) => {
-      reportBody = JSON.parse(request.body ?? "{}");
-      return { status: 201, body: { id: "r-1", status: "open" } };
-    },
   });
   const app2 = await launch("/messages/conv-dm", blockNet);
   await app2.waitFor("id:blocked-by-me-banner");
+  expect(app2.texts()).toContain("你已屏蔽对方，无法发送消息。");
+  expect(app2.texts()).toContain("解除屏蔽");
   expect(app2.shows("id:message-input")).toBe(false);
   expect(app2.shows("id:open-block-dialog")).toBe(false);
+  expect(app2.shows("id:report-message-m-1")).toBe(false);
   await app2.press("id:unblock-peer");
   await app2.waitFor("id:message-input");
   expect(unblockCalls).toBe(1);
-  await app2.press("id:report-message-m-1");
-  await app2.waitFor("id:report-dialog");
-  await app2.press("id:report-submit");
-  await app2.waitUntil(() => app2.texts().includes("请选择举报原因"));
-  await app2.press("id:report-reason-spam");
-  await app2.type("id:report-note", "反复推销");
-  await app2.press("id:report-submit");
-  await app2.waitFor("id:report-done");
-  expect(reportBody).toEqual({ message_reason: "spam", note: "反复推销" });
-  await app2.press("id:report-close");
-  await app2.waitUntil(() => !app2.shows("id:report-dialog"));
 });
 
-test("M08 blocked users management lists and unblocks", async () => {
-  let items = [
-    { user_id: "u-2", nickname: "小满", avatar_url: null, created_at: "2026-12-19T09:00:00.000Z" },
-  ];
+test("M08 legacy blocks deep link lands on the messages list without a blocks page", async () => {
   const network = shell({
-    "GET */v1/me/blocks": () => ({ status: 200, body: { items } }),
-    "DELETE */v1/me/blocks/u-2": () => {
-      items = [];
-      return { status: 204, body: null };
-    },
+    "GET */v1/me/blocks": { status: 200, body: { items: [] } },
   });
   const app = await launch("/messages/blocks", network);
-  await app.waitFor("id:blocks-page");
-  await app.waitFor("id:blocked-u-2");
-  expect(app.texts()).toContain("小满");
-  await app.press("id:unblock-u-2");
-  await app.waitFor("id:blocks-empty");
-  expect(app.shows("id:blocked-u-2")).toBe(false);
+  await app.waitFor("id:messages-page");
+  await app.waitFor("id:messages-title");
+  expect(app.shows("id:blocks-page")).toBe(false);
+  expect(app.shows("id:messages-blocks-entry")).toBe(false);
+  expect(app.texts()).toContain("我的消息");
+  expect(app.texts()).not.toContain("屏蔽与举报");
+  expect(app.texts()).not.toContain("已屏蔽的用户");
 });
 
 test("N01-N04 notices: filters, read all, detail reads live activity and member_removed", async () => {
@@ -854,62 +836,6 @@ test("wide messages and notices keep the conversation list on the left; activity
   await app2.waitFor("id:ask-host-page");
 });
 
-test("M08 block confirm sends the peer id, then the banner offers unblock", async () => {
-  let blocked = false;
-  const blockBodies: unknown[] = [];
-  const network = shell({
-    "GET */v1/conversations/conv-dm": () => ({
-      status: 200,
-      body: directConversation({
-        can_send: !blocked,
-        blocked_by_me: blocked,
-      }),
-    }),
-    "GET */v1/conversations/conv-dm/messages?*": {
-      status: 200,
-      body: {
-        items: [textMessage({ id: "m-1", conversation_id: "conv-dm" })],
-        next_cursor: null,
-      },
-    },
-    "POST */v1/me/blocks": (request: Req) => {
-      blockBodies.push(JSON.parse(request.body ?? "{}"));
-      blocked = true;
-      return { status: 201, body: { ok: true } };
-    },
-  });
-  const app = await launch("/messages/conv-dm", network);
-  await app.waitFor("id:open-block-dialog");
-  await app.press("id:open-block-dialog");
-  await app.waitFor("id:block-dialog");
-  await app.press("id:block-confirm");
-  await app.waitFor("id:blocked-by-me-banner");
-  expect(blockBodies).toEqual([{ user_id: "u-2" }]);
-  expect(app.shows("id:message-input")).toBe(false);
-});
-
-test("null nicknames: blocked users list falls back to 对方 and unblocks", async () => {
-  let items = [
-    { user_id: "u-2", nickname: null, avatar_url: null, created_at: "2026-12-19T09:00:00.000Z" },
-  ];
-  const network = shell({
-    "GET */v1/me/blocks": () => ({ status: 200, body: { items } }),
-    "DELETE */v1/me/blocks/u-2": () => {
-      items = [];
-      return { status: 204, body: null };
-    },
-  });
-  const app = await launch("/messages/blocks", network);
-  await app.waitFor("id:blocked-u-2");
-  const texts = app.texts();
-  expect(texts).toContain("对方");
-  expect(texts.join("\n")).not.toContain("null");
-  expect(texts.join("\n")).not.toContain("undefined");
-  await app.press("id:unblock-u-2");
-  await app.waitFor("id:blocks-empty");
-  expect(app.shows("id:blocked-u-2")).toBe(false);
-});
-
 test("null nicknames: activity detail host and members fall back by role, removal confirm uses 同行者", async () => {
   const removeCalls: string[] = [];
   const members = [
@@ -1007,7 +933,7 @@ test("null nicknames: discover and place activity cards show 发起人 instead o
   expect(place.texts().join("\n")).not.toContain("undefined");
 });
 
-test("null nicknames: direct chat list title, header, sender label and block dialog use 对方", async () => {
+test("null nicknames: direct chat list title, header and sender label use 对方", async () => {
   const anonymousPeer = { user_id: "u-2", nickname: null, avatar_url: null };
   const direct = directConversation({ peer: anonymousPeer });
   const network = shell({
@@ -1041,10 +967,6 @@ test("null nicknames: direct chat list title, header, sender label and block dia
   const texts = app.texts().join("\n");
   expect(texts).not.toContain("null");
   expect(texts).not.toContain("undefined");
-
-  await app.press("id:open-block-dialog");
-  await app.waitFor("id:block-dialog");
-  expect(app.texts()).toContain("屏蔽与对方的私聊？");
 });
 
 test("null nicknames: group sender label and announcement host fall back to 同行者 and 发起人", async () => {

@@ -19,7 +19,6 @@ export type Route =
   | { name: "conversation"; id: string }
   | { name: "notices" }
   | { name: "notice"; id: string }
-  | { name: "blocks" }
   | { name: "verify_email"; token: string | null }
   | { name: "reset_password"; token: string | null }
   | { name: "me" }
@@ -116,8 +115,6 @@ export function routeToPath(route: Route): string {
       return "/messages/notices";
     case "notice":
       return `/messages/notices/${encodeURIComponent(route.id)}`;
-    case "blocks":
-      return "/messages/blocks";
     case "verify_email":
       return route.token === null || route.token.length === 0
         ? "/verify-email"
@@ -220,8 +217,9 @@ export function parseRoute(url: string | null | undefined): Route | null {
   }
   const noticeMatch = /^\/messages\/notices\/([^/]+)\/?$/.exec(parsed.pathname);
   if (noticeMatch && noticeMatch[1]) return { name: "notice", id: decodeSegment(noticeMatch[1]) };
+  // The blocks page was retired on 2026-12-20; old links land on the messages list.
   if (parsed.pathname === "/messages/blocks" || parsed.pathname === "/messages/blocks/") {
-    return { name: "blocks" };
+    return { name: "messages" };
   }
   const conversationMatch = /^\/messages\/([^/]+)\/?$/.exec(parsed.pathname);
   if (conversationMatch && conversationMatch[1]) {

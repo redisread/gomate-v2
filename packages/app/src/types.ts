@@ -192,20 +192,6 @@ export interface Message {
   created_at: string;
 }
 
-export type MessageReportReason = "spam" | "harassment" | "unsafe" | "other";
-
-export interface MessageReportResult {
-  id: string;
-  status: "open" | "resolved" | "dismissed";
-}
-
-export interface BlockedUser {
-  user_id: string;
-  nickname: string | null;
-  avatar_url: string | null;
-  created_at: string;
-}
-
 export interface AskHostResult {
   conversation_id: string;
   message: Message;
