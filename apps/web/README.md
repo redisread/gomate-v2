@@ -7,6 +7,7 @@ NSH Web 发布入口与 Cloudflare Worker（`gomate-v2-web`）：
 - **严格 SPA 回退**：Worker 先 `ASSETS.fetch(request)`，命中直接返回；未命中时仅 `GET`/`HEAD` + 路径末段无 `.` + `Accept` 含 `text/html` 的请求返回 `/index.html`（`Cache-Control: no-cache`）；其余一律返回真实 404 Problem Details（`not_found`）——未知 `.js`、`Accept: */*`、非 GET 都不回退。
 - `/.well-known/*` 进入 Worker 后分流：授权发现路径转发 API；域关联文件 `apple-app-site-association`、`assetlinks.json` 由 Worker 通过 `ASSETS` 绑定按精确 URL 直接返回（AASA 补 `application/json`，其余 404 Problem Details），不转发 API、不被 SPA 回退吞掉。两个文件目前在 `static/.well-known/` 是占位内容，待 Apple Team ID / Android 签名指纹确定后填入。
 - `static/_headers`：`nosniff`、`Referrer-Policy` 与最小 CSP（`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; ...`）；`/index.html`、`/`、`manifest.webmanifest`、`/.well-known/*` 为 `no-cache`；仅对带内容哈希的 NSH 文件设 `immutable`。Cloudflare `_headers` 每条规则只允许一个 `*`，因此用前缀单通配规则而非 `/browser.*/*`。
+- **PWA / iOS 主屏**：`nsh.json` 的 `"icon": "icon.png"`（1024×1024 暖黄圆 + 墨色 M，源文件 `icon.svg`）让 NSH 生成 `icons/32|180|192|512.<digest>.png` 并写入 `index.html`（favicon、apple-touch-icon）与 `manifest.webmanifest`；`"appearance": "light"` 固定浅色。`scripts/build.mjs` 在打包后对产物做确定性后处理：`<html lang="zh-CN">`、单个暖色 `theme-color`（`#FBF4E5`）、`color-scheme=light`、iOS `apple-mobile-web-app-*` / `mobile-web-app-capable` meta，以及把 manifest 的 `background_color`/`theme_color` 设为 `#FBF4E5`；随后校验 head 链接、manifest 字段与每个图标的实际 PNG 尺寸，失败即中断构建。
 
 ## 命令
 
@@ -15,8 +16,8 @@ NSH Web 发布入口与 Cloudflare Worker（`gomate-v2-web`）：
 ```bash
 cd apps/web
 nsh check                 # 类型检查（apps/web + packages/app + packages/api-client）
-pnpm test                 # nsh test + worker 路由测试（Node test runner）
-pnpm run build            # nsh package --target web → 整理到 apps/web/dist/（含 static/_headers 与 static/.well-known）
+pnpm test                 # nsh test + worker 路由 / 构建后处理测试（Node test runner）
+pnpm run build            # nsh package --target web → 后处理与校验 → apps/web/dist/（含 static/_headers 与 static/.well-known）
 # 本地多 Worker：本 Worker --env preview 绑定 gomate-v2-api-preview#WebEntry
 pnpm exec wrangler dev --env preview -c wrangler.jsonc -c <api-wrangler-config> --port 8799 --ip 127.0.0.1
 pnpm run deploy:preview   # wrangler deploy --env preview → gomate-v2-web-preview（需 gomate-v2-api-preview 已部署）

@@ -20,6 +20,8 @@ interface ThemeFile {
 }
 
 interface NshConfig {
+  icon?: string;
+  appearance?: string;
   theme?: string;
   tailwind?: {
     shadow?: Record<string, string>;
@@ -82,4 +84,10 @@ test("three app manifests share the same theme path and Tailwind shadows", () =>
   }
   expect(desktop.tailwind?.shadow).toEqual(web.tailwind?.shadow);
   expect(mobile.tailwind?.shadow).toEqual(web.tailwind?.shadow);
+});
+
+test("web manifest stays light-only and ships the GoMate icon", () => {
+  const web = webConfig as NshConfig;
+  expect(web.icon).toBe("icon.png");
+  expect(web.appearance).toBe("light");
 });

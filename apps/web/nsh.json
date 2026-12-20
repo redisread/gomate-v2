@@ -3,6 +3,8 @@
   "id": "com.gomate.web",
   "version": "0.1.0",
   "build": 1,
+  "icon": "icon.png",
+  "appearance": "light",
   "theme": "../../packages/app/theme.json",
   "tailwind": {
     "shadow": {

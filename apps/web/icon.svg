@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="GoMate">
+  <!-- GoMate app icon: the BrandMark from packages/app/src/warm-ui.tsx on the
+       warm cream page colour. Full-bleed square with no rounded corners; the
+       amber disc sits inside a safe margin so iOS can mask it itself. -->
+  <rect width="1024" height="1024" fill="#FBF4E5"/>
+  <circle cx="512" cy="512" r="400" fill="#D69C2A"/>
+  <path
+    d="M292 663.25 L429.5 360.75 L512 525.75 L594.5 360.75 L732 663.25"
+    fill="none"
+    stroke="#211B13"
+    stroke-width="68"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
