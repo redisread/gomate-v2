@@ -673,6 +673,7 @@ test("identity landing pages: verify-email states and reset-password validation/
 
   const expired = await launch("/verify-email?token=expired-token", verifyNet);
   await expired.waitFor("id:verify-expired-title");
+  expect(expired.texts()).toContain("请回到 GoMate，在「我的」里重新发送验证邮件。");
   expect(expired.shows("id:verify-reobtain")).toBe(true);
   expect(expired.texts().join("\n").includes("expired-token")).toBe(false);
 
@@ -790,7 +791,7 @@ test("foreground polling refreshes every ~20s only while active, and sign-out cl
   await app.press("id:conversation-conv-group");
   await app.waitFor("id:conversation-title");
   await app.press("id:nav-me");
-  await app.waitFor("id:profile-form");
+  await app.waitFor("id:me-account-card");
   await app.press("id:sign-out");
   await app.waitFor("id:confirm-action");
   await app.press("id:confirm-action");

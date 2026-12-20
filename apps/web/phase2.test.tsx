@@ -136,7 +136,7 @@ function shell(overrides: Record<string, unknown> = {}) {
 async function launch(
   start: string,
   network: Net,
-  options: { width?: number; height?: number } = {},
+  options: { width?: number; height?: number; manualClock?: boolean } = {},
 ) {
   return open("./oauth-test-entry.tsx", {
     platform: "web",
@@ -144,6 +144,7 @@ async function launch(
     height: options.height ?? 844,
     host: { params: { api_base: ORIGIN, start } },
     network,
+    ...(options.manualClock ? { clock: {} } : {}),
   });
 }
 
@@ -686,86 +687,399 @@ test("my trips empty state offers discover and publish, and publish opens from t
   expect(app.texts()).toContain("发起活动");
 });
 
-test("me shows the profile, validates and saves changes, and signs out with confirmation", async () => {
-  let current = profile();
+test("me is a read-only profile and the narrow edit page validates, saves with a toast, and confirms discards", async () => {
+  let current = profile({ bio: null });
   const patchBodies: unknown[] = [];
-  let signOutCalls = 0;
   const network = shell({
     "GET */v1/me": () => ({ status: 200, body: current }),
     "PATCH */v1/me": (request: Req) => {
       const body = JSON.parse(request.body ?? "{}") as Record<string, unknown>;
       patchBodies.push(body);
       current = profile({
-        nickname: body.nickname ?? current.nickname,
-        bio: body.bio ?? null,
-        gender: body.gender ?? null,
+        nickname: typeof body.nickname === "string" ? body.nickname : current.nickname,
+        bio: typeof body.bio === "string" ? body.bio : null,
       });
       return { status: 200, body: current };
     },
+  });
+  const app = await launch("/me", network, { manualClock: true });
+  await app.waitFor("id:me-account-card");
+  expect(app.texts()).not.toContain("我的 / 个人中心");
+  expect(app.shows("id:me-status")).toBe(false);
+  expect(app.accessibility("id:me-nickname")?.level).toBe(1);
+  expect(app.texts()).toContain("林默");
+  expect(app.texts()).toContain("写一句简介，让同行的人更快认识你");
+  expect(app.texts()).toContain("linmo@example.com");
+  expect(app.shows("id:me-edit-profile")).toBe(true);
+  expect(app.shows("id:profile-form")).toBe(false);
+  expect(app.shows("id:profile-edit-page")).toBe(false);
+
+  // Entering the edit page copies the profile into a draft and disables Save until dirty.
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  expect(app.shows("id:shell-narrow")).toBe(false);
+  expect(app.shows("id:bottom-nav")).toBe(false);
+  expect(app.shows("id:profile-edit-dialog")).toBe(false);
+  expect(app.value("id:profile-nickname")).toBe("林默");
+  expect(app.value("id:profile-bio")).toBe("");
+  expect(app.texts()).toContain("2/30");
+  expect(app.texts()).toContain("0/200");
+  expect(app.texts()).toContain("昵称会显示在你的行程和消息里；简介会显示在这个页面。");
+  expect(app.enabled("id:profile-edit-save")).toBe(false);
+  expect(app.accessibility("id:profile-edit-save")?.disabled).toBe(true);
+
+  // Dirty is compared with the entry snapshot: restoring the value disables Save again.
+  await app.clear("id:profile-nickname");
+  expect(app.enabled("id:profile-edit-save")).toBe(true);
+  await app.type("id:profile-nickname", "林默");
+  expect(app.enabled("id:profile-edit-save")).toBe(false);
+
+  // Empty / too-long nickname and too-long bio stay in the edit page.
+  await app.clear("id:profile-nickname");
+  await app.press("id:profile-edit-save");
+  await app.waitFor("id:profile-error");
+  expect(app.texts()).toContain("昵称不能为空");
+  await app.type("id:profile-nickname", "字".repeat(31));
+  await app.waitUntil(() => app.texts().includes("31/30"));
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => app.texts().includes("昵称不能超过 30 字"));
+  await app.clear("id:profile-nickname");
+  await app.type("id:profile-nickname", "林默");
+  await app.clear("id:profile-bio");
+  await app.type("id:profile-bio", "字".repeat(201));
+  await app.waitUntil(() => app.texts().includes("201/200"));
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => app.texts().includes("简介不能超过 200 字"));
+  expect(patchBodies.length).toBe(0);
+
+  // Save sends only { nickname, bio } (no gender), returns to read-only and shows a short toast.
+  await app.clear("id:profile-bio");
+  await app.type("id:profile-bio", "喜欢城市漫步");
+  await app.waitUntil(() => app.texts().includes("6/200"));
+  expect(app.enabled("id:profile-edit-save")).toBe(true);
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(patchBodies).toEqual([{ nickname: "林默", bio: "喜欢城市漫步" }]);
+  expect(app.texts()).toContain("资料已保存");
+  expect(app.texts()).toContain("喜欢城市漫步");
+  expect(app.shows("id:shell-narrow")).toBe(true);
+  expect(app.shows("id:bottom-nav")).toBe(true);
+  await app.clock!.runFor(2500);
+  await app.waitUntil(() => !app.shows("id:profile-notice"));
+
+  // Cancel without changes exits immediately without a request.
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  await app.press("id:profile-edit-cancel");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:me-account-card"));
+  expect(app.shows("id:confirm-title")).toBe(false);
+
+  // Cancel with changes asks first: Continue keeps the draft; Discard drops it.
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  await app.clear("id:profile-bio");
+  await app.type("id:profile-bio", "新简介");
+  await app.press("id:profile-edit-cancel");
+  await app.waitFor("id:confirm-title");
+  expect(app.texts()).toContain("放弃修改？");
+  expect(app.texts()).toContain("你修改的昵称或简介还没有保存。");
+  expect(app.texts()).toContain("放弃修改");
+  expect(app.texts()).toContain("继续编辑");
+  await app.press("id:confirm-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-title"));
+  expect(app.shows("id:profile-edit-page")).toBe(true);
+  expect(app.value("id:profile-bio")).toBe("新简介");
+  await app.press("id:profile-edit-cancel");
+  await app.waitFor("id:confirm-title");
+  await app.press("id:confirm-action");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && !app.shows("id:confirm-title"));
+  expect(app.texts()).toContain("喜欢城市漫步");
+  expect(patchBodies.length).toBe(1);
+
+  // A blank bio saves as null and the read-only page falls back to the empty-bio hint.
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  await app.clear("id:profile-bio");
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => patchBodies.length === 2 && !app.shows("id:profile-edit-page"));
+  expect(patchBodies[1]).toEqual({ nickname: "林默", bio: null });
+  expect(app.texts()).toContain("写一句简介，让同行的人更快认识你");
+});
+
+test("profile save failure keeps the draft and saving disables Save against double submits", async () => {
+  let current = profile({ bio: null });
+  let attempts = 0;
+  const patchBodies: unknown[] = [];
+  const network = shell({
+    "GET */v1/me": () => ({ status: 200, body: current }),
+    "PATCH */v1/me": (request: Req) => {
+      attempts += 1;
+      const body = JSON.parse(request.body ?? "{}") as Record<string, unknown>;
+      patchBodies.push(body);
+      if (attempts === 1) return problem(500, "internal_error");
+      current = profile({
+        nickname: typeof body.nickname === "string" ? body.nickname : current.nickname,
+        bio: typeof body.bio === "string" ? body.bio : null,
+      });
+      return { status: 200, delay: 600, body: current };
+    },
+  });
+  const app = await launch("/me", network, { manualClock: true });
+  await app.waitFor("id:me-account-card");
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  await app.clear("id:profile-nickname");
+  await app.type("id:profile-nickname", "林默二号");
+  await app.press("id:profile-edit-save");
+  await app.waitFor("id:profile-error");
+  expect(app.texts()).toContain("服务暂时不可用，请稍后重试");
+  expect(app.shows("id:profile-edit-page")).toBe(true);
+  expect(app.value("id:profile-nickname")).toBe("林默二号");
+  expect(app.enabled("id:profile-edit-save")).toBe(true);
+
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => app.texts().includes("保存中…"));
+  expect(app.enabled("id:profile-edit-save")).toBe(false);
+  expect(app.accessibility("id:profile-edit-save")?.disabled).toBe(true);
+  await app.clock!.runFor(100);
+  expect(attempts).toBe(2);
+  await app.clock!.runFor(500);
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(patchBodies[1]).toEqual({ nickname: "林默二号", bio: null });
+  expect(app.texts()).toContain("林默二号");
+});
+
+test("wide me page uses two columns and its edit dialog shares the dirty discard rules", async () => {
+  let current = profile({ bio: "周末散步" });
+  const patchBodies: unknown[] = [];
+  const network = shell({
+    "GET */v1/me": () => ({ status: 200, body: current }),
+    "PATCH */v1/me": (request: Req) => {
+      const body = JSON.parse(request.body ?? "{}") as Record<string, unknown>;
+      patchBodies.push(body);
+      current = profile({
+        nickname: typeof body.nickname === "string" ? body.nickname : current.nickname,
+        bio: typeof body.bio === "string" ? body.bio : null,
+      });
+      return { status: 200, body: current };
+    },
+  });
+  const app = await launch("/me", network, { width: 1280, height: 900 });
+  await app.waitFor("id:me-account-card");
+  expect(app.texts()).toContain("周末散步");
+  expect(app.shows("id:sidebar-account")).toBe(true);
+  const identity = app.layout("id:me-identity-card");
+  const account = app.layout("id:me-account-card");
+  expect(identity).not.toBe(null);
+  expect(account).not.toBe(null);
+  expect(identity!.width).toBeLessThanOrEqual(265);
+  expect(account!.x).toBeGreaterThanOrEqual(identity!.x + identity!.width - 0.5);
+
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-dialog");
+  expect(app.shows("id:profile-edit-page")).toBe(false);
+  expect(app.enabled("id:profile-edit-save")).toBe(false);
+  expect(app.accessibility("id:profile-edit-dialog")?.role).toBe("dialog");
+  await app.press("id:profile-edit-close");
+  await app.waitUntil(() => !app.shows("id:profile-edit-dialog"));
+  expect(app.shows("id:confirm-title")).toBe(false);
+
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-dialog");
+  await app.clear("id:profile-bio");
+  await app.type("id:profile-bio", "新简介");
+  await app.press("id:profile-edit-close");
+  await app.waitFor("id:confirm-title");
+  expect(app.texts()).toContain("放弃修改？");
+  await app.press("id:confirm-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-title"));
+  expect(app.shows("id:profile-edit-dialog")).toBe(true);
+  expect(app.value("id:profile-bio")).toBe("新简介");
+  await app.press("id:profile-edit-cancel");
+  await app.waitFor("id:confirm-title");
+  await app.press("id:confirm-action");
+  await app.waitUntil(() => !app.shows("id:confirm-title") && !app.shows("id:profile-edit-dialog"));
+  expect(app.texts()).toContain("周末散步");
+  expect(patchBodies.length).toBe(0);
+
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-dialog");
+  await app.clear("id:profile-nickname");
+  await app.type("id:profile-nickname", "阿默");
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-dialog") && app.shows("id:profile-notice"));
+  expect(patchBodies).toEqual([{ nickname: "阿默", bio: "周末散步" }]);
+  expect(app.texts()).toContain("阿默");
+});
+
+test("account email card sends verification, counts down 60 seconds, and reports 429 and network failures", async () => {
+  const sendBodies: unknown[] = [];
+  let sendCalls = 0;
+  const network = shell({
+    "GET */v1/me": { status: 200, body: profile() },
+    "POST */v1/auth/send-verification-email": (request: Req) => {
+      sendCalls += 1;
+      sendBodies.push(JSON.parse(request.body ?? "{}"));
+      if (sendCalls === 1) return { status: 200, delay: 500, body: { status: true } };
+      if (sendCalls === 2) return { status: 200, body: { status: true } };
+      if (sendCalls === 3) return problem(429, "rate_limited");
+      return { error: "offline" };
+    },
+  });
+  const app = await launch("/me", network, { manualClock: true });
+  await app.waitFor("id:me-account-card");
+  expect(app.texts()).toContain("未验证");
+  expect(app.texts()).toContain("验证邮箱后，活动成行或取消的通知邮件才能送达。");
+  expect(app.texts()).toContain("发送验证邮件");
+  expect(app.enabled("id:me-send-verification")).toBe(true);
+
+  // While sending, the link is disabled and cannot issue another request.
+  await app.press("id:me-send-verification");
+  await app.waitUntil(() => app.texts().includes("发送中…"));
+  expect(app.enabled("id:me-send-verification")).toBe(false);
+  expect(sendBodies).toEqual([{ email: "linmo@example.com" }]);
+  await app.clock!.runFor(100);
+  expect(sendCalls).toBe(1);
+
+  await app.clock!.runFor(400);
+  await app.waitUntil(() => app.texts().includes("已发送，请查收邮箱；没收到可以看看垃圾邮件"));
+  expect(app.texts()).toContain("60 秒后可重新发送");
+  expect(app.enabled("id:me-send-verification")).toBe(false);
+  await app.clock!.runFor(1000);
+  await app.waitUntil(() => app.texts().includes("59 秒后可重新发送"));
+  expect(sendCalls).toBe(1);
+  await app.clock!.runFor(59000);
+  await app.waitUntil(() => app.texts().includes("重新发送验证邮件"));
+  expect(app.enabled("id:me-send-verification")).toBe(true);
+
+  // Resending succeeds and starts a new cooldown, but leaving and re-entering resets it.
+  await app.press("id:me-send-verification");
+  await app.waitUntil(() => app.texts().includes("60 秒后可重新发送"));
+  expect(sendCalls).toBe(2);
+  await app.press("id:nav-trips");
+  await app.waitUntil(() => app.accessibility("id:nav-trips")?.selected === true);
+  expect(app.shows("id:me-account-card")).toBe(false);
+  await app.press("id:nav-me");
+  await app.waitUntil(() => app.accessibility("id:nav-me")?.selected === true);
+  await app.waitFor("id:me-account-card");
+  expect(app.texts()).toContain("发送验证邮件");
+  expect(app.texts()).not.toContain("60 秒后可重新发送");
+  expect(app.enabled("id:me-send-verification")).toBe(true);
+
+  await app.press("id:me-send-verification");
+  await app.waitUntil(() => app.texts().includes("发送太频繁，请稍后再试"));
+  expect(app.texts()).toContain("发送验证邮件");
+  expect(app.enabled("id:me-send-verification")).toBe(true);
+  await app.press("id:me-send-verification");
+  await app.waitUntil(() => app.texts().includes("没发出去，请检查网络后重试"));
+  expect(sendCalls).toBe(4);
+
+  // Re-entering the page resets the cooldown, and a verified account shows no note/button.
+  const resetApp = await launch(
+    "/me",
+    shell({
+      "GET */v1/me": { status: 200, body: profile() },
+      "POST */v1/auth/send-verification-email": { status: 200, body: { status: true } },
+    }),
+  );
+  await resetApp.waitFor("id:me-account-card");
+  expect(resetApp.texts()).toContain("发送验证邮件");
+  expect(resetApp.enabled("id:me-send-verification")).toBe(true);
+
+  const verified = await launch(
+    "/me",
+    shell({
+      "GET */v1/me": { status: 200, body: profile({ email_verified: true }) },
+    }),
+  );
+  await verified.waitFor("id:me-account-card");
+  expect(verified.texts()).toContain("已验证");
+  expect(verified.shows("id:me-email-note")).toBe(false);
+  expect(verified.shows("id:me-send-verification")).toBe(false);
+});
+
+test("me current city opens the city dialog, stays on me, and becomes the discover default", async () => {
+  const cityGz = { id: "city-gz", name: "广州市" };
+  const activityRequests: string[] = [];
+  const network = shell({
+    "GET */v1/cities": { status: 200, body: { items: [CITY, cityGz] } },
+    "GET */v1/me": { status: 200, body: profile() },
+    "GET */v1/activities?*": (request: Req) => {
+      activityRequests.push(request.url);
+      return { status: 200, body: { items: [], next_cursor: null } };
+    },
+  });
+  const app = await launch("/me", network);
+  await app.waitFor("id:me-account-card");
+  expect(app.texts()).toContain("深圳 ▾");
+  await app.press("id:me-city-row");
+  await app.waitFor("id:city-dialog-title");
+  await app.press("id:city-option-city-gz");
+  await app.press("id:city-apply");
+  await app.waitUntil(() => !app.shows("id:city-dialog-title"));
+  expect(app.shows("id:me-account-card")).toBe(true);
+  expect(app.shows("id:me-scroll")).toBe(true);
+  expect(app.texts()).toContain("广州 ▾");
+  expect(activityRequests.length).toBe(0);
+
+  await app.press("id:nav-discover");
+  await app.waitUntil(() =>
+    activityRequests.some((url) => new URL(url).searchParams.get("city_id") === "city-gz"),
+  );
+  expect(app.shows("id:discover-scroll")).toBe(true);
+});
+
+test("blocks back returns to me from me and to messages from messages", async () => {
+  const network = shell({
+    "GET */v1/me": { status: 200, body: profile() },
+    "GET */v1/me/blocks": { status: 200, body: { items: [] } },
+  });
+  const app = await launch("/me", network);
+  await app.waitFor("id:me-account-card");
+  await app.press("id:me-blocks-row");
+  await app.waitFor("id:blocks-page");
+  expect(app.texts()).toContain("‹ 我的");
+  await app.press("id:blocks-back");
+  await app.waitFor("id:me-account-card");
+  expect(app.shows("id:blocks-page")).toBe(false);
+
+  const messages = await launch("/messages", network);
+  await messages.waitFor("id:messages-blocks-entry");
+  await messages.press("id:messages-blocks-entry");
+  await messages.waitFor("id:blocks-page");
+  expect(messages.texts()).toContain("‹ 消息");
+  await messages.press("id:blocks-back");
+  await messages.waitFor("id:messages-title");
+  expect(messages.shows("id:blocks-page")).toBe(false);
+});
+
+test("me sign-out row confirms with the new copy and signs out", async () => {
+  let signOutCalls = 0;
+  const network = shell({
+    "GET */v1/me": { status: 200, body: profile() },
     "POST */v1/auth/sign-out": () => {
       signOutCalls += 1;
       return { status: 200, body: { success: true } };
     },
   });
   const app = await launch("/me", network);
-  await app.waitFor("id:profile-form");
-  expect(app.texts()).toContain("我的 / 个人中心");
-  expect(app.texts()).toContain("林默");
-  expect(app.texts()).toContain("已登录 · 深圳");
-  expect(app.texts()).toContain("linmo@example.com");
-  expect(app.texts()).toContain("邮箱还没验证");
-  expect(app.texts()).toContain("验证后才能收到成行与取消邮件");
-  expect(app.value("id:profile-nickname")).toBe("林默");
-
-  // Nickname 1–30 validation.
-  await app.clear("id:profile-nickname");
-  await app.press("id:profile-save");
-  await app.waitFor("id:profile-error");
-  expect(app.texts()).toContain("昵称不能为空");
-  await app.type("id:profile-nickname", "字".repeat(31));
-  await app.press("id:profile-save");
-  await app.waitUntil(() => app.texts().includes("昵称不能超过 30 字"));
-
-  // Bio ≤ 200 validation.
-  await app.clear("id:profile-nickname");
-  await app.type("id:profile-nickname", "林默");
-  await app.type("id:profile-bio", "字".repeat(201));
-  await app.press("id:profile-save");
-  await app.waitUntil(() => app.texts().includes("简介不能超过 200 字"));
-  expect(patchBodies.length).toBe(0);
-
-  await app.clear("id:profile-bio");
-  await app.type("id:profile-bio", "喜欢城市漫步");
-  await app.press("id:profile-gender-female");
-  await app.press("id:profile-save");
-  await app.waitFor("id:profile-notice");
-  expect(app.texts()).toContain("资料已保存");
-  expect(patchBodies).toEqual([{ nickname: "林默", bio: "喜欢城市漫步", gender: "female" }]);
-  expect(app.accessibility("id:profile-gender-female")?.selected).toBe(true);
-
-  // Blank bio and no gender are sent as null.
-  await app.clear("id:profile-bio");
-  await app.press("id:profile-gender-none");
-  await app.press("id:profile-save");
-  await app.waitUntil(() => patchBodies.length === 2);
-  expect(patchBodies[1]).toEqual({ nickname: "林默", bio: null, gender: null });
-
-  // Sign out asks for confirmation first; cancelling keeps the session.
+  await app.waitFor("id:me-account-card");
+  expect(app.texts()).not.toContain("退出后需重新登录才能查看行程与消息");
   await app.press("id:sign-out");
   await app.waitFor("id:confirm-title");
   expect(app.texts()).toContain("退出当前账号？");
-  expect(app.texts()).toContain("停止接收当前账号的私有消息和通知。所选城市仍保存在本设备。");
+  expect(app.texts()).toContain("退出后需重新登录才能查看行程与消息。所选城市仍保存在本设备。");
   expect(app.texts()).toContain("继续使用");
   await app.press("id:confirm-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-title"));
   expect(signOutCalls).toBe(0);
-  expect(app.shows("id:profile-form")).toBe(true);
+  expect(app.shows("id:me-account-card")).toBe(true);
 
   await app.press("id:sign-out");
   await app.waitFor("id:confirm-action");
   await app.press("id:confirm-action");
   await app.waitFor("id:require-login");
   expect(signOutCalls).toBe(1);
-  expect(app.shows("id:profile-form")).toBe(false);
+  expect(app.shows("id:me-account-card")).toBe(false);
   expect(app.texts()).toContain("登录后查看。");
 });
