@@ -1,10 +1,11 @@
 # GoMate 原生登录：登录页与同意页设计（/login?oauth_query · /consent）
 
 状态：设计定稿，供 #8 实现（Web SPA，系统浏览器中打开）；已按 Better Auth 1.7.31 实际行为修订（2026-12-19，PR #9 验收结论，见 §10）。口径依据：`docs/api-contract-phase1.md` §8。
+2026-12-20 起：原生端（iOS / 桌面）默认改为 App 内邮箱密码登录（`POST /v1/auth/native/sign-in|sign-up`，见契约 §8「原生账号动作」），不再经系统浏览器；本文件的 `/login`、`/consent` 页面与 OAuth 2.1 浏览器授权流程**保留**，用于第三方接入与兼容路径，页面设计与行为不变。
 
 ## 1. 这两页在做什么
 
-原生端（iOS / macOS / Windows）用系统浏览器完成登录，浏览器里的页面就是 Web 的 `/login` 与 `/consent`。原生端永远看不到密码。
+OAuth 浏览器授权流程中，原生端用系统浏览器完成登录，浏览器里的页面就是 Web 的 `/login` 与 `/consent`。走这一流程时原生端看不到密码；原生 App 自身登录/注册的默认路径已改为 App 内表单直连公开 API（契约 §8），密码经 HTTPS 发往自家接口，不经过浏览器与同意页。
 
 - `/login?oauth_query=…`：用户未登录时由 `authorize` 跳转过来。登录成功后不进入任何业务页，直接进入同意页（或按插件返回的跳转继续）。
 - `/consent?oauth_query=…`：告诉用户「哪个应用」要「用你的 GoMate 账号」，用户只需做一个决定：**允许并回到 GoMate**，或 **取消**。
@@ -154,6 +155,8 @@
 - 原生端配套（不属于本页）：用户关闭浏览器或取消时显示「已取消登录」；回调收到 `error=access_denied` 时不显示令牌错误，只说明已取消。
 
 ## 10. 修订记录
+
+- 2026-12-20（产品决定，任务 #46/#47）：原生 App 改为 App 内登录/注册（公开 API `POST /v1/auth/native/sign-in|sign-up` 直签同一套 opaque 令牌），不再弹出系统浏览器与同意页；本文件描述的 OAuth 2.1 系统浏览器授权流程（`/oauth2/authorize` → `/login` → `/consent` → `/oauth2/token`）保留，页面与文案不变。
 
 - 2026-12-19（PR #9 验收，#8）：按 Better Auth 1.7.31 与 NSH 0.10 Web 运行时实际行为修订——
   1. 进入同意页/原生登录页的地址既可能是 `/login?<签名 query>`、`/consent?<签名 query>`（插件实际 302 形式），也可能是 `oauth_query=` 包装；页面两者都接受，内部跳转统一用 `oauth_query=`。
