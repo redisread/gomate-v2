@@ -184,7 +184,7 @@ test("self avatar (me page and wide sidebar) uses the generated image with the i
     "GET */v1/me": { status: 200, body: profile() },
   });
   const app = await launch("/me", network, 1280);
-  await app.waitFor("id:profile-form");
+  await app.waitFor("id:me-account-card");
   // Me card + wide sidebar account.
   expect(imageCount(app)).toBe(2);
   expect(app.texts()).toContain("林");
@@ -200,7 +200,7 @@ test("self avatar falls back to the initial without an image on narrow me page w
     "GET */v1/me": { status: 200, body: profile({ user_id: null }) },
   });
   const app = await launch("/me", network, 390);
-  await app.waitFor("id:profile-form");
+  await app.waitFor("id:me-account-card");
   expect(imageCount(app)).toBe(0);
   expect(app.texts()).toContain("林");
 });

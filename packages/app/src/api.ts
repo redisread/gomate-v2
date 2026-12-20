@@ -237,6 +237,14 @@ export async function signOutWeb(): Promise<void> {
   });
 }
 
+export async function sendVerificationEmail(email: string): Promise<void> {
+  await apiRequest<unknown>("/v1/auth/send-verification-email", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: { email },
+  });
+}
+
 /** Native hosts: current user with the opaque bearer token (contract §8). */
 export async function getMeWithToken(
   apiBase: string,

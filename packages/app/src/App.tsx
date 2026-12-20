@@ -60,6 +60,7 @@ import {
   reportMessage,
   resetPasswordWithToken,
   sendMessage,
+  sendVerificationEmail,
   signInWithEmail,
   signOutWeb,
   signUpWithEmail,
@@ -148,7 +149,6 @@ import type {
   BlockedUser,
   City,
   Conversation,
-  Gender,
   LocationPublic,
   Me,
   Message,
@@ -177,7 +177,8 @@ type ConfirmDialog =
   | { kind: "confirm" }
   | { kind: "cancel" }
   | { kind: "remove"; userId: string; nickname: string }
-  | { kind: "signout" };
+  | { kind: "signout" }
+  | { kind: "discard_profile" };
 
 type ConsentView =
   | { phase: "loading" }
@@ -199,6 +200,31 @@ type ConsentView =
   | { phase: "cancelled" };
 
 const FOREGROUND_POLL_MS = 20000;
+const PROFILE_NOTICE_MS = 2500;
+const CITY_PREF_KEY = "gm:city-id";
+
+function readCityPreference(): string | null {
+  try {
+    const scope = globalThis as unknown as {
+      localStorage?: { getItem?: (key: string) => string | null };
+    };
+    const value = scope.localStorage?.getItem?.(CITY_PREF_KEY) ?? null;
+    return typeof value === "string" && value.length > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCityPreference(cityId: string): void {
+  try {
+    const scope = globalThis as unknown as {
+      localStorage?: { setItem?: (key: string, value: string) => void };
+    };
+    scope.localStorage?.setItem?.(CITY_PREF_KEY, cityId);
+  } catch {
+    // Device storage is best effort (private mode, quota, headless tests).
+  }
+}
 
 type VerifyPhase = "loading" | "success" | "expired" | "invalid" | "missing" | "network";
 type ResetPhase = "missing" | "form" | "success" | "expired" | "invalid";
@@ -232,6 +258,68 @@ function initialRoute(): Route {
 function failureOf(error: unknown): ConsentFailure {
   if (error instanceof ApiError) return classifyConsentError(error.code, error.status);
   return "generic";
+}
+
+function PencilIcon() {
+  return (
+    <View style={{ width: 14, height: 14, position: "relative" }}>
+      <View
+        class="bg-(--ink-2)"
+        style={{
+          position: "absolute",
+          width: 11,
+          height: 1.8,
+          borderRadius: 1,
+          left: 1.5,
+          top: 6.1,
+          transform: "rotate(-45deg)",
+        }}
+      />
+      <View
+        class="bg-(--ink-2)"
+        style={{
+          position: "absolute",
+          width: 4,
+          height: 4,
+          borderRadius: 1,
+          left: 1.2,
+          top: 8.8,
+          transform: "rotate(-45deg)",
+        }}
+      />
+    </View>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <View
+        class="bg-(--muted-foreground)"
+        style={{
+          position: "absolute",
+          width: 16,
+          height: 2,
+          borderRadius: 1,
+          left: 1,
+          top: 8,
+          transform: "rotate(45deg)",
+        }}
+      />
+      <View
+        class="bg-(--muted-foreground)"
+        style={{
+          position: "absolute",
+          width: 16,
+          height: 2,
+          borderRadius: 1,
+          left: 1,
+          top: 8,
+          transform: "rotate(-45deg)",
+        }}
+      />
+    </View>
+  );
 }
 
 /** Real accounts have no nickname until the profile is edited; render a role fallback. */
@@ -393,12 +481,21 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   const meLoading = signal(false);
   const meError = signal<string | null>(null);
   let meSeq = 0;
-  const profileNickname = signal("");
-  const profileBio = signal("");
-  const profileGender = signal<Gender | "">("");
+  const profileEditing = signal(false);
+  const profileDraftNickname = signal("");
+  const profileDraftBio = signal("");
+  const profileOriginalNickname = signal("");
+  const profileOriginalBio = signal("");
   const profileSaving = signal(false);
   const profileError = signal<string | null>(null);
   const profileNotice = signal<string | null>(null);
+  const verificationSending = signal(false);
+  const verificationSent = signal(false);
+  const verificationCooldown = signal(0);
+  const emailFeedback = signal<"idle" | "sent" | "rate_limited" | "failed">("idle");
+  let verificationSeq = 0;
+  const preferredCityId = signal<string | null>(readCityPreference());
+  const blocksSource = signal<"messages" | "me">("messages");
 
   // Phase 2 messaging and formal notices (product-ui 06/07, contract §4–§5).
   const unread = signal<Unread>({ total: 0, direct: 0, activity_group: 0, notices: 0 });
@@ -519,6 +616,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (cur.name === "discover" || cur.name === "places") {
       if (cur.cityId !== null) return cur.cityId;
     }
+    const preferred = preferredCityId();
+    if (preferred !== null) return preferred;
     return cities()[0]?.id ?? null;
   }
 
@@ -626,7 +725,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (!cityId) {
         const list = await ensureCities();
         if (seq !== discoverSeq) return;
-        cityId = list[0]?.id ?? null;
+        cityId = currentCityId() ?? list[0]?.id ?? null;
       } else {
         void ensureCities().catch(() => undefined);
       }
@@ -819,6 +918,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function applyCity(): void {
     const cityId = cityDraft();
     if (cityId === null) return;
+    preferredCityId.set(cityId);
+    writeCityPreference(cityId);
     cityDialogOpen.set(false);
     const cur = route();
     if (cur.name === "discover") {
@@ -830,6 +931,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       }
     } else if (cur.name === "places") {
       navigate({ name: "places", cityId });
+    } else if (cur.name === "me") {
+      // Stay on the profile page; the current city row updates in place.
     } else {
       navigate({ name: "discover", cityId, type: null, tagIds: [] });
     }
@@ -871,7 +974,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (!cityId) {
         const list = await ensureCities();
         if (seq !== placesSeq) return;
-        cityId = list[0]?.id ?? null;
+        cityId = currentCityId() ?? list[0]?.id ?? null;
       } else {
         void ensureCities().catch(() => undefined);
       }
@@ -1214,6 +1317,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     else if (dialog.kind === "confirm") void confirm();
     else if (dialog.kind === "cancel") void cancelActivityAction();
     else if (dialog.kind === "signout") void signOutAccount();
+    else if (dialog.kind === "discard_profile") discardProfileEdit();
     else void removeMember(dialog.userId, dialog.nickname);
   }
 
@@ -1224,6 +1328,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "confirm") return ACTION_COPY.confirmTitle;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelTitle;
     if (dialog.kind === "signout") return ME_COPY.signOutTitle;
+    if (dialog.kind === "discard_profile") return ME_COPY.discardTitle;
     return actionCopy(ACTION_COPY.removeTitle, { nickname: dialog.nickname });
   }
 
@@ -1234,6 +1339,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "confirm") return ACTION_COPY.confirmBody;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelBody;
     if (dialog.kind === "signout") return ME_COPY.signOutBody;
+    if (dialog.kind === "discard_profile") return ME_COPY.discardBody;
     return ACTION_COPY.removeBody;
   }
 
@@ -1244,6 +1350,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "confirm") return ACTION_COPY.confirmAction;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelAction;
     if (dialog.kind === "signout") return ME_COPY.signOutConfirm;
+    if (dialog.kind === "discard_profile") return ME_COPY.discardConfirm;
     return ACTION_COPY.removeAction;
   }
 
@@ -1254,6 +1361,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (dialog.kind === "confirm") return ACTION_COPY.confirmCancel;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelCancel;
     if (dialog.kind === "signout") return ME_COPY.signOutCancel;
+    if (dialog.kind === "discard_profile") return ME_COPY.discardCancel;
     return ACTION_COPY.removeCancel;
   }
 
@@ -1815,9 +1923,6 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         nickname: profile.nickname,
       });
     }
-    profileNickname.set(profile.nickname ?? "");
-    profileBio.set(profile.bio ?? "");
-    profileGender.set(profile.gender ?? "");
   }
 
   async function loadMe(): Promise<void> {
@@ -1841,14 +1946,65 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     }
   }
 
-  async function saveProfile(): Promise<void> {
-    if (profileSaving()) return;
+  function profileDirty(): boolean {
+    return (
+      profileDraftNickname() !== profileOriginalNickname() ||
+      profileDraftBio() !== profileOriginalBio()
+    );
+  }
+
+  function profileSaveDisabled(): boolean {
+    return !profileDirty() || profileSaving();
+  }
+
+  function resetProfileDraft(): void {
+    profileDraftNickname.set("");
+    profileDraftBio.set("");
+    profileOriginalNickname.set("");
+    profileOriginalBio.set("");
+  }
+
+  function openProfileEdit(): void {
+    const profile = me();
+    if (profile === null || profileSaving()) return;
+    const nickname = profile.nickname ?? "";
+    const bio = profile.bio ?? "";
+    profileDraftNickname.set(nickname);
+    profileDraftBio.set(bio);
+    profileOriginalNickname.set(nickname);
+    profileOriginalBio.set(bio);
     profileError.set(null);
     profileNotice.set(null);
-    const nickname = profileNickname().trim();
-    const bioRaw = profileBio();
+    profileEditing.set(true);
+  }
+
+  function closeProfileEdit(): void {
+    profileEditing.set(false);
+    profileError.set(null);
+    resetProfileDraft();
+  }
+
+  function requestCloseProfileEdit(): void {
+    if (profileSaving()) return;
+    if (profileDirty()) {
+      confirmDialog.set({ kind: "discard_profile" });
+      return;
+    }
+    closeProfileEdit();
+  }
+
+  function discardProfileEdit(): void {
+    confirmDialog.set(null);
+    closeProfileEdit();
+  }
+
+  async function saveProfile(): Promise<void> {
+    if (profileSaving() || !profileDirty()) return;
+    profileError.set(null);
+    profileNotice.set(null);
+    const nickname = profileDraftNickname().trim();
+    const bioRaw = profileDraftBio();
     const bio = bioRaw.trim().length === 0 ? null : bioRaw;
-    const gender = profileGender();
     if (nickname.length < 1) {
       profileError.set("昵称不能为空");
       return;
@@ -1863,18 +2019,19 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     }
     profileSaving.set(true);
     try {
-      const updated = await patchMe({
-        nickname,
-        bio,
-        gender: gender === "" ? null : gender,
-      });
+      // Gender is intentionally omitted: the API keeps any existing value.
+      const updated = await patchMe({ nickname, bio });
       applyMe(updated);
+      profileEditing.set(false);
+      resetProfileDraft();
+      profileError.set(null);
       profileNotice.set(ME_COPY.saved);
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
           me.set(null);
+          profileEditing.set(false);
           return;
         }
         profileError.set(errorMessage(error.code));
@@ -1883,6 +2040,62 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       }
     } finally {
       profileSaving.set(false);
+    }
+  }
+
+  function resetEmailVerification(): void {
+    verificationSeq++;
+    verificationSending.set(false);
+    verificationSent.set(false);
+    verificationCooldown.set(0);
+    emailFeedback.set("idle");
+  }
+
+  function emailNoteText(): string {
+    const feedback = emailFeedback();
+    if (feedback === "sent") return ME_COPY.verificationSent;
+    if (feedback === "rate_limited") return ME_COPY.verificationRateLimited;
+    if (feedback === "failed") return ME_COPY.verificationFailed;
+    return ME_COPY.unverifiedNote;
+  }
+
+  function emailNoteIsError(): boolean {
+    const feedback = emailFeedback();
+    return feedback === "rate_limited" || feedback === "failed";
+  }
+
+  function verificationLinkDisabled(): boolean {
+    return verificationSending() || verificationCooldown() > 0;
+  }
+
+  function verificationLinkLabel(): string {
+    if (verificationSending()) return ME_COPY.verificationSending;
+    const seconds = verificationCooldown();
+    if (seconds > 0) return ME_COPY.verificationCooldown(seconds);
+    return verificationSent() ? ME_COPY.resendVerification : ME_COPY.sendVerification;
+  }
+
+  async function sendEmailVerification(): Promise<void> {
+    if (verificationLinkDisabled()) return;
+    const emailValue = me()?.email ?? session()?.email ?? null;
+    if (emailValue === null || emailValue.length === 0) return;
+    const seq = ++verificationSeq;
+    verificationSending.set(true);
+    try {
+      await sendVerificationEmail(emailValue);
+      if (seq !== verificationSeq) return;
+      verificationSent.set(true);
+      verificationCooldown.set(60);
+      emailFeedback.set("sent");
+    } catch (error) {
+      if (seq !== verificationSeq) return;
+      if (error instanceof ApiError && (error.status === 429 || error.code === "rate_limited")) {
+        emailFeedback.set("rate_limited");
+      } else {
+        emailFeedback.set("failed");
+      }
+    } finally {
+      if (seq === verificationSeq) verificationSending.set(false);
     }
   }
 
@@ -1898,9 +2111,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       session.set(null);
       clearPrivateState();
       me.set(null);
-      profileNickname.set("");
-      profileBio.set("");
-      profileGender.set("");
+      profileEditing.set(false);
+      resetProfileDraft();
+      resetEmailVerification();
       tripsItems.set([]);
       tripsCursor.set(null);
     } catch {
@@ -1914,6 +2127,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   // ---- Phase 2: messaging, notices, identity landing ---------------------
 
   function clearPrivateState(): void {
+    blocksSource.set("messages");
     conversationsSeq++;
     conversationSeq++;
     messagesSeq++;
@@ -3396,8 +3610,11 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     shareError.set(null);
     cityDialogOpen.set(false);
     locationDialogOpen.set(false);
+    profileEditing.set(false);
+    resetProfileDraft();
     profileError.set(null);
     profileNotice.set(null);
+    resetEmailVerification();
     announcementEditorOpen.set(false);
     withdrawDialogOpen.set(false);
     announcementError.set(null);
@@ -3587,7 +3804,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (cur.name === "notices" || cur.name === "notice") return "正式通知";
     if (cur.name === "blocks") return "屏蔽与举报";
     if (cur.name === "ask_host") return "问发起人";
-    return "我的";
+    return ME_COPY.title;
   }
 
   // Discover data follows the route and the resolved session: D01 for
@@ -3660,6 +3877,27 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       void pollForeground();
     }, FOREGROUND_POLL_MS);
     return () => clearInterval(timer);
+  });
+
+  // The saved toast stays for 2–3 seconds, then clears itself.
+  effect(() => {
+    const message = profileNotice();
+    if (message === null) return;
+    const timer = setTimeout(() => {
+      if (profileNotice() === message) profileNotice.set(null);
+    }, PROFILE_NOTICE_MS);
+    return () => clearTimeout(timer);
+  });
+
+  // Verification resend cooldown ticks once a second while it is active.
+  effect(() => {
+    const seconds = verificationCooldown();
+    if (seconds <= 0) return;
+    const timer = setTimeout(() => {
+      const current = verificationCooldown();
+      if (current > 0) verificationCooldown.set(current - 1);
+    }, 1000);
+    return () => clearTimeout(timer);
   });
 
   // Follow browser back/forward and links opened while the app runs.
@@ -5601,7 +5839,10 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           <View
             testID="messages-blocks-entry"
             role="button"
-            onPress={() => navigate({ name: "blocks" })}
+            onPress={() => {
+              blocksSource.set("messages");
+              navigate({ name: "blocks" });
+            }}
             class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
           >
             <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.blockEntry}</Text>
@@ -5760,10 +6001,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         <View
           testID="blocks-back"
           role="button"
-          onPress={() => navigate({ name: "messages" })}
+          onPress={() => navigate({ name: blocksSource() })}
           class="min-h-11 self-start justify-center px-1"
         >
-          <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
+          <Text class="text-sm text-muted-foreground">
+            {blocksSource() === "me" ? `‹ ${ME_COPY.title}` : PHASE2_COPY.noticesBack}
+          </Text>
         </View>
         <Text
           testID="blocks-title"
@@ -7340,54 +7583,210 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     );
   }
 
-  function meContent() {
+  function meIdentityCard() {
     const profile = me();
     const displayName =
       profile?.nickname ?? profile?.name ?? session()?.nickname ?? session()?.name ?? null;
-    const email = profile?.email ?? session()?.email ?? null;
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {ME_COPY.eyebrow}
-        </Text>
+    const name = displayName ?? accountNickname();
+    const rawBio = (profile?.bio ?? "").trim();
+    const bio = rawBio.length > 0 ? rawBio : ME_COPY.bioEmptyHint;
+    const wide = !narrow();
+    const editDisabled = profile === null || profileSaving();
+    const editButton = (
+      <View
+        testID="me-edit-profile"
+        role="button"
+        accessibilityState={{ disabled: editDisabled }}
+        onPress={() => {
+          if (!editDisabled) openProfileEdit();
+        }}
+        class={
+          wide
+            ? "min-h-[46px] w-full flex-row items-center justify-center gap-1.5 rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2.5 active:bg-(--amber-soft)"
+            : "min-h-11 flex-none flex-row items-center justify-center gap-1.5 rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3.5 py-2 active:bg-(--amber-soft)"
+        }
+      >
+        <PencilIcon />
         <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
+          class={
+            wide
+              ? "text-[15px] font-semibold text-(--ink-2)"
+              : "text-sm font-semibold text-(--ink-2)"
+          }
         >
-          {ME_COPY.title}
+          {ME_COPY.editEntry}
         </Text>
-        <View class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+      </View>
+    );
+    if (wide) {
+      return (
+        <View
+          testID="me-identity-card"
+          class="gap-3.5 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
+        >
+          <View class="items-start gap-3">
+            <UserAvatar
+              userId={profile?.user_id ?? session()?.id ?? null}
+              avatarUrl={profile?.avatar_url ?? session()?.image ?? null}
+              name={name}
+              initial={accountInitial()}
+              sizeClass="h-[72px] w-[72px]"
+              textClass="text-2xl font-bold text-primary-foreground"
+              tone="self"
+            />
+            <Text
+              testID="me-nickname"
+              role="header"
+              accessibilityLevel={1}
+              class="text-[22px] font-extrabold leading-tight tracking-tight text-foreground"
+            >
+              {name}
+            </Text>
+          </View>
+          <Text testID="me-bio" class="text-sm leading-[1.55] text-muted-foreground">
+            {bio}
+          </Text>
+          {editButton}
+        </View>
+      );
+    }
+    return (
+      <View
+        testID="me-identity-card"
+        class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+      >
+        <View class="flex-row items-center gap-3">
           <UserAvatar
             userId={profile?.user_id ?? session()?.id ?? null}
             avatarUrl={profile?.avatar_url ?? session()?.image ?? null}
-            name={displayName ?? accountNickname()}
+            name={name}
             initial={accountInitial()}
-            sizeClass="h-10 w-10"
-            textClass="text-base font-bold text-primary-foreground"
+            sizeClass="h-14 w-14"
+            textClass="text-xl font-bold text-primary-foreground"
             tone="self"
           />
-          <View class="gap-0">
-            <Text testID="me-nickname" class="text-base font-bold text-foreground">
-              {displayName ?? accountNickname()}
-            </Text>
-            <Text testID="me-status" class="text-sm text-muted-foreground">
-              {`已登录 · ${cityName()}`}
-            </Text>
-            <If when={email !== null}>
-              <Text testID="me-email" class="text-sm text-muted-foreground">
-                {email ?? ""}
-              </Text>
-            </If>
-          </View>
+          <Text
+            testID="me-nickname"
+            role="header"
+            accessibilityLevel={1}
+            class="min-w-0 flex-1 text-xl font-extrabold leading-tight tracking-tight text-foreground"
+          >
+            {name}
+          </Text>
+          {editButton}
         </View>
+        <Text testID="me-bio" class="text-sm leading-[1.55] text-muted-foreground">
+          {bio}
+        </Text>
+      </View>
+    );
+  }
 
+  function meAccountCard() {
+    const profile = me();
+    if (profile === null) return null;
+    const verified = profile.email_verified;
+    return (
+      <View
+        testID="me-account-card"
+        class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
+      >
+        <View class="gap-1 p-4">
+          <View class="flex-row items-center justify-between gap-3">
+            <View class="min-w-0 flex-1 gap-0.5">
+              <Text class="text-xs text-muted-foreground">{ME_COPY.emailLabel}</Text>
+              <Text testID="me-email" class="text-[15px] text-foreground">
+                {profile.email}
+              </Text>
+            </View>
+            <Text
+              testID="me-email-status"
+              class={
+                verified
+                  ? "flex-none rounded-(--radius-chip) bg-(--green-soft) px-2.5 py-0.5 text-xs font-semibold leading-5 text-(--green)"
+                  : "flex-none rounded-(--radius-chip) border border-(--amber-border) bg-(--amber-soft) px-2.5 py-0.5 text-xs font-semibold leading-5 text-(--amber-ink)"
+              }
+            >
+              {verified ? ME_COPY.verified : ME_COPY.unverified}
+            </Text>
+          </View>
+          <If when={!verified}>
+            <Text
+              testID="me-email-note"
+              class={
+                emailNoteIsError()
+                  ? "mt-1.5 text-[13px] leading-snug text-destructive"
+                  : "mt-1.5 text-[13px] leading-snug text-muted-foreground"
+              }
+            >
+              {emailNoteText()}
+            </Text>
+            <View
+              testID="me-send-verification"
+              role="button"
+              accessibilityState={{ disabled: verificationLinkDisabled() }}
+              onPress={() => {
+                if (!verificationLinkDisabled()) void sendEmailVerification();
+              }}
+              class="min-h-11 items-start justify-center self-start"
+            >
+              <Text
+                class={
+                  verificationLinkDisabled()
+                    ? "text-sm font-semibold text-muted-foreground"
+                    : "text-sm font-semibold text-(--amber-ink) underline underline-offset-2 active:text-(--amber-deep)"
+                }
+              >
+                {verificationLinkLabel()}
+              </Text>
+            </View>
+          </If>
+        </View>
+        <View
+          testID="me-city-row"
+          role="button"
+          onPress={openCityDialog}
+          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
+        >
+          <Text class="text-[15px] text-foreground">{ME_COPY.cityLabel}</Text>
+          <Text testID="me-city-value" class="text-[15px] text-(--ink-2)">
+            {`${cityName()} ▾`}
+          </Text>
+        </View>
+        <View
+          testID="me-blocks-row"
+          role="button"
+          onPress={() => {
+            blocksSource.set("me");
+            navigate({ name: "blocks" });
+          }}
+          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
+        >
+          <Text class="text-[15px] text-foreground">{ME_COPY.blocksLabel}</Text>
+          <Text class="text-base text-muted-foreground">›</Text>
+        </View>
+        <View
+          testID="sign-out"
+          role="button"
+          onPress={() => confirmDialog.set({ kind: "signout" })}
+          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--pink)"
+        >
+          <Text class="text-[15px] font-semibold text-destructive">{ME_COPY.signOut}</Text>
+          <Text class="text-base text-muted-foreground">›</Text>
+        </View>
+      </View>
+    );
+  }
+
+  function meLoadState() {
+    const profile = me();
+    return (
+      <>
         <If when={meLoading() && profile === null}>
           <Text testID="me-loading" class="text-base text-muted-foreground">
             {ME_COPY.loading}
           </Text>
         </If>
-
         <If when={meError() !== null && profile === null}>
           <View
             testID="me-error"
@@ -7406,173 +7805,224 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             </View>
           </View>
         </If>
+      </>
+    );
+  }
 
-        <If when={profile !== null && profile?.email_verified === false}>
-          <View
-            testID="me-unverified"
-            class="gap-1 rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft) p-4"
-          >
-            <Text class="text-base font-bold text-(--amber-ink)">{ME_COPY.unverifiedTitle}</Text>
-            <Text class="text-sm text-(--amber-ink)">{ME_COPY.unverifiedBody}</Text>
+  function meContent() {
+    const profile = me();
+    if (narrow()) {
+      return (
+        <View testID="me-content" class="w-full gap-4">
+          {meIdentityCard()}
+          {meLoadState()}
+          <If when={profile !== null}>{meAccountCard()}</If>
+          <If when={profileError() !== null && !profileEditing()}>
+            <Text testID="sign-out-error" class="text-sm text-destructive">
+              {profileError() ?? ""}
+            </Text>
+          </If>
+        </View>
+      );
+    }
+    return (
+      <View testID="me-content" class="w-full max-w-[820px] flex-row items-start gap-5 self-center">
+        <View class="w-[264px] flex-none">{meIdentityCard()}</View>
+        <View class="min-w-0 flex-1 gap-4">
+          {meLoadState()}
+          <If when={profile !== null}>{meAccountCard()}</If>
+          <If when={profileError() !== null && !profileEditing()}>
+            <Text testID="sign-out-error" class="text-sm text-destructive">
+              {profileError() ?? ""}
+            </Text>
+          </If>
+        </View>
+      </View>
+    );
+  }
+
+  function profileFormFields() {
+    return (
+      <View class="gap-[18px]">
+        <View class="gap-[7px]">
+          <View class="flex-row items-baseline justify-between gap-3">
+            <Text class="text-[13px] font-semibold text-(--ink-2)">{ME_COPY.nicknameLabel}</Text>
+            <Text testID="profile-nickname-count" class="text-xs text-muted-foreground">
+              {ME_COPY.nicknameCount(profileDraftNickname().length)}
+            </Text>
           </View>
+          <Input
+            testID="profile-nickname"
+            value={profileDraftNickname()}
+            onChange={(e) => profileDraftNickname.set(e.value)}
+            placeholder={ME_COPY.nicknamePlaceholder}
+            class="h-[46px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+          />
+        </View>
+        <View class="gap-[7px]">
+          <View class="flex-row items-baseline justify-between gap-3">
+            <Text class="text-[13px] font-semibold text-(--ink-2)">{ME_COPY.bioLabel}</Text>
+            <Text testID="profile-bio-count" class="text-xs text-muted-foreground">
+              {ME_COPY.bioCount(profileDraftBio().length)}
+            </Text>
+          </View>
+          <Input
+            testID="profile-bio"
+            value={profileDraftBio()}
+            onChange={(e) => profileDraftBio.set(e.value)}
+            placeholder={ME_COPY.bioPlaceholder}
+            multiline={true}
+            class="h-[104px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+          />
+        </View>
+        <If when={profileError() !== null}>
+          <Text testID="profile-error" class="text-sm text-destructive">
+            {profileError() ?? ""}
+          </Text>
         </If>
+      </View>
+    );
+  }
 
-        <If when={profile !== null}>
-          <View
-            testID="profile-form"
-            class="gap-4 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-          >
-            <Text class="text-lg font-bold text-foreground">{ME_COPY.editTitle}</Text>
-            <View class="gap-1">
-              <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.nicknameLabel}</Text>
-              <Input
-                testID="profile-nickname"
-                value={profileNickname()}
-                onChange={(e) => profileNickname.set(e.value)}
-                placeholder={ME_COPY.nicknamePlaceholder}
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-              />
-            </View>
-            <View class="gap-1">
-              <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.bioLabel}</Text>
-              <Input
-                testID="profile-bio"
-                value={profileBio()}
-                onChange={(e) => profileBio.set(e.value)}
-                placeholder={ME_COPY.bioPlaceholder}
-                multiline={true}
-                class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-              />
-            </View>
-            <View class="gap-2">
-              <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.genderLabel}</Text>
-              <View class="flex-row flex-wrap gap-2">
-                <View
-                  testID="profile-gender-none"
-                  role="button"
-                  accessibilityState={{ selected: profileGender() === "" }}
-                  onPress={() => profileGender.set("")}
-                  class={
-                    profileGender() === ""
-                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-                  }
-                >
-                  <Text
-                    class={
-                      profileGender() === ""
-                        ? "text-sm font-semibold text-primary-foreground"
-                        : "text-sm text-(--ink-2)"
-                    }
-                  >
-                    {ME_COPY.genderNone}
-                  </Text>
-                </View>
-                <View
-                  testID="profile-gender-male"
-                  role="button"
-                  accessibilityState={{ selected: profileGender() === "male" }}
-                  onPress={() => profileGender.set("male")}
-                  class={
-                    profileGender() === "male"
-                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-                  }
-                >
-                  <Text
-                    class={
-                      profileGender() === "male"
-                        ? "text-sm font-semibold text-primary-foreground"
-                        : "text-sm text-(--ink-2)"
-                    }
-                  >
-                    {ME_COPY.genderMale}
-                  </Text>
-                </View>
-                <View
-                  testID="profile-gender-female"
-                  role="button"
-                  accessibilityState={{ selected: profileGender() === "female" }}
-                  onPress={() => profileGender.set("female")}
-                  class={
-                    profileGender() === "female"
-                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-                  }
-                >
-                  <Text
-                    class={
-                      profileGender() === "female"
-                        ? "text-sm font-semibold text-primary-foreground"
-                        : "text-sm text-(--ink-2)"
-                    }
-                  >
-                    {ME_COPY.genderFemale}
-                  </Text>
-                </View>
-                <View
-                  testID="profile-gender-other"
-                  role="button"
-                  accessibilityState={{ selected: profileGender() === "other" }}
-                  onPress={() => profileGender.set("other")}
-                  class={
-                    profileGender() === "other"
-                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-                  }
-                >
-                  <Text
-                    class={
-                      profileGender() === "other"
-                        ? "text-sm font-semibold text-primary-foreground"
-                        : "text-sm text-(--ink-2)"
-                    }
-                  >
-                    {ME_COPY.genderOther}
-                  </Text>
-                </View>
-              </View>
-            </View>
-            <If when={profileError() !== null}>
-              <Text testID="profile-error" class="text-sm text-destructive">
-                {profileError() ?? ""}
-              </Text>
-            </If>
-            <If when={profileNotice() !== null}>
-              <View class="rounded-(--radius-field) bg-(--green-soft) p-3">
-                <Text testID="profile-notice" class="text-sm font-semibold text-(--green)">
-                  {profileNotice() ?? ""}
-                </Text>
-              </View>
-            </If>
+  function profileEditPage() {
+    return (
+      <View testID="profile-edit-page" class="flex-1 bg-background">
+        <View
+          testID="profile-edit-topbar"
+          class="h-14 flex-row items-center border-b border-border bg-(--bg-soft) px-3"
+        >
+          <View class="flex flex-1 flex-row items-center">
             <View
-              testID="profile-save"
+              testID="profile-edit-cancel"
               role="button"
               accessibilityState={{ disabled: profileSaving() }}
-              onPress={() => {
-                void saveProfile();
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+              onPress={requestCloseProfileEdit}
+              class="min-h-11 items-center justify-center px-2.5 active:opacity-70"
             >
-              <Text class="text-base font-bold text-primary-foreground">
+              <Text class="text-base font-medium text-(--ink-2)">{ME_COPY.cancel}</Text>
+            </View>
+          </View>
+          <Text
+            testID="profile-edit-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-base font-bold text-foreground"
+          >
+            {ME_COPY.editPageTitle}
+          </Text>
+          <View class="flex-1 flex-row items-center justify-end">
+            <View
+              testID="profile-edit-save"
+              role="button"
+              accessibilityState={{ disabled: profileSaveDisabled() }}
+              onPress={() => {
+                if (!profileSaveDisabled()) void saveProfile();
+              }}
+              class={
+                profileSaveDisabled()
+                  ? "min-h-9 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-4 py-2"
+                  : "min-h-9 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
+              }
+            >
+              <Text
+                class={
+                  profileSaveDisabled()
+                    ? "text-sm font-bold text-(--muted-foreground)"
+                    : "text-sm font-bold text-primary-foreground"
+                }
+              >
                 {profileSaving() ? ME_COPY.saving : ME_COPY.save}
               </Text>
             </View>
           </View>
-        </If>
-
-        <View class="gap-2">
-          <View
-            testID="sign-out"
-            role="button"
-            onPress={() => confirmDialog.set({ kind: "signout" })}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
-          >
-            <Text class="text-base font-semibold text-destructive">{ME_COPY.signOut}</Text>
-          </View>
-          <Text class="text-xs text-muted-foreground">{ME_COPY.signOutNote}</Text>
         </View>
+        <Scroll testID="profile-edit-scroll" class="flex-1" contentClass="p-5">
+          <View class="w-full gap-3">
+            <View
+              testID="profile-form"
+              class="rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+            >
+              {profileFormFields()}
+            </View>
+            <Text class="px-1 text-xs leading-normal text-muted-foreground">
+              {ME_COPY.formNote}
+            </Text>
+          </View>
+        </Scroll>
       </View>
+    );
+  }
+
+  function profileEditDialog() {
+    return (
+      <Dialog
+        testID="profile-edit-dialog"
+        open={true}
+        role="dialog"
+        accessibilityLabel={ME_COPY.editEntry}
+        onOpenChange={(event) => {
+          if (!event.open) requestCloseProfileEdit();
+        }}
+        class="mx-auto my-auto w-full max-w-[440px] gap-[18px] rounded-(--radius-panel) bg-card p-6 shadow-panel"
+        backdropClass="bg-(--overlay)"
+      >
+        <View class="flex-row items-center justify-between gap-3">
+          <Text
+            testID="profile-edit-title"
+            role="header"
+            accessibilityLevel={1}
+            class="text-lg font-extrabold tracking-tight text-foreground"
+          >
+            {ME_COPY.editPageTitle}
+          </Text>
+          <View
+            testID="profile-edit-close"
+            role="button"
+            accessibilityLabel={ME_COPY.close}
+            onPress={requestCloseProfileEdit}
+            class="h-11 w-11 items-center justify-center rounded-full active:bg-(--amber-soft)"
+          >
+            <CloseIcon />
+          </View>
+        </View>
+        <View testID="profile-form" class="gap-[18px]">
+          {profileFormFields()}
+        </View>
+        <View class="flex-row justify-end gap-2.5">
+          <View
+            testID="profile-edit-cancel"
+            role="button"
+            accessibilityState={{ disabled: profileSaving() }}
+            onPress={requestCloseProfileEdit}
+            class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2.5 active:bg-(--amber-soft)"
+          >
+            <Text class="text-[15px] font-semibold text-(--ink-2)">{ME_COPY.cancel}</Text>
+          </View>
+          <View
+            testID="profile-edit-save"
+            role="button"
+            accessibilityState={{ disabled: profileSaveDisabled() }}
+            onPress={() => {
+              if (!profileSaveDisabled()) void saveProfile();
+            }}
+            class={
+              profileSaveDisabled()
+                ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-6 py-2.5"
+                : "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-6 py-2.5 shadow-amber active:bg-(--amber-deep)"
+            }
+          >
+            <Text
+              class={
+                profileSaveDisabled()
+                  ? "text-[15px] font-bold text-(--muted-foreground)"
+                  : "text-[15px] font-bold text-primary-foreground"
+              }
+            >
+              {profileSaving() ? ME_COPY.saving : ME_COPY.save}
+            </Text>
+          </View>
+        </View>
+      </Dialog>
     );
   }
 
@@ -7893,10 +8343,24 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         </Scroll>
       );
     }
-    if (cur.name === "trips" || cur.name === "me") {
+    if (cur.name === "trips") {
       return (
-        <Scroll testID={`${cur.name}-scroll`} class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{protectedContent(cur.name)}</View>
+        <Scroll testID="trips-scroll" class="flex-1" contentClass="p-5">
+          <View class="w-full max-w-[560px] self-center gap-4">{protectedContent("trips")}</View>
+        </Scroll>
+      );
+    }
+    if (cur.name === "me") {
+      if (session() === null) {
+        return (
+          <Scroll testID="me-scroll" class="flex-1" contentClass="p-5">
+            <View class="w-full max-w-[560px] self-center gap-4">{protectedContent("me")}</View>
+          </Scroll>
+        );
+      }
+      return (
+        <Scroll testID="me-scroll" class="flex-1" contentClass="p-5">
+          {meContent()}
         </Scroll>
       );
     }
@@ -8450,6 +8914,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function renderDialogs() {
     return (
       <View>
+        <If when={profileEditing() && !narrow()}>{profileEditDialog()}</If>
         <If when={cityDialogOpen()}>
           <Dialog
             testID="city-dialog"
@@ -8645,7 +9110,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                   confirmDialog()?.kind === "leave" ||
                   confirmDialog()?.kind === "cancel" ||
                   confirmDialog()?.kind === "remove" ||
-                  confirmDialog()?.kind === "signout"
+                  confirmDialog()?.kind === "signout" ||
+                  confirmDialog()?.kind === "discard_profile"
                     ? "min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
                     : "min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
                 }
@@ -8655,7 +9121,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                     confirmDialog()?.kind === "leave" ||
                     confirmDialog()?.kind === "cancel" ||
                     confirmDialog()?.kind === "remove" ||
-                    confirmDialog()?.kind === "signout"
+                    confirmDialog()?.kind === "signout" ||
+                    confirmDialog()?.kind === "discard_profile"
                       ? "text-base font-semibold text-destructive"
                       : "text-base font-bold text-primary-foreground"
                   }
@@ -8755,37 +9222,42 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     return (
       <View testID="app-shell" class="flex-1">
         <If when={narrow()}>
-          <View testID="shell-narrow" class="flex-1">
-            <View
-              testID="topbar-narrow"
-              class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
-            >
-              <View class="flex-row items-center gap-2">
-                <BrandMark size={24} />
-                <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
-              </View>
-              <If when={showNarrowCitySwitch()}>
-                <View
-                  testID="city-switch"
-                  role="button"
-                  onPress={openCityDialog}
-                  class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
-                >
-                  <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
-                    {`${cityName()} ⌄`}
+          <If when={profileEditing()}>{profileEditPage()}</If>
+          <If when={!profileEditing()}>
+            <View testID="shell-narrow" class="flex-1">
+              <View
+                testID="topbar-narrow"
+                class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
+              >
+                <View class="flex-row items-center gap-2">
+                  <BrandMark size={24} />
+                  <Text class="text-base font-extrabold tracking-tight text-foreground">
+                    GoMate
                   </Text>
                 </View>
-              </If>
+                <If when={showNarrowCitySwitch()}>
+                  <View
+                    testID="city-switch"
+                    role="button"
+                    onPress={openCityDialog}
+                    class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+                  >
+                    <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
+                      {`${cityName()} ⌄`}
+                    </Text>
+                  </View>
+                </If>
+              </View>
+              <View class="flex-1">{pageContent()}</View>
+              <View
+                testID="bottom-nav"
+                role="tablist"
+                class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
+              >
+                {renderTabItems(false)}
+              </View>
             </View>
-            <View class="flex-1">{pageContent()}</View>
-            <View
-              testID="bottom-nav"
-              role="tablist"
-              class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
-            >
-              {renderTabItems(false)}
-            </View>
-          </View>
+          </If>
         </If>
         <If when={!narrow()}>
           <View testID="shell-wide" class="flex-1">
@@ -8871,6 +9343,27 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
               <View testID="shell-main" class="flex-1">
                 {pageContent()}
               </View>
+            </View>
+          </View>
+        </If>
+        <If when={profileNotice() !== null}>
+          <View
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: narrow() ? 84 : 24,
+              alignItems: "center",
+            }}
+          >
+            <View
+              testID="profile-toast"
+              class="flex-row items-center gap-1.5 rounded-(--radius-chip) bg-foreground px-4 py-2.5 shadow-card"
+            >
+              <Text class="text-base font-bold text-primary">✓</Text>
+              <Text testID="profile-notice" class="text-sm font-semibold text-card">
+                {profileNotice() ?? ""}
+              </Text>
             </View>
           </View>
         </If>

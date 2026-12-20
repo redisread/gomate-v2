@@ -1217,7 +1217,9 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
   await guestApp.press("id:nav-me");
   await guestApp.waitFor("id:me-nickname");
   expect(guestApp.texts()).toContain("林默");
-  expect(guestApp.texts()).toContain("已登录 · 深圳");
+  expect(guestApp.shows("id:me-account-card")).toBe(true);
+  expect(guestApp.texts()).toContain("编辑资料");
+  expect(guestApp.texts()).toContain("当前城市");
 
   // Protected pages still gate guests behind sign-in.
   const tripsApp = await launch("/trips", shell({}));
