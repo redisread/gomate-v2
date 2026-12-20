@@ -11,6 +11,7 @@
         "oauth-test-entry.tsx",
         "avatar-test-entry.tsx",
         "place-cover-test-entry.tsx",
+        "gestures-test-entry.tsx",
         "*.test.{ts,tsx}",
         "worker/*.ts",
         "scripts/*.mjs"
@@ -21,7 +22,13 @@
       "ignoreDependencies": ["gomate-native"]
     },
     "apps/mobile": {
-      "entry": ["App.tsx", "*.test.tsx", "scripts/*.mjs"],
+      "entry": [
+        "App.tsx",
+        "*.test.tsx",
+        "test/**/*.test.tsx",
+        "test/fixtures/*.tsx",
+        "scripts/*.mjs"
+      ],
       "ignoreDependencies": ["gomate-native"]
     }
   },

@@ -10,10 +10,13 @@
 
 import {
   Clipboard,
+  createAnimatedValue,
+  Easing,
   effect,
   host,
   lifecycle,
   openUrl,
+  PanResponder,
   platform,
   Scroll,
   signal,
@@ -23,6 +26,7 @@ import {
   View,
   windowSize,
 } from "nsh";
+import type { GestureResponderEvent, PanActivation, TouchProps } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { ApiError } from "@gomate/api-client";
 import {
@@ -128,6 +132,13 @@ import {
   type ConsentFailure,
 } from "./oauth";
 import { GuestHome } from "./GuestHome";
+import {
+  decideNarrowSwipe,
+  GESTURE_TAB_ORDER,
+  passesSwipeCommit,
+  swipeDragOffset,
+  type GestureTabKey,
+} from "./narrow-gestures";
 import { setAppRuntime, type AppRuntime } from "./runtime";
 import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
 
@@ -421,6 +432,8 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   // changes clear it; tab roots reset it.
   const backStack = signal<BackEntry[]>([]);
   const narrow = (): boolean => windowSize().width < WIDE_BREAKPOINT;
+  // Narrow mobile gestures (#50): the follow offset of the swipe surface.
+  const dragX = createAnimatedValue(0);
 
   // Session and shell data.
   const session = signal<WebSession["user"] | null>(null);
@@ -3740,6 +3753,311 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     }
     navigate(target);
   }
+
+  // ---- Narrow mobile gestures (#50) --------------------------------------
+  // Bottom tab swipes and left-edge back swipes: native phone hosts, narrow
+  // layout, no dialog open. The Web page and desktop hosts keep their own
+  // back gestures and split panes.
+  type SwipeLatch = "idle" | "rejected" | "claimed";
+  const swipe: {
+    startX: number;
+    startY: number;
+    started: boolean;
+    lastX: number;
+    lastY: number;
+    lastTime: number;
+    vx: number;
+    latch: SwipeLatch;
+    kind: "tab" | "back" | null;
+    tab: TabKey | null;
+    startPath: string;
+    token: number;
+  } = {
+    startX: 0,
+    startY: 0,
+    started: false,
+    lastX: 0,
+    lastY: 0,
+    lastTime: 0,
+    vx: 0,
+    latch: "idle",
+    kind: null,
+    tab: null,
+    startPath: "",
+    token: 0,
+  };
+
+  function narrowGesturesAllowed(): boolean {
+    return runtime !== null && narrow() && (platform.os === "ios" || platform.os === "android");
+  }
+
+  function narrowGestureOverlayOpen(): boolean {
+    return (
+      cityDialogOpen() ||
+      locationDialogOpen() ||
+      confirmDialog() !== null ||
+      shareOpen() ||
+      announcementEditorOpen() ||
+      withdrawDialogOpen() ||
+      profileEditing()
+    );
+  }
+
+  function narrowGestureTabIndex(cur: Route): number {
+    if (!isTopLevelRoute(cur)) return -1;
+    return GESTURE_TAB_ORDER.indexOf(cur.name as GestureTabKey);
+  }
+
+  /**
+   * Native main-thread pan activation for the swipe surface: it claims
+   * horizontal drags before a pressable card or the vertical scroll view
+   * takes them (and cancels the press), and fails vertical drags so lists
+   * keep scrolling. On pages with a top back link it only activates from the
+   * left edge rightwards; the platform's edge zone is 20 points.
+   */
+  function narrowPanActivation(): PanActivation | undefined {
+    // Headless test engines report platform version "0.0" and have no native
+    // pan activation; they take the JS responder path below. Real iOS/Android
+    // hosts have an OS version and activate on the main thread.
+    if (platform.version === "0.0") return undefined;
+    if (!narrowGesturesAllowed() || narrowGestureOverlayOpen()) return undefined;
+    const cur = route();
+    if (narrowGestureTabIndex(cur) >= 0) {
+      return { activeOffsetX: 12, failOffsetY: 10 };
+    }
+    if (narrowGestureBackAction(cur) !== null) {
+      return { activeOffsetX: 12, failOffsetY: 10, direction: "right", edge: "left" };
+    }
+    return undefined;
+  }
+
+  /** The route change the page's own top back link performs, or null when the page has none. */
+  function narrowGestureBackAction(cur: Route): (() => void) | null {
+    if (cur.name === "activity") return () => goBack(discoverRouteForBack());
+    if (cur.name === "place") return () => goBack(placesRouteForBack());
+    if (cur.name === "conversation" || cur.name === "notices") {
+      return () => goBack({ name: "messages" });
+    }
+    if (cur.name === "notice") return () => goBack({ name: "notices" });
+    if (cur.name === "ask_host") {
+      const activityId = cur.activityId;
+      return () => goBack({ name: "activity", id: activityId });
+    }
+    if (cur.name === "login") {
+      const next = cur.next;
+      return () => navigate(loginBackTarget(next));
+    }
+    return null;
+  }
+
+  function swipeWidth(): number {
+    const width = windowSize().width;
+    return width > 0 ? width : 390;
+  }
+
+  /** Blends the pointer's velocity from consecutive move samples (points/s). */
+  function swipeSample(event: GestureResponderEvent, release = false): void {
+    const dt = event.timestamp - swipe.lastTime;
+    if (dt <= 0) return;
+    const instant = ((event.pageX - swipe.lastX) / dt) * 1000;
+    // On release a finger that rested keeps its last speed only briefly; the
+    // lift of a flick comes a frame after its last move and keeps its speed.
+    if (release) {
+      if (dt > 60) swipe.vx = swipe.vx * 0.2 + instant * 0.8;
+      return;
+    }
+    swipe.vx = swipe.vx * 0.35 + instant * 0.65;
+    swipe.lastX = event.pageX;
+    swipe.lastY = event.pageY;
+    swipe.lastTime = event.timestamp;
+  }
+
+  function reboundSwipeDrag(): void {
+    swipe.kind = null;
+    swipe.tab = null;
+    void dragX.timing(0, { duration: 180, easing: Easing.out(Easing.cubic) });
+  }
+
+  async function finishSwipe(args: {
+    kind: "tab" | "back";
+    tab: TabKey | null;
+    dx: number;
+    vx: number;
+    width: number;
+    startPath: string;
+    token: number;
+  }): Promise<void> {
+    const unchanged = (): boolean =>
+      swipe.token === args.token && routeToPath(route()) === args.startPath;
+    const commit =
+      passesSwipeCommit({ dx: args.dx, vx: args.vx, width: args.width }) &&
+      (args.kind === "tab" ? args.dx !== 0 : args.dx > 0);
+    if (!commit || !unchanged()) {
+      await dragX.timing(0, { duration: 180, easing: Easing.out(Easing.cubic) });
+      return;
+    }
+    const leftward = args.dx < 0;
+    const out = leftward ? -args.width : args.width;
+    const slid = await dragX.timing(out, { duration: 160, easing: Easing.in(Easing.cubic) });
+    if (!slid.finished || !unchanged()) {
+      if (swipe.token === args.token) {
+        await dragX.timing(0, { duration: 120, easing: Easing.out(Easing.cubic) });
+      }
+      return;
+    }
+    const cur = route();
+    if (args.kind === "tab" && args.tab !== null) pressTab(args.tab);
+    else if (args.kind === "back") narrowGestureBackAction(cur)?.();
+    if (swipe.token !== args.token) return;
+    dragX.set(leftward ? args.width * 0.18 : -args.width * 0.18);
+    await dragX.timing(0, { duration: 180, easing: Easing.out(Easing.cubic) });
+  }
+
+  function swipeTouchStart(event: GestureResponderEvent): void {
+    if (event.touches.length > 1) {
+      const wasClaimed = swipe.latch === "claimed";
+      swipe.latch = "rejected";
+      swipe.kind = null;
+      swipe.tab = null;
+      swipe.started = false;
+      if (wasClaimed) {
+        swipe.token++;
+        void dragX.stop();
+        void dragX.timing(0, { duration: 180, easing: Easing.out(Easing.cubic) });
+      }
+      return;
+    }
+    swipe.startX = event.pageX;
+    swipe.startY = event.pageY;
+    swipe.started = true;
+    swipe.lastX = event.pageX;
+    swipe.lastY = event.pageY;
+    swipe.lastTime = event.timestamp;
+    swipe.vx = 0;
+    swipe.latch = "idle";
+    swipe.kind = null;
+    swipe.tab = null;
+  }
+
+  const narrowSwipeResponder = PanResponder.create({
+    onStartShouldSetPanResponderCapture: () => false,
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponderCapture: () => false,
+    onMoveShouldSetPanResponder: (event, gesture) => {
+      if (swipe.latch !== "idle") return false;
+      if (!narrowGesturesAllowed() || narrowGestureOverlayOpen() || event.touches.length !== 1) {
+        swipe.latch = "rejected";
+        return false;
+      }
+      const startX = swipe.started ? swipe.startX : event.pageX - gesture.dx;
+      const startY = swipe.started ? swipe.startY : event.pageY - gesture.dy;
+      const cur = route();
+      const decision = decideNarrowSwipe({
+        startX,
+        dx: event.pageX - startX,
+        dy: event.pageY - startY,
+        tabIndex: narrowGestureTabIndex(cur),
+        canEdgeBack: narrowGestureBackAction(cur) !== null,
+      });
+      if (decision.status === "undecided") return false;
+      if (decision.status === "rejected") {
+        swipe.latch = "rejected";
+        return false;
+      }
+      swipe.latch = "claimed";
+      swipe.kind = decision.status;
+      swipe.tab = decision.status === "tab" ? (decision.tab as TabKey) : null;
+      swipe.startPath = routeToPath(cur);
+      swipe.startX = startX;
+      swipe.startY = startY;
+      swipe.started = true;
+      swipe.lastX = event.pageX;
+      swipe.lastY = event.pageY;
+      swipe.lastTime = event.timestamp;
+      swipe.vx = 0;
+      swipe.token++;
+      return true;
+    },
+    onPanResponderGrant: (event) => {
+      // With `panActivation` the platform grants the responder directly (the
+      // should-set question is skipped); decide from the touch's origin here.
+      if (swipe.latch === "idle") {
+        const cur = route();
+        const startX = swipe.started ? swipe.startX : event.pageX;
+        const startY = swipe.started ? swipe.startY : event.pageY;
+        const decision = decideNarrowSwipe({
+          startX,
+          dx: event.pageX - startX,
+          dy: event.pageY - startY,
+          tabIndex: narrowGestureTabIndex(cur),
+          canEdgeBack: narrowGestureBackAction(cur) !== null,
+        });
+        if (decision.status === "tab" || decision.status === "back") {
+          swipe.latch = "claimed";
+          swipe.kind = decision.status;
+          swipe.tab = decision.status === "tab" ? (decision.tab as TabKey) : null;
+          swipe.startPath = routeToPath(cur);
+          swipe.startX = startX;
+          swipe.startY = startY;
+          swipe.started = true;
+          swipe.lastX = event.pageX;
+          swipe.lastY = event.pageY;
+          swipe.lastTime = event.timestamp;
+          swipe.vx = 0;
+          swipe.token++;
+        } else {
+          swipe.latch = "rejected";
+        }
+      }
+      if (swipe.latch !== "claimed") return;
+      void dragX.stop();
+      dragX.set(swipeDragOffset(event.pageX - swipe.startX, swipeWidth()));
+    },
+    onPanResponderMove: (event) => {
+      if (swipe.latch !== "claimed") return;
+      swipeSample(event);
+      dragX.set(swipeDragOffset(event.pageX - swipe.startX, swipeWidth()));
+    },
+    onPanResponderRelease: (event) => {
+      if (swipe.latch !== "claimed") return;
+      swipeSample(event, true);
+      const dx = event.pageX - swipe.startX;
+      const vx = swipe.vx;
+      const kind = swipe.kind;
+      const tab = swipe.tab;
+      swipe.latch = "rejected";
+      swipe.kind = null;
+      swipe.tab = null;
+      if (kind === null) {
+        reboundSwipeDrag();
+        return;
+      }
+      void finishSwipe({
+        kind,
+        tab,
+        dx,
+        vx,
+        width: swipeWidth(),
+        startPath: swipe.startPath,
+        token: swipe.token,
+      });
+    },
+    onPanResponderReject: () => {
+      swipe.latch = "rejected";
+      swipe.kind = null;
+      swipe.tab = null;
+    },
+    onPanResponderTerminate: () => {
+      if (swipe.latch !== "claimed") return;
+      reboundSwipeDrag();
+    },
+    onPanResponderTerminationRequest: () => swipe.latch !== "claimed",
+  });
+
+  const narrowSwipeHandlers: TouchProps = {
+    ...narrowSwipeResponder.panHandlers,
+    onTouchStartCapture: swipeTouchStart,
+  };
 
   function publicPathForLogin(): string {
     const cur = route();
@@ -8984,31 +9302,44 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         <If when={narrow()}>
           <If when={profileEditing()}>{profileEditPage()}</If>
           <If when={!profileEditing()}>
-            <View testID="shell-narrow" class="flex-1">
+            <View testID="shell-narrow" class="flex-1 overflow-hidden">
               <View
-                testID="topbar-narrow"
-                class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
+                testID="narrow-swipe-surface"
+                class="flex-1 overflow-hidden"
+                panActivation={narrowPanActivation()}
+                {...narrowSwipeHandlers}
               >
-                <View class="flex-row items-center gap-2">
-                  <BrandMark size={24} />
-                  <Text class="text-base font-extrabold tracking-tight text-foreground">
-                    GoMate
-                  </Text>
-                </View>
-                <If when={showNarrowCitySwitch()}>
+                <View
+                  testID="narrow-swipe-content"
+                  class="flex-1 bg-background"
+                  style={{ translate: dragX }}
+                >
                   <View
-                    testID="city-switch"
-                    role="button"
-                    onPress={openCityDialog}
-                    class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+                    testID="topbar-narrow"
+                    class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
                   >
-                    <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
-                      {`${cityName()} ⌄`}
-                    </Text>
+                    <View class="flex-row items-center gap-2">
+                      <BrandMark size={24} />
+                      <Text class="text-base font-extrabold tracking-tight text-foreground">
+                        GoMate
+                      </Text>
+                    </View>
+                    <If when={showNarrowCitySwitch()}>
+                      <View
+                        testID="city-switch"
+                        role="button"
+                        onPress={openCityDialog}
+                        class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+                      >
+                        <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
+                          {`${cityName()} ⌄`}
+                        </Text>
+                      </View>
+                    </If>
                   </View>
-                </If>
+                  <View class="flex-1">{pageContent()}</View>
+                </View>
               </View>
-              <View class="flex-1">{pageContent()}</View>
               <View
                 testID="bottom-nav"
                 role="tablist"
@@ -9405,7 +9736,18 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         </View>
       </If>
 
-      <If when={route().name === "login"}>{renderLogin()}</If>
+      <If when={route().name === "login"}>
+        <View
+          testID="login-swipe-surface"
+          class="flex-1 overflow-hidden"
+          panActivation={narrowPanActivation()}
+          {...narrowSwipeHandlers}
+        >
+          <View testID="login-swipe-content" class="flex-1" style={{ translate: dragX }}>
+            {renderLogin()}
+          </View>
+        </View>
+      </If>
 
       <If when={route().name === "verify_email"}>{renderVerifyEmail()}</If>
 

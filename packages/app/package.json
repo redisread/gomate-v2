@@ -13,6 +13,7 @@
     "./activity-form": "./src/activity-form.ts",
     "./types": "./src/types.ts",
     "./oauth": "./src/oauth.ts",
+    "./narrow-gestures": "./src/narrow-gestures.ts",
     "./native": "./src/native.tsx"
   },
   "dependencies": {
