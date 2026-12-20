@@ -4,11 +4,14 @@
 # and `/*` carries security headers only, so nothing served through the strict
 # SPA fallback in worker/index.ts can ever be cached as immutable.
 # The CSP is the minimum NSH prints for its web runtime (script-src needs
-# 'wasm-unsafe-eval'; img-src allows blob/data); checked in headless Chrome.
+# 'wasm-unsafe-eval'; img-src allows blob/data) plus the API origin for default
+# avatars (/v1/avatars/*.svg) and future avatar_url images; checked in headless
+# Chrome. Preview API origin is listed; add the production API origin when its
+# domain is fixed.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://gomate-v2-api-preview.wujiahong2013.workers.dev; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 /
   Cache-Control: no-cache

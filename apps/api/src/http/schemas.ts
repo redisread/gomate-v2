@@ -199,6 +199,23 @@ export const MyActivitiesQuerySchema = z.object({
 
 export const IdParamsSchema = z.object({ id: z.string().min(1) });
 
+const UUID_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+
+export const AvatarSeedParamsSchema = z.object({
+  seed: z.string().regex(new RegExp(`^${UUID_PATTERN}$`), "Invalid avatar seed"),
+});
+
+// The runtime route matches the whole `/v1/avatars/{seed}.svg` segment (Hono
+// cannot suffix a path parameter), so it validates `{uuid}.svg` and strips the
+// extension. The OpenAPI document declares the public shape via
+// AvatarSeedParamsSchema on `/v1/avatars/{seed}.svg` (see app.ts).
+export const AvatarSeedFileParamsSchema = z.object({
+  seed: z
+    .string()
+    .regex(new RegExp(`^${UUID_PATTERN}\\.svg$`), "Invalid avatar seed")
+    .transform((value) => value.slice(0, -4)),
+});
+
 export const MemberParamsSchema = z.object({
   id: z.string().min(1),
   user_id: z.string().min(1),

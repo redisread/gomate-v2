@@ -17,3 +17,4 @@ minimumReleaseAgeExclude:
   - '@better-auth/prisma-adapter@1.7.31'
   - '@better-auth/telemetry@1.7.31'
   - better-auth@1.7.31
+  - '@winkfold/avatars@2.5.0'

@@ -2916,6 +2916,43 @@
         }
       }
     },
+    "/v1/avatars/{seed}.svg": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "seed",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Default winkfold Doodles avatar SVG"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        }
+      }
+    },
     "/v1/cities": {
       "get": {
         "responses": {
