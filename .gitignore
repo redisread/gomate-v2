@@ -26,3 +26,6 @@ test-results/
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Turborepo local cache
+.turbo/
