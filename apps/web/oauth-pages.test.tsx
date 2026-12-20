@@ -47,7 +47,9 @@ function network(overrides: Record<string, unknown> = {}) {
 
 test("consent shows app name, scopes, callback and account, then allows back to the app", async () => {
   let consentBody: unknown = null;
-  const app = await launch(`/consent?oauth_query=${encodeURIComponent(SIGNED)}`, network({
+  const app = await launch(
+    `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
+    network({
       "POST */v1/auth/oauth2/consent": (request: { body?: string }) => {
         consentBody = JSON.parse(request.body ?? "{}");
         return {
@@ -55,7 +57,8 @@ test("consent shows app name, scopes, callback and account, then allows back to 
           body: { redirect: true, url: `gomate-auth://auth/callback?code=code-1&state=${STATE}` },
         };
       },
-    }));
+    }),
+  );
 
   await app.waitFor("id:consent-title");
   expect(app.texts()).toContain("允许「GoMate 客户端」使用你的 GoMate 账号？");
@@ -91,13 +94,16 @@ test("consent shows app name, scopes, callback and account, then allows back to 
 });
 
 test("consent shows the loading copy while the consent info is loading", async () => {
-  const app = await launch(`/consent?oauth_query=${encodeURIComponent(SIGNED)}`, network({
-    "GET */v1/auth/get-session": {
-      status: 200,
-      delay: 1000,
-      body: { user: { id: "u-1", email: "linmo@example.com" } },
-    },
-  }));
+  const app = await launch(
+    `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
+    network({
+      "GET */v1/auth/get-session": {
+        status: 200,
+        delay: 1000,
+        body: { user: { id: "u-1", email: "linmo@example.com" } },
+      },
+    }),
+  );
   expect(app.texts()).toContain("正在确认应用信息…");
   expect(app.shows("id:consent-loading")).toBe(true);
   expect(app.shows("id:consent-allow")).toBe(false);
@@ -108,7 +114,9 @@ test("consent shows the loading copy while the consent info is loading", async (
 
 test("consent cancel returns access_denied to the app without confirmation", async () => {
   let consentBody: unknown = null;
-  const app = await launch(`/consent?${SIGNED}`, network({
+  const app = await launch(
+    `/consent?${SIGNED}`,
+    network({
       "POST */v1/auth/oauth2/consent": (request: { body?: string }) => {
         consentBody = JSON.parse(request.body ?? "{}");
         return {
@@ -119,7 +127,8 @@ test("consent cancel returns access_denied to the app without confirmation", asy
           },
         };
       },
-    }));
+    }),
+  );
 
   await app.waitFor("id:consent-cancel");
   await app.press("id:consent-cancel");
@@ -143,15 +152,18 @@ test("consent cancel returns access_denied to the app without confirmation", asy
 
 test("a blocked popup keeps the ready page with the submit-failed copy so it can be retried", async () => {
   let calls = 0;
-  const app = await launch(`/consent?oauth_query=${encodeURIComponent(SIGNED)}`, network({
-    "POST */v1/auth/oauth2/consent": () => {
-      calls += 1;
-      return {
-        status: 200,
-        body: { redirect: true, url: `gomate-auth://auth/callback?code=code-1&state=${STATE}` },
-      };
-    },
-  }));
+  const app = await launch(
+    `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
+    network({
+      "POST */v1/auth/oauth2/consent": () => {
+        calls += 1;
+        return {
+          status: 200,
+          body: { redirect: true, url: `gomate-auth://auth/callback?code=code-1&state=${STATE}` },
+        };
+      },
+    }),
+  );
   await app.waitFor("id:consent-allow");
   await app.failOpenUrls("gomate-auth://*");
   await app.press("id:consent-allow");
@@ -172,7 +184,12 @@ test("an unknown or disabled client (404) is blocked as abnormal with no consent
     network({
       "GET */v1/auth/oauth2/public-client*": {
         status: 404,
-        body: { type: "urn:gomate:problem:not_found", title: "Not found", status: 404, code: "not_found" },
+        body: {
+          type: "urn:gomate:problem:not_found",
+          title: "Not found",
+          status: 404,
+          code: "not_found",
+        },
       },
       "POST */v1/auth/oauth2/consent": () => {
         posted = true;
@@ -188,7 +205,9 @@ test("an unknown or disabled client (404) is blocked as abnormal with no consent
   expect(app.shows("id:consent-title")).toBe(false);
   expect(app.texts()).not.toContain("GoMate 应用");
   expect(posted).toBe(false);
-  expect(app.requests().some((r: { url: string }) => r.url.includes("/oauth2/consent"))).toBe(false);
+  expect(app.requests().some((r: { url: string }) => r.url.includes("/oauth2/consent"))).toBe(
+    false,
+  );
 });
 
 test("a bare 404 response (http_404) also blocks instead of falling back to the default app name", async () => {
@@ -222,12 +241,15 @@ test("an expired or missing query shows the expired state without actions", asyn
 test("a foreign callback URL is blocked and never submitted", async () => {
   const foreign = signedWith({ redirect_uri: "https://evil.example/cb" });
   let posted = false;
-  const app = await launch(`/consent?oauth_query=${encodeURIComponent(foreign)}`, network({
+  const app = await launch(
+    `/consent?oauth_query=${encodeURIComponent(foreign)}`,
+    network({
       "POST */v1/auth/oauth2/consent": () => {
         posted = true;
         return { status: 200, body: { redirect: true, url: "gomate-auth://auth/callback?code=x" } };
       },
-    }));
+    }),
+  );
   await app.waitFor("id:consent-abnormal-title");
   expect(app.texts()).toContain("无法继续");
   expect(app.texts()).toContain(
@@ -235,14 +257,18 @@ test("a foreign callback URL is blocked and never submitted", async () => {
   );
   expect(app.shows("id:consent-allow")).toBe(false);
   expect(app.shows("id:consent-cancel")).toBe(false);
-  expect(app.requests().some((r: { url: string }) => r.url.includes("/oauth2/consent"))).toBe(false);
+  expect(app.requests().some((r: { url: string }) => r.url.includes("/oauth2/consent"))).toBe(
+    false,
+  );
   expect(posted).toBe(false);
 });
 
 test("an unauthenticated consent redirects to login and returns to consent after sign-in", async () => {
   let sessionSignedIn = false;
   let consentBody: unknown = null;
-  const app = await launch(`/login?next=%2Factivities%2Fact-1&oauth_query=${encodeURIComponent(SIGNED)}`, network({
+  const app = await launch(
+    `/login?next=%2Factivities%2Fact-1&oauth_query=${encodeURIComponent(SIGNED)}`,
+    network({
       "GET */v1/auth/get-session": () =>
         sessionSignedIn
           ? { status: 200, body: { user: { id: "u-1", email: "linmo@example.com" } } }
@@ -262,7 +288,8 @@ test("an unauthenticated consent redirects to login and returns to consent after
           body: { redirect: true, url: `gomate-auth://auth/callback?code=c-2&state=${STATE}` },
         };
       },
-    }));
+    }),
+  );
 
   await app.waitFor("id:login-title");
   expect(app.texts()).toContain("登录后，会回到 GoMate 应用。");
@@ -283,7 +310,10 @@ test("an unauthenticated consent redirects to login and returns to consent after
 });
 
 test("consent load for a signed-out session goes straight to login", async () => {
-  const app = await launch(`/consent?${SIGNED}`, network({ "GET */v1/auth/get-session": { status: 200, body: null } }));
+  const app = await launch(
+    `/consent?${SIGNED}`,
+    network({ "GET */v1/auth/get-session": { status: 200, body: null } }),
+  );
   await app.waitFor("id:login-title");
   expect(app.texts()).toContain("登录后，会回到 GoMate 应用。");
   expect(app.texts()).toContain("不是你操作的？关闭此页即可。");
@@ -292,15 +322,23 @@ test("consent load for a signed-out session goes straight to login", async () =>
 
 test("a failed consent submission stays on the page with the error copy and no retry", async () => {
   let calls = 0;
-  const app = await launch(`/consent?${SIGNED}`, network({
+  const app = await launch(
+    `/consent?${SIGNED}`,
+    network({
       "POST */v1/auth/oauth2/consent": () => {
         calls += 1;
         return {
           status: 500,
-          body: { type: "urn:gomate:problem:internal_error", title: "Internal", status: 500, code: "internal_error" },
+          body: {
+            type: "urn:gomate:problem:internal_error",
+            title: "Internal",
+            status: 500,
+            code: "internal_error",
+          },
         };
       },
-    }));
+    }),
+  );
   await app.waitFor("id:consent-allow");
   await app.press("id:consent-allow");
   await app.waitFor("id:consent-error");
@@ -312,12 +350,15 @@ test("a failed consent submission stays on the page with the error copy and no r
 });
 
 test("an invalid signature on submit switches to the expired state", async () => {
-  const app = await launch(`/consent?${SIGNED}`, network({
+  const app = await launch(
+    `/consent?${SIGNED}`,
+    network({
       "POST */v1/auth/oauth2/consent": {
         status: 400,
         body: { error: "invalid_signature", error_description: "invalid signature" },
       },
-    }));
+    }),
+  );
   await app.waitFor("id:consent-allow");
   await app.press("id:consent-allow");
   await app.waitFor("id:consent-expired-title");
@@ -328,7 +369,9 @@ test("an invalid signature on submit switches to the expired state", async () =>
 test("switching account signs out and returns to login with the same OAuth query", async () => {
   let signedOut = false;
   let consentBody: unknown = null;
-  const app = await launch(`/consent?${SIGNED}`, network({
+  const app = await launch(
+    `/consent?${SIGNED}`,
+    network({
       "POST */v1/auth/sign-out": () => {
         signedOut = true;
         return { status: 200, body: { success: true } };
@@ -352,7 +395,8 @@ test("switching account signs out and returns to login with the same OAuth query
           body: { redirect: true, url: `gomate-auth://auth/callback?code=c-3&state=${STATE}` },
         };
       },
-    }));
+    }),
+  );
   await app.waitFor("id:consent-switch-account");
   await app.press("id:consent-switch-account");
   await app.waitFor("id:login-title");
@@ -370,7 +414,9 @@ test("switching account signs out and returns to login with the same OAuth query
 test("native login also has a registration entry that keeps the OAuth context", async () => {
   let signUpBody: unknown = null;
   let signedIn = false;
-  const app = await launch(`/login?oauth_query=${encodeURIComponent(SIGNED)}`, network({
+  const app = await launch(
+    `/login?oauth_query=${encodeURIComponent(SIGNED)}`,
+    network({
       "GET */v1/auth/get-session": () =>
         signedIn
           ? { status: 200, body: { user: { id: "u-2", email: "new@example.com" } } }
@@ -380,7 +426,8 @@ test("native login also has a registration entry that keeps the OAuth context", 
         signedIn = true;
         return { status: 200, body: { user: { id: "u-2", email: "new@example.com" } } };
       },
-    }));
+    }),
+  );
   await app.waitFor("id:login-title");
   await app.press("id:toggle-auth-mode");
   expect(app.texts()).toContain("注册 GoMate");

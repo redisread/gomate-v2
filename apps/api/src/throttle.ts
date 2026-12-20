@@ -50,7 +50,6 @@ export const THROTTLE_POLICIES = {
   },
 } as const satisfies Record<string, ThrottlePolicy>;
 
-
 export interface ThrottleResult {
   allowed: boolean;
   /** Whole seconds until the blocking window resets (0 when allowed). */

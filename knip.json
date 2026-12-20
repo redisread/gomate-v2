@@ -5,7 +5,13 @@
       "entry": ["tests/**/*.test.ts"]
     },
     "apps/web": {
-      "entry": ["App.tsx", "oauth-test-entry.tsx", "*.test.{ts,tsx}", "worker/*.ts", "scripts/*.mjs"]
+      "entry": [
+        "App.tsx",
+        "oauth-test-entry.tsx",
+        "*.test.{ts,tsx}",
+        "worker/*.ts",
+        "scripts/*.mjs"
+      ]
     },
     "apps/desktop": {
       "entry": ["App.tsx", "*.test.tsx"],

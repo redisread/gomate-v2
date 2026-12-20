@@ -1,13 +1,6 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
-import {
-  api,
-  bearer,
-  createBearerUser,
-  seedCatalog,
-  testEnv,
-  type BearerUser,
-} from "./helpers";
+import { api, bearer, createBearerUser, seedCatalog, testEnv, type BearerUser } from "./helpers";
 
 interface Problem {
   code: string;
@@ -37,7 +30,11 @@ interface NoticePage {
   unread_count: number;
 }
 
-async function seedActivity(host: BearerUser, locationId: string, title = "周末老城漫步"): Promise<string> {
+async function seedActivity(
+  host: BearerUser,
+  locationId: string,
+  title = "周末老城漫步",
+): Promise<string> {
   const id = crypto.randomUUID();
   const startsAt = Date.now() + 48 * 3600_000;
   await testEnv.DB.prepare(
@@ -47,7 +44,17 @@ async function seedActivity(host: BearerUser, locationId: string, title = "周�
      SELECT ?, ?, ?, 0, 'citywalk', ?, '', ?, ?, r.timezone, 4, 1, 1, ?, ?
        FROM location l JOIN region r ON r.id = l.region_id WHERE l.id = ?`,
   )
-    .bind(id, host.userId, locationId, title, startsAt, startsAt + 3600_000, Date.now(), Date.now(), locationId)
+    .bind(
+      id,
+      host.userId,
+      locationId,
+      title,
+      startsAt,
+      startsAt + 3600_000,
+      Date.now(),
+      Date.now(),
+      locationId,
+    )
     .run();
   return id;
 }
@@ -121,7 +128,13 @@ describe("formal notices API", () => {
       occurrenceKey: "occ-b",
       occurredAt: occurred + 1000,
       createdAt: 2000,
-      facts: { plan_revision: 2, starts_at: occurred, ends_at: occurred + 3600_000, timezone: "Asia/Shanghai", location_name: "南头古城" },
+      facts: {
+        plan_revision: 2,
+        starts_at: occurred,
+        ends_at: occurred + 3600_000,
+        timezone: "Asia/Shanghai",
+        location_name: "南头古城",
+      },
       recipients: [{ userId: host.userId }],
     });
     await seedNotice({
@@ -192,7 +205,9 @@ describe("formal notices API", () => {
     expect(((await badCursor.json()) as Problem).code).toBe("validation_failed");
     expect((await noticeReq("/v1/notices", other)).status).toBe(200);
     expect((await noticeReq("/v1/notices/event-a", other)).status).toBe(404);
-    expect((await noticeReq("/v1/notices/event-a/read", other, { method: "POST" })).status).toBe(404);
+    expect((await noticeReq("/v1/notices/event-a/read", other, { method: "POST" })).status).toBe(
+      404,
+    );
     expect((await api("/v1/notices")).status).toBe(401);
   });
 

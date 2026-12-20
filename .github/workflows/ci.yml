@@ -109,6 +109,20 @@ jobs:
             --filter='!@gomate/desktop' \
             --filter='!@gomate/mobile'
 
+      # Formatting is checked for every change, regardless of the affected
+      # turbo filters above. dprint downloads its wasm plugins on first run;
+      # cache them keyed by dprint.json (plugin versions are pinned there).
+      - name: Cache dprint plugins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/dprint
+          key: dprint-${{ runner.os }}-${{ hashFiles('dprint.json') }}
+          restore-keys: |
+            dprint-${{ runner.os }}-
+
+      - name: Format check
+        run: pnpm fmt:check
+
       # Always check the OpenAPI snapshot for drift (it is cheap and must not
       # be skipped when only @gomate/api-client, which owns the snapshot, or a
       # root config changed).

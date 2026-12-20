@@ -56,11 +56,7 @@ export function createAuth(env: Env, mailAdapter?: MailAdapter | null) {
       autoSignInAfterVerification: false,
       expiresIn: 60 * 60,
       sendVerificationEmail: async ({ user, token }) => {
-        await sendIdentityEmail(
-          env,
-          { kind: "verify_email", to: user.email, token },
-          mailAdapter,
-        );
+        await sendIdentityEmail(env, { kind: "verify_email", to: user.email, token }, mailAdapter);
       },
     },
     user: {
@@ -109,8 +105,7 @@ export function createAuth(env: Env, mailAdapter?: MailAdapter | null) {
       account: {
         create: {
           before: async (account) => {
-            const issuer =
-              account.providerId === "credential" ? "local:credential" : null;
+            const issuer = account.providerId === "credential" ? "local:credential" : null;
             if (!issuer) throw new Error("Unsupported account provider");
             return { data: { ...account, issuer } };
           },
@@ -172,10 +167,7 @@ export interface AuthLookupResult {
  * The plugin stores base64url(SHA-256(token)); every private request re-reads
  * the token row, session row, client enabled flag and user status.
  */
-export async function verifyOpaqueAccessToken(
-  env: Env,
-  token: string,
-): Promise<AuthLookupResult> {
+export async function verifyOpaqueAccessToken(env: Env, token: string): Promise<AuthLookupResult> {
   if (!token) return { user: null, reason: "unauthenticated" };
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   const hash = base64Url(new Uint8Array(digest));
@@ -237,10 +229,7 @@ export async function verifyOpaqueAccessToken(
 }
 
 /** Reads a session user from the current D1 user row by id (cookie sessions). */
-export async function loadSessionUser(
-  env: Env,
-  userId: string,
-): Promise<AuthLookupResult> {
+export async function loadSessionUser(env: Env, userId: string): Promise<AuthLookupResult> {
   const row = await env.DB.prepare(
     `SELECT id, name, nickname, email, email_verified, image, bio, gender, role, status, created_at, deleted_at
        FROM users WHERE id = ?`,

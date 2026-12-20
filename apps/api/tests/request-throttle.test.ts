@@ -1,7 +1,15 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
 import { consumeThrottle, THROTTLE_POLICIES, throttleBucket } from "../src/throttle";
-import { APP_ORIGIN, cookieHeader, jsonRequest, signUpWeb, testEnv, uniqueIp, web } from "./helpers";
+import {
+  APP_ORIGIN,
+  cookieHeader,
+  jsonRequest,
+  signUpWeb,
+  testEnv,
+  uniqueIp,
+  web,
+} from "./helpers";
 
 async function bucketRow(action: string, scope: "ip" | "email" | "sender", value: string) {
   const bucket = await throttleBucket(action, scope, value);
@@ -68,7 +76,9 @@ describe("D1-backed cross-isolate request throttle", () => {
     expect(otherEmail.status).toBe(429);
 
     // Stored buckets never carry the raw email or IP.
-    const rows = await testEnv.DB.prepare("SELECT bucket FROM request_throttle").all<{ bucket: string }>();
+    const rows = await testEnv.DB.prepare("SELECT bucket FROM request_throttle").all<{
+      bucket: string;
+    }>();
     for (const row of rows.results ?? []) {
       expect(row.bucket).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(row.bucket).not.toContain("example.com");
@@ -138,10 +148,7 @@ describe("D1-backed cross-isolate request throttle", () => {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const res = await web(
         "/v1/auth/send-verification-email",
-        jsonRequest(
-          { email: user.email },
-          { origin: APP_ORIGIN, "cf-connecting-ip": ip, cookie },
-        ),
+        jsonRequest({ email: user.email }, { origin: APP_ORIGIN, "cf-connecting-ip": ip, cookie }),
       );
       expect(res.status).toBe(200);
     }

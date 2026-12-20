@@ -1,0 +1,5 @@
+# Formatting commits to ignore in git blame.
+# Enable with: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format repository with dprint
+af0b5310dcb2909b90a70af7fe49e58f3fc069ba

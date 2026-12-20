@@ -108,7 +108,11 @@ interface MembershipRow {
   group_after_message_id: number;
 }
 
-async function getMembership(env: Env, activityId: string, userId: string): Promise<MembershipRow | null> {
+async function getMembership(
+  env: Env,
+  activityId: string,
+  userId: string,
+): Promise<MembershipRow | null> {
   return env.DB.prepare(
     `SELECT joined_at, join_no, left_at, left_reason, group_after_message_id
        FROM activity_member WHERE activity_id = ? AND user_id = ?`,
@@ -356,7 +360,12 @@ export async function publishActivity(
       errors: [{ path: "body.description", code: "too_big" }],
     });
   }
-  if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || startsAt <= now) {
+  if (
+    !Number.isFinite(startsAt) ||
+    !Number.isFinite(endsAt) ||
+    endsAt <= startsAt ||
+    startsAt <= now
+  ) {
     throw new ApiError("invalid_schedule");
   }
   if (!Number.isInteger(input.capacity) || input.capacity < 2 || input.capacity > 100) {
@@ -375,7 +384,9 @@ export async function publishActivity(
 
   if (tagIds.length > 0) {
     const placeholders = tagIds.map(() => "?").join(", ");
-    const found = await env.DB.prepare(`SELECT COUNT(*) AS n FROM tag WHERE id IN (${placeholders})`)
+    const found = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM tag WHERE id IN (${placeholders})`,
+    )
       .bind(...tagIds)
       .first<{ n: number }>();
     if ((found?.n ?? 0) !== tagIds.length) throw new ApiError("unknown_tag");
@@ -495,18 +506,26 @@ export async function editActivity(
   }
   const type = input.type ?? row.type;
   const capacity = input.capacity ?? row.capacity;
-  const isMultiStop = input.is_multi_stop === undefined ? row.is_multi_stop === 1 : input.is_multi_stop;
+  const isMultiStop =
+    input.is_multi_stop === undefined ? row.is_multi_stop === 1 : input.is_multi_stop;
   const startsAt = input.starts_at === undefined ? row.starts_at : Date.parse(input.starts_at);
   const endsAt = input.ends_at === undefined ? row.ends_at : Date.parse(input.ends_at);
   if (input.starts_at !== undefined || input.ends_at !== undefined) {
-    if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || startsAt <= now) {
+    if (
+      !Number.isFinite(startsAt) ||
+      !Number.isFinite(endsAt) ||
+      endsAt <= startsAt ||
+      startsAt <= now
+    ) {
       throw new ApiError("invalid_schedule");
     }
   }
   const tagIds = input.tag_ids === undefined ? null : normalizeTagIds(input.tag_ids);
   if (tagIds && tagIds.length > 0) {
     const placeholders = tagIds.map(() => "?").join(", ");
-    const found = await env.DB.prepare(`SELECT COUNT(*) AS n FROM tag WHERE id IN (${placeholders})`)
+    const found = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM tag WHERE id IN (${placeholders})`,
+    )
       .bind(...tagIds)
       .first<{ n: number }>();
     if ((found?.n ?? 0) !== tagIds.length) throw new ApiError("unknown_tag");
@@ -517,7 +536,8 @@ export async function editActivity(
   }
   const lifecycle = computeLifecycle(row, now);
   if (isTerminal(lifecycle)) throw new ApiError("activity_terminal");
-  if (row.confirmed_at != null || lifecycle === "in_progress") throw new ApiError("activity_locked");
+  if (row.confirmed_at != null || lifecycle === "in_progress")
+    throw new ApiError("activity_locked");
 
   const primaryLocationId = input.primary_location_id ?? row.primary_location_id;
   let timezone = row.timezone;
@@ -646,7 +666,8 @@ export async function joinActivity(
   const lifecycle = computeLifecycle(row, now);
   if (lifecycle === "cancelled") throw new ApiError("activity_cancelled");
   if (now >= row.starts_at) throw new ApiError("activity_started");
-  if (row.confirmed_at != null || row.recruitment_open !== 1) throw new ApiError("recruitment_closed");
+  if (row.confirmed_at != null || row.recruitment_open !== 1)
+    throw new ApiError("recruitment_closed");
   if (existing?.left_reason === "removed") throw new ApiError("removed_cannot_rejoin");
   if (!(await locationIsAvailable(env, row.primary_location_id))) {
     throw new ApiError("location_not_available");
@@ -735,7 +756,8 @@ export async function joinActivity(
   }
   if (state.cancelled_at != null) throw new ApiError("activity_cancelled");
   if (now >= state.starts_at) throw new ApiError("activity_started");
-  if (state.confirmed_at != null || state.recruitment_open !== 1) throw new ApiError("recruitment_closed");
+  if (state.confirmed_at != null || state.recruitment_open !== 1)
+    throw new ApiError("recruitment_closed");
   if (state.member_left_reason === "removed") throw new ApiError("removed_cannot_rejoin");
   if (
     state.location_status !== "published" ||
@@ -947,7 +969,8 @@ export async function removeActivityMember(
   // Non-effective targets get member_not_active before any state check (§3.2.1 note).
   const targetMembership =
     targetUserId === row.host_user_id ? null : await getMembership(env, activityId, targetUserId);
-  if (!targetMembership || targetMembership.left_at != null) throw new ApiError("member_not_active");
+  if (!targetMembership || targetMembership.left_at != null)
+    throw new ApiError("member_not_active");
   const lifecycle = computeLifecycle(row, now);
   if (isTerminal(lifecycle)) throw new ApiError("activity_terminal");
 
@@ -1016,7 +1039,9 @@ export async function removeActivityMember(
     const fresh = await getActivityRow(env, activityId);
     if (!fresh) throw new ApiError("not_found");
     const freshTarget =
-      targetUserId === fresh.host_user_id ? null : await getMembership(env, activityId, targetUserId);
+      targetUserId === fresh.host_user_id
+        ? null
+        : await getMembership(env, activityId, targetUserId);
     if (!freshTarget || freshTarget.left_at != null) throw new ApiError("member_not_active");
     const freshLifecycle = computeLifecycle(fresh, Date.now());
     if (isTerminal(freshLifecycle)) throw new ApiError("activity_terminal");
@@ -1121,7 +1146,8 @@ export async function listPublicActivities(
     params.push(input.type);
   }
   for (const tagId of input.tagIds) {
-    filters += " AND EXISTS (SELECT 1 FROM activity_tag at WHERE at.activity_id = a.id AND at.tag_id = ?)";
+    filters +=
+      " AND EXISTS (SELECT 1 FROM activity_tag at WHERE at.activity_id = a.id AND at.tag_id = ?)";
     params.push(tagId);
   }
   if (cursor) {
@@ -1147,7 +1173,8 @@ export async function listPublicActivities(
   const items: ActivityPublic[] = [];
   for (const row of page) items.push(await buildActivityPublic(env, row));
   const last = page[page.length - 1];
-  const nextCursor = all.length > input.limit && last ? encodeActivityCursor(last.starts_at, last.id) : null;
+  const nextCursor =
+    all.length > input.limit && last ? encodeActivityCursor(last.starts_at, last.id) : null;
   return { items, next_cursor: nextCursor };
 }
 
@@ -1169,7 +1196,12 @@ export async function listActivityMembers(
       ORDER BY m.joined_at ASC, m.user_id ASC`,
   )
     .bind(activityId)
-    .all<{ user_id: string; nickname: string | null; avatar_url: string | null; joined_at: number }>();
+    .all<{
+      user_id: string;
+      nickname: string | null;
+      avatar_url: string | null;
+      joined_at: number;
+    }>();
   const items: ActivityMember[] = [
     {
       user_id: row.host_user_id,
@@ -1246,7 +1278,8 @@ export async function listMyActivities(
   const items: ActivityDetail[] = [];
   for (const row of page) items.push(await getActivityDetail(env, row.id, userId));
   const last = page[page.length - 1];
-  const nextCursor = all.length > input.limit && last ? encodeActivityCursor(last.starts_at, last.id) : null;
+  const nextCursor =
+    all.length > input.limit && last ? encodeActivityCursor(last.starts_at, last.id) : null;
   return { items, next_cursor: nextCursor };
 }
 

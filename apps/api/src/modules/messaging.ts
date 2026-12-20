@@ -305,9 +305,7 @@ async function recipientHasReplied(
 }
 
 async function loadPeer(env: Env, userId: string) {
-  return env.DB.prepare(
-    "SELECT id, nickname, image, status, deleted_at FROM users WHERE id = ?",
-  )
+  return env.DB.prepare("SELECT id, nickname, image, status, deleted_at FROM users WHERE id = ?")
     .bind(userId)
     .first<{
       id: string;
@@ -561,8 +559,7 @@ export async function updateAnnouncement(
   const lifecycle = computeLifecycle(access.activity!, now);
   if (isTerminalLifecycle(lifecycle)) throw new ApiError("group_read_only");
 
-  const eventKind =
-    normalized === null ? "announcement_withdrawn" : "announcement_changed";
+  const eventKind = normalized === null ? "announcement_withdrawn" : "announcement_changed";
   const nonTerminalGuard = `a.cancelled_at IS NULL
      AND ((a.confirmed_at IS NULL AND a.starts_at > ?)
           OR (a.confirmed_at IS NOT NULL AND a.ends_at > ?))`;
@@ -633,15 +630,7 @@ export async function markConversationRead(
                        WHERE c.id = ? AND c.kind = 'direct'
                          AND (c.dm_low_user_id = ? OR c.dm_high_user_id = ?))
        ${upsertTail}`,
-    ).bind(
-      conversationId,
-      userId,
-      parsed,
-      now,
-      conversationId,
-      userId,
-      userId,
-    );
+    ).bind(conversationId, userId, parsed, now, conversationId, userId, userId);
   } else if (access.role === "host") {
     statement = env.DB.prepare(
       `INSERT INTO conversation_read (conversation_id, user_id, last_read_message_id, updated_at)
@@ -660,16 +649,7 @@ export async function markConversationRead(
                        WHERE c.id = ? AND c.kind = 'activity_group' AND a.host_user_id <> ?
                          AND m.left_at IS NULL AND m.join_no = ?)
        ${upsertTail}`,
-    ).bind(
-      conversationId,
-      userId,
-      parsed,
-      now,
-      userId,
-      conversationId,
-      userId,
-      access.joinNo,
-    );
+    ).bind(conversationId, userId, parsed, now, userId, conversationId, userId, access.joinNo);
   }
   await statement.run();
 
@@ -723,7 +703,9 @@ export async function listMessages(
     }
     sql += " AND m.id > ? ORDER BY m.id ASC LIMIT ?";
     bindings.push(afterId, input.limit + 1);
-    const rows = await env.DB.prepare(sql).bind(...bindings).all<MessageRow>();
+    const rows = await env.DB.prepare(sql)
+      .bind(...bindings)
+      .all<MessageRow>();
     const all = rows.results ?? [];
     const page = all.slice(0, input.limit);
     const last = page[page.length - 1];
@@ -746,7 +728,9 @@ export async function listMessages(
   }
   sql += " ORDER BY m.id DESC LIMIT ?";
   bindings.push(input.limit + 1);
-  const rows = await env.DB.prepare(sql).bind(...bindings).all<MessageRow>();
+  const rows = await env.DB.prepare(sql)
+    .bind(...bindings)
+    .all<MessageRow>();
   const all = rows.results ?? [];
   const page = all.slice(0, input.limit).reverse();
   const oldest = page[0];
@@ -761,9 +745,7 @@ async function getMessageByOpKey(
   conversationId: string,
   opKey: string,
 ): Promise<MessageRow | null> {
-  return env.DB.prepare(
-    `${MESSAGE_SELECT} WHERE m.conversation_id = ? AND m.op_key = ?`,
-  )
+  return env.DB.prepare(`${MESSAGE_SELECT} WHERE m.conversation_id = ? AND m.op_key = ?`)
     .bind(conversationId, opKey)
     .first<MessageRow>();
 }
@@ -785,9 +767,7 @@ function sameMessageContent(
   );
 }
 
-type InsertOutcome =
-  | { status: 200 | 201; row: MessageRow }
-  | { status: "miss" };
+type InsertOutcome = { status: 200 | 201; row: MessageRow } | { status: "miss" };
 
 async function replayOrConflict(
   env: Env,
@@ -1118,8 +1098,7 @@ SELECT c.id, ?, ?, 'dm_request', ?, ?, ?
                        OR (b.blocker_user_id = ? AND b.blocked_user_id = ?))`;
 
 type DmRequestOutcome =
-  | { status: 200 | 201; row: MessageRow; conversationId: string }
-  | { status: "miss" };
+  { status: 200 | 201; row: MessageRow; conversationId: string } | { status: "miss" };
 
 async function tryInsertDmRequest(
   env: Env,
@@ -1384,14 +1363,15 @@ export async function removeBlock(
   blockerUserId: string,
   targetUserId: string,
 ): Promise<void> {
-  await env.DB.prepare(
-    "DELETE FROM user_block WHERE blocker_user_id = ? AND blocked_user_id = ?",
-  )
+  await env.DB.prepare("DELETE FROM user_block WHERE blocker_user_id = ? AND blocked_user_id = ?")
     .bind(blockerUserId, targetUserId)
     .run();
 }
 
-export async function listBlocks(env: Env, blockerUserId: string): Promise<{ items: BlockedUser[] }> {
+export async function listBlocks(
+  env: Env,
+  blockerUserId: string,
+): Promise<{ items: BlockedUser[] }> {
   const rows = await env.DB.prepare(
     `SELECT ub.blocked_user_id, u.nickname, u.image, ub.created_at
        FROM user_block ub

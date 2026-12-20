@@ -232,7 +232,10 @@ function resultName(app: TestApp): string {
   return app.accessibility("id:guest-result-name")?.name ?? "";
 }
 
-function walkA11y(node: AccessibilityNode | null | undefined, visit: (node: AccessibilityNode) => void): void {
+function walkA11y(
+  node: AccessibilityNode | null | undefined,
+  visit: (node: AccessibilityNode) => void,
+): void {
   if (!node) return;
   visit(node);
   for (const child of node.children ?? []) walkA11y(child, visit);
@@ -251,7 +254,9 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.shows("id:app-shell")).toBe(false);
   expect(guestApp.texts()).toContain("深圳 ⌄");
   expect(guestApp.texts()).toContain("周末号外 · 深圳");
-  expect(guestApp.texts()).toContain("把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。");
+  expect(guestApp.texts()).toContain(
+    "把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。",
+  );
   expect(guestApp.texts()).toContain("浏览公开地点和活动无需登录");
   expect(guestApp.texts()).toContain("下一站，交给一点偶然");
   expect(guestApp.texts()).toContain("深圳 · 5 个地点");
@@ -260,7 +265,9 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.texts()).toContain("帮我选个地方");
   expect(guestApp.texts()).toContain("抽完可以「再抽一个」，会避开你刚抽到的地点");
   expect(guestApp.texts()).toContain("想加入？先认个门。");
-  expect(guestApp.texts()).toContain("登录后可以加入活动、发起自己的行程、和同行者聊天。只是逛逛的话，不用登录。");
+  expect(guestApp.texts()).toContain(
+    "登录后可以加入活动、发起自己的行程、和同行者聊天。只是逛逛的话，不用登录。",
+  );
   expect(guestApp.texts()).toContain("登录后进入你的「发现」页：行程、消息都在那里。");
   expect(guestApp.texts()).toContain("GoMate · 把周末想出去走走的人凑到一起");
   expect(guestApp.texts()).not.toContain("关于");
@@ -375,9 +382,7 @@ test("hot activities and places follow the display rules and expand/collapse", a
   expect(allActivities).not.toContain("这几天大家报名最多的几场，都还空着位");
 
   await app.press("id:guest-activities-toggle");
-  await app.waitUntil(
-    () => app.texts().includes("热门活动") && app.texts().includes("全部活动 →"),
-  );
+  await app.waitUntil(() => app.texts().includes("热门活动") && app.texts().includes("全部活动 →"));
   expect(app.shows("id:guest-activity-act-4")).toBe(false);
   expect(app.texts()).toContain("这几天大家报名最多的几场，都还空着位");
 
@@ -394,9 +399,7 @@ test("hot activities and places follow the display rules and expand/collapse", a
   expect(allPlaces.filter((text) => text === "暂无活动，先去踩个点").length).toBe(3);
 
   await app.press("id:guest-places-toggle");
-  await app.waitUntil(
-    () => app.texts().includes("热门地点") && app.texts().includes("全部地点 →"),
-  );
+  await app.waitUntil(() => app.texts().includes("热门地点") && app.texts().includes("全部地点 →"));
   expect(app.shows("id:guest-place-loc-4")).toBe(false);
 });
 
@@ -614,10 +617,7 @@ test("login and register entries keep the guest path and land on D01", async () 
     },
   });
 
-  const loginApp = await launch(
-    "/discover?city_id=city-gz&type=hiking&tag_ids=tag-1",
-    network,
-  );
+  const loginApp = await launch("/discover?city_id=city-gz&type=hiking&tag_ids=tag-1", network);
   await loginApp.waitFor("id:guest-home");
   await loginApp.waitFor("id:guest-draw-count");
   expect(loginApp.texts()).toContain("广州 ⌄");
@@ -738,9 +738,7 @@ test("empty cities show the specified copy without expand entries", async () => 
   await app.waitFor("id:guest-hot-places-empty");
   expect(app.texts()).toContain("还没有地点");
   await app.waitFor("id:guest-activities-empty");
-  expect(app.texts()).toContain(
-    "这几天还没有可加入的活动，先去地点看看，或者登录后发起一场。",
-  );
+  expect(app.texts()).toContain("这几天还没有可加入的活动，先去地点看看，或者登录后发起一场。");
   expect(app.shows("id:guest-activities-toggle")).toBe(false);
   expect(app.shows("id:guest-places-toggle")).toBe(false);
 });
@@ -754,9 +752,7 @@ test("layout switches live between narrow and wide without losing draw or expans
   const drawn = resultName(app);
   await app.press("id:guest-activities-toggle");
   await app.press("id:guest-places-toggle");
-  await app.waitUntil(
-    () => app.texts().includes("全部活动") && app.texts().includes("全部地点"),
-  );
+  await app.waitUntil(() => app.texts().includes("全部活动") && app.texts().includes("全部地点"));
   expect(app.shows("id:guest-register")).toBe(false);
   expect(app.shows("id:guest-login")).toBe(true);
 

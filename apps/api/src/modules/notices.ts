@@ -152,9 +152,7 @@ export async function listNotices(
 }
 
 export async function getNotice(env: Env, userId: string, noticeId: string): Promise<Notice> {
-  const row = await env.DB.prepare(
-    `${NOTICE_SELECT} WHERE n.event_id = ? AND n.user_id = ?`,
-  )
+  const row = await env.DB.prepare(`${NOTICE_SELECT} WHERE n.event_id = ? AND n.user_id = ?`)
     .bind(noticeId, userId)
     .first<NoticeRow>();
   if (!row) throw new ApiError("not_found");
@@ -193,10 +191,7 @@ export async function markNoticeRead(
   return { id: noticeId, read_at: iso(fresh.read_at)! };
 }
 
-export async function markAllNoticesRead(
-  env: Env,
-  userId: string,
-): Promise<NoticeReadAllResult> {
+export async function markAllNoticesRead(env: Env, userId: string): Promise<NoticeReadAllResult> {
   const res = await env.DB.prepare(
     `UPDATE activity_notice SET read_at = ?
       WHERE user_id = ? AND read_at IS NULL`,
@@ -519,10 +514,7 @@ function factString(facts: NoticeFacts, key: string, fallback: string): string {
   return typeof value === "string" && value.length > 0 ? value : fallback;
 }
 
-function buildNoticeEmail(
-  env: Env,
-  row: DeliverableEmailRow,
-): MailMessage | null {
+function buildNoticeEmail(env: Env, row: DeliverableEmailRow): MailMessage | null {
   const facts = parseFacts(row.facts);
   const origin = new URL(env.APP_URL).origin;
   const link = `${origin}/activities/${encodeURIComponent(row.activity_id)}`;
@@ -684,7 +676,9 @@ export async function deliverDueNoticeEmails(
     .all<DeliverableEmailRow>();
 
   const finish = async (sql: string, bindings: unknown[]): Promise<number> => {
-    const res = await env.DB.prepare(sql).bind(...bindings).run();
+    const res = await env.DB.prepare(sql)
+      .bind(...bindings)
+      .run();
     return res.meta.changes ?? 0;
   };
   const guard =
@@ -751,11 +745,7 @@ export async function deliverDueNoticeEmails(
     const permanent = !result.retryable || row.attempt_count >= EMAIL_MAX_ATTEMPTS;
     const nextAttemptAt = permanent
       ? EMAIL_PERMANENT_RETRY_AT
-      : now +
-        Math.min(
-          3600_000,
-          60_000 * 2 ** Math.max(0, row.attempt_count - 1),
-        );
+      : now + Math.min(3600_000, 60_000 * 2 ** Math.max(0, row.attempt_count - 1));
     const changes = await finish(
       `UPDATE activity_notice_email
           SET state = 'failed', lease_token = NULL, lease_until = NULL,
@@ -774,4 +764,3 @@ export async function deliverDueNoticeEmails(
   }
   return summary;
 }
-

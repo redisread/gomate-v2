@@ -53,7 +53,12 @@ function isIdentityPath(value: string): boolean {
 
 /** Only app-relative, in-app paths are accepted as a post-login destination. */
 function safeNext(value: string | null): string {
-  if (value === null || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
+  if (
+    value === null ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.startsWith("/\\")
+  ) {
     return "/";
   }
   if (isIdentityPath(value)) return "/";
@@ -186,7 +191,12 @@ export function parseRoute(url: string | null | undefined): Route | null {
     return { name: "consent", oauthQuery };
   }
 
-  if (parsed.pathname === "/" || parsed.pathname === "" || parsed.pathname === "/discover" || parsed.pathname === "/discover/") {
+  if (
+    parsed.pathname === "/" ||
+    parsed.pathname === "" ||
+    parsed.pathname === "/discover" ||
+    parsed.pathname === "/discover/"
+  ) {
     const cityId = parsed.searchParams.get("city_id");
     const type = parsed.searchParams.get("type");
     return {
@@ -203,7 +213,8 @@ export function parseRoute(url: string | null | undefined): Route | null {
   }
 
   if (parsed.pathname === "/trips" || parsed.pathname === "/trips/") return { name: "trips" };
-  if (parsed.pathname === "/messages" || parsed.pathname === "/messages/") return { name: "messages" };
+  if (parsed.pathname === "/messages" || parsed.pathname === "/messages/")
+    return { name: "messages" };
   if (parsed.pathname === "/messages/notices" || parsed.pathname === "/messages/notices/") {
     return { name: "notices" };
   }

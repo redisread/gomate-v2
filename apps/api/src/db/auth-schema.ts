@@ -1,11 +1,5 @@
 import { sql } from "drizzle-orm";
-import {
-  index,
-  integer,
-  sqliteTable,
-  text,
-  uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**
  * Drizzle mapping for Better Auth 1.7.31 core + @better-auth/oauth-provider
@@ -167,7 +161,9 @@ export const oauthResources = sqliteTable(
     signingKeyId: text("signing_key_id"),
     allowedScopes: jsonArray("allowed_scopes"),
     customClaims: jsonObject("custom_claims"),
-    dpopBoundAccessTokensRequired: boolean("dpop_bound_access_tokens_required").notNull().default(false),
+    dpopBoundAccessTokensRequired: boolean("dpop_bound_access_tokens_required")
+      .notNull()
+      .default(false),
     disabled: boolean("disabled").notNull().default(false),
     createdAt: timestamp("created_at"),
     updatedAt: timestamp("updated_at"),
@@ -191,7 +187,10 @@ export const oauthClientResources = sqliteTable(
     createdAt: timestamp("created_at"),
   },
   (table) => [
-    uniqueIndex("oauth_client_resource_client_resource_unique").on(table.clientId, table.resourceId),
+    uniqueIndex("oauth_client_resource_client_resource_unique").on(
+      table.clientId,
+      table.resourceId,
+    ),
     index("oauth_client_resource_client_idx").on(table.clientId),
     index("oauth_client_resource_resource_idx").on(table.resourceId),
   ],
@@ -298,4 +297,3 @@ export const authSchema = {
   oauthConsent: oauthConsents,
   oauthClientAssertion: oauthClientAssertions,
 };
-

@@ -189,8 +189,8 @@ export function errorResponse(c: Context, error: ApiError): Response {
     "X-Request-Id": requestId,
     ...(error.headers ?? {}),
   };
-  return new Response(
-    JSON.stringify(problemBody(error.code, requestId, error)),
-    { status: PROBLEM_STATUS[error.code], headers },
-  );
+  return new Response(JSON.stringify(problemBody(error.code, requestId, error)), {
+    status: PROBLEM_STATUS[error.code],
+    headers,
+  });
 }

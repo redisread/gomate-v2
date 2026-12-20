@@ -169,7 +169,12 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
     type: "hiking",
     going_count: 5,
     spots_left: 0,
-    primary_location: { id: "loc-2", name: "深圳湾公园", address: "深圳市南山区", cover_image: null },
+    primary_location: {
+      id: "loc-2",
+      name: "深圳湾公园",
+      address: "深圳市南山区",
+      cover_image: null,
+    },
     host: { nickname: "林默", avatar_url: null },
     starts_at: "2026-12-27T01:00:00.000Z",
     ends_at: "2026-12-27T03:00:00.000Z",
@@ -287,7 +292,9 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   expect(app.texts()).toContain("使用所选城市");
   await app.press("id:city-option-city-sz");
   await app.press("id:city-apply");
-  await app.waitUntil(() => !app.shows("id:city-dialog-title") && app.shows("id:activity-card-act-1"));
+  await app.waitUntil(
+    () => !app.shows("id:city-dialog-title") && app.shows("id:activity-card-act-1"),
+  );
   const lastQuery = new URL(listRequests[listRequests.length - 1] ?? "").searchParams;
   expect(lastQuery.get("city_id")).toBe("city-sz");
   expect(requestsWith(app, "/v1/activities?")).toBeGreaterThan(listRequests.length - 1);
@@ -424,8 +431,10 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
   const placeActivitiesQuery = new URL(
     app
       .requests()
-      .find((request) => request.url.includes("/v1/activities?") && request.url.includes("location_id=loc-1"))
-      ?.url ?? "",
+      .find(
+        (request) =>
+          request.url.includes("/v1/activities?") && request.url.includes("location_id=loc-1"),
+      )?.url ?? "",
   ).searchParams;
   expect(placeActivitiesQuery.get("location_id")).toBe("loc-1");
 
@@ -774,7 +783,7 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   await app.press("id:confirm-action");
   await app.waitFor("id:notice");
   expect(app.texts()).toContain("已将阿禾移出活动");
-  expect(removeCalls).toEqual(['m-2 {}']);
+  expect(removeCalls).toEqual(["m-2 {}"]);
   await app.waitUntil(() => !app.shows("id:member-m-2") && app.shows("id:member-m-3"));
   expect(app.texts()).toContain("2/5 · 还空着 3 个位");
 
@@ -791,7 +800,9 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   await app.press("id:cancel-activity");
   await app.waitFor("id:confirm-title");
   expect(app.texts()).toContain("取消这场活动？");
-  expect(app.texts()).toContain("原报名记录会保留，成员将收到通知。如需另发新活动，报名不会自动转移。");
+  expect(app.texts()).toContain(
+    "原报名记录会保留，成员将收到通知。如需另发新活动，报名不会自动转移。",
+  );
   expect(app.texts()).toContain("确定取消活动");
   expect(app.texts()).toContain("保留活动");
   await app.press("id:confirm-action");
@@ -875,9 +886,10 @@ test("join maps removed_cannot_rejoin and recruitment_closed, refreshing the det
         return {
           status: 200,
           body: detail({
-            viewer: joinCalls === 0
-              ? viewer({ can_join: true })
-              : viewer({ role: "former_member", left_reason: "removed", can_join: false }),
+            viewer:
+              joinCalls === 0
+                ? viewer({ can_join: true })
+                : viewer({ role: "former_member", left_reason: "removed", can_join: false }),
           }),
         };
       }

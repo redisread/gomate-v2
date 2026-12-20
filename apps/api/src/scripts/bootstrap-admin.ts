@@ -150,7 +150,11 @@ function executeSql(sql: string): Record<string, unknown>[] {
     process.exit(1);
   }
   const first = Array.isArray(parsed) ? parsed[0] : parsed;
-  if (!first || typeof first !== "object" || !Array.isArray((first as { results?: unknown }).results)) {
+  if (
+    !first ||
+    typeof first !== "object" ||
+    !Array.isArray((first as { results?: unknown }).results)
+  ) {
     process.stderr.write(`Unexpected wrangler result:\n${result.stdout}\n`);
     process.exit(1);
   }
@@ -159,7 +163,9 @@ function executeSql(sql: string): Record<string, unknown>[] {
 
 const account = executeSql(
   `SELECT id, role, status, deleted_at FROM users WHERE email COLLATE NOCASE = ${sqlString(email)} LIMIT 1`,
-)[0] as { id: string; role: string; status: string; deleted_at: number | string | null } | undefined;
+)[0] as
+  | { id: string; role: string; status: string; deleted_at: number | string | null }
+  | undefined;
 if (!account) {
   process.stderr.write(
     "No account found for that email. Register through /v1/auth/sign-up/email on the Web entry first, then rerun.\n",
@@ -167,7 +173,9 @@ if (!account) {
   process.exit(1);
 }
 if (account.status !== "active" || account.deleted_at != null) {
-  process.stderr.write(`Account ${account.id} is not active (status=${account.status}); refusing to promote.\n`);
+  process.stderr.write(
+    `Account ${account.id} is not active (status=${account.status}); refusing to promote.\n`,
+  );
   process.exit(1);
 }
 if (account.role === "admin") {

@@ -123,7 +123,12 @@ async function publishOk(
   return (await res.json()) as Detail;
 }
 
-function activityAction(user: BearerUser, activityId: string, name: string, body: unknown = {}): Promise<Response> {
+function activityAction(
+  user: BearerUser,
+  activityId: string,
+  name: string,
+  body: unknown = {},
+): Promise<Response> {
   return api(`/v1/activities/${activityId}/${name}`, jsonRequest(body, bearer(user.token)));
 }
 
@@ -151,10 +156,7 @@ function postMessageReq(
   user: BearerUser,
   body: Record<string, unknown>,
 ): Promise<Response> {
-  return api(
-    `/v1/conversations/${conversationId}/messages`,
-    jsonRequest(body, bearer(user.token)),
-  );
+  return api(`/v1/conversations/${conversationId}/messages`, jsonRequest(body, bearer(user.token)));
 }
 
 async function postMessageOk(
@@ -270,7 +272,9 @@ describe("conversations", () => {
     expect(memberConv.last_message).toBeNull();
     expect(memberConv.unread_count).toBe(0);
     expect(memberConv.first_unread_message_id).toBeNull();
-    const memberMessages = (await (await getMessages(conversationId!, member)).json()) as MessagePage;
+    const memberMessages = (await (
+      await getMessages(conversationId!, member)
+    ).json()) as MessagePage;
     expect(memberMessages.items).toEqual([]);
 
     const second = await postMessageOk(conversationId!, host, {
@@ -359,7 +363,8 @@ describe("group messages", () => {
     const sent: Message[] = [];
     for (let index = 1; index <= 5; index += 1) {
       sent.push(
-        (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: `消息${index}` })).message,
+        (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: `消息${index}` }))
+          .message,
       );
     }
 
@@ -475,22 +480,31 @@ describe("group messages", () => {
     const stranger = await createBearerUser("msg-bound-stranger@example.com");
     const activity = await publishOk(host, catalog.locationId);
     const cid = activity.viewer!.conversation_id!;
-    const m1 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "旧1" })).message;
-    const m2 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "旧2" })).message;
+    const m1 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "旧1" }))
+      .message;
+    const m2 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "旧2" }))
+      .message;
 
     await joinOk(member, activity.id);
     let conv = await getConversation(cid, member);
     expect(conv.membership).toEqual({ join_no: 1, after_message_id: m2.id, role: "member" });
-    expect((await (await getMessages(cid, member)).json()) as MessagePage).toMatchObject({ items: [] });
+    expect((await (await getMessages(cid, member)).json()) as MessagePage).toMatchObject({
+      items: [],
+    });
 
-    const m3 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "新3" })).message;
+    const m3 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "新3" }))
+      .message;
     const memberMessages = (await (await getMessages(cid, member)).json()) as MessagePage;
     expect(memberMessages.items.map((m) => m.id)).toEqual([m3.id]);
 
     // Member can send; host sees it.
-    const memberMsg = (await postMessageOk(cid, member, { op_key: crypto.randomUUID(), body: "成员说" })).message;
+    const memberMsg = (
+      await postMessageOk(cid, member, { op_key: crypto.randomUUID(), body: "成员说" })
+    ).message;
     const hostPage = (await (await getMessages(cid, host)).json()) as MessagePage;
-    expect(hostPage.items.some((m) => m.id === memberMsg.id && m.sender?.user_id === member.userId)).toBe(true);
+    expect(
+      hostPage.items.some((m) => m.id === memberMsg.id && m.sender?.user_id === member.userId),
+    ).toBe(true);
 
     // Mark read then leave: read position is cleared and group becomes invisible.
     const read = await readReq(cid, member, {
@@ -501,7 +515,9 @@ describe("group messages", () => {
     expect((await activityAction(member, activity.id, "leave")).status).toBe(200);
     expect((await getConversationReq(cid, member)).status).toBe(404);
     expect((await getMessages(cid, member)).status).toBe(404);
-    expect((await postMessageReq(cid, member, { op_key: crypto.randomUUID(), body: "hi" })).status).toBe(404);
+    expect(
+      (await postMessageReq(cid, member, { op_key: crypto.randomUUID(), body: "hi" })).status,
+    ).toBe(404);
     const readRow = await testEnv.DB.prepare(
       "SELECT 1 AS ok FROM conversation_read WHERE conversation_id = ? AND user_id = ?",
     )
@@ -518,7 +534,8 @@ describe("group messages", () => {
     });
     expect(conv.last_read_message_id).toBe("0");
     expect(conv.unread_count).toBe(0);
-    const m4 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "重入后" })).message;
+    const m4 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "重入后" }))
+      .message;
     conv = await getConversation(cid, member);
     expect(conv.unread_count).toBe(1);
     expect(conv.first_unread_message_id).toBe(m4.id);
@@ -536,7 +553,10 @@ describe("group messages", () => {
     expect(terminalMember).toMatchObject({ can_send: false, read_only: true });
     expect((await getMessages(cid, member)).status).toBe(200);
     // Validation precedes the terminal-state rejection.
-    const invalidTerminal = await postMessageReq(cid, host, { op_key: crypto.randomUUID(), body: "  " });
+    const invalidTerminal = await postMessageReq(cid, host, {
+      op_key: crypto.randomUUID(),
+      body: "  ",
+    });
     expect(invalidTerminal.status).toBe(400);
     const terminalSend = await postMessageReq(cid, member, {
       op_key: crypto.randomUUID(),
@@ -550,7 +570,10 @@ describe("group messages", () => {
       join_no: 2,
     });
     expect(terminalRead.status).toBe(200);
-    expect(await terminalRead.json()).toMatchObject({ last_read_message_id: m4.id, unread_count: 0 });
+    expect(await terminalRead.json()).toMatchObject({
+      last_read_message_id: m4.id,
+      unread_count: 0,
+    });
     // Stranger still cannot read or send.
     expect((await getConversationReq(cid, stranger)).status).toBe(404);
     expect((await getMessages(cid, stranger)).status).toBe(404);
@@ -621,7 +644,9 @@ describe("announcements and read state", () => {
       .bind(cid)
       .all<{ body: string }>();
     expect(storedBodies.results).toEqual([]);
-    const current = await testEnv.DB.prepare("SELECT announcement_body FROM conversation WHERE id = ?")
+    const current = await testEnv.DB.prepare(
+      "SELECT announcement_body FROM conversation WHERE id = ?",
+    )
       .bind(cid)
       .first<{ announcement_body: string }>();
     expect(current?.announcement_body).toBe("新公告");
@@ -725,8 +750,12 @@ describe("announcements and read state", () => {
     expect(await fresh.json()).toMatchObject({ last_read_message_id: m3.id });
 
     // Invalid payloads and non-members.
-    expect((await readReq(cid, member, { last_read_message_id: "abc", join_no: 2 })).status).toBe(400);
-    expect((await readReq(cid, member, { last_read_message_id: "-1", join_no: 2 })).status).toBe(400);
+    expect((await readReq(cid, member, { last_read_message_id: "abc", join_no: 2 })).status).toBe(
+      400,
+    );
+    expect((await readReq(cid, member, { last_read_message_id: "-1", join_no: 2 })).status).toBe(
+      400,
+    );
     expect(
       (await readReq(cid, member, { last_read_message_id: m1.id, join_no: 2, extra: 1 })).status,
     ).toBe(400);
@@ -789,7 +818,10 @@ describe("announcements and read state", () => {
       join_no: 99,
     });
     expect(directRead.status).toBe(200);
-    expect(await directRead.json()).toMatchObject({ last_read_message_id: directMsgId, unread_count: 0 });
+    expect(await directRead.json()).toMatchObject({
+      last_read_message_id: directMsgId,
+      unread_count: 0,
+    });
     const hostAfter = (await (
       await api("/v1/me/unread", { headers: bearer(host.token) })
     ).json()) as { total: number; direct: number; activity_group: number; notices: number };

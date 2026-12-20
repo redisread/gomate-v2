@@ -265,101 +265,101 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
           </View>
 
-        <If when={phase() === "checking"}>
-          <Text testID="native-checking" class="text-base text-muted-foreground">
-            正在恢复登录状态…
-          </Text>
-        </If>
+          <If when={phase() === "checking"}>
+            <Text testID="native-checking" class="text-base text-muted-foreground">
+              正在恢复登录状态…
+            </Text>
+          </If>
 
-        <If when={phase() === "signedOut"}>
-          <View class="gap-3">
-            <Text
-              testID="native-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              登录 GoMate
-            </Text>
-            <Text class="text-sm text-muted-foreground">
-              使用系统浏览器登录，登录后会自动回到这里。
-            </Text>
-            <If when={notice() !== null}>
-              <Text testID="native-notice" class="text-base text-foreground">
-                {notice() ?? ""}
+          <If when={phase() === "signedOut"}>
+            <View class="gap-3">
+              <Text
+                testID="native-title"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-foreground"
+              >
+                登录 GoMate
               </Text>
-            </If>
-            <If when={error() !== null}>
-              <Text testID="native-error" class="text-base text-destructive">
-                {error() ?? ""}
+              <Text class="text-sm text-muted-foreground">
+                使用系统浏览器登录，登录后会自动回到这里。
               </Text>
-            </If>
-            <View
-              testID="native-sign-in"
-              role="button"
-              accessibilityState={{ disabled: busy() }}
-              onPress={() => {
-                void signIn();
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">使用浏览器登录</Text>
+              <If when={notice() !== null}>
+                <Text testID="native-notice" class="text-base text-foreground">
+                  {notice() ?? ""}
+                </Text>
+              </If>
+              <If when={error() !== null}>
+                <Text testID="native-error" class="text-base text-destructive">
+                  {error() ?? ""}
+                </Text>
+              </If>
+              <View
+                testID="native-sign-in"
+                role="button"
+                accessibilityState={{ disabled: busy() }}
+                onPress={() => {
+                  void signIn();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+              >
+                <Text class="text-base font-bold text-primary-foreground">使用浏览器登录</Text>
+              </View>
             </View>
-          </View>
-        </If>
+          </If>
 
-        <If when={phase() === "waiting"}>
-          <View class="gap-3">
-            <Text
-              testID="native-waiting"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              正在等待浏览器登录…
-            </Text>
-            <Text class="text-sm text-muted-foreground">
-              请在浏览器中完成登录；完成后会自动回到 GoMate。
-            </Text>
-            <View
-              testID="native-cancel"
-              role="button"
-              onPress={() => {
-                void cancelSignIn();
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
+          <If when={phase() === "waiting"}>
+            <View class="gap-3">
+              <Text
+                testID="native-waiting"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-foreground"
+              >
+                正在等待浏览器登录…
+              </Text>
+              <Text class="text-sm text-muted-foreground">
+                请在浏览器中完成登录；完成后会自动回到 GoMate。
+              </Text>
+              <View
+                testID="native-cancel"
+                role="button"
+                onPress={() => {
+                  void cancelSignIn();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+              >
+                <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
+              </View>
             </View>
-          </View>
-        </If>
+          </If>
 
-        <If when={phase() === "signedIn"}>
-          <View class="gap-3">
-            <Text
-              testID="native-signed-in"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              已登录
-            </Text>
-            <Text testID="native-account" class="text-base text-foreground">
-              {account()}
-            </Text>
-            <View
-              testID="native-sign-out"
-              role="button"
-              accessibilityState={{ disabled: busy() }}
-              onPress={() => {
-                void signOut();
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
-            >
-              <Text class="text-base font-semibold text-destructive">退出登录</Text>
+          <If when={phase() === "signedIn"}>
+            <View class="gap-3">
+              <Text
+                testID="native-signed-in"
+                role="header"
+                accessibilityLevel={1}
+                class="text-2xl font-extrabold tracking-tight text-foreground"
+              >
+                已登录
+              </Text>
+              <Text testID="native-account" class="text-base text-foreground">
+                {account()}
+              </Text>
+              <View
+                testID="native-sign-out"
+                role="button"
+                accessibilityState={{ disabled: busy() }}
+                onPress={() => {
+                  void signOut();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
+              >
+                <Text class="text-base font-semibold text-destructive">退出登录</Text>
+              </View>
             </View>
-          </View>
-        </If>
+          </If>
         </View>
       </View>
     </View>

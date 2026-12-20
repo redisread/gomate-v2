@@ -1,0 +1,24 @@
+{
+  "lineWidth": 100,
+  "indentWidth": 2,
+  "newLineKind": "lf",
+  "biome": {
+    "indentStyle": "space",
+    "quoteStyle": "double"
+  },
+  "excludes": [
+    "**/node_modules",
+    "**/dist",
+    "**/out",
+    "**/.nsh",
+    "**/.turbo",
+    "**/target",
+    "pnpm-lock.yaml",
+    "packages/api-client/contract/openapi.json",
+    "docs/**",
+    "AGENTS.md",
+    "vendor/**",
+    "ext/**"
+  ],
+  "plugins": ["npm:@dprint/biome@0.16.2", "npm:@dprint/json@0.28.3"]
+}

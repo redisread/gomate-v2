@@ -68,10 +68,7 @@ export async function signUpWeb(
   const jar = new Map<string, string>();
   const res = await web(
     "/v1/auth/sign-up/email",
-    jsonRequest(
-      { email, password, name },
-      { origin: APP_ORIGIN, "cf-connecting-ip": uniqueIp() },
-    ),
+    jsonRequest({ email, password, name }, { origin: APP_ORIGIN, "cf-connecting-ip": uniqueIp() }),
   );
   if (!res.ok) throw new Error(`sign-up failed: ${res.status} ${await res.text()}`);
   mergeCookies(jar, res);
@@ -161,12 +158,13 @@ export async function createBearerUser(email: string, name = "Bearer User"): Pro
   const token = randomToken();
   const hash = await sha256Base64Url(token);
   await db.batch([
+    db.prepare(
+      "INSERT OR IGNORE INTO oauth_client (id, client_id, name, redirect_uris, client_credentials_scopes, disabled, application_type, token_endpoint_auth_method, grant_types, response_types, require_pkce) VALUES ('client-test', 'gomate-native', 'GoMate', '[\"gomate-auth://auth/callback\"]', '[]', 0, 'native', 'none', '[\"authorization_code\",\"refresh_token\"]', '[\"code\"]', 1)",
+    ),
     db
       .prepare(
-        "INSERT OR IGNORE INTO oauth_client (id, client_id, name, redirect_uris, client_credentials_scopes, disabled, application_type, token_endpoint_auth_method, grant_types, response_types, require_pkce) VALUES ('client-test', 'gomate-native', 'GoMate', '[\"gomate-auth://auth/callback\"]', '[]', 0, 'native', 'none', '[\"authorization_code\",\"refresh_token\"]', '[\"code\"]', 1)",
-      ),
-    db
-      .prepare("INSERT INTO users (id, name, email, email_verified, role, status) VALUES (?, ?, ?, 1, 'user', 'active')")
+        "INSERT INTO users (id, name, email, email_verified, role, status) VALUES (?, ?, ?, 1, 'user', 'active')",
+      )
       .bind(userId, name, email),
     db
       .prepare("INSERT INTO sessions (id, user_id, token, expires_at) VALUES (?, ?, ?, ?)")

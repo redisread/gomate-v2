@@ -105,9 +105,9 @@ test("login keeps only app-relative return targets", () => {
     oauthQuery: null,
     mode: "sign-in",
   });
-  expect(routeToPath({ name: "login", next: "/activities/act-1", oauthQuery: null, mode: "sign-in" })).toBe(
-    "/login?next=%2Factivities%2Fact-1",
-  );
+  expect(
+    routeToPath({ name: "login", next: "/activities/act-1", oauthQuery: null, mode: "sign-in" }),
+  ).toBe("/login?next=%2Factivities%2Fact-1");
 });
 
 test("login mode=sign-up round-trips and only sign-up links carry it", () => {
@@ -354,9 +354,7 @@ test("phase 2 conversation, notice and identity routes round-trip", () => {
     name: "ask_host",
     activityId: "act-1",
   });
-  expect(routeToPath({ name: "ask_host", activityId: "act-1" })).toBe(
-    "/activities/act-1/ask-host",
-  );
+  expect(routeToPath({ name: "ask_host", activityId: "act-1" })).toBe("/activities/act-1/ask-host");
   expect(parseRoute("/messages/blocks")).toEqual({ name: "blocks" });
   expect(routeToPath({ name: "blocks" })).toBe("/messages/blocks");
   expect(parseRoute("/verify-email?token=tok%2B1")).toEqual({

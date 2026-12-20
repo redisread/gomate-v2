@@ -48,23 +48,21 @@ function tokens(access: string, refresh: string) {
 }
 
 function sha256Base64Url(input: string): Promise<string> {
-  return crypto.subtle
-    .digest("SHA-256", new TextEncoder().encode(input))
-    .then((digest) => {
-      let out = "";
-      const bytes = new Uint8Array(digest);
-      const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-      for (let i = 0; i < bytes.length; i += 3) {
-        const a = bytes[i] ?? 0;
-        const b = bytes[i + 1];
-        const c = bytes[i + 2];
-        out += table[a >> 2] ?? "";
-        out += table[((a & 3) << 4) | ((b ?? 0) >> 4)] ?? "";
-        if (b !== undefined) out += table[((b & 15) << 2) | ((c ?? 0) >> 6)] ?? "";
-        if (c !== undefined) out += table[c & 63] ?? "";
-      }
-      return out;
-    });
+  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(input)).then((digest) => {
+    let out = "";
+    const bytes = new Uint8Array(digest);
+    const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const a = bytes[i] ?? 0;
+      const b = bytes[i + 1];
+      const c = bytes[i + 2];
+      out += table[a >> 2] ?? "";
+      out += table[((a & 3) << 4) | ((b ?? 0) >> 4)] ?? "";
+      if (b !== undefined) out += table[((b & 15) << 2) | ((c ?? 0) >> 6)] ?? "";
+      if (c !== undefined) out += table[c & 63] ?? "";
+    }
+    return out;
+  });
 }
 
 function form(body: string | null | undefined): Record<string, string> {
@@ -164,7 +162,9 @@ test("sign in uses PKCE, stores only the refresh token, and logout revokes befor
   expect(state.length).toBeGreaterThanOrEqual(16);
   expect(challenge.length).toBe(43);
 
-  await app.openWithUrl(`gomate-auth://auth/callback?code=code-1&state=${encodeURIComponent(state)}`);
+  await app.openWithUrl(
+    `gomate-auth://auth/callback?code=code-1&state=${encodeURIComponent(state)}`,
+  );
   await app.waitFor("id:native-signed-in");
   expect(app.texts()).toContain("已登录");
   expect(app.texts()).toContain("linmo@example.com");
@@ -187,7 +187,9 @@ test("sign in uses PKCE, stores only the refresh token, and logout revokes befor
     { token: "at-1", token_type_hint: "access_token", client_id: "gomate-native" },
   ]);
   expect(store.data.has("refresh_token")).toBe(false);
-  expect(events.indexOf("revoke:refresh_token")).toBeLessThan(events.indexOf("delete:refresh_token"));
+  expect(events.indexOf("revoke:refresh_token")).toBeLessThan(
+    events.indexOf("delete:refresh_token"),
+  );
   expect(app.requests().filter((r) => r.url.endsWith("/v1/me")).length).toBe(1);
 });
 
@@ -262,7 +264,9 @@ test("restore with an invalid_grant removes the unusable keychain entry", async 
   await app.waitFor("id:native-title");
   expect(app.texts()).toContain("登录已失效，请重新登录");
   expect(store.data.has("refresh_token")).toBe(false);
-  expect(store.calls.some((call) => call.op === "delete" && call.key === "refresh_token")).toBe(true);
+  expect(store.calls.some((call) => call.op === "delete" && call.key === "refresh_token")).toBe(
+    true,
+  );
 });
 
 test("a keychain write failure after token exchange revokes the refresh token and does not sign in", async () => {
@@ -289,7 +293,9 @@ test("a keychain write failure after token exchange revokes the refresh token an
   await app.press("id:native-sign-in");
   await app.waitFor("id:native-waiting");
   const state = new URL(app.openedUrls()[0] ?? "").searchParams.get("state") ?? "";
-  await app.openWithUrl(`gomate-auth://auth/callback?code=code-1&state=${encodeURIComponent(state)}`);
+  await app.openWithUrl(
+    `gomate-auth://auth/callback?code=code-1&state=${encodeURIComponent(state)}`,
+  );
   await app.waitFor("id:native-error");
   expect(app.texts()).toContain("无法安全保存登录信息，请稍后重试");
   expect(app.shows("id:native-signed-in")).toBe(false);

@@ -35,7 +35,12 @@ function fakeAdapter(
 }
 
 function tokenFromLink(text: string, path: "verify-email" | "reset-password"): string {
-  const match = text.match(new RegExp(`${APP_ORIGIN.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/${path}\\?token=([^\\s]+)`, "u"));
+  const match = text.match(
+    new RegExp(
+      `${APP_ORIGIN.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/${path}\\?token=([^\\s]+)`,
+      "u",
+    ),
+  );
   if (!match?.[1]) throw new Error(`no ${path} link in email body`);
   return decodeURIComponent(match[1]);
 }
@@ -95,12 +100,24 @@ describe("Resend adapter boundary", () => {
     expect(await make(408).send(message)).toEqual({ ok: false, retryable: true, code: "http_408" });
     expect(await make(429).send(message)).toEqual({ ok: false, retryable: true, code: "http_429" });
     expect(await make(503).send(message)).toEqual({ ok: false, retryable: true, code: "http_503" });
-    expect(await make(400).send(message)).toEqual({ ok: false, retryable: false, code: "http_400" });
-    expect(await make(422).send(message)).toEqual({ ok: false, retryable: false, code: "http_422" });
+    expect(await make(400).send(message)).toEqual({
+      ok: false,
+      retryable: false,
+      code: "http_400",
+    });
+    expect(await make(422).send(message)).toEqual({
+      ok: false,
+      retryable: false,
+      code: "http_422",
+    });
     const offline = createResendAdapter(env, (async () => {
       throw new Error("offline");
     }) as typeof fetch)!;
-    expect(await offline.send(message)).toEqual({ ok: false, retryable: true, code: "network_error" });
+    expect(await offline.send(message)).toEqual({
+      ok: false,
+      retryable: true,
+      code: "network_error",
+    });
   });
 });
 
@@ -251,9 +268,11 @@ describe("Better Auth identity email flows", () => {
   it("sends verification through the adapter and verifies the address via the Web endpoint", async () => {
     const user = await signUpWeb("verify-flow@example.com");
     expect(
-      (await testEnv.DB.prepare("SELECT email_verified FROM users WHERE id = ?")
-        .bind(user.userId)
-        .first<{ email_verified: number }>())?.email_verified,
+      (
+        await testEnv.DB.prepare("SELECT email_verified FROM users WHERE id = ?")
+          .bind(user.userId)
+          .first<{ email_verified: number }>()
+      )?.email_verified,
     ).toBe(0);
 
     const fake = fakeAdapter();
@@ -284,9 +303,11 @@ describe("Better Auth identity email flows", () => {
     expect(verified.status).toBe(200);
     expect(await verified.json()).toMatchObject({ status: true });
     expect(
-      (await testEnv.DB.prepare("SELECT email_verified FROM users WHERE id = ?")
-        .bind(user.userId)
-        .first<{ email_verified: number }>())?.email_verified,
+      (
+        await testEnv.DB.prepare("SELECT email_verified FROM users WHERE id = ?")
+          .bind(user.userId)
+          .first<{ email_verified: number }>()
+      )?.email_verified,
     ).toBe(1);
 
     // Repeated access with a still-valid token is idempotent and changes nothing.
@@ -294,9 +315,11 @@ describe("Better Auth identity email flows", () => {
     expect(repeated.status).toBe(200);
     expect(await repeated.json()).toMatchObject({ status: true, user: null });
     expect(
-      (await testEnv.DB.prepare("SELECT email_verified FROM users WHERE id = ?")
-        .bind(user.userId)
-        .first<{ email_verified: number }>())?.email_verified,
+      (
+        await testEnv.DB.prepare("SELECT email_verified FROM users WHERE id = ?")
+          .bind(user.userId)
+          .first<{ email_verified: number }>()
+      )?.email_verified,
     ).toBe(1);
 
     const invalid = await web("/v1/auth/verify-email?token=not-a-valid-token");
@@ -309,10 +332,7 @@ describe("Better Auth identity email flows", () => {
     const user = await signUpWeb("no-key-flow@example.com");
     const reset = await web(
       "/v1/auth/request-password-reset",
-      jsonRequest(
-        { email: user.email },
-        { origin: APP_ORIGIN, "cf-connecting-ip": uniqueIp() },
-      ),
+      jsonRequest({ email: user.email }, { origin: APP_ORIGIN, "cf-connecting-ip": uniqueIp() }),
     );
     expect(reset.status).toBe(200);
     const verify = await web(

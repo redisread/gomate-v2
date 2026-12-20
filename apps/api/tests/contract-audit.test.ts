@@ -19,7 +19,12 @@ interface Problem {
 interface Detail {
   id: string;
   lifecycle: string;
-  viewer: { role: string; joined: boolean; can_join: boolean; conversation_id: string | null } | null;
+  viewer: {
+    role: string;
+    joined: boolean;
+    can_join: boolean;
+    conversation_id: string | null;
+  } | null;
 }
 
 function futureIso(hours: number): string {
@@ -104,7 +109,12 @@ describe("existing endpoints contract audit", () => {
 
     const me = await api("/v1/me", { headers: bearer(user.token) });
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({ user_id: user.userId, nickname: "林默", bio: null, gender: null });
+    expect(await me.json()).toMatchObject({
+      user_id: user.userId,
+      nickname: "林默",
+      bio: null,
+      gender: null,
+    });
   });
 
   it("GET /v1/activities/{id}: 404 missing, terminal activities stay publicly readable, viewer reflects facts", async () => {
@@ -160,8 +170,9 @@ describe("existing endpoints contract audit", () => {
     expect(emptyCity.status).toBe(400);
     expect(((await emptyCity.json()) as Problem).code).toBe("validation_failed");
 
-    const province = await testEnv.DB.prepare("SELECT id FROM region WHERE level = 'province' LIMIT 1")
-      .first<{ id: string }>();
+    const province = await testEnv.DB.prepare(
+      "SELECT id FROM region WHERE level = 'province' LIMIT 1",
+    ).first<{ id: string }>();
     const nonCity = await api(`/v1/locations?city_id=${province!.id}`);
     expect(nonCity.status).toBe(404);
     expect(((await nonCity.json()) as Problem).code).toBe("city_not_open");
@@ -174,13 +185,14 @@ describe("existing endpoints contract audit", () => {
     const confirmed = await publishOk(host, catalog.locationId);
     expect((await action(host, confirmed.id, "confirm", { plan_revision: 1 })).status).toBe(200);
 
-    const locationDetail = (await (
-      await api(`/v1/locations/${catalog.locationId}`)
-    ).json()) as { open_activity_count: number };
+    const locationDetail = (await (await api(`/v1/locations/${catalog.locationId}`)).json()) as {
+      open_activity_count: number;
+    };
     expect(locationDetail.open_activity_count).toBe(1);
-    const listed = (await (
-      await api(`/v1/locations?city_id=${catalog.cityId}`)
-    ).json()) as { items: { id: string; open_activity_count: number }[]; next_cursor: string | null };
+    const listed = (await (await api(`/v1/locations?city_id=${catalog.cityId}`)).json()) as {
+      items: { id: string; open_activity_count: number }[];
+      next_cursor: string | null;
+    };
     expect(listed.items.find((l) => l.id === catalog.locationId)?.open_activity_count).toBe(1);
     expect(listed.next_cursor).toBeNull();
 
@@ -198,9 +210,9 @@ describe("existing endpoints contract audit", () => {
       .run();
     const archivedDetail = await api(`/v1/locations/${catalog.secondLocationId}`);
     expect(archivedDetail.status).toBe(200);
-    const archivedList = (await (
-      await api(`/v1/locations?city_id=${catalog.cityId}`)
-    ).json()) as { items: { id: string }[] };
+    const archivedList = (await (await api(`/v1/locations?city_id=${catalog.cityId}`)).json()) as {
+      items: { id: string }[];
+    };
     expect(archivedList.items.some((l) => l.id === catalog.secondLocationId)).toBe(false);
   });
 });

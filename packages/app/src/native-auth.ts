@@ -157,7 +157,10 @@ export function parseAuthCallback(callbackUrl: string, expectedState: string): C
 }
 
 export function parseTokenSet(value: unknown, status: number): TokenSet {
-  const body = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const body = (typeof value === "object" && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
   if (status < 200 || status >= 300) {
     const code = typeof body.error === "string" ? body.error : `http_${status}`;
     throw new NativeAuthError(code, status);

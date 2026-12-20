@@ -66,7 +66,11 @@ function defaultStorage(): GuestRecentStorage | null {
   try {
     const scope = globalThis as unknown as { sessionStorage?: GuestRecentStorage };
     const storage = scope.sessionStorage;
-    if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
+    if (
+      !storage ||
+      typeof storage.getItem !== "function" ||
+      typeof storage.setItem !== "function"
+    ) {
       return null;
     }
     return storage;
@@ -99,7 +103,10 @@ export function readRecent(storage: GuestRecentStorage | null = defaultStorage()
 }
 
 /** Writes the recent ids; failures (quota, privacy mode) are ignored. */
-export function writeRecent(ids: readonly string[], storage: GuestRecentStorage | null = defaultStorage()): void {
+export function writeRecent(
+  ids: readonly string[],
+  storage: GuestRecentStorage | null = defaultStorage(),
+): void {
   if (storage === null) return;
   try {
     storage.setItem(GUEST_RECENT_KEY, JSON.stringify(normalizeRecent(ids)));
@@ -166,10 +173,7 @@ export function hotPlaces(places: readonly LocationPublic[], limit = 3): Locatio
   const ranked = places
     .map((place, index) => ({ place, index }))
     .filter((entry) => entry.place.open_activity_count > 0)
-    .sort(
-      (a, b) =>
-        b.place.open_activity_count - a.place.open_activity_count || a.index - b.index,
-    );
+    .sort((a, b) => b.place.open_activity_count - a.place.open_activity_count || a.index - b.index);
   const chosen = ranked.slice(0, cap);
   const chosenIds = new Set(chosen.map((entry) => entry.place.id));
   if (chosen.length < cap) {

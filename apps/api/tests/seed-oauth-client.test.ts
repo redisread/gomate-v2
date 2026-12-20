@@ -38,7 +38,9 @@ describe("native OAuth client seed", () => {
     expect(row["skip_consent"]).toBe(0);
     expect(row["client_credentials_scopes"]).toBe("[]");
 
-    const verify = await testEnv.DB.prepare(VERIFY_NATIVE_OAUTH_CLIENT_SQL).all<Record<string, unknown>>();
+    const verify = await testEnv.DB.prepare(VERIFY_NATIVE_OAUTH_CLIENT_SQL).all<
+      Record<string, unknown>
+    >();
     expect(verify.results).toHaveLength(1);
     expect(nativeOAuthClientProblems(verify.results![0])).toEqual([]);
   });

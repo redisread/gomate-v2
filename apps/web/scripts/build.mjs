@@ -12,16 +12,13 @@ const distDir = join(webDir, "dist");
 rmSync(outRoot, { recursive: true, force: true });
 rmSync(distDir, { recursive: true, force: true });
 
-const result = spawnSync(
-  "nsh",
-  ["package", "App.tsx", "--target", "web", "--out", outRoot],
-  { cwd: webDir, stdio: "inherit" },
-);
+const result = spawnSync("nsh", ["package", "App.tsx", "--target", "web", "--out", outRoot], {
+  cwd: webDir,
+  stdio: "inherit",
+});
 
 if (result.error) {
-  console.error(
-    `Could not run the nsh CLI (install NSH v0.10.1 first): ${result.error.message}`,
-  );
+  console.error(`Could not run the nsh CLI (install NSH v0.10.1 first): ${result.error.message}`);
   process.exit(1);
 }
 if (result.status !== 0) process.exit(result.status ?? 1);

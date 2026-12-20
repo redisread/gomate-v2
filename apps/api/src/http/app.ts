@@ -1,11 +1,6 @@
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import {
-  createAuth,
-  loadSessionUser,
-  verifyOpaqueAccessToken,
-  type SessionUser,
-} from "../auth";
+import { createAuth, loadSessionUser, verifyOpaqueAccessToken, type SessionUser } from "../auth";
 import type { AppVariables, Env } from "../env";
 import {
   cancelActivity,
@@ -36,12 +31,7 @@ import {
   sendMessage,
   updateAnnouncement,
 } from "../modules/messaging";
-import {
-  getNotice,
-  listNotices,
-  markAllNoticesRead,
-  markNoticeRead,
-} from "../modules/notices";
+import { getNotice, listNotices, markAllNoticesRead, markNoticeRead } from "../modules/notices";
 import { consumeThrottle, THROTTLE_POLICIES, type ThrottlePolicy } from "../throttle";
 import { ApiError, errorResponse, type ErrorCode } from "./problem";
 import {
@@ -101,7 +91,11 @@ const problemResponse = (description: string) => ({
 async function authenticate(
   c: AppContext,
   mode: EntryMode,
-): Promise<{ user: SessionUser | null; sessionId: string | null; reason?: "unauthenticated" | "account_inactive" | undefined }> {
+): Promise<{
+  user: SessionUser | null;
+  sessionId: string | null;
+  reason?: "unauthenticated" | "account_inactive" | undefined;
+}> {
   if (mode === "public") {
     const header = c.req.header("authorization");
     if (!header) return { user: null, sessionId: null, reason: "unauthenticated" };
@@ -123,7 +117,9 @@ function requireAuth(mode: EntryMode) {
   return async (c: AppContext, next: () => Promise<void>) => {
     const result = await authenticate(c, mode);
     if (!result.user) {
-      throw new ApiError(result.reason === "account_inactive" ? "account_inactive" : "unauthenticated");
+      throw new ApiError(
+        result.reason === "account_inactive" ? "account_inactive" : "unauthenticated",
+      );
     }
     c.set("userId", result.user.id);
     c.set("sessionId", result.sessionId);
@@ -233,7 +229,8 @@ async function normalizeAuthError(c: AppContext, res: Response): Promise<Respons
   const headers: Record<string, string> = {};
   const retryAfter = res.headers.get("x-retry-after") ?? res.headers.get("retry-after");
   if (code === "rate_limited" && retryAfter) headers["Retry-After"] = retryAfter;
-  const errors = code === "validation_failed" ? [{ path: "body", code: authCode || "invalid" }] : undefined;
+  const errors =
+    code === "validation_failed" ? [{ path: "body", code: authCode || "invalid" }] : undefined;
   return errorResponse(c, new ApiError(code, { headers, ...(errors ? { errors } : {}) }));
 }
 
@@ -260,17 +257,20 @@ export function createApp(mode: EntryMode) {
   app.use("*", async (c, next) => {
     const incoming = c.req.header("x-request-id");
     const requestId =
-      incoming && /^[\x21-\x7e]{1,128}$/u.test(incoming)
-        ? incoming
-        : `req_${crypto.randomUUID()}`;
+      incoming && /^[\x21-\x7e]{1,128}$/u.test(incoming) ? incoming : `req_${crypto.randomUUID()}`;
     c.set("requestId", requestId);
     c.set("userId", null);
     c.set("sessionId", null);
     await next();
     const headers = new Headers(c.res.headers);
     headers.set("X-Request-Id", requestId);
-    if (c.req.path === "/v1" || c.req.path.startsWith("/v1/")) headers.set("Cache-Control", "no-store");
-    c.res = new Response(c.res.body, { status: c.res.status, statusText: c.res.statusText, headers });
+    if (c.req.path === "/v1" || c.req.path.startsWith("/v1/"))
+      headers.set("Cache-Control", "no-store");
+    c.res = new Response(c.res.body, {
+      status: c.res.status,
+      statusText: c.res.statusText,
+      headers,
+    });
   });
 
   // Web entry: cookie-dependent writes require the app Origin (contract §0.1/§8).
@@ -279,8 +279,7 @@ export function createApp(mode: EntryMode) {
       const method = c.req.method.toUpperCase();
       const path = c.req.path;
       const isWrite = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
-      const originExempt =
-        path === "/v1/auth/oauth2/token" || path === "/v1/auth/oauth2/revoke";
+      const originExempt = path === "/v1/auth/oauth2/token" || path === "/v1/auth/oauth2/revoke";
       if (isWrite && path.startsWith("/v1/") && !originExempt) {
         const expected = new URL(c.env.APP_URL).origin;
         if (c.req.header("origin") !== expected) throw new ApiError("origin_not_allowed");
@@ -291,7 +290,10 @@ export function createApp(mode: EntryMode) {
 
   app.onError((error, c) => {
     if (error instanceof ApiError) return errorResponse(c, error);
-    console.error("unhandled_error", error instanceof Error ? `${error.name}: ${error.message}` : typeof error);
+    console.error(
+      "unhandled_error",
+      error instanceof Error ? `${error.name}: ${error.message}` : typeof error,
+    );
     return errorResponse(c, new ApiError("internal_error"));
   });
 
@@ -436,10 +438,7 @@ export function createApp(mode: EntryMode) {
       path: "/v1/me/blocks",
       middleware: [requireAuth(mode)],
       responses: {
-        200: jsonResponse(
-          z.object({ items: z.array(BlockedUserSchema) }),
-          "Blocked users",
-        ),
+        200: jsonResponse(z.object({ items: z.array(BlockedUserSchema) }), "Blocked users"),
         401: problemResponse("Unauthenticated"),
       },
     }),
@@ -574,9 +573,7 @@ export function createApp(mode: EntryMode) {
     }),
     async (c) => {
       const query = c.req.valid("query");
-      const tagIds = query.tag_ids
-        ? [...new Set(query.tag_ids.split(",").filter(Boolean))]
-        : [];
+      const tagIds = query.tag_ids ? [...new Set(query.tag_ids.split(",").filter(Boolean))] : [];
       const page = await listPublicActivities(c.env, {
         cityId: query.city_id,
         locationId: query.location_id,
@@ -647,10 +644,7 @@ export function createApp(mode: EntryMode) {
       },
     }),
     async (c) =>
-      c.json(
-        await listActivityMembers(c.env, actorOf(c).id, c.req.valid("param").id),
-        200,
-      ),
+      c.json(await listActivityMembers(c.env, actorOf(c).id, c.req.valid("param").id), 200),
   );
 
   app.openapi(
@@ -706,7 +700,10 @@ export function createApp(mode: EntryMode) {
       middleware: [requireAuth(mode)],
       request: {
         params: IdParamsSchema,
-        body: { content: { "application/json": { schema: EmptyBodySchema.optional() } }, required: false },
+        body: {
+          content: { "application/json": { schema: EmptyBodySchema.optional() } },
+          required: false,
+        },
       },
       responses: {
         200: jsonResponse(ActivityDetailSchema, "Left or already not a member"),
@@ -750,7 +747,10 @@ export function createApp(mode: EntryMode) {
       middleware: [requireAuth(mode)],
       request: {
         params: IdParamsSchema,
-        body: { content: { "application/json": { schema: EmptyBodySchema.optional() } }, required: false },
+        body: {
+          content: { "application/json": { schema: EmptyBodySchema.optional() } },
+          required: false,
+        },
       },
       responses: {
         200: jsonResponse(ActivityDetailSchema, "Cancelled or already cancelled"),
@@ -767,7 +767,10 @@ export function createApp(mode: EntryMode) {
       middleware: [requireAuth(mode)],
       request: {
         params: MemberParamsSchema,
-        body: { content: { "application/json": { schema: EmptyBodySchema.optional() } }, required: false },
+        body: {
+          content: { "application/json": { schema: EmptyBodySchema.optional() } },
+          required: false,
+        },
       },
       responses: {
         200: jsonResponse(RemoveMemberResultSchema, "Member removed"),
@@ -828,8 +831,7 @@ export function createApp(mode: EntryMode) {
         404: problemResponse("Not found"),
       },
     }),
-    async (c) =>
-      c.json(await getConversation(c.env, actorOf(c).id, c.req.valid("param").id), 200),
+    async (c) => c.json(await getConversation(c.env, actorOf(c).id, c.req.valid("param").id), 200),
   );
 
   app.openapi(
@@ -1071,8 +1073,7 @@ export function createApp(mode: EntryMode) {
         404: problemResponse("Not found"),
       },
     }),
-    async (c) =>
-      c.json(await getNotice(c.env, actorOf(c).id, c.req.valid("param").id), 200),
+    async (c) => c.json(await getNotice(c.env, actorOf(c).id, c.req.valid("param").id), 200),
   );
 
   app.openapi(
@@ -1087,8 +1088,7 @@ export function createApp(mode: EntryMode) {
         404: problemResponse("Not found"),
       },
     }),
-    async (c) =>
-      c.json(await markNoticeRead(c.env, actorOf(c).id, c.req.valid("param").id), 200),
+    async (c) => c.json(await markNoticeRead(c.env, actorOf(c).id, c.req.valid("param").id), 200),
   );
 
   return app;
