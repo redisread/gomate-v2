@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "nsh check",
-    "test": "nsh test && node --test worker/worker.test.mjs scripts/build.test.mjs",
+    "test": "nsh test && node --test worker/worker.test.mjs scripts/build.test.mjs scripts/host.test.mjs",
     "typecheck": "nsh check",
     "build": "node scripts/build.mjs",
     "dev": "wrangler dev",

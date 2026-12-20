@@ -14,7 +14,14 @@
       "panel": "0 20px 36px -28px rgba(90,66,20,0.5)"
     }
   },
+  "capabilities": {
+    "network": { "hosts": ["*"] },
+    "openUrl": true,
+    "clipboard": true,
+    "host": ["navigate.top"]
+  },
   "web": {
-    "base": "/"
+    "base": "/",
+    "host": "./host.js"
   }
 }

@@ -7,6 +7,7 @@
     "apps/web": {
       "entry": [
         "App.tsx",
+        "host.js",
         "oauth-test-entry.tsx",
         "avatar-test-entry.tsx",
         "place-cover-test-entry.tsx",

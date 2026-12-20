@@ -8,6 +8,7 @@ NSH Web 发布入口与 Cloudflare Worker（`gomate-v2-web`）：
 - `/.well-known/*` 进入 Worker 后分流：授权发现路径转发 API；域关联文件 `apple-app-site-association`、`assetlinks.json` 由 Worker 通过 `ASSETS` 绑定按精确 URL 直接返回（AASA 补 `application/json`，其余 404 Problem Details），不转发 API、不被 SPA 回退吞掉。两个文件目前在 `static/.well-known/` 是占位内容，待 Apple Team ID / Android 签名指纹确定后填入。
 - `static/_headers`：`nosniff`、`Referrer-Policy` 与最小 CSP（`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; ...`）；`/index.html`、`/`、`manifest.webmanifest`、`/.well-known/*` 为 `no-cache`；仅对带内容哈希的 NSH 文件设 `immutable`。Cloudflare `_headers` 每条规则只允许一个 `*`，因此用前缀单通配规则而非 `/browser.*/*`。
 - **PWA / iOS 主屏**：`nsh.json` 的 `"icon": "icon.png"`（1024×1024 暖黄圆 + 墨色 M，源文件 `icon.svg`）让 NSH 生成 `icons/32|180|192|512.<digest>.png` 并写入 `index.html`（favicon、apple-touch-icon）与 `manifest.webmanifest`；`"appearance": "light"` 固定浅色。`scripts/build.mjs` 在打包后对产物做确定性后处理：`<html lang="zh-CN">`、单个暖色 `theme-color`（`#FBF4E5`）、`color-scheme=light`、iOS `apple-mobile-web-app-*` / `mobile-web-app-capable` meta，以及把 manifest 的 `background_color`/`theme_color` 设为 `#FBF4E5`；随后校验 head 链接、manifest 字段与每个图标的实际 PNG 尺寸，失败即中断构建。
+- **OAuth 同意页回跳**：`host.js`（`nsh.json` 的 `"web.host"`）提供页面宿主函数 `navigate.top`；同意页在 `openUrl`（新标签）被拦截时（iOS `ASWebAuthenticationSession` 弹层或首次 Safari 授权），改为 `location.href` 顶层导航到校验过的 GoMate 回调地址，由系统把 custom scheme 交回 App。`nsh.json` 因此显式声明 `capabilities`（`network: *`、`openUrl`、`clipboard`、`host: ["navigate.top"]`）以保留原有能力（NSH 在声明 `capabilities` 后只授予列出的项）。
 
 ## 命令
 

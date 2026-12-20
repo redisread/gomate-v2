@@ -14,6 +14,7 @@ import {
   host,
   lifecycle,
   openUrl,
+  platform,
   Scroll,
   signal,
   Text,
@@ -258,6 +259,27 @@ function initialRoute(): Route {
 function failureOf(error: unknown): ConsentFailure {
   if (error instanceof ApiError) return classifyConsentError(error.code, error.status);
   return "generic";
+}
+
+/**
+ * Hands a validated callback URL to the system. A new tab (`openUrl`) is the
+ * normal path; when the browser blocks it (iOS ASWebAuthenticationSession, or
+ * a first-time Safari consent page), the web host navigates the top-level
+ * page so the system intercepts the app's custom scheme.
+ */
+async function deliverCallback(url: string): Promise<boolean> {
+  try {
+    if ((await openUrl(url)).opened) return true;
+  } catch {
+    // Fall through to top-level navigation on the web.
+  }
+  if (platform.os !== "web") return false;
+  try {
+    await host.call("navigate.top", { url });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function PencilIcon() {
@@ -3460,22 +3482,16 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           return;
         }
       }
-      let opened = false;
-      try {
-        const outcome = await openUrl(url);
-        opened = outcome.opened;
-      } catch {
-        opened = false;
-      }
-      if (!opened) {
+      if (!(await deliverCallback(url))) {
         consentBusy.set(false);
         consentAction.set(null);
         consentError.set(CONSENT_COPY.submitFailed);
         return;
       }
-      // The callback URL is now with the system (a new tab hands the scheme to
-      // the native app): this tab enters a terminal state with no actions and
-      // no further requests, so a single-use code cannot be submitted again.
+      // The callback URL is now with the system (a new tab or the top-level
+      // page hands the scheme to the native app): this page enters a terminal
+      // state with no actions and no further requests, so a single-use code
+      // cannot be submitted again.
       consentBusy.set(false);
       consentAction.set(null);
       consentError.set(null);
