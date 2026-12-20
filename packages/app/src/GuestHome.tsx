@@ -26,30 +26,21 @@ import {
   hotActivities as pickHotActivities,
   hotPlaces as pickHotPlaces,
 } from "./guest-home";
+import {
+  BrandMark,
+  IconBar,
+  PlaceCover,
+  WARM_ACTIVE_PRIMARY as ACTIVE_PRIMARY,
+  WARM_FOCUS_RING as FOCUS_RING,
+  WARM_HOVER_PRIMARY as HOVER_PRIMARY,
+  WARM_PRESSABLE as PRESSABLE,
+  WARM_SHADOW_ACTIVITY_WIDE as SHADOW_ACTIVITY_WIDE,
+  WARM_SHADOW_CARD as SHADOW_CARD,
+  WARM_SHADOW_PLACE as SHADOW_PLACE,
+  WARM_SHADOW_PRIMARY as SHADOW_PRIMARY,
+} from "./warm-ui";
 
 const C = GUEST_COLORS;
-
-const SHADOW_PRIMARY = "0 8px 18px -8px rgba(214,156,42,0.55)";
-const SHADOW_CARD = "0 16px 26px -20px rgba(90,66,20,0.5)";
-const SHADOW_PLACE = "0 18px 30px -22px rgba(90,66,20,0.45)";
-const SHADOW_ACTIVITY_WIDE = "0 12px 22px -20px rgba(90,66,20,0.45)";
-
-const FOCUS_RING: ViewStyle = {
-  outlineWidth: 2,
-  outlineColor: C.amberInk,
-  outlineStyle: "solid",
-  outlineOffset: 2,
-};
-
-const PRESSABLE: ViewStyle = {
-  cursor: "pointer",
-  transitionProperty: "all",
-  transitionDuration: 140,
-  transitionTimingFunction: "ease-out",
-};
-
-const HOVER_PRIMARY: ViewStyle = { backgroundColor: "#E3AB3E" };
-const ACTIVE_PRIMARY: ViewStyle = { backgroundColor: "#D9A034", opacity: 0.9 };
 
 export interface GuestHomeProps {
   narrow: () => boolean;
@@ -105,61 +96,6 @@ function placeCountText(place: LocationPublic): string {
 }
 
 // ---- Line icons, drawn as views so every platform ships them -------------
-
-/** A rounded line segment between two points in an icon's coordinate box. */
-function IconBar(props: {
-  color: string;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  thickness?: number;
-}) {
-  const { color, x1, y1, x2, y2 } = props;
-  const thickness = props.thickness ?? 1.8;
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const length = Math.sqrt(dx * dx + dy * dy);
-  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  return (
-    <View
-      style={{
-        position: "absolute",
-        width: length,
-        height: thickness,
-        borderRadius: thickness / 2,
-        backgroundColor: color,
-        left: (x1 + x2) / 2 - length / 2,
-        top: (y1 + y2) / 2 - thickness / 2,
-        transform: `rotate(${angle}deg)`,
-      }}
-    />
-  );
-}
-
-export function BrandMark(props: { size: number }) {
-  const scale = Math.min(1.9, Math.max(0.8, props.size / 34));
-  return (
-    <View
-      style={{
-        width: props.size,
-        height: props.size,
-        borderRadius: props.size / 2,
-        backgroundColor: C.amber,
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-      }}
-    >
-      <View style={{ width: 20, height: 18, position: "relative", transform: `scale(${scale})` }}>
-        <IconBar color={C.ink} x1={2} y1={15} x2={7} y2={4} thickness={2.4} />
-        <IconBar color={C.ink} x1={7} y1={4} x2={10} y2={10} thickness={2.4} />
-        <IconBar color={C.ink} x1={10} y1={10} x2={13} y2={4} thickness={2.4} />
-        <IconBar color={C.ink} x1={13} y1={4} x2={18} y2={15} thickness={2.4} />
-      </View>
-    </View>
-  );
-}
 
 function ShuffleIcon(props: { color: string }) {
   return (
@@ -672,72 +608,15 @@ export function GuestHome(props: GuestHomeProps) {
       compact?: boolean;
     },
   ) {
-    const palette = coverPalette(place.id);
-    const d = options.decorSize;
     return (
-      <View
-        style={[
-          {
-            position: "relative",
-            overflow: "hidden",
-            backgroundColor: palette.from,
-            backgroundImage: `linear-gradient(135deg, ${palette.from}, ${palette.to})`,
-            borderRadius: options.radius,
-          },
-          options.style,
-        ]}
-      >
-        <View
-          style={{
-            position: "absolute",
-            width: d,
-            height: d,
-            borderRadius: d / 2,
-            backgroundColor: palette.dot,
-            opacity: 0.5,
-            right: -d * 0.18,
-            top: -d * 0.22,
-          }}
-        />
-        <View
-          style={{
-            position: "absolute",
-            width: d * 0.62,
-            height: d * 0.62,
-            borderRadius: d * 0.31,
-            backgroundColor: palette.glow,
-            opacity: 0.38,
-            left: -d * 0.18,
-            bottom: -d * 0.2,
-          }}
-        />
-        <View
-          style={{
-            position: "absolute",
-            width: d * 0.34,
-            height: d * 0.34,
-            borderRadius: d * 0.17,
-            backgroundColor: palette.glow,
-            opacity: 0.3,
-            right: d * 0.08,
-            bottom: d * 0.06,
-          }}
-        />
-        <Text
-          style={{
-            numberOfLines: 1,
-            position: "absolute",
-            right: options.compact ? 4 : 12,
-            bottom: options.compact ? -8 : -10,
-            fontSize: options.monogramSize,
-            fontWeight: 800,
-            color: palette.ink,
-            opacity: 0.22,
-          }}
-        >
-          {coverInitial(place.name)}
-        </Text>
-      </View>
+      <PlaceCover
+        place={place}
+        style={options.style}
+        monogramSize={options.monogramSize}
+        decorSize={options.decorSize}
+        radius={options.radius}
+        compact={options.compact}
+      />
     );
   }
 

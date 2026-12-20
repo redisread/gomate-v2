@@ -13,7 +13,7 @@ export const GUEST_COLORS = {
   card: "#FFFDF8",
   ink: "#211B13",
   ink2: "#4A4033",
-  muted: "#8E8375",
+  muted: "#6F6455",
   line: "#E9DDC7",
   line2: "#F0E6D2",
   amber: "#EAB54B",

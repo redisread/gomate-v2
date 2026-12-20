@@ -10,6 +10,7 @@
 
 import { host, signal, Text, View } from "nsh";
 import { getMeWithToken } from "./api";
+import { BrandMark } from "./warm-ui";
 import {
   buildAuthorizeUrl,
   makePkce,
@@ -258,7 +259,11 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
   return (
     <View class="flex-1 bg-background">
       <View class="w-full max-w-[420px] self-center flex-1 gap-4 p-5">
-        <Text class="text-2xl font-semibold text-foreground">GoMate</Text>
+        <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
+          <View class="flex-row items-center gap-2">
+            <BrandMark size={28} />
+            <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+          </View>
 
         <If when={phase() === "checking"}>
           <Text testID="native-checking" class="text-base text-muted-foreground">
@@ -272,7 +277,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
               testID="native-title"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               登录 GoMate
             </Text>
@@ -296,9 +301,9 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
               onPress={() => {
                 void signIn();
               }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
             >
-              <Text class="text-base text-primary-foreground">使用浏览器登录</Text>
+              <Text class="text-base font-bold text-primary-foreground">使用浏览器登录</Text>
             </View>
           </View>
         </If>
@@ -309,7 +314,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
               testID="native-waiting"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               正在等待浏览器登录…
             </Text>
@@ -322,9 +327,9 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
               onPress={() => {
                 void cancelSignIn();
               }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
             >
-              <Text class="text-base text-foreground">取消</Text>
+              <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
             </View>
           </View>
         </If>
@@ -335,7 +340,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
               testID="native-signed-in"
               role="header"
               accessibilityLevel={1}
-              class="text-xl font-semibold text-foreground"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
               已登录
             </Text>
@@ -349,12 +354,13 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
               onPress={() => {
                 void signOut();
               }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius) border border-border px-5 py-3"
+              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
             >
-              <Text class="text-base text-foreground">退出登录</Text>
+              <Text class="text-base font-semibold text-destructive">退出登录</Text>
             </View>
           </View>
         </If>
+        </View>
       </View>
     </View>
   );

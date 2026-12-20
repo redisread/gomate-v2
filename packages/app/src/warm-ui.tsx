@@ -1,0 +1,168 @@
+/**
+ * Shared warm "周末号外" UI pieces (docs/design-warm-theme.md §3.4, §4.8):
+ * the brand mark, the deterministic gradient place cover, and the shadow /
+ * focus / press style constants shared by the guest home and the signed-in
+ * app. Extracted from GuestHome so both surfaces render identically.
+ */
+
+import { Text, View, type ViewStyle } from "nsh";
+import { GUEST_COLORS, coverInitial, coverPalette } from "./guest-home";
+
+const C = GUEST_COLORS;
+
+export const WARM_SHADOW_PRIMARY = "0 8px 18px -8px rgba(214,156,42,0.55)";
+export const WARM_SHADOW_CARD = "0 16px 26px -20px rgba(90,66,20,0.5)";
+export const WARM_SHADOW_PLACE = "0 18px 30px -22px rgba(90,66,20,0.45)";
+export const WARM_SHADOW_ACTIVITY_WIDE = "0 12px 22px -20px rgba(90,66,20,0.45)";
+
+export const WARM_FOCUS_RING: ViewStyle = {
+  outlineWidth: 2,
+  outlineColor: C.amberInk,
+  outlineStyle: "solid",
+  outlineOffset: 2,
+};
+
+export const WARM_PRESSABLE: ViewStyle = {
+  cursor: "pointer",
+  transitionProperty: "all",
+  transitionDuration: 140,
+  transitionTimingFunction: "ease-out",
+};
+
+export const WARM_HOVER_PRIMARY: ViewStyle = { backgroundColor: "#E3AB3E" };
+export const WARM_ACTIVE_PRIMARY: ViewStyle = { backgroundColor: "#D9A034", opacity: 0.9 };
+
+/** A rounded line segment between two points in an icon's coordinate box. */
+export function IconBar(props: {
+  color: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  thickness?: number;
+}) {
+  const { color, x1, y1, x2, y2 } = props;
+  const thickness = props.thickness ?? 1.8;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const length = Math.sqrt(dx * dx + dy * dy);
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  return (
+    <View
+      style={{
+        position: "absolute",
+        width: length,
+        height: thickness,
+        borderRadius: thickness / 2,
+        backgroundColor: color,
+        left: (x1 + x2) / 2 - length / 2,
+        top: (y1 + y2) / 2 - thickness / 2,
+        transform: `rotate(${angle}deg)`,
+      }}
+    />
+  );
+}
+
+export function BrandMark(props: { size: number }) {
+  const scale = Math.min(1.9, Math.max(0.8, props.size / 34));
+  return (
+    <View
+      style={{
+        width: props.size,
+        height: props.size,
+        borderRadius: props.size / 2,
+        backgroundColor: C.amber,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <View style={{ width: 20, height: 18, position: "relative", transform: `scale(${scale})` }}>
+        <IconBar color={C.ink} x1={2} y1={15} x2={7} y2={4} thickness={2.4} />
+        <IconBar color={C.ink} x1={7} y1={4} x2={10} y2={10} thickness={2.4} />
+        <IconBar color={C.ink} x1={10} y1={10} x2={13} y2={4} thickness={2.4} />
+        <IconBar color={C.ink} x1={13} y1={4} x2={18} y2={15} thickness={2.4} />
+      </View>
+    </View>
+  );
+}
+
+export interface PlaceCoverProps {
+  place: { id: string; name: string };
+  style?: ViewStyle;
+  monogramSize: number;
+  decorSize: number;
+  radius: number;
+  compact?: boolean;
+}
+
+/** Deterministic gradient cover with a monogram initial (same as guest home). */
+export function PlaceCover(props: PlaceCoverProps) {
+  const palette = coverPalette(props.place.id);
+  const d = props.decorSize;
+  return (
+    <View
+      style={[
+        {
+          position: "relative",
+          overflow: "hidden",
+          backgroundColor: palette.from,
+          backgroundImage: `linear-gradient(135deg, ${palette.from}, ${palette.to})`,
+          borderRadius: props.radius,
+        },
+        props.style,
+      ]}
+    >
+      <View
+        style={{
+          position: "absolute",
+          width: d,
+          height: d,
+          borderRadius: d / 2,
+          backgroundColor: palette.dot,
+          opacity: 0.5,
+          right: -d * 0.18,
+          top: -d * 0.22,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          width: d * 0.62,
+          height: d * 0.62,
+          borderRadius: d * 0.31,
+          backgroundColor: palette.glow,
+          opacity: 0.38,
+          left: -d * 0.18,
+          bottom: -d * 0.2,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          width: d * 0.34,
+          height: d * 0.34,
+          borderRadius: d * 0.17,
+          backgroundColor: palette.glow,
+          opacity: 0.3,
+          right: d * 0.08,
+          bottom: d * 0.06,
+        }}
+      />
+      <Text
+        style={{
+          numberOfLines: 1,
+          position: "absolute",
+          right: props.compact ? 4 : 12,
+          bottom: props.compact ? -8 : -10,
+          fontSize: props.monogramSize,
+          fontWeight: 800,
+          color: palette.ink,
+          opacity: 0.22,
+        }}
+      >
+        {coverInitial(props.place.name)}
+      </Text>
+    </View>
+  );
+}
