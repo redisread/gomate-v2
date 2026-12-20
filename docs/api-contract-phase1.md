@@ -175,6 +175,8 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 | `POST /v1/me/verification-email` | 需要 | 原生账号动作：给当前用户自己的邮箱发验证邮件，对应 Web `POST /v1/auth/send-verification-email`；忽略请求体里的 `email`；节流 IP 5/分 + 邮箱 5/分（超限 429 `rate_limited` + `Retry-After`）；已验证邮箱 400 `validation_failed`（`EMAIL_ALREADY_VERIFIED`）；成功 204。详见 §8。 |
 | `GET /v1/avatars/{seed}.svg` | 无 | 默认头像（winkfold Doodles 静态 SVG，见 `docs/design-default-avatar.md`）。`seed` = `user_id`，接受 Better Auth 默认的 32 位字母数字 id 或 UUID；响应 `image/svg+xml; charset=utf-8`、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff`；非法 seed → 400 `validation_failed` + `no-store`；不读 DB。 |
 
+> 屏蔽与举报 UI 已于 2026-12-20 按产品决定下线，接口保留（`POST/DELETE/GET /v1/me/blocks`、`POST /v1/messages/{id}/report` 及 `blocked_by_me/blocked_me` 字段不变）。
+
 ---
 
 ## 2. 城市、地点与标签（公开读）

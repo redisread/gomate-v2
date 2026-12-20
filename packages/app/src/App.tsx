@@ -28,7 +28,6 @@ import { ApiError } from "@gomate/api-client";
 import {
   activityShareUrl,
   askHost,
-  blockUser,
   cancelActivity,
   confirmActivity,
   getActivity,
@@ -45,7 +44,6 @@ import {
   joinActivity,
   leaveActivity,
   listActivities,
-  listBlocks,
   listConversations,
   listLocations,
   listMessages,
@@ -58,7 +56,6 @@ import {
   patchMe,
   publishActivity,
   removeActivityMember,
-  reportMessage,
   resetPasswordWithToken,
   sendMessage,
   sendVerificationEmail,
@@ -148,13 +145,11 @@ import type {
   ActivityDetail,
   ActivityMember,
   ActivityPublic,
-  BlockedUser,
   City,
   Conversation,
   LocationPublic,
   Me,
   Message,
-  MessageReportReason,
   Notice,
   Tag,
   Unread,
@@ -542,7 +537,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   const emailFeedback = signal<"idle" | "sent" | "rate_limited" | "failed">("idle");
   let verificationSeq = 0;
   const preferredCityId = signal<string | null>(readCityPreference());
-  const blocksSource = signal<"messages" | "me">("messages");
 
   // Phase 2 messaging and formal notices (product-ui 06/07, contract §4–§5).
   const unread = signal<Unread>({ total: 0, direct: 0, activity_group: 0, notices: 0 });
@@ -585,21 +579,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   const announcementBusy = signal(false);
   const announcementError = signal<string | null>(null);
   const withdrawDialogOpen = signal(false);
-
-  const blockDialogOpen = signal(false);
-  const blockBusy = signal(false);
-  const blockError = signal<string | null>(null);
-  const blocks = signal<BlockedUser[]>([]);
-  const blocksLoading = signal(false);
-  const blocksError = signal<string | null>(null);
-  let blocksSeq = 0;
-
-  const reportTarget = signal<Message | null>(null);
-  const reportReason = signal<MessageReportReason | null>(null);
-  const reportNote = signal("");
-  const reportBusy = signal(false);
-  const reportError = signal<string | null>(null);
-  const reportDone = signal<string | null>(null);
 
   const notices = signal<Notice[]>([]);
   const noticesCursor = signal<string | null>(null);
@@ -2196,7 +2175,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   // ---- Phase 2: messaging, notices, identity landing ---------------------
 
   function clearPrivateState(): void {
-    blocksSource.set("messages");
     conversationsSeq++;
     conversationSeq++;
     messagesSeq++;
@@ -2204,7 +2182,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     noticesSeq++;
     noticeSeq++;
     askSeq++;
-    blocksSeq++;
     unreadSeq++;
     unread.set({ total: 0, direct: 0, activity_group: 0, notices: 0 });
     conversations.set([]);
@@ -2235,18 +2212,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     announcementBusy.set(false);
     announcementError.set(null);
     withdrawDialogOpen.set(false);
-    blockDialogOpen.set(false);
-    blockBusy.set(false);
-    blockError.set(null);
-    blocks.set([]);
-    blocksLoading.set(false);
-    blocksError.set(null);
-    reportTarget.set(null);
-    reportReason.set(null);
-    reportNote.set("");
-    reportBusy.set(false);
-    reportError.set(null);
-    reportDone.set(null);
     notices.set([]);
     noticesCursor.set(null);
     noticesLoading.set(false);
@@ -2360,15 +2325,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     announcementBusy.set(false);
     announcementError.set(null);
     withdrawDialogOpen.set(false);
-    blockDialogOpen.set(false);
-    blockBusy.set(false);
-    blockError.set(null);
-    reportTarget.set(null);
-    reportReason.set(null);
-    reportNote.set("");
-    reportBusy.set(false);
-    reportError.set(null);
-    reportDone.set(null);
     directContextId.set(null);
     directContextActivity.set(null);
     directContextRequested = null;
@@ -2392,8 +2348,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     sendBusy.set(false);
     sendError.set(null);
     failedSend.set(null);
-    reportTarget.set(null);
-    blockDialogOpen.set(false);
     announcementEditorOpen.set(false);
     withdrawDialogOpen.set(false);
     conversations.set(conversations().filter((item) => item.id !== id));
@@ -2893,41 +2847,10 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     }
   }
 
-  function openBlockDialog(): void {
-    const conv = conversation();
-    if (!conv || conv.kind !== "direct" || !conv.peer) return;
-    blockError.set(null);
-    blockDialogOpen.set(true);
-  }
-
-  async function confirmBlock(): Promise<void> {
-    const conv = conversation();
-    const peer = conv?.peer ?? null;
-    if (!conv || !peer || blockBusy()) return;
-    blockBusy.set(true);
-    blockError.set(null);
-    try {
-      await blockUser(peer.user_id);
-      blockDialogOpen.set(false);
-      await reloadConversationFresh(conv.id);
-      void refreshUnread();
-    } catch (error) {
-      if (error instanceof ApiError && error.code === "unauthenticated") {
-        session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
-        return;
-      }
-      blockError.set(error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试");
-    } finally {
-      blockBusy.set(false);
-    }
-  }
-
   async function unblockPeer(peerId: string): Promise<void> {
     const conv = conversation();
     try {
       await unblockUser(peerId);
-      blocks.set(blocks().filter((item) => item.user_id !== peerId));
       if (conv && conversation()?.id === conv.id) {
         await reloadConversationFresh(conv.id);
       }
@@ -2939,92 +2862,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         return;
       }
       sendError.set(error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试");
-    }
-  }
-
-  async function loadBlocks(): Promise<void> {
-    if (session() === null) return;
-    const seq = ++blocksSeq;
-    blocksLoading.set(true);
-    blocksError.set(null);
-    try {
-      const items = await listBlocks();
-      if (seq !== blocksSeq) return;
-      blocks.set(items);
-    } catch (error) {
-      if (seq === blocksSeq) blocksError.set(errorText(error));
-    } finally {
-      if (seq === blocksSeq) blocksLoading.set(false);
-    }
-  }
-
-  async function unblockFromList(userId: string): Promise<void> {
-    blocksError.set(null);
-    try {
-      await unblockUser(userId);
-      blocks.set(blocks().filter((item) => item.user_id !== userId));
-    } catch (error) {
-      blocksError.set(
-        error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试",
-      );
-    }
-  }
-
-  function openReportDialog(message: Message): void {
-    reportTarget.set(message);
-    reportReason.set(null);
-    reportNote.set("");
-    reportError.set(null);
-    reportDone.set(null);
-  }
-
-  function closeReportDialog(): void {
-    if (reportBusy()) return;
-    reportTarget.set(null);
-    reportError.set(null);
-    reportDone.set(null);
-  }
-
-  async function submitReport(): Promise<void> {
-    const target = reportTarget();
-    const reason = reportReason();
-    if (!target || reportBusy()) return;
-    if (reason === null) {
-      reportError.set("请选择举报原因");
-      return;
-    }
-    const note = reportNote().trim();
-    if (note.length > 200) {
-      reportError.set("补充说明最多 200 字");
-      return;
-    }
-    reportBusy.set(true);
-    reportError.set(null);
-    try {
-      const result = await reportMessage(target.id, reason, note);
-      reportDone.set(result.replayed ? PHASE2_COPY.reportReported : PHASE2_COPY.reportDone);
-    } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.code === "unauthenticated") {
-          session.set(null);
-          navigate({
-            name: "login",
-            next: routeToPath(route()),
-            oauthQuery: null,
-            mode: "sign-in",
-          });
-          return;
-        }
-        if (error.code === "already_reported") {
-          reportDone.set(PHASE2_COPY.reportReported);
-        } else {
-          reportError.set(errorMessage(error.code));
-        }
-      } else {
-        reportError.set("网络异常，请稍后重试");
-      }
-    } finally {
-      reportBusy.set(false);
     }
   }
 
@@ -3656,8 +3493,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     } else if (next.name === "notice") {
       ensureConversationsForPane();
       void loadNotice(next.id);
-    } else if (next.name === "blocks") void loadBlocks();
-    else if (next.name === "ask_host") void loadAskHost(next.activityId);
+    } else if (next.name === "ask_host") void loadAskHost(next.activityId);
     else if (next.name === "verify_email") void runVerifyEmail(next.token);
     else if (next.name === "reset_password") startResetPassword(next.token);
   }
@@ -3687,11 +3523,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     announcementEditorOpen.set(false);
     withdrawDialogOpen.set(false);
     announcementError.set(null);
-    blockDialogOpen.set(false);
-    blockError.set(null);
-    reportTarget.set(null);
-    reportError.set(null);
-    reportDone.set(null);
     if (next.name !== "activity_edit") editId.set(null);
 
     if (next.name === "activity") {
@@ -3829,7 +3660,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       cur.name === "conversation" ||
       cur.name === "notices" ||
       cur.name === "notice" ||
-      cur.name === "blocks" ||
       cur.name === "ask_host" ||
       cur.name === "login" ||
       cur.name === "consent" ||
@@ -3852,8 +3682,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       cur.name === "messages" ||
       cur.name === "conversation" ||
       cur.name === "notices" ||
-      cur.name === "notice" ||
-      cur.name === "blocks"
+      cur.name === "notice"
     ) {
       return "messages";
     }
@@ -3871,7 +3700,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     if (cur.name === "trips") return "行程";
     if (cur.name === "messages" || cur.name === "conversation") return "消息";
     if (cur.name === "notices" || cur.name === "notice") return "正式通知";
-    if (cur.name === "blocks") return "屏蔽与举报";
     if (cur.name === "ask_host") return "问发起人";
     return ME_COPY.title;
   }
@@ -3990,8 +3818,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       } else if (cur.name === "notice" && !noticeLoading()) {
         ensureConversationsForPane();
         void loadNotice(cur.id);
-      } else if (cur.name === "blocks" && !blocksLoading()) {
-        void loadBlocks();
       } else if (cur.name === "ask_host" && !askActivityLoading()) {
         void loadAskHost(cur.activityId);
       }
@@ -5988,17 +5814,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           >
             {PHASE2_COPY.messagesTitle}
           </Text>
-          <View
-            testID="messages-blocks-entry"
-            role="button"
-            onPress={() => {
-              blocksSource.set("messages");
-              navigate({ name: "blocks" });
-            }}
-            class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.blockEntry}</Text>
-          </View>
         </View>
 
         <View
@@ -6147,94 +5962,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     );
   }
 
-  function blocksContent() {
-    return (
-      <View testID="blocks-page" class="gap-4">
-        <View
-          testID="blocks-back"
-          role="button"
-          onPress={() => navigate({ name: blocksSource() })}
-          class="min-h-11 self-start justify-center px-1"
-        >
-          <Text class="text-sm text-muted-foreground">
-            {blocksSource() === "me" ? `‹ ${ME_COPY.title}` : PHASE2_COPY.noticesBack}
-          </Text>
-        </View>
-        <Text
-          testID="blocks-title"
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {PHASE2_COPY.blockedListTitle}
-        </Text>
-        <If when={blocksLoading() && blocks().length === 0}>
-          <Text testID="blocks-loading" class="text-sm text-muted-foreground">
-            {PHASE2_COPY.loading}
-          </Text>
-        </If>
-        <If when={blocksError() !== null}>
-          <Text testID="blocks-error" class="text-sm text-destructive">
-            {blocksError() ?? ""}
-          </Text>
-          <View
-            testID="blocks-retry"
-            role="button"
-            onPress={() => {
-              void loadBlocks();
-            }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
-          </View>
-        </If>
-        <If when={!blocksLoading() && blocksError() === null && blocks().length === 0}>
-          <View
-            testID="blocks-empty"
-            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-          >
-            <Text class="text-base font-bold text-foreground">{PHASE2_COPY.blockedListEmpty}</Text>
-          </View>
-        </If>
-        <View role="list" class="gap-2">
-          <Each of={blocks()} key={(entry) => entry.user_id}>
-            {(entry) => {
-              const item = entry();
-              return (
-                <View
-                  testID={`blocked-${item.user_id}`}
-                  class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-                >
-                  <UserAvatar
-                    userId={item.user_id}
-                    avatarUrl={item.avatar_url}
-                    name={displayNickname(item.nickname, "对方")}
-                    initial={displayNickname(item.nickname, "对方").slice(0, 1)}
-                    sizeClass="h-9 w-9"
-                    textClass="text-sm font-semibold text-foreground"
-                  />
-                  <Text class="flex-1 text-base text-foreground">
-                    {displayNickname(item.nickname, "对方")}
-                  </Text>
-                  <View
-                    testID={`unblock-${item.user_id}`}
-                    role="button"
-                    onPress={() => {
-                      void unblockFromList(item.user_id);
-                    }}
-                    class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
-                  >
-                    <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.unblock}</Text>
-                  </View>
-                </View>
-              );
-            }}
-          </Each>
-        </View>
-      </View>
-    );
-  }
-
   function askHostContent() {
     const cur = route();
     const activity = askActivity();
@@ -6339,7 +6066,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     const cur = route();
     const conv = conversation();
     const isGroup = conv?.kind === "activity_group";
-    const peer = conv?.peer ?? null;
     const cachedHost = conv?.activity_id
       ? activityCache[conv.activity_id]?.host.nickname
       : undefined;
@@ -6475,16 +6201,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                 <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
               </View>
             </If>
-            <If when={isGroup !== true && peer !== null && conv?.blocked_by_me !== true}>
-              <View
-                testID="open-block-dialog"
-                role="button"
-                onPress={openBlockDialog}
-                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
-              >
-                <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.blockEntry}</Text>
-              </View>
-            </If>
           </View>
 
           <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
@@ -6604,8 +6320,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                   item.kind === "announcement_withdrawn" ||
                   item.kind === "activity_confirmed";
                 const mine = item.sender !== null && item.sender?.user_id === me;
-                const canReport =
-                  !system && !mine && !item.hidden && item.sender !== null && item.body !== null;
                 return system ? (
                   <View testID={`message-${item.id}`} role="row" class="items-center">
                     <Text class="text-xs text-muted-foreground">
@@ -6643,18 +6357,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                         {item.hidden || item.body === null ? "消息不可见" : item.body}
                       </Text>
                     </View>
-                    <If when={canReport}>
-                      <View
-                        testID={`report-message-${item.id}`}
-                        role="button"
-                        onPress={() => openReportDialog(item)}
-                        class="min-h-11 justify-center px-1"
-                      >
-                        <Text class="text-xs text-muted-foreground underline">
-                          {PHASE2_COPY.reportAction}
-                        </Text>
-                      </View>
-                    </If>
                   </View>
                 );
               }}
@@ -7906,18 +7608,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           </Text>
         </View>
         <View
-          testID="me-blocks-row"
-          role="button"
-          onPress={() => {
-            blocksSource.set("me");
-            navigate({ name: "blocks" });
-          }}
-          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
-        >
-          <Text class="text-[15px] text-foreground">{ME_COPY.blocksLabel}</Text>
-          <Text class="text-base text-muted-foreground">›</Text>
-        </View>
-        <View
           testID="sign-out"
           role="button"
           onPress={() => confirmDialog.set({ kind: "signout" })}
@@ -8463,22 +8153,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         </Scroll>
       );
     }
-    if (cur.name === "blocks") {
-      if (session() === null) {
-        return (
-          <Scroll testID="blocks-scroll" class="flex-1" contentClass="p-5">
-            <View class="w-full max-w-[560px] self-center gap-4">
-              {protectedContent("messages", "屏蔽与举报")}
-            </View>
-          </Scroll>
-        );
-      }
-      return (
-        <Scroll testID="blocks-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{blocksContent()}</View>
-        </Scroll>
-      );
-    }
     if (cur.name === "ask_host") {
       if (session() === null) {
         return (
@@ -8734,8 +8408,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
 
   function renderPhase2Dialogs() {
     const conv = conversation();
-    const peerName = displayNickname(conv?.peer?.nickname, "对方");
-    const reason = reportReason();
     return (
       <View>
         <If when={announcementEditorOpen() && !withdrawDialogOpen()}>
@@ -8879,184 +8551,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                 </Text>
               </View>
             </View>
-          </Dialog>
-        </If>
-
-        <If when={blockDialogOpen()}>
-          <Dialog
-            testID="block-dialog"
-            open={true}
-            role="dialog"
-            accessibilityLabel={actionCopy(PHASE2_COPY.blockTitle, { nickname: peerName })}
-            onOpenChange={(event) => {
-              if (!event.open && !blockBusy()) blockDialogOpen.set(false);
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            <Text
-              testID="block-dialog-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {actionCopy(PHASE2_COPY.blockTitle, { nickname: peerName })}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.blockBody}</Text>
-            <If when={blockError() !== null}>
-              <Text testID="block-error" class="text-sm text-destructive">
-                {blockError() ?? ""}
-              </Text>
-            </If>
-            <View class="gap-2">
-              <View
-                testID="block-confirm"
-                role="button"
-                accessibilityState={{ disabled: blockBusy() }}
-                onPress={() => {
-                  void confirmBlock();
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-destructive px-5 py-3 shadow-card"
-              >
-                <Text class="text-base font-bold text-destructive-foreground">
-                  {PHASE2_COPY.blockConfirm}
-                </Text>
-              </View>
-              <View
-                testID="block-cancel"
-                role="button"
-                accessibilityState={{ disabled: blockBusy() }}
-                onPress={() => {
-                  if (!blockBusy()) blockDialogOpen.set(false);
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">
-                  {PHASE2_COPY.blockCancel}
-                </Text>
-              </View>
-            </View>
-          </Dialog>
-        </If>
-
-        <If when={reportTarget() !== null}>
-          <Dialog
-            testID="report-dialog"
-            open={true}
-            role="dialog"
-            accessibilityLabel={PHASE2_COPY.reportTitle}
-            onOpenChange={(event) => {
-              if (!event.open) closeReportDialog();
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            <Text
-              testID="report-dialog-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.reportTitle}
-            </Text>
-            <If when={reportDone() !== null}>
-              <View class="rounded-(--radius-field) bg-(--green-soft) p-3">
-                <Text testID="report-done" class="text-base font-semibold text-(--green)">
-                  {reportDone() ?? ""}
-                </Text>
-              </View>
-              <View
-                testID="report-close"
-                role="button"
-                onPress={closeReportDialog}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">完成</Text>
-              </View>
-            </If>
-            <If when={reportDone() === null}>
-              <View class="gap-1">
-                <Text class="text-sm font-semibold text-(--ink-2)">
-                  {PHASE2_COPY.reportReasonLabel}
-                </Text>
-                <View role="radiogroup" class="gap-2">
-                  <Each of={PHASE2_COPY.reportReasons} key={(entry) => entry.value}>
-                    {(entry) => {
-                      const option = entry();
-                      const selected = reason === option.value;
-                      return (
-                        <View
-                          testID={`report-reason-${option.value}`}
-                          role="radio"
-                          accessibilityState={{ selected, checked: selected }}
-                          onPress={() => {
-                            reportReason.set(option.value);
-                            if (reportError() !== null) reportError.set(null);
-                          }}
-                          class={
-                            selected
-                              ? "flex-row items-center justify-between rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
-                              : "flex-row items-center justify-between rounded-(--radius-field) border border-border bg-card px-4 py-3"
-                          }
-                        >
-                          <Text class="text-base text-foreground">{option.label}</Text>
-                          <If when={selected}>
-                            <Text class="text-sm font-semibold text-(--amber-ink)">已选</Text>
-                          </If>
-                        </View>
-                      );
-                    }}
-                  </Each>
-                </View>
-              </View>
-              <View class="gap-1">
-                <Text class="text-sm font-semibold text-(--ink-2)">
-                  {PHASE2_COPY.reportNoteLabel}
-                </Text>
-                <Input
-                  testID="report-note"
-                  value={reportNote()}
-                  onChange={(e) => {
-                    reportNote.set(e.value);
-                    if (reportError() !== null) reportError.set(null);
-                  }}
-                  placeholder={PHASE2_COPY.reportNotePlaceholder}
-                  multiline={true}
-                  class="min-h-20 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
-                />
-              </View>
-              <If when={reportError() !== null}>
-                <Text testID="report-error" class="text-sm text-destructive">
-                  {reportError() ?? ""}
-                </Text>
-              </If>
-              <View class="gap-2">
-                <View
-                  testID="report-submit"
-                  role="button"
-                  accessibilityState={{ disabled: reportBusy() }}
-                  onPress={() => {
-                    void submitReport();
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-base font-bold text-primary-foreground">
-                    {PHASE2_COPY.reportSubmit}
-                  </Text>
-                </View>
-                <View
-                  testID="report-cancel"
-                  role="button"
-                  accessibilityState={{ disabled: reportBusy() }}
-                  onPress={closeReportDialog}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-base font-semibold text-(--ink-2)">
-                    {PHASE2_COPY.reportCancel}
-                  </Text>
-                </View>
-              </View>
-            </If>
           </Dialog>
         </If>
       </View>

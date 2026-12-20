@@ -355,8 +355,9 @@ test("phase 2 conversation, notice and identity routes round-trip", () => {
     activityId: "act-1",
   });
   expect(routeToPath({ name: "ask_host", activityId: "act-1" })).toBe("/activities/act-1/ask-host");
-  expect(parseRoute("/messages/blocks")).toEqual({ name: "blocks" });
-  expect(routeToPath({ name: "blocks" })).toBe("/messages/blocks");
+  // The blocks page was retired on 2026-12-20; the legacy deep link lands on the messages list.
+  expect(parseRoute("/messages/blocks")).toEqual({ name: "messages" });
+  expect(parseRoute("/messages/blocks/")).toEqual({ name: "messages" });
   expect(parseRoute("/verify-email?token=tok%2B1")).toEqual({
     name: "verify_email",
     token: "tok+1",

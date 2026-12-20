@@ -12,15 +12,12 @@ import type {
   ActivityMember,
   ActivityPublic,
   AskHostResult,
-  BlockedUser,
   City,
   Conversation,
   Gender,
   LocationPublic,
   Me,
   Message,
-  MessageReportReason,
-  MessageReportResult,
   Notice,
   NoticePage,
   Paged,
@@ -579,39 +576,6 @@ export async function askHost(
     { origin: apiOrigin(), method: "POST", body: { op_key: opKey, body } },
   );
   return data;
-}
-
-export async function reportMessage(
-  messageId: string,
-  messageReason: MessageReportReason,
-  note?: string,
-): Promise<MessageReportResult & { replayed: boolean }> {
-  const body: Record<string, unknown> = { message_reason: messageReason };
-  if (note !== undefined && note.trim().length > 0) body.note = note.trim();
-  const { data, status } = await apiRequest<MessageReportResult>(
-    `/v1/messages/${encodeURIComponent(messageId)}/report`,
-    { origin: apiOrigin(), method: "POST", body },
-  );
-  return {
-    id: data?.id ?? "",
-    status: data?.status ?? "open",
-    replayed: status === 200,
-  };
-}
-
-export async function listBlocks(): Promise<BlockedUser[]> {
-  const { data } = await apiRequest<{ items?: BlockedUser[] }>("/v1/me/blocks", {
-    origin: apiOrigin(),
-  });
-  return Array.isArray(data?.items) ? data.items : [];
-}
-
-export async function blockUser(userId: string): Promise<void> {
-  await apiRequest<unknown>("/v1/me/blocks", {
-    origin: apiOrigin(),
-    method: "POST",
-    body: { user_id: userId },
-  });
 }
 
 export async function unblockUser(userId: string): Promise<void> {

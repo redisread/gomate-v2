@@ -1029,28 +1029,25 @@ test("me current city opens the city dialog, stays on me, and becomes the discov
   expect(app.shows("id:discover-scroll")).toBe(true);
 });
 
-test("blocks back returns to me from me and to messages from messages", async () => {
+test("retired blocks UI: entries are gone and the legacy deep link lands on messages", async () => {
   const network = shell({
     "GET */v1/me": { status: 200, body: profile() },
     "GET */v1/me/blocks": { status: 200, body: { items: [] } },
   });
   const app = await launch("/me", network);
   await app.waitFor("id:me-account-card");
-  await app.press("id:me-blocks-row");
-  await app.waitFor("id:blocks-page");
-  expect(app.texts()).toContain("‹ 我的");
-  await app.press("id:blocks-back");
-  await app.waitFor("id:me-account-card");
-  expect(app.shows("id:blocks-page")).toBe(false);
+  expect(app.shows("id:me-blocks-row")).toBe(false);
+  expect(app.texts().join("\n")).not.toContain("屏蔽名单");
 
   const messages = await launch("/messages", network);
-  await messages.waitFor("id:messages-blocks-entry");
-  await messages.press("id:messages-blocks-entry");
-  await messages.waitFor("id:blocks-page");
-  expect(messages.texts()).toContain("‹ 消息");
-  await messages.press("id:blocks-back");
   await messages.waitFor("id:messages-title");
-  expect(messages.shows("id:blocks-page")).toBe(false);
+  expect(messages.shows("id:messages-blocks-entry")).toBe(false);
+  expect(messages.texts().join("\n")).not.toContain("屏蔽与举报");
+
+  const legacy = await launch("/messages/blocks", network);
+  await legacy.waitFor("id:messages-title");
+  expect(legacy.shows("id:blocks-page")).toBe(false);
+  expect(legacy.texts().join("\n")).not.toContain("已屏蔽的用户");
 });
 
 test("me sign-out row confirms with the new copy and signs out", async () => {
