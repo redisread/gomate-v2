@@ -1,6 +1,5 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
-import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { api, testEnv } from "./helpers";
 
 const SEED_CITY_ID = "a2636593-1472-4b0d-b439-5cdf4bc3c7c0";

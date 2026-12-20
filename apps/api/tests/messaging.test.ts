@@ -480,8 +480,7 @@ describe("group messages", () => {
     const stranger = await createBearerUser("msg-bound-stranger@example.com");
     const activity = await publishOk(host, catalog.locationId);
     const cid = activity.viewer!.conversation_id!;
-    const m1 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "旧1" }))
-      .message;
+    await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "旧1" });
     const m2 = (await postMessageOk(cid, host, { op_key: crypto.randomUUID(), body: "旧2" }))
       .message;
 

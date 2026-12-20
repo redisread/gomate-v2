@@ -64,7 +64,6 @@ import {
   NoticeReadAllResultSchema,
   NoticeReadResultSchema,
   NoticeSchema,
-  PageQuerySchema,
   PatchActivityBodySchema,
   PatchMeBodySchema,
   PlanRevisionBodySchema,

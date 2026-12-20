@@ -208,8 +208,6 @@ async function launch(
   });
 }
 
-type App = Awaited<ReturnType<typeof launch>>;
-
 test("M01 messages list: unread badge only on messages, conversation rows and notices entry", async () => {
   const network = shell({
     "GET */v1/me/unread": {
