@@ -9,7 +9,7 @@ import { Text, View, type ViewStyle } from "nsh";
 import { Avatar, type AvatarStatus } from "nsh/base";
 import { apiOrigin } from "./api";
 import { avatarSrc } from "./avatar";
-import { GUEST_COLORS, coverInitial, coverPalette } from "./guest-home";
+import { GUEST_COLORS, coverInitial, coverPalette, placeCoverSrc } from "./guest-home";
 
 const C = GUEST_COLORS;
 
@@ -133,20 +133,30 @@ export function UserAvatar(props: UserAvatarProps) {
 }
 
 export interface PlaceCoverProps {
-  place: { id: string; name: string };
+  place: { id: string; name: string; images?: readonly string[] | null };
   style?: ViewStyle;
   monogramSize: number;
   decorSize: number;
   radius: number;
   compact?: boolean;
+  testID?: string;
+  /** Reports the cover image loading state; tests use it to observe load/failure. */
+  onStatusChange?: (event: { status: AvatarStatus }) => void;
 }
 
-/** Deterministic gradient cover with a monogram initial (same as guest home). */
+/**
+ * Deterministic gradient cover with a monogram initial (same as guest home).
+ * When the place has an image (`images[0]`), the real cover is drawn over the
+ * placeholder through `<Avatar>`; the placeholder stays visible while the
+ * image loads and when it fails, and is the whole cover when there is none.
+ */
 export function PlaceCover(props: PlaceCoverProps) {
   const palette = coverPalette(props.place.id);
   const d = props.decorSize;
+  const src = placeCoverSrc(props.place.images);
   return (
     <View
+      testID={props.testID}
       style={[
         {
           position: "relative",
@@ -208,6 +218,31 @@ export function PlaceCover(props: PlaceCoverProps) {
       >
         {coverInitial(props.place.name)}
       </Text>
+      <If when={src !== null}>
+        <Avatar
+          src={src}
+          name={props.place.name}
+          accessibilityLabel={props.place.name}
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+            borderRadius: props.radius,
+          }}
+          imageStyle={{ width: "100%", height: "100%", objectFit: "cover" }}
+          fallbackStyle={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+          }}
+          fallback={<View />}
+          onStatusChange={props.onStatusChange}
+        />
+      </If>
     </View>
   );
 }

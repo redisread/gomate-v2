@@ -250,3 +250,12 @@ export function coverInitial(name: string): string {
   const chars = Array.from(name.trim());
   return chars[0] ?? "?";
 }
+
+/**
+ * First usable cover URL of a place's `images` (the cover), or `null` when the
+ * place has none and the gradient + monogram placeholder stays.
+ */
+export function placeCoverSrc(images: readonly string[] | null | undefined): string | null {
+  const first = images?.[0]?.trim() ?? "";
+  return first.length > 0 ? first : null;
+}

@@ -132,7 +132,7 @@ import {
 import { GuestHome } from "./GuestHome";
 import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
 
-export { UserAvatar } from "./warm-ui";
+export { PlaceCover, UserAvatar } from "./warm-ui";
 import {
   GUEST_COLORS,
   GUEST_PAGE_LIMIT,
@@ -3967,6 +3967,19 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             : "gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
         }
       >
+        <PlaceCover
+          testID={`activity-cover-${item.id}`}
+          place={{
+            id: item.primary_location.id,
+            name: item.primary_location.name,
+            images:
+              item.primary_location.cover_image === null ? [] : [item.primary_location.cover_image],
+          }}
+          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: GUEST_COLORS.line }}
+          monogramSize={64}
+          decorSize={104}
+          radius={12}
+        />
         <Text class="text-base font-bold text-foreground">{item.title}</Text>
         <Text testID={`activity-card-time-${item.id}`} class="text-sm text-muted-foreground">
           {activityListTime(item.starts_at, item.timezone)}
@@ -4362,6 +4375,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
         <If when={!placeLoading() && placeError() === null && place !== null}>
           <PlaceCover
+            testID="place-detail-cover"
             place={place ?? { id: "", name: "" }}
             style={{ width: "100%", height: 136, borderWidth: 1, borderColor: GUEST_COLORS.line }}
             monogramSize={72}

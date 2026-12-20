@@ -8,11 +8,13 @@
 # (/v1/avatars/*.svg) are same-origin (`apiOrigin()` is the page origin, /v1 is
 # proxied), so img-src 'self' covers them; the preview API origin is listed for
 # future remote avatar_url images. Add the production API origin when its
-# domain is fixed.
+# domain is fixed. Place covers from the imported legacy Shenzhen catalog
+# (task #39, temporary scheme B) load from the legacy GoMate COS bucket and
+# Unsplash; narrow img-src back once those images move to our own R2.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://gomate-v2-api-preview.wujiahong2013.workers.dev; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://gomate-v2-api-preview.wujiahong2013.workers.dev https://cos.gomate.live https://images.unsplash.com; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 /
   Cache-Control: no-cache
