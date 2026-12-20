@@ -12,7 +12,7 @@
       "panel": "0 20px 36px -28px rgba(90,66,20,0.5)"
     }
   },
-  "schemes": ["gomate", "gomate-auth"],
+  "schemes": ["gomate"],
   "capabilities": {
     "windows": true,
     "openUrl": { "schemes": ["https"] },
@@ -26,7 +26,6 @@
     }
   },
   "dependencies": {
-    "nsh-oauth2": { "path": "../../vendor/nsh-oauth2" },
     "gomate-native": { "path": "../../ext/gomate-native" }
   }
 }

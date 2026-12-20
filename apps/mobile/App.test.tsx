@@ -85,6 +85,22 @@ function form(body: string | null | undefined): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(body ?? ""));
 }
 
+function jsonBody(body: string | null | undefined): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(body ?? "{}");
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function problem(status: number, code: string): StubResponse {
+  return {
+    status,
+    body: { type: `urn:gomate:problem:${code}`, title: code, status, code },
+  };
+}
+
 function tokens(access: string, refresh: string) {
   return {
     status: 200,
@@ -152,14 +168,14 @@ function launch(
   });
 }
 
-test("guest home sign-in uses PKCE, keeps only the refresh token, and discover calls the API with the bearer token", async () => {
+test("guest sign-in opens the in-app login page, posts credentials to the native API, and keeps only the refresh token", async () => {
   const store = fakeStore();
-  const tokenBodies: Record<string, string>[] = [];
+  const signInBodies: Record<string, unknown>[] = [];
   const app = await launch(store, {
     ...apiRoutes(),
-    [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
-      tokenBodies.push(form(request.body));
-      return tokens("at-m1", "rt-m1");
+    [`POST ${API}/v1/auth/native/sign-in`]: (request: StubRequest) => {
+      signInBodies.push(jsonBody(request.body));
+      return { ...tokens("at-m1", "rt-m1"), delay: 200 };
     },
     [`POST ${AUTH}/v1/auth/oauth2/revoke`]: { status: 200, body: {} },
   });
@@ -169,25 +185,34 @@ test("guest home sign-in uses PKCE, keeps only the refresh token, and discover c
   await app.waitFor("text:南头古城巷弄散步");
 
   await app.press("id:guest-login");
-  await app.waitFor("id:native-waiting");
-  expect(app.openedUrls().length).toBe(1);
-  const authorize = new URL(app.openedUrls()[0] ?? "");
-  expect(authorize.origin + authorize.pathname).toBe(`${AUTH}/v1/auth/oauth2/authorize`);
-  expect(authorize.searchParams.get("client_id")).toBe("gomate-native");
-  expect(authorize.searchParams.get("redirect_uri")).toBe("gomate-auth://auth/callback");
-  expect(authorize.searchParams.get("scope")).toBe("profile email offline_access");
-  expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
-  const state = authorize.searchParams.get("state") ?? "";
+  await app.waitFor("id:login-page");
+  await app.waitFor("id:login-title");
+  expect(app.texts()).toContain("登录 GoMate");
+  // The in-app login page replaces the old browser hop and waiting card.
+  expect(app.shows("id:native-waiting")).toBe(false);
+  expect(app.shows("id:native-cancel")).toBe(false);
+  expect(app.shows("id:login-oauth-footer")).toBe(false);
+  expect(app.texts()).not.toContain("正在等待浏览器登录…");
+  expect(app.texts()).not.toContain("请在浏览器中完成登录；完成后会自动回到 GoMate。");
+  expect(app.openedUrls().length).toBe(0);
 
-  await app.openWithUrl(
-    `gomate-auth://auth/callback?code=code-m1&state=${encodeURIComponent(state)}`,
-  );
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
+  // The login page's own button shows the in-flight state.
+  await app.waitFor("text:登录中…");
+  expect(app.enabled("id:sign-in")).toBe(false);
+
   // Signed in: GoMateApp loads GET /v1/me with the bearer token and shows discover.
   await app.waitFor("id:app-shell");
   await app.waitUntil(() => app.texts().includes("南头古城巷弄散步"));
 
-  expect(tokenBodies[0]?.["grant_type"]).toBe("authorization_code");
-  expect(tokenBodies[0]?.["code_verifier"]?.length).toBeGreaterThanOrEqual(43);
+  expect(signInBodies).toEqual([{ email: "linmo@example.com", password: "secret123" }]);
+  expect(
+    app.requests().some((r) => r.method === "POST" && r.url === `${API}/v1/auth/native/sign-in`),
+  ).toBe(true);
+  expect(app.requests().some((r) => r.url.includes("/oauth2/"))).toBe(false);
+  expect(app.openedUrls().length).toBe(0);
   expect(store.data.get("refresh_token")).toBe("rt-m1");
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-m1");
@@ -203,6 +228,143 @@ test("guest home sign-in uses PKCE, keeps only the refresh token, and discover c
   const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
   expect(header(meRequest as Req, "authorization")).toBe("Bearer at-m1");
   expect(app.requests().some((r) => r.url.startsWith(`${API}/v1/activities?`))).toBe(true);
+});
+
+test("switching the in-app form to sign-up posts to the native sign-up endpoint and lands signed in", async () => {
+  const store = fakeStore();
+  const signUpBodies: Record<string, unknown>[] = [];
+  const newMe = {
+    ...ME,
+    user_id: "u-new",
+    email: "new@example.com",
+    nickname: "新朋友",
+    name: "新朋友",
+  };
+  const app = await launch(store, {
+    ...apiRoutes({
+      "GET */v1/me": (request: StubRequest) => {
+        if (header(request, "authorization") === "Bearer at-new") {
+          return { status: 200, body: newMe };
+        }
+        return unauthorized();
+      },
+    }),
+    [`POST ${API}/v1/auth/native/sign-up`]: (request: StubRequest) => {
+      signUpBodies.push(jsonBody(request.body));
+      return tokens("at-new", "rt-new");
+    },
+  });
+
+  await app.waitFor("id:guest-login");
+  await app.press("id:guest-login");
+  await app.waitFor("id:login-title");
+  expect(app.texts()).toContain("登录 GoMate");
+  await app.press("id:toggle-auth-mode");
+  await app.waitUntil(() => app.texts().includes("注册 GoMate"));
+  await app.type("id:email", "new@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
+
+  await app.waitFor("id:app-shell");
+  await app.waitUntil(() => app.texts().includes("南头古城巷弄散步"));
+  expect(signUpBodies).toEqual([{ email: "new@example.com", password: "secret123" }]);
+  expect(app.requests().some((r) => r.url.endsWith("/v1/auth/native/sign-in"))).toBe(false);
+  expect(store.data.get("refresh_token")).toBe("rt-new");
+  expect(store.data.size).toBe(1);
+  expect(JSON.stringify(store.calls)).not.toContain("at-new");
+  const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
+  expect(header(meRequest as Req, "authorization")).toBe("Bearer at-new");
+});
+
+test("wrong password shows 邮箱或密码不正确 and leaves the guest session untouched", async () => {
+  const store = fakeStore();
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${API}/v1/auth/native/sign-in`]: problem(400, "invalid_credentials"),
+  });
+
+  await app.waitFor("id:guest-login");
+  await app.press("id:guest-login");
+  await app.waitFor("id:login-title");
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "wrong-password");
+  await app.press("id:sign-in");
+
+  await app.waitFor("id:login-error");
+  expect(app.texts()).toContain("邮箱或密码不正确");
+  expect(app.shows("id:login-page")).toBe(true);
+  expect(app.shows("id:app-shell")).toBe(false);
+  expect(app.enabled("id:sign-in")).toBe(true);
+  expect(store.data.size).toBe(0);
+  expect(store.calls.some((call) => call.op === "set")).toBe(false);
+  expect(app.requests().some((r) => r.url.endsWith("/v1/me"))).toBe(false);
+  expect(app.openedUrls().length).toBe(0);
+});
+
+test("duplicate sign-up shows 该邮箱已注册，请直接登录 and stays signed out", async () => {
+  const store = fakeStore();
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`POST ${API}/v1/auth/native/sign-up`]: problem(409, "email_taken"),
+  });
+
+  await app.waitFor("id:guest-login");
+  await app.press("id:guest-login");
+  await app.waitFor("id:login-title");
+  await app.press("id:toggle-auth-mode");
+  await app.waitUntil(() => app.texts().includes("注册 GoMate"));
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
+
+  await app.waitFor("id:login-error");
+  expect(app.texts()).toContain("该邮箱已注册，请直接登录");
+  expect(app.shows("id:app-shell")).toBe(false);
+  expect(store.data.size).toBe(0);
+  expect(store.calls.some((call) => call.op === "set")).toBe(false);
+});
+
+test("native credential failures map rate limits, inactive accounts, validation and network errors to Chinese copy", async () => {
+  const cases: { name: string; response: StubResponse; copy: string }[] = [
+    {
+      name: "rate limited",
+      response: { ...problem(429, "rate_limited"), headers: { "Retry-After": "60" } },
+      copy: "操作太频繁，请稍后再试",
+    },
+    {
+      name: "account inactive",
+      response: problem(403, "account_inactive"),
+      copy: "账号已停用，无法执行此操作",
+    },
+    {
+      name: "validation",
+      response: problem(400, "validation_failed"),
+      copy: "填写的信息不符合要求，请检查后重试",
+    },
+    {
+      name: "network",
+      response: { error: "offline" },
+      copy: "网络异常，请稍后重试",
+    },
+  ];
+  for (const entry of cases) {
+    const store = fakeStore();
+    const app = await launch(store, {
+      ...apiRoutes(),
+      [`POST ${API}/v1/auth/native/sign-in`]: entry.response,
+    });
+    await app.waitFor("id:guest-login");
+    await app.press("id:guest-login");
+    await app.waitFor("id:login-title");
+    await app.type("id:email", "linmo@example.com");
+    await app.type("id:password", "secret123");
+    await app.press("id:sign-in");
+    await app.waitFor("id:login-error");
+    expect(app.texts()).toContain(entry.copy);
+    expect(app.shows("id:app-shell")).toBe(false);
+    expect(store.data.size).toBe(0);
+    expect(app.openedUrls().length).toBe(0);
+  }
 });
 
 test("restore rotates the stored refresh token and signs into discover; an invalid one returns to guest home", async () => {
@@ -243,7 +405,7 @@ test("mobile revokes the newly issued refresh token when the keychain write fail
   };
   const app = await launch(store, {
     ...apiRoutes(),
-    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-m2", "rt-m2"),
+    [`POST ${API}/v1/auth/native/sign-in`]: () => tokens("at-m2", "rt-m2"),
     [`POST ${AUTH}/v1/auth/oauth2/revoke`]: (request: StubRequest) => {
       revokeBodies.push(form(request.body));
       return { status: 200, body: {} };
@@ -252,12 +414,11 @@ test("mobile revokes the newly issued refresh token when the keychain write fail
 
   await app.waitFor("id:guest-login");
   await app.press("id:guest-login");
-  await app.waitFor("id:native-waiting");
-  const state = new URL(app.openedUrls()[0] ?? "").searchParams.get("state") ?? "";
-  await app.openWithUrl(
-    `gomate-auth://auth/callback?code=code-m2&state=${encodeURIComponent(state)}`,
-  );
-  await app.waitFor("id:native-error");
+  await app.waitFor("id:login-title");
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
+  await app.waitFor("id:login-error");
   expect(app.texts()).toContain("无法安全保存登录信息，请稍后重试");
   expect(app.shows("id:app-shell")).toBe(false);
   expect(revokeBodies).toEqual([
@@ -265,6 +426,7 @@ test("mobile revokes the newly issued refresh token when the keychain write fail
   ]);
   expect(store.data.size).toBe(0);
   expect(app.requests().some((r) => r.url.endsWith("/v1/me"))).toBe(false);
+  expect(JSON.stringify(store.calls)).not.toContain("at-m2");
 });
 
 test("401 rotates the refresh token once for concurrent requests and retries with the new token", async () => {
@@ -566,19 +728,28 @@ test("returning to the foreground re-reads the session and profile after email v
   expect(meCalls).toBeGreaterThan(before);
 });
 
-test("an identity deep link starts the native sign-in flow instead of a Web login page", async () => {
+test("an identity deep link opens the in-app login page and keeps next", async () => {
   const store = fakeStore();
   const app = await launch(store, {
     ...apiRoutes(),
-    [`POST ${AUTH}/v1/auth/oauth2/token`]: { status: 500, body: {} },
+    [`POST ${API}/v1/auth/native/sign-in`]: () => tokens("at-me", "rt-me"),
   });
   await app.waitFor("id:guest-login");
   await app.openWithUrl("gomate:///login?next=/me");
-  await app.waitFor("id:native-waiting");
-  expect(app.shows("id:login-page")).toBe(false);
-  expect(app.openedUrls().length).toBe(1);
-  const authorize = new URL(app.openedUrls()[0] ?? "");
-  expect(authorize.origin + authorize.pathname).toBe(`${AUTH}/v1/auth/oauth2/authorize`);
+  await app.waitFor("id:login-page");
+  await app.waitFor("id:login-title");
+  expect(app.shows("id:native-waiting")).toBe(false);
+  expect(app.shows("id:login-oauth-footer")).toBe(false);
+  expect(app.openedUrls().length).toBe(0);
+
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
+  await app.waitFor("id:app-shell");
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:me-email");
+  expect(app.texts()).toContain("linmo@example.com");
+  expect(store.data.get("refresh_token")).toBe("rt-me");
 });
 
 test("a 403 account_inactive is not treated as a refreshable 401", async () => {
@@ -586,15 +757,7 @@ test("a 403 account_inactive is not treated as a refreshable 401", async () => {
   const tokenBodies: Record<string, string>[] = [];
   const app = await launch(store, {
     ...apiRoutes(),
-    "GET */v1/me": {
-      status: 403,
-      body: {
-        type: "urn:gomate:problem:account_inactive",
-        title: "account_inactive",
-        status: 403,
-        code: "account_inactive",
-      },
-    },
+    "GET */v1/me": problem(403, "account_inactive"),
     [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
       tokenBodies.push(form(request.body));
       return tokens("at-1", "rt-1");

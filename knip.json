@@ -18,11 +18,11 @@
     },
     "apps/desktop": {
       "entry": ["App.tsx", "*.test.tsx"],
-      "ignoreDependencies": ["nsh-oauth2", "gomate-native"]
+      "ignoreDependencies": ["gomate-native"]
     },
     "apps/mobile": {
       "entry": ["App.tsx", "*.test.tsx", "scripts/*.mjs"],
-      "ignoreDependencies": ["nsh-oauth2", "gomate-native"]
+      "ignoreDependencies": ["gomate-native"]
     }
   },
   "ignoreExportsUsedInFile": true,

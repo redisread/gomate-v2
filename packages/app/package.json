@@ -13,8 +13,7 @@
     "./activity-form": "./src/activity-form.ts",
     "./types": "./src/types.ts",
     "./oauth": "./src/oauth.ts",
-    "./native": "./src/native.tsx",
-    "./native-auth": "./src/native-auth.ts"
+    "./native": "./src/native.tsx"
   },
   "dependencies": {
     "@gomate/api-client": "workspace:*"

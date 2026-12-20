@@ -385,6 +385,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   internal_error: "服务暂时不可用，请稍后重试",
   invalid_credentials: "邮箱或密码不正确",
   email_taken: "该邮箱已注册，请直接登录",
+  invalid_token_response: "登录未完成，请稍后重试",
+  keychain_write_failed: "无法安全保存登录信息，请稍后重试",
   city_not_open: "这个城市尚未开放",
   request_key_conflict: "请求冲突，请重试",
   location_not_available: "活动地点当前不可用",

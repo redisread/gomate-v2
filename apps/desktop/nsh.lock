@@ -6,12 +6,6 @@
       "version": "0.1.0",
       "path": "../../ext/gomate-native",
       "module": "gomate-native"
-    },
-    {
-      "name": "nsh-oauth2",
-      "version": "0.4.0",
-      "path": "../../vendor/nsh-oauth2",
-      "module": "nsh-oauth2"
     }
   ]
 }

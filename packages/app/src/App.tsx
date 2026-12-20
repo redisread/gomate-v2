@@ -354,14 +354,16 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试";
 }
 
-/** Native hosts: routes that only exist for the Web identity pages. */
-function isIdentityRoute(route: Route): boolean {
+/** Identity pages that only exist on the Web site; native hosts never render them. */
+function isWebOnlyIdentityRoute(route: Route): boolean {
   return (
-    route.name === "login" ||
-    route.name === "consent" ||
-    route.name === "verify_email" ||
-    route.name === "reset_password"
+    route.name === "consent" || route.name === "verify_email" || route.name === "reset_password"
   );
+}
+
+/** Identity routes: Web-only pages plus `/login` (rendered in-app on native). */
+function isIdentityRoute(route: Route): boolean {
+  return route.name === "login" || isWebOnlyIdentityRoute(route);
 }
 
 /** Maximum entries kept in the in-app back stack. */
@@ -410,11 +412,10 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   const runtime = props.runtime ?? null;
   setAppRuntime(runtime);
   const initial = props.initialRoute ?? initialRoute();
-  // Native hosts never show the Web identity pages: sign-in goes through the
-  // system browser (`runtime.signIn`), so an identity address (deep link
-  // included) starts the native flow and falls back home.
-  const nativeIdentityStart = runtime !== null && isIdentityRoute(initial);
-  const start = nativeIdentityStart ? DEFAULT_ROUTE : initial;
+  // Native hosts render `/login` in place with the email + password form; the
+  // Web-only identity pages (consent, email verification, password reset) are
+  // never shown natively and fall back home.
+  const start = runtime !== null && isWebOnlyIdentityRoute(initial) ? DEFAULT_ROUTE : initial;
   const route = signal<Route>(start);
   // In-app back stack for secondary pages. Deep links and browser history
   // changes clear it; tab roots reset it.
@@ -3535,11 +3536,13 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     updateAddress = true,
     options: { history?: "push" | "replace"; recordBack?: boolean } = {},
   ): void {
-    if (runtime !== null && isIdentityRoute(next)) {
-      // Native hosts: every sign-in entry (guest home, protected pages, 401)
-      // starts the system-browser flow instead of the Web identity pages.
-      runtime.signIn();
-      return;
+    if (runtime !== null) {
+      // Native hosts never show the Web-only identity pages; `/login` renders
+      // the in-app form, so any OAuth query is dropped.
+      if (isWebOnlyIdentityRoute(next)) return;
+      if (next.name === "login" && next.oauthQuery !== null) {
+        next = { name: "login", next: next.next, oauthQuery: null, mode: next.mode };
+      }
     }
     const previous = route();
     const nextPath = routeToPath(next);
@@ -3675,6 +3678,21 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     loginBusy.set(true);
     loginError.set(null);
     try {
+      if (runtime !== null) {
+        // Native hosts: authenticate in place and continue to `next`.
+        if (loginMode() === "sign-up") {
+          await runtime.signUpWithPassword(emailValue, password());
+        } else {
+          await runtime.signInWithPassword(emailValue, password());
+        }
+        const user = await runtime.getSession();
+        session.set(user);
+        sessionReady.set(true);
+        password.set("");
+        const nextPath = current.name === "login" ? current.next : "/";
+        navigate(loginDestination(nextPath));
+        return;
+      }
       const result =
         loginMode() === "sign-up"
           ? await signUpWithEmail(emailValue, password())
@@ -3799,14 +3817,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     return runtime.onSessionExpired(() => {
       untracked(resetNativeSession);
       navigate({ name: "discover", cityId: null, type: null, tagIds: [] });
-    });
-  });
-
-  // Native hosts: an identity deep link starts the native sign-in flow.
-  effect(() => {
-    if (!nativeIdentityStart || runtime === null) return;
-    void Promise.resolve().then(() => {
-      runtime.signIn();
     });
   });
 
@@ -8298,7 +8308,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
 
   function renderLogin() {
     const cur = route();
-    const oauthQuery = cur.name === "login" ? cur.oauthQuery : null;
+    const oauthQuery = cur.name === "login" && runtime === null ? cur.oauthQuery : null;
     const next = cur.name === "login" ? cur.next : "/";
     const targetRoute = oauthQuery === null ? parseRoute(next) : null;
     const targetActivity = targetRoute !== null && targetRoute.name === "activity";
