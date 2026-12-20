@@ -30,6 +30,12 @@ export function spotsLabel(goingCount: number, capacity: number, spotsLeft: numb
   return `${goingCount}/${capacity} · 还空着 ${spotsLeft} 个位`;
 }
 
+/** Host credit on cards: "阿晴发起", or "发起人" when the host has no nickname. */
+export function hostCredit(nickname: string | null | undefined): string {
+  const name = (nickname ?? "").trim();
+  return name.length > 0 ? `${name}发起` : "发起人";
+}
+
 export const ACTIVITY_TYPES: { value: string; label: string }[] = [
   { value: "travel", label: "旅行" },
   { value: "citywalk", label: "城市漫步" },

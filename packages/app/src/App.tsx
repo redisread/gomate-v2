@@ -8,7 +8,7 @@
  * (docs/design-oauth-consent.md, contract §8).
  */
 
-import { Clipboard, effect, host, lifecycle, openUrl, Scroll, signal, Text, UrlScheme, View, windowSize } from "nsh";
+import { Clipboard, effect, host, lifecycle, openUrl, Scroll, signal, Text, untracked, UrlScheme, View, windowSize } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { ApiError } from "@gomate/api-client";
 import {
@@ -91,6 +91,7 @@ import {
   EDIT_COPY,
   errorMessage,
   groupAnnouncementLabel,
+  hostCredit,
   lifecycleDescription,
   lifecycleLabel,
   ME_COPY,
@@ -114,6 +115,15 @@ import {
   scopeCopy,
   type ConsentFailure,
 } from "./oauth";
+import { BrandMark, GuestHome } from "./GuestHome";
+import {
+  GUEST_COLORS,
+  GUEST_PAGE_LIMIT,
+  drawPlace,
+  fetchAllPages,
+  readRecent,
+  writeRecent,
+} from "./guest-home";
 import { DEFAULT_ROUTE, parseRoute, routeToPath, type Route } from "./routes";
 import type {
   ActivityDetail,
@@ -214,11 +224,6 @@ function displayNickname(nickname: string | null | undefined, fallback: string):
   return trimmed.length > 0 ? trimmed : fallback;
 }
 
-function hostCredit(nickname: string | null | undefined): string {
-  const name = displayNickname(nickname, "");
-  return name.length > 0 ? `${name}发起` : "发起人";
-}
-
 function memberNickname(member: ActivityMember): string {
   return displayNickname(member.nickname, member.role === "host" ? "发起人" : "同行者");
 }
@@ -248,6 +253,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   // Session and shell data.
   const session = signal<WebSession["user"] | null>(null);
+  const sessionReady = signal(false);
   const cities = signal<City[]>([]);
   const citiesLoaded = signal(false);
   const citiesError = signal<string | null>(null);
@@ -298,6 +304,24 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   const placeActivitiesError = signal<string | null>(null);
   let placeSeq = 0;
   let placeActivitiesSeq = 0;
+
+  // Guest home (G01/G01W): places pool, activities pool, draw state.
+  const guestPlaces = signal<LocationPublic[]>([]);
+  const guestPlacesLoading = signal(true);
+  const guestPlacesError = signal<string | null>(null);
+  let guestPlacesSeq = 0;
+  const guestActivities = signal<ActivityPublic[]>([]);
+  const guestActivitiesLoading = signal(true);
+  const guestActivitiesError = signal<string | null>(null);
+  let guestActivitiesSeq = 0;
+  const guestDrawnId = signal<string | null>(null);
+  const guestDrawnK = signal(0);
+  const guestDrawTick = signal(0);
+  const guestExpandedActivities = signal(false);
+  const guestExpandedPlaces = signal(false);
+  let guestRecentMemory: string[] = [];
+  let guestPlacesCityId: string | null = null;
+  let guestActivitiesCityId: string | null = null;
 
   // D05 city dialog.
   const cityDialogOpen = signal(false);
@@ -461,7 +485,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   const password = signal("");
   const loginBusy = signal(false);
   const loginError = signal<string | null>(null);
-  const loginMode = signal<"sign-in" | "sign-up">("sign-in");
+  const loginMode = signal<"sign-in" | "sign-up">(start.name === "login" ? start.mode : "sign-in");
   const loginSummary = signal<ActivityPublic | null>(null);
   const consent = signal<ConsentView>({ phase: "loading" });
   const consentBusy = signal(false);
@@ -473,6 +497,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function currentCityId(): string | null {
     const cur = route();
+    if (cur.name === "discover" && sessionReady() && session() === null) {
+      return guestCityFromRoute();
+    }
     if (cur.name === "discover" || cur.name === "places") {
       if (cur.cityId !== null) return cur.cityId;
     }
@@ -531,6 +558,8 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       session.set(current?.user ?? null);
     } catch {
       // Stays a guest; protected pages offer sign-in.
+    } finally {
+      sessionReady.set(true);
     }
   }
 
@@ -610,6 +639,153 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     }
   }
 
+  // ---- Guest home (G01/G01W) -------------------------------------------
+
+  function isGuestHome(): boolean {
+    return route().name === "discover" && sessionReady() && session() === null;
+  }
+
+  function guestCityFromRoute(): string | null {
+    const cur = route();
+    const list = cities();
+    const routeCity = cur.name === "discover" ? cur.cityId : null;
+    if (routeCity !== null && list.some((city) => city.id === routeCity)) {
+      return routeCity;
+    }
+    if (list.length > 0) return list[0]?.id ?? null;
+    return routeCity;
+  }
+
+  function guestCityName(): string {
+    const list = cities();
+    const id = guestCityFromRoute();
+    const found = list.find((city) => city.id === id);
+    return cityDisplayName(found?.name ?? list[0]?.name ?? "深圳");
+  }
+
+  async function resolveGuestCity(): Promise<string | null> {
+    const list = await ensureCities();
+    const cur = route();
+    const routeCity = cur.name === "discover" ? cur.cityId : null;
+    if (routeCity !== null && list.some((city) => city.id === routeCity)) {
+      return routeCity;
+    }
+    return list[0]?.id ?? null;
+  }
+
+  function resetGuestView(): void {
+    guestDrawnId.set(null);
+    guestDrawnK.set(0);
+    guestDrawTick.set(0);
+    guestExpandedActivities.set(false);
+    guestExpandedPlaces.set(false);
+  }
+
+  function resetGuestCityData(cityId: string): void {
+    guestPlacesSeq++;
+    guestActivitiesSeq++;
+    guestPlaces.set([]);
+    guestPlacesLoading.set(true);
+    guestPlacesError.set(null);
+    guestActivities.set([]);
+    guestActivitiesLoading.set(true);
+    guestActivitiesError.set(null);
+    guestPlacesCityId = cityId;
+    guestActivitiesCityId = cityId;
+    resetGuestView();
+  }
+
+  async function loadGuestPlaces(): Promise<void> {
+    const seq = ++guestPlacesSeq;
+    guestPlacesLoading.set(true);
+    guestPlacesError.set(null);
+    try {
+      const cityId = await resolveGuestCity();
+      if (seq !== guestPlacesSeq) return;
+      if (!cityId) {
+        guestPlaces.set([]);
+        guestPlacesError.set("暂无可浏览的城市");
+        return;
+      }
+      if (guestPlacesCityId !== cityId) {
+        guestPlaces.set([]);
+        guestPlacesCityId = cityId;
+        resetGuestView();
+      }
+      const items = await fetchAllPages((cursor) =>
+        listLocations({ cityId, cursor, limit: GUEST_PAGE_LIMIT }),
+      );
+      if (seq !== guestPlacesSeq) return;
+      guestPlaces.set(items);
+      const drawnId = guestDrawnId();
+      if (drawnId !== null && !items.some((place) => place.id === drawnId)) {
+        guestDrawnId.set(null);
+        guestDrawnK.set(0);
+      }
+    } catch (error) {
+      if (seq !== guestPlacesSeq) return;
+      guestPlacesError.set(errorText(error));
+    } finally {
+      if (seq === guestPlacesSeq) guestPlacesLoading.set(false);
+    }
+  }
+
+  async function loadGuestActivities(): Promise<void> {
+    const seq = ++guestActivitiesSeq;
+    guestActivitiesLoading.set(true);
+    guestActivitiesError.set(null);
+    try {
+      const cityId = await resolveGuestCity();
+      if (seq !== guestActivitiesSeq) return;
+      if (!cityId) {
+        guestActivities.set([]);
+        guestActivitiesError.set("暂无可浏览的城市");
+        return;
+      }
+      if (guestActivitiesCityId !== cityId) {
+        guestActivities.set([]);
+        guestActivitiesCityId = cityId;
+        guestExpandedActivities.set(false);
+      }
+      const items = await fetchAllPages((cursor) =>
+        listActivities({ cityId, cursor, limit: GUEST_PAGE_LIMIT }),
+      );
+      if (seq !== guestActivitiesSeq) return;
+      guestActivities.set(items);
+      if (items.length <= 3) guestExpandedActivities.set(false);
+    } catch (error) {
+      if (seq !== guestActivitiesSeq) return;
+      guestActivitiesError.set(errorText(error));
+    } finally {
+      if (seq === guestActivitiesSeq) guestActivitiesLoading.set(false);
+    }
+  }
+
+  function guestDrawnPlace(): LocationPublic | null {
+    const id = guestDrawnId();
+    if (id === null) return null;
+    return guestPlaces().find((place) => place.id === id) ?? null;
+  }
+
+  function drawGuestPlace(): void {
+    if (guestPlacesLoading()) return;
+    const pool = guestPlaces();
+    if (pool.length === 0) return;
+    const stored = readRecent();
+    const recent = stored ?? guestRecentMemory;
+    const result = drawPlace(pool, recent);
+    if (result === null) return;
+    guestRecentMemory = result.recent;
+    writeRecent(result.recent);
+    guestDrawnId.set(result.place.id);
+    guestDrawnK.set(result.avoided);
+    guestDrawTick.set(guestDrawTick() + 1);
+  }
+
+  function openGuestLogin(mode: "sign-in" | "sign-up"): void {
+    navigate({ name: "login", next: publicPathForLogin(), oauthQuery: null, mode });
+  }
+
   function openCityDialog(): void {
     cityDraft.set(currentCityId());
     cityDialogOpen.set(true);
@@ -621,7 +797,12 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     cityDialogOpen.set(false);
     const cur = route();
     if (cur.name === "discover") {
-      navigate({ name: "discover", cityId, type: cur.type, tagIds: cur.tagIds });
+      if (isGuestHome()) {
+        if (cityId !== guestCityFromRoute()) resetGuestCityData(cityId);
+        navigate({ name: "discover", cityId, type: null, tagIds: [] });
+      } else {
+        navigate({ name: "discover", cityId, type: cur.type, tagIds: cur.tagIds });
+      }
     } else if (cur.name === "places") {
       navigate({ name: "places", cityId });
     } else {
@@ -854,6 +1035,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             name: "login",
             next: `/activities/${encodeURIComponent(targetId)}`,
             oauthQuery: null,
+            mode: "sign-in",
           });
         }
         return;
@@ -1282,7 +1464,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath({ name: "publish" }), oauthQuery: null });
+          navigate({ name: "login", next: routeToPath({ name: "publish" }), oauthQuery: null, mode: "sign-in" });
           return;
         }
         publishError.set(publishFailureCopy(error.code));
@@ -1421,6 +1603,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         name: "login",
         next: `/activities/${encodeURIComponent(original.id)}/edit`,
         oauthQuery: null,
+        mode: "sign-in",
       });
       return;
     }
@@ -1916,7 +2099,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function handleConversationError(id: string, error: unknown): void {
     if (error instanceof ApiError && error.code === "unauthenticated") {
       session.set(null);
-      navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+      navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
       return;
     }
     if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
@@ -2023,7 +2206,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       messagesLoading.set(false);
       if (error instanceof ApiError && error.code === "unauthenticated") {
         session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
         return;
       }
       if (
@@ -2264,7 +2447,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
           return;
         }
         if (
@@ -2357,7 +2540,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
           return;
         }
         if (error.code === "group_read_only") {
@@ -2400,7 +2583,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
           return;
         }
         if (error.code === "group_read_only") {
@@ -2439,7 +2622,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     } catch (error) {
       if (error instanceof ApiError && error.code === "unauthenticated") {
         session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
         return;
       }
       blockError.set(
@@ -2462,7 +2645,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     } catch (error) {
       if (error instanceof ApiError && error.code === "unauthenticated") {
         session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
         return;
       }
       sendError.set(
@@ -2536,7 +2719,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
           session.set(null);
-          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+          navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
           return;
         }
         if (error.code === "already_reported") {
@@ -2676,7 +2859,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (seq !== noticeSeq) return;
       if (error instanceof ApiError && error.code === "unauthenticated") {
         session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null });
+        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
         return;
       }
       noticeError.set(PHASE2_COPY.noticeReadFailure);
@@ -2733,6 +2916,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           name: "login",
           next: `/activities/${encodeURIComponent(activityId)}`,
           oauthQuery: null,
+          mode: "sign-in",
         });
         return;
       }
@@ -2773,6 +2957,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
             name: "login",
             next: `/activities/${encodeURIComponent(cur.activityId)}`,
             oauthQuery: null,
+            mode: "sign-in",
           });
           return;
         }
@@ -2983,7 +3168,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (!stillHere()) return;
       const failure = failureOf(error);
       if (failure === "unauthenticated") {
-        navigate({ name: "login", next: "/", oauthQuery });
+        navigate({ name: "login", next: "/", oauthQuery, mode: "sign-in" });
       } else if (failure === "expired") {
         consent.set({ phase: "expired" });
       } else if (failure === "abnormal") {
@@ -2995,7 +3180,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     }
     if (!stillHere()) return;
     if (sessionResult === null) {
-      navigate({ name: "login", next: "/", oauthQuery });
+      navigate({ name: "login", next: "/", oauthQuery, mode: "sign-in" });
       return;
     }
 
@@ -3008,7 +3193,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (!stillHere()) return;
       const failure = failureOf(error);
       if (failure === "unauthenticated") {
-        navigate({ name: "login", next: "/", oauthQuery });
+        navigate({ name: "login", next: "/", oauthQuery, mode: "sign-in" });
         return;
       }
       if (failure === "expired") {
@@ -3089,7 +3274,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       if (failure === "unauthenticated") {
         consentBusy.set(false);
         consentAction.set(null);
-        navigate({ name: "login", next: "/", oauthQuery: view.oauthQuery });
+        navigate({ name: "login", next: "/", oauthQuery: view.oauthQuery, mode: "sign-in" });
       } else if (failure === "expired") {
         consentBusy.set(false);
         consentAction.set(null);
@@ -3115,7 +3300,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
       await signOutWeb();
       session.set(null);
       clearPrivateState();
-      navigate({ name: "login", next: "/", oauthQuery: view.oauthQuery });
+      navigate({ name: "login", next: "/", oauthQuery: view.oauthQuery, mode: "sign-in" });
     } catch {
       consentBusy.set(false);
       consentError.set(CONSENT_COPY.submitFailed);
@@ -3181,7 +3366,6 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (next.name === "activity") void loadActivity(next.id);
     else if (next.name === "activity_edit") void loadEdit(next.id);
     else if (next.name === "publish") startPublish();
-    else if (next.name === "discover") void loadDiscover(true);
     else if (next.name === "places") void loadPlaces(true);
     else if (next.name === "place") void loadPlace(next.id);
     else if (next.name === "trips") void loadTrips(true);
@@ -3275,7 +3459,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
     if (next.name === "login") {
       password.set("");
-      loginMode.set("sign-in");
+      loginMode.set(next.mode);
       loginError.set(null);
     }
     if (next.name !== "login") loginSummary.set(null);
@@ -3312,6 +3496,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
           name: result.user.name ?? null,
           nickname: result.user.nickname ?? null,
         });
+        sessionReady.set(true);
       } else {
         void loadSession();
       }
@@ -3338,7 +3523,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     else if (key === "places") target = { name: "places", cityId };
     else target = { name: key };
     if ((key === "trips" || key === "messages" || key === "me") && session() === null) {
-      navigate({ name: "login", next: routeToPath(target), oauthQuery: null });
+      navigate({ name: "login", next: routeToPath(target), oauthQuery: null, mode: "sign-in" });
       return;
     }
     if (key === "trips") {
@@ -3350,6 +3535,9 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
   function publicPathForLogin(): string {
     const cur = route();
+    if (cur.name === "discover" && sessionReady() && session() === null) {
+      return routeToPath({ name: "discover", cityId: cur.cityId, type: null, tagIds: [] });
+    }
     if (
       cur.name === "trips" ||
       cur.name === "messages" ||
@@ -3409,6 +3597,26 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
     if (cur.name === "ask_host") return "问发起人";
     return "我的";
   }
+
+  // Discover data follows the route and the resolved session: D01 for
+  // signed-in members, guest pools for visitors. Runs on return and on
+  // city switches; never before the session check settles.
+  effect(() => {
+    const cur = route();
+    const ready = sessionReady();
+    const user = session();
+    if (!ready || cur.name !== "discover") return;
+    if (user === null) {
+      untracked(() => {
+        void loadGuestPlaces();
+        void loadGuestActivities();
+      });
+    } else {
+      untracked(() => {
+        void loadDiscover(true);
+      });
+    }
+  });
 
   // Clear private views and caches whenever the signed-in user changes.
   effect(() => {
@@ -4184,6 +4392,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                         name: "login",
                         next: `/activities/${encodeURIComponent(id)}`,
                         oauthQuery: null,
+                        mode: "sign-in",
                       });
                     }
                   }}
@@ -4492,7 +4701,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
         <View
           testID="require-login"
           role="button"
-          onPress={() => navigate({ name: "login", next: nextPath, oauthQuery: null })}
+          onPress={() => navigate({ name: "login", next: nextPath, oauthQuery: null, mode: "sign-in" })}
           class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
         >
           <Text class="text-base text-primary-foreground">登录</Text>
@@ -6368,7 +6577,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   }
 
   function goToLogin(): void {
-    navigate({ name: "login", next: "/", oauthQuery: null });
+    navigate({ name: "login", next: "/", oauthQuery: null, mode: "sign-in" });
   }
 
   function renderVerifyEmail() {
@@ -7192,6 +7401,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                 name: "login",
                 next: routeToPath(cur),
                 oauthQuery: null,
+                mode: "sign-in",
               });
             }}
             class="min-h-11 w-full items-center justify-center rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
@@ -8391,6 +8601,7 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
                           name: "login",
                           next: publicPathForLogin(),
                           oauthQuery: null,
+                          mode: "sign-in",
                         })
                       }
                       class="min-h-11 items-center justify-center rounded-(--radius) border border-border px-4 py-2"
@@ -8436,6 +8647,64 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
   function showNarrowCitySwitch(): boolean {
     const cur = route();
     return cur.name === "discover" || cur.name === "places" || cur.name === "place";
+  }
+
+  function renderSessionStartup() {
+    return (
+      <View
+        testID="session-startup"
+        role="status"
+        accessibilityLabel="加载中…"
+        style={{
+          flex: 1,
+          backgroundColor: GUEST_COLORS.bg,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 14,
+        }}
+      >
+        <BrandMark size={56} />
+        <Text style={{ fontSize: 14, color: GUEST_COLORS.muted }}>加载中…</Text>
+      </View>
+    );
+  }
+
+  function renderGuestHome() {
+    return (
+      <View style={{ flex: 1 }}>
+        <GuestHome
+          narrow={narrow}
+          width={() => windowSize().width}
+          cityName={guestCityName}
+          places={guestPlaces}
+          placesLoading={guestPlacesLoading}
+          placesError={guestPlacesError}
+          activities={guestActivities}
+          activitiesLoading={guestActivitiesLoading}
+          activitiesError={guestActivitiesError}
+          drawn={guestDrawnPlace}
+          drawnK={guestDrawnK}
+          drawTick={guestDrawTick}
+          expandedActivities={guestExpandedActivities}
+          expandedPlaces={guestExpandedPlaces}
+          onOpenCity={openCityDialog}
+          onLogin={() => openGuestLogin("sign-in")}
+          onRegister={() => openGuestLogin("sign-up")}
+          onRetryPlaces={() => {
+            void loadGuestPlaces();
+          }}
+          onRetryActivities={() => {
+            void loadGuestActivities();
+          }}
+          onDraw={drawGuestPlace}
+          onToggleActivities={() => guestExpandedActivities.set(!guestExpandedActivities())}
+          onTogglePlaces={() => guestExpandedPlaces.set(!guestExpandedPlaces())}
+          onOpenPlace={(id) => navigate({ name: "place", id })}
+          onOpenActivity={(id) => navigate({ name: "activity", id })}
+        />
+        {renderDialogs()}
+      </View>
+    );
   }
 
   return (
@@ -8641,12 +8910,19 @@ export function GoMateApp(props: { initialRoute?: Route } = {}) {
 
       <If when={route().name === "reset_password"}>{renderResetPassword()}</If>
 
+      <If when={route().name === "discover" && !sessionReady()}>{renderSessionStartup()}</If>
+
+      <If when={route().name === "discover" && sessionReady() && session() === null}>
+        {renderGuestHome()}
+      </If>
+
       <If
         when={
           route().name !== "consent" &&
           route().name !== "login" &&
           route().name !== "verify_email" &&
-          route().name !== "reset_password"
+          route().name !== "reset_password" &&
+          !(route().name === "discover" && (!sessionReady() || session() === null))
         }
       >
         {renderShell()}

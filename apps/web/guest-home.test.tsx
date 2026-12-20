@@ -1,0 +1,807 @@
+import { expect, open, test } from "nsh/test";
+import type { AccessibilityNode } from "nsh/test";
+import type { ActivityDetail, ActivityPublic, LocationPublic } from "@gomate/app/types";
+import { activityTypeLabel } from "@gomate/app/messages";
+
+const ORIGIN = "https://gomate.test";
+const CITY_SZ = { id: "city-sz", name: "深圳" };
+const CITY_GZ = { id: "city-gz", name: "广州" };
+
+type Req = { method: string; url: string; body?: string | null };
+type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
+type TestApp = Awaited<ReturnType<typeof open>>;
+
+function place(id: string, overrides: Partial<LocationPublic> = {}): LocationPublic {
+  return {
+    id,
+    region_id: "region-1",
+    name: `地点 ${id}`,
+    description: `描述 ${id}`,
+    address: "深圳市南山区",
+    suitable_activity_types: ["citywalk"],
+    images: [],
+    open_activity_count: 0,
+    ...overrides,
+  };
+}
+
+function activity(id: string, overrides: Partial<ActivityPublic> = {}): ActivityPublic {
+  return {
+    id,
+    title: `活动 ${id}`,
+    description: "描述",
+    type: "citywalk",
+    tags: [],
+    primary_location: {
+      id: "loc-1",
+      name: "南头古城",
+      address: "深圳市南山区",
+      cover_image: null,
+    },
+    is_multi_stop: false,
+    starts_at: "2026-12-26T08:30:00.000Z",
+    ends_at: "2026-12-26T10:00:00.000Z",
+    timezone: "Asia/Shanghai",
+    capacity: 5,
+    going_count: 3,
+    spots_left: 2,
+    recruitment_open: true,
+    lifecycle: "pending_confirmation",
+    plan_revision: 1,
+    confirmed_at: null,
+    cancelled_at: null,
+    host: { nickname: "阿晴", avatar_url: null },
+    created_at: "2026-12-19T08:00:00.000Z",
+    updated_at: "2026-12-19T08:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function szPlaces(): LocationPublic[] {
+  return [
+    place("loc-1", {
+      name: "南头古城",
+      description: "街巷里是城墙遗迹、老屋和小店。",
+      suitable_activity_types: ["citywalk", "hiking"],
+      open_activity_count: 2,
+    }),
+    place("loc-2", {
+      name: "大鹏所城",
+      description: "从城门走进青石小巷。",
+      suitable_activity_types: ["citywalk", "citywalk"],
+      open_activity_count: 0,
+    }),
+    place("loc-3", {
+      name: "深圳湾公园",
+      description: "沿着海滨栈道走到红树林。",
+      suitable_activity_types: ["hiking"],
+      open_activity_count: 1,
+    }),
+    place("loc-4", {
+      name: "华侨城创意园",
+      description: "旧厂房里的小店和展览。",
+      suitable_activity_types: ["citywalk", "food_and_drink", "hiking"],
+      open_activity_count: 0,
+    }),
+    place("loc-5", {
+      name: "蛇口老街",
+      description: "海风和老街小吃。",
+      suitable_activity_types: ["food_and_drink"],
+      open_activity_count: 0,
+    }),
+  ];
+}
+
+function gzPlaces(): LocationPublic[] {
+  return [
+    place("loc-g1", {
+      name: "沙面岛",
+      description: "珠江边上的老建筑和树荫。",
+      suitable_activity_types: ["citywalk"],
+      open_activity_count: 1,
+    }),
+    place("loc-g2", {
+      name: "陈家祠",
+      description: "屋脊上的彩绘和砖雕。",
+      suitable_activity_types: ["citywalk"],
+      open_activity_count: 0,
+    }),
+  ];
+}
+
+/** API order deliberately differs from the hot-activity order. */
+function szActivities(): ActivityPublic[] {
+  return [
+    activity("act-5", {
+      title: "最少的一场",
+      going_count: 1,
+      spots_left: 4,
+      starts_at: "2026-12-20T01:00:00.000Z",
+      ends_at: "2026-12-20T03:00:00.000Z",
+    }),
+    activity("act-4", {
+      title: "同票同时间乙",
+      going_count: 3,
+      spots_left: 2,
+      starts_at: "2026-12-26T10:00:00.000Z",
+    }),
+    activity("act-3", {
+      title: "同票同时间甲",
+      going_count: 3,
+      spots_left: 2,
+      starts_at: "2026-12-26T10:00:00.000Z",
+    }),
+    activity("act-2", {
+      title: "同票较早",
+      going_count: 3,
+      spots_left: 2,
+      starts_at: "2026-12-26T09:00:00.000Z",
+    }),
+    activity("act-1", {
+      title: "人最多的一场",
+      going_count: 5,
+      spots_left: 0,
+      starts_at: "2026-12-26T08:00:00.000Z",
+    }),
+  ];
+}
+
+function gzActivities(): ActivityPublic[] {
+  return [
+    activity("gact-1", {
+      id: "gact-1",
+      title: "珠江边夜跑",
+      going_count: 2,
+      spots_left: 3,
+      starts_at: "2026-12-26T12:00:00.000Z",
+    }),
+    activity("gact-2", {
+      id: "gact-2",
+      title: "广州早茶拼桌",
+      going_count: 1,
+      spots_left: 4,
+      starts_at: "2026-12-27T01:00:00.000Z",
+    }),
+  ];
+}
+
+function signedInUser() {
+  return {
+    id: "u-me",
+    email: "linmo@example.com",
+    name: "林默",
+    nickname: "林默",
+  };
+}
+
+function baseNetwork(overrides: Record<string, unknown> = {}): Net {
+  const network: Record<string, unknown> = {
+    "GET */v1/auth/get-session": { status: 200, body: null },
+    "GET */v1/cities": { status: 200, body: { items: [CITY_SZ, CITY_GZ] } },
+    "GET */v1/tags": { status: 200, body: { items: [] } },
+    "GET */v1/me/unread": {
+      status: 200,
+      body: { total: 0, direct: 0, activity_group: 0, notices: 0 },
+    },
+    "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
+    "GET */v1/notices?*": {
+      status: 200,
+      body: { items: [], next_cursor: null, unread_count: 0 },
+    },
+    "GET */v1/locations?*": (request: Req) => {
+      const city = new URL(request.url).searchParams.get("city_id");
+      return {
+        status: 200,
+        body: { items: city === "city-gz" ? gzPlaces() : szPlaces(), next_cursor: null },
+      };
+    },
+    "GET */v1/activities?*": (request: Req) => {
+      const city = new URL(request.url).searchParams.get("city_id");
+      return {
+        status: 200,
+        body: { items: city === "city-gz" ? gzActivities() : szActivities(), next_cursor: null },
+      };
+    },
+  };
+  for (const item of [...szPlaces(), ...gzPlaces()]) {
+    network[`GET */v1/locations/${item.id}`] = { status: 200, body: item };
+  }
+  for (const item of [...szActivities(), ...gzActivities()]) {
+    const detail: ActivityDetail = { ...item, viewer: null };
+    network[`GET */v1/activities/${item.id}`] = { status: 200, body: detail };
+  }
+  return { ...network, ...overrides } as Net;
+}
+
+async function launch(
+  start: string,
+  network: Net,
+  options: { width?: number; height?: number; reducedMotion?: boolean } = {},
+) {
+  return open("./oauth-test-entry.tsx", {
+    platform: "web",
+    width: options.width ?? 390,
+    height: options.height ?? 844,
+    host: { params: { api_base: ORIGIN, start } },
+    network,
+    reducedMotion: options.reducedMotion ?? false,
+  });
+}
+
+function resultName(app: TestApp): string {
+  return app.accessibility("id:guest-result-name")?.name ?? "";
+}
+
+function walkA11y(node: AccessibilityNode | null | undefined, visit: (node: AccessibilityNode) => void): void {
+  if (!node) return;
+  visit(node);
+  for (const child of node.children ?? []) walkA11y(child, visit);
+}
+
+function pos(texts: string[], value: string): number {
+  return texts.indexOf(value);
+}
+
+test("guest home gating, startup state, session failure and signed-in D01", async () => {
+  const guestApp = await launch("/", baseNetwork());
+  await guestApp.waitFor("id:guest-home");
+  expect(guestApp.shows("id:guest-home-narrow")).toBe(true);
+  expect(guestApp.shows("id:bottom-nav")).toBe(false);
+  expect(guestApp.shows("id:sidebar")).toBe(false);
+  expect(guestApp.shows("id:app-shell")).toBe(false);
+  expect(guestApp.texts()).toContain("深圳 ⌄");
+  expect(guestApp.texts()).toContain("周末号外 · 深圳");
+  expect(guestApp.texts()).toContain("把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。");
+  expect(guestApp.texts()).toContain("浏览公开地点和活动无需登录");
+  expect(guestApp.texts()).toContain("下一站，交给一点偶然");
+  expect(guestApp.texts()).toContain("深圳 · 5 个地点");
+  expect(guestApp.texts()).toContain("会遇见怎样的风景？");
+  expect(guestApp.texts()).toContain("从深圳的 5 个地点里等概率抽一个，不按热度排名。");
+  expect(guestApp.texts()).toContain("帮我选个地方");
+  expect(guestApp.texts()).toContain("抽完可以「再抽一个」，会避开你刚抽到的地点");
+  expect(guestApp.texts()).toContain("想加入？先认个门。");
+  expect(guestApp.texts()).toContain("登录后可以加入活动、发起自己的行程、和同行者聊天。只是逛逛的话，不用登录。");
+  expect(guestApp.texts()).toContain("登录后进入你的「发现」页：行程、消息都在那里。");
+  expect(guestApp.texts()).toContain("GoMate · 把周末想出去走走的人凑到一起");
+  expect(guestApp.texts()).not.toContain("关于");
+  expect(guestApp.shows("id:guest-hero-draw")).toBe(false);
+  expect(guestApp.shows("id:guest-result-card")).toBe(false);
+  const hero = guestApp.accessibility("id:guest-hero-title");
+  expect(hero?.level).toBe(1);
+  expect(hero?.role).toBe("header");
+  expect(hero?.name ?? "").toContain("还没想好去哪？");
+  expect(hero?.name ?? "").toContain("先抽一个地方。");
+
+  const discoverApp = await launch("/discover", baseNetwork());
+  await discoverApp.waitFor("id:guest-home");
+  expect(discoverApp.texts()).toContain("深圳 · 5 个地点");
+  expect(discoverApp.shows("id:bottom-nav")).toBe(false);
+
+  // While the session check is pending only the quiet startup state shows,
+  // and public pools are not requested yet.
+  const startupApp = await launch(
+    "/",
+    baseNetwork({
+      "GET */v1/auth/get-session": { status: 200, delay: 500, body: null },
+    }),
+  );
+  expect(startupApp.shows("id:session-startup")).toBe(true);
+  expect(startupApp.texts()).toContain("加载中…");
+  expect(startupApp.shows("id:guest-home")).toBe(false);
+  expect(startupApp.shows("id:bottom-nav")).toBe(false);
+  expect(startupApp.shows("id:sidebar")).toBe(false);
+  expect(
+    startupApp
+      .requests()
+      .some(
+        (request) =>
+          request.url.includes("/v1/locations") || request.url.includes("/v1/activities"),
+      ),
+  ).toBe(false);
+  await startupApp.waitFor("id:guest-home");
+  await startupApp.waitFor("id:guest-draw-count");
+
+  // A failed session check is treated as a guest.
+  const failedSessionApp = await launch(
+    "/",
+    baseNetwork({ "GET */v1/auth/get-session": { error: "offline" } }),
+  );
+  await failedSessionApp.waitFor("id:guest-home");
+  expect(failedSessionApp.shows("id:session-startup")).toBe(false);
+
+  const memberApp = await launch(
+    "/",
+    baseNetwork({
+      "GET */v1/auth/get-session": { status: 200, body: { user: signedInUser() } },
+    }),
+  );
+  await memberApp.waitFor("id:discover-summary");
+  await memberApp.waitFor("id:activity-card-act-1");
+  expect(memberApp.shows("id:guest-home")).toBe(false);
+  expect(memberApp.shows("id:app-shell")).toBe(true);
+});
+
+test("hot activities and places follow the display rules and expand/collapse", async () => {
+  const app = await launch("/", baseNetwork());
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-activity-act-1");
+  await app.waitFor("id:guest-place-loc-1");
+
+  // Hot activities: going_count desc, starts_at asc, id asc, top 3.
+  const hotTexts = app.texts();
+  expect(app.shows("id:guest-activity-act-1")).toBe(true);
+  expect(app.shows("id:guest-activity-act-2")).toBe(true);
+  expect(app.shows("id:guest-activity-act-3")).toBe(true);
+  expect(app.shows("id:guest-activity-act-4")).toBe(false);
+  expect(app.shows("id:guest-activity-act-5")).toBe(false);
+  expect(pos(hotTexts, "人最多的一场")).toBeGreaterThan(-1);
+  expect(pos(hotTexts, "同票较早")).toBeGreaterThan(pos(hotTexts, "人最多的一场"));
+  expect(pos(hotTexts, "同票同时间甲")).toBeGreaterThan(pos(hotTexts, "同票较早"));
+  expect(hotTexts).toContain("南头古城 · 阿晴发起");
+  expect(hotTexts).toContain("5/5 · 还空着 0 个位");
+  expect(hotTexts).toContain("3/5 · 还空着 2 个位");
+  expect(hotTexts).toContain("这几天大家报名最多的几场，都还空着位");
+  expect(hotTexts).toContain("全部活动 →");
+  expect(hotTexts).not.toContain("同票同时间乙");
+  expect(hotTexts).not.toContain("最少的一场");
+  expect(app.accessibility("id:guest-activity-act-1")?.role).toBe("button");
+
+  // Hot places: open_activity_count desc, API-order ties, then API-order fill.
+  expect(app.shows("id:guest-place-loc-1")).toBe(true);
+  expect(app.shows("id:guest-place-loc-3")).toBe(true);
+  expect(app.shows("id:guest-place-loc-2")).toBe(true);
+  expect(app.shows("id:guest-place-loc-4")).toBe(false);
+  expect(app.shows("id:guest-place-loc-5")).toBe(false);
+  expect(pos(hotTexts, "南头古城")).toBeGreaterThan(-1);
+  expect(pos(hotTexts, "深圳湾公园")).toBeGreaterThan(pos(hotTexts, "南头古城"));
+  expect(pos(hotTexts, "大鹏所城")).toBeGreaterThan(pos(hotTexts, "深圳湾公园"));
+  expect(hotTexts).toContain("2 个活动可加入");
+  expect(hotTexts).toContain("1 个活动可加入");
+  expect(hotTexts).toContain("暂无活动，先去踩个点");
+  expect(hotTexts).toContain("可加入的活动最多的地方");
+  expect(hotTexts).toContain("全部地点 →");
+
+  // Expand all activities: API order, title and link copy change, subtitle hides.
+  await app.press("id:guest-activities-toggle");
+  await app.waitUntil(() => app.texts().includes("全部活动") && app.texts().includes("收起"));
+  expect(app.shows("id:guest-activity-act-4")).toBe(true);
+  expect(app.shows("id:guest-activity-act-5")).toBe(true);
+  const allActivities = app.texts();
+  expect(pos(allActivities, "最少的一场")).toBeGreaterThan(-1);
+  expect(pos(allActivities, "同票同时间乙")).toBeGreaterThan(pos(allActivities, "最少的一场"));
+  expect(pos(allActivities, "同票同时间甲")).toBeGreaterThan(pos(allActivities, "同票同时间乙"));
+  expect(pos(allActivities, "同票较早")).toBeGreaterThan(pos(allActivities, "同票同时间甲"));
+  expect(pos(allActivities, "人最多的一场")).toBeGreaterThan(pos(allActivities, "同票较早"));
+  expect(allActivities).not.toContain("这几天大家报名最多的几场，都还空着位");
+
+  await app.press("id:guest-activities-toggle");
+  await app.waitUntil(
+    () => app.texts().includes("热门活动") && app.texts().includes("全部活动 →"),
+  );
+  expect(app.shows("id:guest-activity-act-4")).toBe(false);
+  expect(app.texts()).toContain("这几天大家报名最多的几场，都还空着位");
+
+  // Expand all places: API order including the zero-activity places.
+  await app.press("id:guest-places-toggle");
+  await app.waitUntil(() => app.texts().includes("全部地点") && app.texts().includes("收起"));
+  expect(app.shows("id:guest-place-loc-4")).toBe(true);
+  expect(app.shows("id:guest-place-loc-5")).toBe(true);
+  const allPlaces = app.texts();
+  expect(pos(allPlaces, "蛇口老街")).toBeGreaterThan(pos(allPlaces, "华侨城创意园"));
+  expect(pos(allPlaces, "华侨城创意园")).toBeGreaterThan(pos(allPlaces, "深圳湾公园"));
+  expect(pos(allPlaces, "深圳湾公园")).toBeGreaterThan(pos(allPlaces, "大鹏所城"));
+  expect(pos(allPlaces, "大鹏所城")).toBeGreaterThan(pos(allPlaces, "南头古城"));
+  expect(allPlaces.filter((text) => text === "暂无活动，先去踩个点").length).toBe(3);
+
+  await app.press("id:guest-places-toggle");
+  await app.waitUntil(
+    () => app.texts().includes("热门地点") && app.texts().includes("全部地点 →"),
+  );
+  expect(app.shows("id:guest-place-loc-4")).toBe(false);
+});
+
+test("drawing a place stays on the page, avoids recent places and updates the fair note", async () => {
+  const app = await launch("/", baseNetwork());
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-draw-count");
+  await app.waitFor("id:guest-draw");
+  const requestsBefore = app.requests().length;
+  const fairBase = "每个地点机会均等，不按热度排名";
+  const byName = new Map(szPlaces().map((item) => [item.name, item]));
+  const seen: string[] = [];
+
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  expect(app.requests().length).toBe(requestsBefore);
+  expect(app.shows("id:guest-home")).toBe(true);
+  expect(app.shows("id:place-name")).toBe(false);
+  expect(app.shows("id:activity-title")).toBe(false);
+  expect(app.shows("id:guest-deck")).toBe(false);
+  expect(app.shows("id:guest-hero-draw")).toBe(true);
+  expect(app.texts()).toContain("先看看大家在去哪 ↓");
+  expect(app.texts()).toContain("查看地点");
+  expect(app.texts()).toContain("再抽一个");
+
+  for (let index = 0; index < 5; index++) {
+    if (index > 0) {
+      const previous = resultName(app);
+      await app.press("id:guest-result-again");
+      await app.waitUntil(() => resultName(app) !== previous);
+    }
+    const name = resultName(app);
+    expect(seen).not.toContain(name);
+    seen.push(name);
+    const drawn = byName.get(name);
+    expect(drawn).toBeTruthy();
+    if (!drawn) continue;
+    expect(app.texts()).toContain(drawn.description);
+    expect(app.texts()).toContain(
+      drawn.open_activity_count > 0
+        ? `${drawn.open_activity_count} 个活动可加入`
+        : "暂无活动，先去踩个点",
+    );
+    const labels = Array.from(
+      new Set(drawn.suitable_activity_types.map((type) => activityTypeLabel(type))),
+    );
+    for (const label of labels.slice(0, 2)) {
+      expect(app.texts()).toContain(label);
+    }
+    if (labels.length > 2) {
+      expect(app.texts()).not.toContain(labels[2]!);
+    }
+    const expectedFair = index === 0 ? fairBase : `${fairBase} · 已避开最近 ${index} 个`;
+    expect(app.texts()).toContain(expectedFair);
+  }
+  expect(seen.length).toBe(5);
+  expect(new Set(seen).size).toBe(5);
+
+  // Every place was drawn recently: the next draw falls back to the whole
+  // pool and no avoidance note is shown.
+  await app.press("id:guest-result-again");
+  await app.waitUntil(() => app.texts().includes(fairBase));
+  expect(app.texts()).toContain(fairBase);
+  expect(app.shows("id:guest-result-card")).toBe(true);
+  expect(app.shows("id:guest-home")).toBe(true);
+
+  // The hero link scrolls in page without changing route.
+  await app.press("id:guest-hero-hot-link");
+  expect(app.shows("id:guest-home")).toBe(true);
+});
+
+test("draw result survives a place detail visit and activity rows open public detail", async () => {
+  const app = await launch("/", baseNetwork());
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-draw-count");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  const drawn = resultName(app);
+  const drawnPlace = szPlaces().find((item) => item.name === drawn);
+  expect(drawnPlace).toBeTruthy();
+  const listRequestsBefore = () =>
+    app.requests().filter((request) => request.url.includes("/v1/locations?")).length;
+  const beforeReturn = listRequestsBefore();
+
+  await app.press("id:guest-result-view");
+  await app.waitFor("id:place-name");
+  expect(app.texts()).toContain(drawn);
+  expect(app.shows("id:guest-home")).toBe(false);
+
+  await app.press("id:nav-discover");
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-result-card");
+  expect(resultName(app)).toBe(drawn);
+  await app.waitUntil(() => listRequestsBefore() > beforeReturn);
+
+  await app.waitFor("id:guest-activity-act-1");
+  await app.press("id:guest-activity-act-1");
+  await app.waitFor("id:activity-title");
+  expect(app.texts()).toContain("人最多的一场");
+  expect(app.shows("id:guest-home")).toBe(false);
+});
+
+test("city switch reloads lists, clears the draw and expansion, and keeps the recent record", async () => {
+  const app = await launch("/", baseNetwork());
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-draw-count");
+  const fairBase = "每个地点机会均等，不按热度排名";
+
+  // Draw four distinct Shenzhen places.
+  const drawn: string[] = [];
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  drawn.push(resultName(app));
+  for (let i = 1; i < 4; i++) {
+    const previous = resultName(app);
+    await app.press("id:guest-result-again");
+    await app.waitUntil(() => resultName(app) !== previous);
+    drawn.push(resultName(app));
+  }
+  expect(new Set(drawn).size).toBe(4);
+  const remainingSz = szPlaces()
+    .map((item) => item.name)
+    .find((name) => !drawn.includes(name));
+  expect(remainingSz).toBeTruthy();
+
+  // Expand both lists before switching.
+  await app.press("id:guest-activities-toggle");
+  await app.press("id:guest-places-toggle");
+  await app.waitUntil(
+    () =>
+      app.texts().includes("全部活动") &&
+      app.texts().includes("全部地点") &&
+      app.shows("id:guest-activity-act-5") &&
+      app.shows("id:guest-place-loc-5"),
+  );
+
+  await app.press("id:city-switch");
+  await app.waitFor("id:city-dialog-title");
+  await app.press("id:city-option-city-gz");
+  await app.press("id:city-apply");
+  await app.waitUntil(() => !app.shows("id:city-dialog-title"));
+  await app.waitUntil(
+    () =>
+      app.texts().includes("广州 ⌄") &&
+      app.texts().includes("广州 · 2 个地点") &&
+      app.texts().includes("沙面岛") &&
+      app.texts().includes("珠江边夜跑"),
+  );
+  expect(app.shows("id:guest-result-card")).toBe(false);
+  expect(app.shows("id:guest-deck")).toBe(true);
+  expect(app.texts()).toContain("热门活动");
+  expect(app.texts()).toContain("热门地点");
+  expect(app.texts()).not.toContain("蛇口老街");
+  // Two activities/places: no expand entry is shown.
+  expect(app.shows("id:guest-activities-toggle")).toBe(false);
+  expect(app.shows("id:guest-places-toggle")).toBe(false);
+  expect(
+    app
+      .requests()
+      .some(
+        (request) =>
+          request.url.includes("/v1/locations?") && request.url.includes("city_id=city-gz"),
+      ),
+  ).toBe(true);
+  expect(
+    app
+      .requests()
+      .some(
+        (request) =>
+          request.url.includes("/v1/activities?") && request.url.includes("city_id=city-gz"),
+      ),
+  ).toBe(true);
+
+  // Draw once in Guangzhou: its recent list has no Guangzhou places yet, so
+  // the fair note has no avoidance suffix.
+  await app.waitFor("id:guest-draw-button");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  expect(app.texts()).toContain(fairBase);
+
+  // Back to Shenzhen: the Guangzhou draw is cleared, the four Shenzhen recent
+  // draws remain, so the next draw is the one remaining Shenzhen place.
+  await app.press("id:city-switch");
+  await app.waitFor("id:city-dialog-title");
+  await app.press("id:city-option-city-sz");
+  await app.press("id:city-apply");
+  await app.waitUntil(
+    () =>
+      app.texts().includes("深圳 ⌄") &&
+      app.texts().includes("深圳 · 5 个地点") &&
+      app.shows("id:guest-deck"),
+  );
+  expect(app.shows("id:guest-result-card")).toBe(false);
+  expect(app.texts()).toContain("热门活动");
+  expect(app.texts()).toContain("热门地点");
+  await app.waitFor("id:guest-draw-button");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  expect(resultName(app)).toBe(remainingSz);
+  expect(app.texts()).toContain(`${fairBase} · 已避开最近 4 个`);
+});
+
+test("login and register entries keep the guest path and land on D01", async () => {
+  const network = baseNetwork({
+    "POST */v1/auth/sign-in/email": {
+      status: 200,
+      body: { token: "test", user: signedInUser() },
+    },
+    "POST */v1/auth/sign-up/email": {
+      status: 200,
+      body: {
+        token: "test",
+        user: { id: "u-new", email: "new@example.com", nickname: "新朋友" },
+      },
+    },
+  });
+
+  const loginApp = await launch(
+    "/discover?city_id=city-gz&type=hiking&tag_ids=tag-1",
+    network,
+  );
+  await loginApp.waitFor("id:guest-home");
+  await loginApp.waitFor("id:guest-draw-count");
+  expect(loginApp.texts()).toContain("广州 ⌄");
+  await loginApp.press("id:guest-login");
+  await loginApp.waitFor("id:login-title");
+  expect(loginApp.texts()).toContain("登录 GoMate");
+  await loginApp.type("id:email", "linmo@example.com");
+  await loginApp.type("id:password", "secret123");
+  await loginApp.press("id:sign-in");
+  await loginApp.waitFor("id:discover-summary");
+  expect(loginApp.shows("id:guest-home")).toBe(false);
+  expect(loginApp.texts()).toContain("广州 ⌄");
+  const d01Query = new URL(
+    loginApp
+      .requests()
+      .filter((request) => request.url.includes("/v1/activities?"))
+      .pop()?.url ?? "",
+  ).searchParams;
+  expect(d01Query.get("city_id")).toBe("city-gz");
+  expect(d01Query.get("type")).toBe(null);
+  expect(d01Query.get("tag_ids")).toBe(null);
+
+  const registerApp = await launch("/", network, { width: 1280, height: 900 });
+  await registerApp.waitFor("id:guest-home-wide");
+  await registerApp.press("id:guest-register");
+  await registerApp.waitFor("id:login-title");
+  expect(registerApp.texts()).toContain("注册 GoMate");
+  await registerApp.type("id:email", "new@example.com");
+  await registerApp.type("id:password", "secret123");
+  await registerApp.press("id:sign-in");
+  await registerApp.waitFor("id:discover-split");
+  await registerApp.waitFor("id:account-profile");
+  expect(registerApp.texts()).toContain("新朋友");
+  expect(
+    registerApp.requests().some((request) => request.url.includes("/v1/auth/sign-up/email")),
+  ).toBe(true);
+
+  const modeApp = await launch("/login?next=%2F&mode=sign-up", network);
+  await modeApp.waitFor("id:login-title");
+  expect(modeApp.texts()).toContain("注册 GoMate");
+});
+
+test("loading states show copy and retries are independent for places and activities", async () => {
+  let locationCalls = 0;
+  let activityCalls = 0;
+  const failure = {
+    status: 500,
+    body: {
+      type: "urn:gomate:problem:internal_error",
+      title: "Internal",
+      status: 500,
+      code: "internal_error",
+    },
+  };
+  const network = baseNetwork({
+    "GET */v1/locations?*": () => {
+      locationCalls++;
+      if (locationCalls === 1) return { ...failure, delay: 400 };
+      return { status: 200, body: { items: szPlaces().slice(0, 2), next_cursor: null } };
+    },
+    "GET */v1/activities?*": () => {
+      activityCalls++;
+      if (activityCalls === 1) return { ...failure, delay: 2000 };
+      return { status: 200, body: { items: szActivities().slice(0, 1), next_cursor: null } };
+    },
+  });
+  const app = await launch("/", network);
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-deck");
+  expect(app.texts()).toContain("正在加载地点…");
+  expect(app.enabled("id:guest-draw-button")).toBe(false);
+  expect(app.shows("id:guest-draw-count")).toBe(false);
+  expect(app.shows("id:guest-activities-loading")).toBe(true);
+  expect(app.shows("id:guest-places-list-loading")).toBe(true);
+  expect(locationCalls).toBe(1);
+  expect(activityCalls).toBe(1);
+
+  await app.waitFor("id:guest-places-error");
+  expect(app.texts()).toContain("服务暂时不可用，请稍后重试");
+  expect(app.shows("id:guest-places-retry")).toBe(true);
+  expect(app.shows("id:guest-hot-places-retry")).toBe(true);
+  expect(app.shows("id:guest-draw-count")).toBe(false);
+  // Activities are still pending: the two loaders do not block each other.
+  expect(app.shows("id:guest-activities-loading")).toBe(true);
+
+  await app.press("id:guest-places-retry");
+  await app.waitUntil(() => app.texts().includes("深圳 · 2 个地点") && app.shows("id:guest-deck"));
+  expect(locationCalls).toBe(2);
+  expect(activityCalls).toBe(1);
+  expect(app.shows("id:guest-places-error")).toBe(false);
+
+  await app.waitFor("id:guest-activities-error");
+  expect(app.texts()).toContain("服务暂时不可用，请稍后重试");
+  expect(app.shows("id:guest-activities-retry")).toBe(true);
+  expect(app.shows("id:guest-deck")).toBe(true);
+
+  await app.press("id:guest-activities-retry");
+  await app.waitFor("id:guest-activity-act-5");
+  expect(activityCalls).toBe(2);
+  expect(locationCalls).toBe(2);
+  expect(app.shows("id:guest-activities-error")).toBe(false);
+});
+
+test("empty cities show the specified copy without expand entries", async () => {
+  const app = await launch(
+    "/",
+    baseNetwork({
+      "GET */v1/locations?*": { status: 200, body: { items: [], next_cursor: null } },
+      "GET */v1/activities?*": { status: 200, body: { items: [], next_cursor: null } },
+    }),
+  );
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-places-empty");
+  expect(app.texts()).toContain("深圳还没有公开地点，过几天再来看看。");
+  expect(app.texts()).toContain("深圳 · 0 个地点");
+  expect(app.shows("id:guest-draw-button")).toBe(false);
+  expect(app.shows("id:guest-deck")).toBe(false);
+  await app.waitFor("id:guest-hot-places-empty");
+  expect(app.texts()).toContain("还没有地点");
+  await app.waitFor("id:guest-activities-empty");
+  expect(app.texts()).toContain(
+    "这几天还没有可加入的活动，先去地点看看，或者登录后发起一场。",
+  );
+  expect(app.shows("id:guest-activities-toggle")).toBe(false);
+  expect(app.shows("id:guest-places-toggle")).toBe(false);
+});
+
+test("layout switches live between narrow and wide without losing draw or expansion, with one H1", async () => {
+  const app = await launch("/", baseNetwork());
+  await app.waitFor("id:guest-home-narrow");
+  await app.waitFor("id:guest-draw-count");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  const drawn = resultName(app);
+  await app.press("id:guest-activities-toggle");
+  await app.press("id:guest-places-toggle");
+  await app.waitUntil(
+    () => app.texts().includes("全部活动") && app.texts().includes("全部地点"),
+  );
+  expect(app.shows("id:guest-register")).toBe(false);
+  expect(app.shows("id:guest-login")).toBe(true);
+
+  const tree = app.accessibility();
+  let h1Count = 0;
+  let listCount = 0;
+  walkA11y(tree, (node) => {
+    if (node.level === 1) h1Count++;
+    if (node.role === "list") listCount++;
+  });
+  expect(h1Count).toBe(1);
+  expect(listCount).toBeGreaterThanOrEqual(2);
+  expect(app.accessibility("id:guest-activities-title")?.level).toBe(2);
+  expect(app.accessibility("id:guest-result-name")?.level).toBe(2);
+
+  await app.setViewport(1280, 900);
+  await app.waitFor("id:guest-home-wide");
+  await app.waitFor("id:guest-topbar-wide");
+  expect(app.shows("id:guest-register")).toBe(true);
+  expect(app.shows("id:guest-login")).toBe(true);
+  expect(app.shows("id:bottom-nav")).toBe(false);
+  expect(app.shows("id:sidebar")).toBe(false);
+  expect(resultName(app)).toBe(drawn);
+  expect(app.texts()).toContain("全部活动");
+  expect(app.texts()).toContain("全部地点");
+  expect(app.shows("id:guest-activity-act-5")).toBe(true);
+  expect(app.shows("id:guest-place-loc-5")).toBe(true);
+  const wideTitle = app.layout("id:guest-hero-title");
+  expect(wideTitle?.width ?? 0).toBeGreaterThan(400);
+
+  await app.setViewport(390, 844);
+  await app.waitFor("id:guest-home-narrow");
+  expect(resultName(app)).toBe(drawn);
+  expect(app.texts()).toContain("全部活动");
+  expect(app.texts()).toContain("全部地点");
+  expect(app.shows("id:guest-activity-act-5")).toBe(true);
+  expect(app.shows("id:guest-register")).toBe(false);
+});
+
+test("drawing still shows the result when the user prefers reduced motion", async () => {
+  const app = await launch("/", baseNetwork(), { reducedMotion: true });
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-draw-count");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  expect(resultName(app).length).toBeGreaterThan(0);
+  expect(app.texts()).toContain("每个地点机会均等，不按热度排名");
+});

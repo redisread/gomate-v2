@@ -23,7 +23,7 @@ export type Route =
   | { name: "verify_email"; token: string | null }
   | { name: "reset_password"; token: string | null }
   | { name: "me" }
-  | { name: "login"; next: string; oauthQuery: string | null }
+  | { name: "login"; next: string; oauthQuery: string | null; mode: "sign-in" | "sign-up" }
   | { name: "consent"; oauthQuery: string | null };
 
 export const DEFAULT_ROUTE: Route = { name: "discover", cityId: null, type: null, tagIds: [] };
@@ -123,11 +123,13 @@ export function routeToPath(route: Route): string {
         : `/reset-password?token=${encodeURIComponent(route.token)}`;
     case "me":
       return "/me";
-    case "login":
+    case "login": {
+      const mode = route.mode === "sign-up" ? "&mode=sign-up" : "";
       if (route.oauthQuery !== null) {
-        return `/login?oauth_query=${encodeURIComponent(route.oauthQuery)}`;
+        return `/login?oauth_query=${encodeURIComponent(route.oauthQuery)}${mode}`;
       }
-      return `/login?next=${encodeURIComponent(route.next)}`;
+      return `/login?next=${encodeURIComponent(route.next)}${mode}`;
+    }
     case "consent":
       return route.oauthQuery !== null
         ? `/consent?oauth_query=${encodeURIComponent(route.oauthQuery)}`
@@ -173,9 +175,10 @@ export function parseRoute(url: string | null | undefined): Route | null {
 
   if (parsed.pathname === "/login" || parsed.pathname === "/login/") {
     const oauthQuery = extractOAuthQuery(parsed.pathname, parsed.searchParams, parsed.search);
-    if (oauthQuery !== null) return { name: "login", next: "/", oauthQuery };
+    const mode = parsed.searchParams.get("mode") === "sign-up" ? "sign-up" : "sign-in";
+    if (oauthQuery !== null) return { name: "login", next: "/", oauthQuery, mode };
     const next = safeNext(parsed.searchParams.get("next"));
-    return { name: "login", next, oauthQuery: null };
+    return { name: "login", next, oauthQuery: null, mode };
   }
 
   if (parsed.pathname === "/consent" || parsed.pathname === "/consent/") {

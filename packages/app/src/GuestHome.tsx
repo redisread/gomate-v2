@@ -1,0 +1,1937 @@
+/**
+ * G01 / G01W guest home (docs/design-guest-home.md): the unauthenticated
+ * `/` and `/discover` landing page. Warm "周末号外" styling, place draw,
+ * hot activities / places, and the sign-in / sign-up entry points.
+ */
+
+import {
+  createMotion,
+  effect,
+  reduceMotion,
+  Scroll,
+  signal,
+  Text,
+  View,
+  type TextStyle,
+  type ViewRef,
+  type ViewStyle,
+} from "nsh";
+import type { ActivityPublic, LocationPublic } from "./types";
+import { activityListTime } from "./format";
+import { activityTypeLabel, hostCredit, spotsLabel } from "./messages";
+import {
+  GUEST_COLORS,
+  coverInitial,
+  coverPalette,
+  hotActivities as pickHotActivities,
+  hotPlaces as pickHotPlaces,
+} from "./guest-home";
+
+const C = GUEST_COLORS;
+
+const SHADOW_PRIMARY = "0 8px 18px -8px rgba(214,156,42,0.55)";
+const SHADOW_CARD = "0 16px 26px -20px rgba(90,66,20,0.5)";
+const SHADOW_PLACE = "0 18px 30px -22px rgba(90,66,20,0.45)";
+const SHADOW_ACTIVITY_WIDE = "0 12px 22px -20px rgba(90,66,20,0.45)";
+
+const FOCUS_RING: ViewStyle = {
+  outlineWidth: 2,
+  outlineColor: C.amberInk,
+  outlineStyle: "solid",
+  outlineOffset: 2,
+};
+
+const PRESSABLE: ViewStyle = {
+  cursor: "pointer",
+  transitionProperty: "all",
+  transitionDuration: 140,
+  transitionTimingFunction: "ease-out",
+};
+
+const HOVER_PRIMARY: ViewStyle = { backgroundColor: "#E3AB3E" };
+const ACTIVE_PRIMARY: ViewStyle = { backgroundColor: "#D9A034", opacity: 0.9 };
+
+export interface GuestHomeProps {
+  narrow: () => boolean;
+  width: () => number;
+  cityName: () => string;
+  places: () => LocationPublic[];
+  placesLoading: () => boolean;
+  placesError: () => string | null;
+  activities: () => ActivityPublic[];
+  activitiesLoading: () => boolean;
+  activitiesError: () => string | null;
+  drawn: () => LocationPublic | null;
+  drawnK: () => number;
+  drawTick: () => number;
+  expandedActivities: () => boolean;
+  expandedPlaces: () => boolean;
+  onOpenCity: () => void;
+  onLogin: () => void;
+  onRegister: () => void;
+  onRetryPlaces: () => void;
+  onRetryActivities: () => void;
+  onDraw: () => void;
+  onToggleActivities: () => void;
+  onTogglePlaces: () => void;
+  onOpenPlace: (id: string) => void;
+  onOpenActivity: (id: string) => void;
+}
+
+function splitActivityTime(item: ActivityPublic): { day: string; time: string } {
+  const text = activityListTime(item.starts_at, item.timezone);
+  const space = text.indexOf(" ");
+  if (space < 0) return { day: text, time: "" };
+  return { day: text.slice(0, space), time: text.slice(space + 1) };
+}
+
+function placeTypeLabels(place: LocationPublic): string[] {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const type of place.suitable_activity_types ?? []) {
+    const label = activityTypeLabel(type);
+    if (seen.has(label)) continue;
+    seen.add(label);
+    labels.push(label);
+    if (labels.length >= 2) break;
+  }
+  return labels;
+}
+
+function placeCountText(place: LocationPublic): string {
+  return place.open_activity_count > 0
+    ? `${place.open_activity_count} 个活动可加入`
+    : "暂无活动，先去踩个点";
+}
+
+// ---- Line icons, drawn as views so every platform ships them -------------
+
+/** A rounded line segment between two points in an icon's coordinate box. */
+function IconBar(props: {
+  color: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  thickness?: number;
+}) {
+  const { color, x1, y1, x2, y2 } = props;
+  const thickness = props.thickness ?? 1.8;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const length = Math.sqrt(dx * dx + dy * dy);
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  return (
+    <View
+      style={{
+        position: "absolute",
+        width: length,
+        height: thickness,
+        borderRadius: thickness / 2,
+        backgroundColor: color,
+        left: (x1 + x2) / 2 - length / 2,
+        top: (y1 + y2) / 2 - thickness / 2,
+        transform: `rotate(${angle}deg)`,
+      }}
+    />
+  );
+}
+
+export function BrandMark(props: { size: number }) {
+  const scale = Math.min(1.9, Math.max(0.8, props.size / 34));
+  return (
+    <View
+      style={{
+        width: props.size,
+        height: props.size,
+        borderRadius: props.size / 2,
+        backgroundColor: C.amber,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <View style={{ width: 20, height: 18, position: "relative", transform: `scale(${scale})` }}>
+        <IconBar color={C.ink} x1={2} y1={15} x2={7} y2={4} thickness={2.4} />
+        <IconBar color={C.ink} x1={7} y1={4} x2={10} y2={10} thickness={2.4} />
+        <IconBar color={C.ink} x1={10} y1={10} x2={13} y2={4} thickness={2.4} />
+        <IconBar color={C.ink} x1={13} y1={4} x2={18} y2={15} thickness={2.4} />
+      </View>
+    </View>
+  );
+}
+
+function ShuffleIcon(props: { color: string }) {
+  return (
+    <View style={{ width: 18, height: 18, position: "relative" }}>
+      <IconBar color={props.color} x1={2} y1={5} x2={6} y2={5} />
+      <IconBar color={props.color} x1={6} y1={5} x2={12} y2={13} />
+      <IconBar color={props.color} x1={12} y1={13} x2={15} y2={13} />
+      <IconBar color={props.color} x1={12.6} y1={10.4} x2={15.2} y2={13} />
+      <IconBar color={props.color} x1={12.6} y1={15.6} x2={15.2} y2={13} />
+      <IconBar color={props.color} x1={2} y1={13} x2={6} y2={13} />
+      <IconBar color={props.color} x1={6} y1={13} x2={12} y2={5} />
+      <IconBar color={props.color} x1={12} y1={5} x2={15} y2={5} />
+      <IconBar color={props.color} x1={12.6} y1={2.4} x2={15.2} y2={5} />
+      <IconBar color={props.color} x1={12.6} y1={7.6} x2={15.2} y2={5} />
+    </View>
+  );
+}
+
+function ArrowRightIcon(props: { color: string }) {
+  return (
+    <View style={{ width: 16, height: 16, position: "relative" }}>
+      <IconBar color={props.color} x1={3} y1={8} x2={12} y2={8} />
+      <IconBar color={props.color} x1={8.5} y1={4.5} x2={12} y2={8} />
+      <IconBar color={props.color} x1={8.5} y1={11.5} x2={12} y2={8} />
+    </View>
+  );
+}
+
+function CompassIllustration() {
+  return (
+    <View
+      style={{
+        width: 56,
+        height: 56,
+        borderRadius: 28,
+        backgroundColor: "#FBF0D6",
+        borderWidth: 2,
+        borderColor: C.amberDeep,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View
+        style={{
+          width: 8,
+          height: 32,
+          borderRadius: 4,
+          overflow: "hidden",
+          transform: "rotate(28deg)",
+        }}
+      >
+        <View style={{ flex: 1, backgroundColor: C.amber }} />
+        <View style={{ flex: 1, backgroundColor: C.amberDeep }} />
+      </View>
+      <View
+        style={{
+          position: "absolute",
+          width: 10,
+          height: 10,
+          borderRadius: 5,
+          backgroundColor: C.amberInk,
+          borderWidth: 2,
+          borderColor: "#FBF0D6",
+        }}
+      />
+    </View>
+  );
+}
+
+function PinDot() {
+  return (
+    <View style={{ width: 12, height: 12, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={{
+          width: 10,
+          height: 10,
+          borderRadius: 5,
+          borderWidth: 2,
+          borderColor: C.amberInk,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <View style={{ width: 3, height: 3, borderRadius: 2, backgroundColor: C.amberInk }} />
+      </View>
+    </View>
+  );
+}
+
+export function GuestHome(props: GuestHomeProps) {
+  const resultMotion = createMotion();
+  const wantFocus = signal(false);
+  let hotRef: ViewRef | null = null;
+  let againRef: ViewRef | null = null;
+
+  effect(() => {
+    const tick = props.drawTick();
+    if (tick <= 0 || props.drawn() === null) return;
+    const shouldFocus = wantFocus();
+    queueMicrotask(() => {
+      if (!reduceMotion()) {
+        void resultMotion.play({
+          duration: 180,
+          keyframes: [
+            { opacity: 0, translateY: 10, easing: "easeOut" },
+            { opacity: 1, translateY: 0 },
+          ],
+        });
+      }
+      if (shouldFocus) {
+        wantFocus.set(false);
+        againRef?.focus();
+      }
+    });
+  });
+
+  function scrollToHot(): void {
+    hotRef?.reveal({ vertical: "start", animated: !reduceMotion() });
+  }
+
+  function drawDisabled(): boolean {
+    return props.placesLoading() || props.places().length === 0;
+  }
+
+  function isActivitiesExpanded(): boolean {
+    return props.expandedActivities() && props.activities().length > 3;
+  }
+
+  function isPlacesExpanded(): boolean {
+    return props.expandedPlaces() && props.places().length > 3;
+  }
+
+  // ---- Layout helpers ---------------------------------------------------
+
+  function narrowContainerStyle(): ViewStyle {
+    const width = props.width();
+    return {
+      width: "100%",
+      alignSelf: "center",
+      paddingHorizontal: 20,
+      maxWidth: width >= 600 && width < 900 ? 560 : undefined,
+    };
+  }
+
+  function wideContainerStyle(): ViewStyle {
+    return {
+      width: "100%",
+      maxWidth: 1180,
+      alignSelf: "center",
+      paddingHorizontal: 24,
+    };
+  }
+
+  function cityButton(wide: boolean) {
+    const wideStyle: ViewStyle = {
+      ...PRESSABLE,
+      height: 40,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: C.line,
+      borderRadius: 999,
+      backgroundColor: C.card,
+    };
+    const narrowStyle: ViewStyle = {
+      ...PRESSABLE,
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 8,
+      borderRadius: 999,
+    };
+    return (
+      <View
+        testID="city-switch"
+        role="button"
+        hitSlop={4}
+        onPress={props.onOpenCity}
+        style={wide ? wideStyle : narrowStyle}
+        hoverStyle={{ backgroundColor: wide ? "#F8EED7" : C.amberSoft }}
+        activeStyle={{ opacity: 0.75 }}
+        focusVisibleStyle={FOCUS_RING}
+      >
+        <Text
+          testID="city-name"
+          style={{ fontSize: wide ? 15 : 14, fontWeight: 700, color: C.ink }}
+        >
+          {`${props.cityName()} ⌄`}
+        </Text>
+      </View>
+    );
+  }
+
+  function topbarNarrow() {
+    return (
+      <View
+        testID="guest-topbar-narrow"
+        style={{
+          width: "100%",
+          borderBottomWidth: 1,
+          borderBottomColor: C.line,
+          backgroundColor: C.bg,
+        }}
+      >
+        <View
+          style={[
+            narrowContainerStyle(),
+            {
+              height: 64,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            },
+          ]}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <BrandMark size={34} />
+            <Text style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.4, color: C.ink }}>
+              GoMate
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {cityButton(false)}
+            <View
+              testID="guest-login"
+              role="button"
+              hitSlop={6}
+              onPress={props.onLogin}
+              style={{
+                ...PRESSABLE,
+                height: 36,
+                paddingHorizontal: 18,
+                borderRadius: 999,
+                backgroundColor: C.amber,
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: SHADOW_PRIMARY,
+              }}
+              hoverStyle={HOVER_PRIMARY}
+              activeStyle={ACTIVE_PRIMARY}
+              focusVisibleStyle={FOCUS_RING}
+            >
+              <Text style={{ fontSize: 14, fontWeight: 700, color: C.amberText }}>登录</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function topbarWide() {
+    return (
+      <View
+        testID="guest-topbar-wide"
+        style={{
+          width: "100%",
+          borderBottomWidth: 1,
+          borderBottomColor: C.line,
+          backgroundColor: C.bg,
+        }}
+      >
+        <View
+          style={[
+            wideContainerStyle(),
+            {
+              height: 78,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            },
+          ]}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 28 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <BrandMark size={38} />
+              <Text style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.52, color: C.ink }}>
+                GoMate
+              </Text>
+            </View>
+            {cityButton(true)}
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View
+              testID="guest-login"
+              role="button"
+              onPress={props.onLogin}
+              style={{
+                ...PRESSABLE,
+                height: 44,
+                paddingHorizontal: 14,
+                borderRadius: 999,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              hoverStyle={{ backgroundColor: C.amberSoft }}
+              activeStyle={{ opacity: 0.75 }}
+              focusVisibleStyle={FOCUS_RING}
+            >
+              <Text style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>登录</Text>
+            </View>
+            <View
+              testID="guest-register"
+              role="button"
+              onPress={props.onRegister}
+              style={{
+                ...PRESSABLE,
+                height: 44,
+                paddingHorizontal: 22,
+                borderRadius: 999,
+                backgroundColor: C.amber,
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: SHADOW_PRIMARY,
+              }}
+              hoverStyle={HOVER_PRIMARY}
+              activeStyle={ACTIVE_PRIMARY}
+              focusVisibleStyle={FOCUS_RING}
+            >
+              <Text style={{ fontSize: 15, fontWeight: 700, color: C.amberText }}>注册</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  // ---- Hero -------------------------------------------------------------
+
+  function heroTitleStyle(): TextStyle {
+    const wide = !props.narrow();
+    return {
+      marginTop: wide ? 18 : 14,
+      fontSize: wide ? 62 : 38,
+      lineHeight: wide ? 69 : 44,
+      fontWeight: 800,
+      letterSpacing: wide ? -1.55 : -0.76,
+      color: C.ink,
+    };
+  }
+
+  function heroCopy() {
+    const wide = !props.narrow();
+    return (
+      <View style={{ paddingTop: wide ? 0 : 24 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            alignSelf: "flex-start",
+            height: 32,
+            paddingHorizontal: 14,
+            borderRadius: 999,
+            backgroundColor: C.amberSoft,
+          }}
+        >
+          <View
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: 4,
+              backgroundColor: C.amberDeep,
+              boxShadow: "0 0 0 4px rgba(234,181,75,0.25)",
+            }}
+          />
+          <Text style={{ fontSize: 13, fontWeight: 700, color: C.amberInk }}>
+            {`周末号外 · ${props.cityName()}`}
+          </Text>
+        </View>
+        <Text
+          testID="guest-hero-title"
+          role="header"
+          accessibilityLevel={1}
+          style={heroTitleStyle()}
+        >
+          {"还没想好去哪？\n"}
+          <Text style={{ color: C.amberDeep }}>先抽一个地方。</Text>
+        </Text>
+        <Text
+          style={{
+            marginTop: wide ? 18 : 12,
+            fontSize: wide ? 17.5 : 15,
+            lineHeight: wide ? 31.5 : 25.5,
+            color: C.ink2,
+            maxWidth: wide ? 500 : undefined,
+          }}
+        >
+          把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。
+        </Text>
+        <If when={props.drawn() !== null}>
+          <View
+            style={{
+              marginTop: wide ? 26 : 20,
+              flexDirection: "row",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: wide ? 18 : 14,
+            }}
+          >
+            <View
+              testID="guest-hero-draw"
+              role="button"
+              disabled={drawDisabled()}
+              accessibilityState={{ disabled: drawDisabled() }}
+              onPress={props.onDraw}
+              style={{
+                ...PRESSABLE,
+                height: 52,
+                paddingHorizontal: 26,
+                borderRadius: 999,
+                backgroundColor: C.amber,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                boxShadow: SHADOW_PRIMARY,
+              }}
+              hoverStyle={HOVER_PRIMARY}
+              activeStyle={ACTIVE_PRIMARY}
+              focusVisibleStyle={FOCUS_RING}
+              disabledStyle={{ opacity: 0.55, boxShadow: "none" }}
+            >
+              <ShuffleIcon color={C.amberText} />
+              <Text style={{ fontSize: 16, fontWeight: 700, color: C.amberText }}>
+                帮我选个地方
+              </Text>
+            </View>
+            <View
+              testID="guest-hero-hot-link"
+              role="button"
+              onPress={scrollToHot}
+              style={{
+                ...PRESSABLE,
+                minHeight: 44,
+                paddingHorizontal: 6,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 999,
+              }}
+              hoverStyle={{ backgroundColor: C.amberSoft }}
+              activeStyle={{ opacity: 0.7 }}
+              focusVisibleStyle={FOCUS_RING}
+            >
+              <Text
+                style={{
+                  fontSize: wide ? 15 : 13.5,
+                  fontWeight: 700,
+                  color: C.amberInk,
+                }}
+              >
+                先看看大家在去哪 ↓
+              </Text>
+            </View>
+          </View>
+        </If>
+        <Text
+          style={{
+            marginTop: wide ? 12 : 10,
+            fontSize: wide ? 13 : 12.5,
+            lineHeight: 20,
+            color: C.muted,
+          }}
+        >
+          浏览公开地点和活动无需登录
+        </Text>
+      </View>
+    );
+  }
+
+  // ---- Cover placeholders ----------------------------------------------
+
+  function coverArt(
+    place: LocationPublic,
+    options: {
+      style: ViewStyle;
+      monogramSize: number;
+      decorSize: number;
+      radius: number;
+      compact?: boolean;
+    },
+  ) {
+    const palette = coverPalette(place.id);
+    const d = options.decorSize;
+    return (
+      <View
+        style={[
+          {
+            position: "relative",
+            overflow: "hidden",
+            backgroundColor: palette.from,
+            backgroundImage: `linear-gradient(135deg, ${palette.from}, ${palette.to})`,
+            borderRadius: options.radius,
+          },
+          options.style,
+        ]}
+      >
+        <View
+          style={{
+            position: "absolute",
+            width: d,
+            height: d,
+            borderRadius: d / 2,
+            backgroundColor: palette.dot,
+            opacity: 0.5,
+            right: -d * 0.18,
+            top: -d * 0.22,
+          }}
+        />
+        <View
+          style={{
+            position: "absolute",
+            width: d * 0.62,
+            height: d * 0.62,
+            borderRadius: d * 0.31,
+            backgroundColor: palette.glow,
+            opacity: 0.38,
+            left: -d * 0.18,
+            bottom: -d * 0.2,
+          }}
+        />
+        <View
+          style={{
+            position: "absolute",
+            width: d * 0.34,
+            height: d * 0.34,
+            borderRadius: d * 0.17,
+            backgroundColor: palette.glow,
+            opacity: 0.3,
+            right: d * 0.08,
+            bottom: d * 0.06,
+          }}
+        />
+        <Text
+          style={{
+            numberOfLines: 1,
+            position: "absolute",
+            right: options.compact ? 4 : 12,
+            bottom: options.compact ? -8 : -10,
+            fontSize: options.monogramSize,
+            fontWeight: 800,
+            color: palette.ink,
+            opacity: 0.22,
+          }}
+        >
+          {coverInitial(place.name)}
+        </Text>
+      </View>
+    );
+  }
+
+  // ---- Draw panel -------------------------------------------------------
+
+  function deckCardWidth(): number {
+    if (!props.narrow()) return 330;
+    return Math.min(262, Math.max(216, props.width() - 76));
+  }
+
+  function backCardStyle(width: number, color: string, transform: string, opacity: number): ViewStyle {
+    return {
+      position: "absolute",
+      top: 8,
+      left: "50%",
+      marginLeft: -width / 2,
+      width,
+      height: 252,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: C.line,
+      backgroundColor: color,
+      opacity,
+      transform,
+    };
+  }
+
+  function emptyDeck() {
+    const width = deckCardWidth();
+    return (
+      <View style={{ position: "relative", paddingTop: 8, paddingBottom: 12 }}>
+        <View
+          style={backCardStyle(width, C.deckBack1, "rotate(-7deg) translate(-22px, 8px) scale(0.94)", 0.92)}
+        />
+        <View
+          style={[
+            backCardStyle(width, C.deckBack2, "rotate(6deg) translate(22px, 6px) scale(0.94)", 0.86),
+            { zIndex: 1 },
+          ]}
+        />
+        <View
+          testID="guest-deck"
+          style={{
+            width,
+            minHeight: 252,
+            alignSelf: "center",
+            zIndex: 2,
+            borderRadius: 20,
+            borderWidth: 1,
+            borderColor: C.line,
+            backgroundColor: C.card,
+            boxShadow: SHADOW_CARD,
+            paddingTop: 18,
+            paddingBottom: 18,
+            paddingHorizontal: props.narrow() ? 20 : 24,
+            alignItems: "center",
+          }}
+        >
+          <CompassIllustration />
+          <Text
+            style={{
+              marginTop: 10,
+              fontSize: props.narrow() ? 21 : 22,
+              fontWeight: 800,
+              letterSpacing: -0.21,
+              color: C.ink,
+              textAlign: "center",
+            }}
+          >
+            会遇见怎样的风景？
+          </Text>
+          <If when={!props.placesLoading() && props.places().length > 0}>
+            <Text
+              style={{
+                marginTop: 8,
+                maxWidth: 216,
+                alignSelf: "center",
+                fontSize: 13,
+                lineHeight: 21.5,
+                color: C.muted,
+                textAlign: "center",
+              }}
+            >
+              {`从${props.cityName()}的 ${props.places().length} 个地点里等概率抽一个，不按热度排名。`}
+            </Text>
+          </If>
+          <View
+            testID="guest-draw-button"
+            role="button"
+            disabled={drawDisabled()}
+            accessibilityState={{ disabled: drawDisabled() }}
+            onPress={() => {
+              wantFocus.set(true);
+              props.onDraw();
+            }}
+            style={{
+              ...PRESSABLE,
+              marginTop: 14,
+              width: "100%",
+              height: 52,
+              borderRadius: 999,
+              backgroundColor: C.amber,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              boxShadow: SHADOW_PRIMARY,
+            }}
+            hoverStyle={HOVER_PRIMARY}
+            activeStyle={ACTIVE_PRIMARY}
+            focusVisibleStyle={FOCUS_RING}
+            disabledStyle={{ opacity: 0.55, boxShadow: "none" }}
+          >
+            <ShuffleIcon color={props.placesLoading() ? C.ink2 : C.amberText} />
+            <Text style={{ fontSize: 16, fontWeight: 700, color: C.amberText }}>
+              {props.placesLoading() ? "正在加载地点…" : "帮我选个地方"}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function chipLineStyle(): ViewStyle {
+    return {
+      height: 28,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: C.line,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "transparent",
+    };
+  }
+
+  function resultCard(wide: boolean) {
+    return (
+      <If when={props.drawn()}>
+        {(place) => (
+          <View>
+            <View style={[{ marginTop: 14 }, resultMotion.style]}>
+              <View style={{ position: "relative" }}>
+                <View
+                  style={{
+                    position: "absolute",
+                    top: -14,
+                    left: 16,
+                    right: 16,
+                    height: 28,
+                    borderTopLeftRadius: 16,
+                    borderTopRightRadius: 16,
+                    backgroundColor: C.deckBack1,
+                    zIndex: 0,
+                  }}
+                />
+                <View
+                  testID="guest-result-card"
+                  accessibilityLiveRegion="polite"
+                  style={{
+                    position: "relative",
+                    zIndex: 1,
+                    backgroundColor: C.card,
+                    borderWidth: 1,
+                    borderColor: C.line,
+                    borderRadius: wide ? 22 : 18,
+                    overflow: "hidden",
+                    boxShadow: SHADOW_PLACE,
+                    flexDirection: wide ? "row" : "column",
+                    alignItems: wide ? "stretch" : "stretch",
+                  }}
+                >
+                  <View style={{ position: "relative", flexShrink: 0 }}>
+                    {coverArt(place(), {
+                      style: wide
+                        ? { width: 208, alignSelf: "stretch", minHeight: 240 }
+                        : { width: "100%", height: 196 },
+                      monogramSize: wide ? 132 : 112,
+                      decorSize: wide ? 156 : 132,
+                      radius: 0,
+                    })}
+                    <View
+                      style={{
+                        position: "absolute",
+                        left: wide ? 14 : 12,
+                        top: wide ? 14 : 12,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 5,
+                        paddingHorizontal: 11,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                        backgroundColor: "rgba(255,253,248,0.92)",
+                      }}
+                    >
+                      <PinDot />
+                      <Text style={{ fontSize: 12, fontWeight: 700, color: C.ink2 }}>
+                        {props.cityName()}
+                      </Text>
+                    </View>
+                  </View>
+                  <View
+                    style={{
+                      flex: wide ? 1 : undefined,
+                      minWidth: wide ? 0 : undefined,
+                      paddingTop: wide ? 20 : 16,
+                      paddingBottom: wide ? 18 : 16,
+                      paddingHorizontal: wide ? 20 : 16,
+                      backgroundColor: C.card,
+                    }}
+                  >
+                    <Text
+                      testID="guest-result-name"
+                      role="header"
+                      accessibilityLevel={2}
+                      style={{
+                        fontSize: wide ? 29 : 26,
+                        fontWeight: 800,
+                        letterSpacing: wide ? -0.435 : -0.26,
+                        lineHeight: wide ? 36 : 33,
+                        color: C.ink,
+                      }}
+                    >
+                      {place().name}
+                    </Text>
+                    <Text
+                      testID="guest-result-desc"
+                      style={{
+                        marginTop: wide ? 8 : 6,
+                        fontSize: wide ? 15 : 14,
+                        lineHeight: wide ? 25.5 : 23,
+                        color: C.ink2,
+                      }}
+                    >
+                      {place().description}
+                    </Text>
+                    <View
+                      style={{
+                        marginTop: 12,
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <View
+                        testID="guest-result-count"
+                        role="button"
+                        hitSlop={8}
+                        onPress={() => props.onOpenPlace(place().id)}
+                        style={{
+                          ...PRESSABLE,
+                          height: 28,
+                          paddingHorizontal: 12,
+                          borderRadius: 999,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor:
+                            place().open_activity_count > 0 ? C.amberSoft : "transparent",
+                          borderWidth: place().open_activity_count > 0 ? 0 : 1,
+                          borderColor: C.line,
+                        }}
+                        hoverStyle={{ opacity: 0.78 }}
+                        activeStyle={{ opacity: 0.65 }}
+                        focusVisibleStyle={FOCUS_RING}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12.5,
+                            fontWeight: 600,
+                            color: place().open_activity_count > 0 ? C.amberInk : C.muted,
+                          }}
+                        >
+                          {placeCountText(place())}
+                        </Text>
+                      </View>
+                      <Each of={placeTypeLabels(place())} key={(entry) => entry}>
+                        {(label) => (
+                          <View style={chipLineStyle()}>
+                            <Text style={{ fontSize: 12.5, fontWeight: 600, color: C.ink2 }}>
+                              {label()}
+                            </Text>
+                          </View>
+                        )}
+                      </Each>
+                    </View>
+                    <View
+                      style={{
+                        marginTop: wide ? 20 : 16,
+                        flexDirection: "row",
+                        gap: 10,
+                      }}
+                    >
+                      <View
+                        testID="guest-result-view"
+                        role="button"
+                        onPress={() => props.onOpenPlace(place().id)}
+                        style={{
+                          ...PRESSABLE,
+                          flex: wide ? 1.2 : 1.45,
+                          height: 44,
+                          paddingHorizontal: 8,
+                          borderRadius: 999,
+                          backgroundColor: C.amber,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 6,
+                          boxShadow: SHADOW_PRIMARY,
+                        }}
+                        hoverStyle={HOVER_PRIMARY}
+                        activeStyle={ACTIVE_PRIMARY}
+                        focusVisibleStyle={FOCUS_RING}
+                      >
+                        <Text
+                          style={{
+                            fontSize: wide ? 13.5 : 14,
+                            fontWeight: 700,
+                            color: C.amberText,
+                          }}
+                        >
+                          查看地点
+                        </Text>
+                        <ArrowRightIcon color={C.amberText} />
+                      </View>
+                      <View
+                        testID="guest-result-again"
+                        ref={(node) => {
+                          againRef = node;
+                        }}
+                        role="button"
+                        disabled={drawDisabled()}
+                        accessibilityState={{ disabled: drawDisabled() }}
+                        onPress={props.onDraw}
+                        style={{
+                          ...PRESSABLE,
+                          flex: 1,
+                          height: 44,
+                          paddingHorizontal: 8,
+                          borderRadius: 999,
+                          borderWidth: 1.5,
+                          borderColor: C.line,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 6,
+                          backgroundColor: "transparent",
+                        }}
+                        hoverStyle={{ backgroundColor: "#F9EFD9" }}
+                        activeStyle={{ opacity: 0.72 }}
+                        focusVisibleStyle={FOCUS_RING}
+                        disabledStyle={{ opacity: 0.5 }}
+                      >
+                        <ShuffleIcon color={C.ink2} />
+                        <Text
+                          style={{
+                            fontSize: wide ? 13.5 : 14,
+                            fontWeight: 700,
+                            color: C.ink,
+                          }}
+                        >
+                          再抽一个
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </View>
+            <Text
+              testID="guest-fair"
+              style={{
+                marginTop: wide ? 12 : 10,
+                fontSize: wide ? 12.5 : 12,
+                lineHeight: 19,
+                color: C.muted,
+                textAlign: "center",
+              }}
+            >
+              {props.drawnK() > 0
+                ? `每个地点机会均等，不按热度排名 · 已避开最近 ${props.drawnK()} 个`
+                : "每个地点机会均等，不按热度排名"}
+            </Text>
+          </View>
+        )}
+      </If>
+    );
+  }
+
+  function retryButton(testID: string, onPress: () => void) {
+    return (
+      <View
+        testID={testID}
+        role="button"
+        hitSlop={6}
+        onPress={onPress}
+        style={{
+          ...PRESSABLE,
+          height: 36,
+          paddingHorizontal: 16,
+          borderRadius: 999,
+          borderWidth: 1.5,
+          borderColor: C.line,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "transparent",
+        }}
+        hoverStyle={{ backgroundColor: "#F9EFD9" }}
+        activeStyle={{ opacity: 0.72 }}
+        focusVisibleStyle={FOCUS_RING}
+      >
+        <Text style={{ fontSize: 13, fontWeight: 700, color: C.ink }}>重试</Text>
+      </View>
+    );
+  }
+
+  function drawPanel() {
+    const wide = !props.narrow();
+    return (
+      <View
+        testID="guest-draw"
+        style={{
+          marginTop: wide ? 0 : 20,
+          backgroundColor: C.bgSoft,
+          borderWidth: 1,
+          borderColor: C.line,
+          borderRadius: wide ? 26 : 22,
+          padding: wide ? 20 : 16,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            marginBottom: wide ? 14 : 12,
+            paddingHorizontal: wide ? 4 : 0,
+          }}
+        >
+          <Text
+            testID="guest-draw-title"
+            role="header"
+            accessibilityLevel={2}
+            style={{
+              fontSize: wide ? 18 : 17,
+              fontWeight: 800,
+              letterSpacing: -0.18,
+              color: C.ink,
+            }}
+          >
+            下一站，交给一点偶然
+          </Text>
+          <If when={!props.placesLoading() && props.placesError() === null}>
+            <Text
+              testID="guest-draw-count"
+              style={{ fontSize: wide ? 12.5 : 12, color: C.muted, flexShrink: 0 }}
+            >
+              {`${props.cityName()} · ${props.places().length} 个地点`}
+            </Text>
+          </If>
+        </View>
+
+        <If when={props.placesError() !== null}>
+          <View style={{ alignItems: "flex-start", gap: 12, paddingVertical: 8 }}>
+            <Text testID="guest-places-error" style={{ fontSize: 14, color: C.pinkInk }}>
+              {props.placesError() ?? ""}
+            </Text>
+            {retryButton("guest-places-retry", props.onRetryPlaces)}
+          </View>
+        </If>
+
+        <If when={props.placesError() === null}>
+          <If when={props.drawn() !== null}>{resultCard(wide)}</If>
+          <If when={props.drawn() === null}>
+            <If when={props.placesLoading() || props.places().length > 0}>
+              {emptyDeck()}
+              <Text
+                style={{
+                  marginTop: wide ? 12 : 14,
+                  fontSize: wide ? 12.5 : 12,
+                  lineHeight: 19,
+                  color: C.muted,
+                  textAlign: "center",
+                }}
+              >
+                抽完可以「再抽一个」，会避开你刚抽到的地点
+              </Text>
+            </If>
+            <If when={!props.placesLoading() && props.places().length === 0}>
+              <Text
+                testID="guest-places-empty"
+                style={{
+                  paddingVertical: 20,
+                  fontSize: 14,
+                  lineHeight: 1.7,
+                  color: C.muted,
+                  textAlign: "center",
+                }}
+              >
+                {`${props.cityName()}还没有公开地点，过几天再来看看。`}
+              </Text>
+            </If>
+          </If>
+        </If>
+      </View>
+    );
+  }
+
+  // ---- Hot activities ---------------------------------------------------
+
+  function activityRow(item: ActivityPublic, index: number, last: boolean, wide: boolean) {
+    const { day, time } = splitActivityTime(item);
+    const meta = `${item.primary_location.name} · ${hostCredit(item.host.nickname)}`;
+    const rowStyle: ViewStyle = wide
+      ? {
+          ...PRESSABLE,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 18,
+          backgroundColor: index === 0 ? "#FFFBF0" : C.card,
+          borderWidth: 1,
+          borderColor: index === 0 ? "#E7D3A6" : C.line,
+          borderRadius: 18,
+          paddingVertical: 16,
+          paddingHorizontal: 20,
+          boxShadow: SHADOW_ACTIVITY_WIDE,
+        }
+      : {
+          ...PRESSABLE,
+          flexDirection: "row",
+          gap: 14,
+          paddingVertical: 14,
+          paddingHorizontal: 8,
+          marginHorizontal: -8,
+          borderBottomWidth: last ? 0 : 1,
+          borderBottomColor: C.line,
+        };
+    return (
+      <View
+        testID={`guest-activity-${item.id}`}
+        role="button"
+        onPress={() => props.onOpenActivity(item.id)}
+        style={rowStyle}
+        hoverStyle={
+          wide
+            ? { backgroundColor: index === 0 ? "#FFF8E8" : "#FCF6E7", borderColor: "#DCC69A" }
+            : { backgroundColor: "#F9EFD9", borderRadius: 14 }
+        }
+        activeStyle={{ opacity: 0.82 }}
+        focusVisibleStyle={FOCUS_RING}
+      >
+        <View style={{ width: wide ? 84 : 76, flexShrink: 0, paddingTop: wide ? 0 : 2 }}>
+          <Text style={{ fontSize: wide ? 16 : 15, fontWeight: 800, color: C.ink }}>{day}</Text>
+          <Text
+            style={{
+              marginTop: 2,
+              fontSize: wide ? 13.5 : 13,
+              fontWeight: 600,
+              color: C.ink2,
+            }}
+          >
+            {time}
+          </Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            style={{
+              fontSize: wide ? 19 : 17.5,
+              fontWeight: 800,
+              letterSpacing: wide ? -0.19 : -0.175,
+              lineHeight: wide ? 25 : 24,
+              color: C.ink,
+            }}
+          >
+            {item.title}
+          </Text>
+          <Text style={{ marginTop: 4, fontSize: wide ? 13.5 : 13, color: C.muted }}>
+            {meta}
+          </Text>
+          <View
+            style={{
+              marginTop: wide ? 8 : 9,
+              alignSelf: "flex-start",
+              height: 26,
+              paddingHorizontal: 10,
+              borderRadius: 999,
+              backgroundColor: C.pink,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 600, color: C.pinkInk }}>
+              {spotsLabel(item.going_count, item.capacity, item.spots_left)}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function activitiesForDisplay(): ActivityPublic[] {
+    const all = props.activities();
+    return isActivitiesExpanded() ? all : pickHotActivities(all, 3);
+  }
+
+  function hotActivitiesSection() {
+    const wide = !props.narrow();
+    return (
+      <View
+        testID="guest-hot-activities"
+        ref={(node) => {
+          hotRef = node;
+        }}
+        style={{
+          marginTop: props.narrow() ? 30 : 0,
+          flex: 1,
+          minWidth: 0,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "baseline",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <Text
+            testID="guest-activities-title"
+            role="header"
+            accessibilityLevel={2}
+            style={{
+              fontSize: wide ? 26 : 24,
+              fontWeight: 800,
+              letterSpacing: wide ? -0.26 : -0.24,
+              color: C.ink,
+            }}
+          >
+            {isActivitiesExpanded() ? "全部活动" : "热门活动"}
+          </Text>
+          <If when={props.activities().length > 3}>
+            <View
+              testID="guest-activities-toggle"
+              role="button"
+              hitSlop={8}
+              onPress={props.onToggleActivities}
+              style={{
+                ...PRESSABLE,
+                minHeight: 44,
+                paddingHorizontal: 4,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 999,
+              }}
+              hoverStyle={{ opacity: 0.7 }}
+              activeStyle={{ opacity: 0.55 }}
+              focusVisibleStyle={FOCUS_RING}
+            >
+              <Text
+                style={{
+                  fontSize: wide ? 14 : 13.5,
+                  fontWeight: 700,
+                  color: C.amberInk,
+                }}
+              >
+                {isActivitiesExpanded() ? "收起" : "全部活动 →"}
+              </Text>
+            </View>
+          </If>
+        </View>
+        <If when={!isActivitiesExpanded()}>
+          <Text
+            style={{
+              marginTop: 6,
+              fontSize: wide ? 14 : 13.5,
+              color: C.muted,
+            }}
+          >
+            这几天大家报名最多的几场，都还空着位
+          </Text>
+        </If>
+
+        <If when={props.activitiesLoading()}>
+          <Text
+            testID="guest-activities-loading"
+            style={{ marginTop: 14, fontSize: 13.5, color: C.muted }}
+          >
+            加载中…
+          </Text>
+        </If>
+
+        <If when={!props.activitiesLoading() && props.activitiesError() !== null}>
+          <View style={{ marginTop: 14, alignItems: "flex-start", gap: 12 }}>
+            <Text testID="guest-activities-error" style={{ fontSize: 14, color: C.pinkInk }}>
+              {props.activitiesError() ?? ""}
+            </Text>
+            {retryButton("guest-activities-retry", props.onRetryActivities)}
+          </View>
+        </If>
+
+        <If
+          when={
+            !props.activitiesLoading() &&
+            props.activitiesError() === null &&
+            props.activities().length === 0
+          }
+        >
+          <Text
+            testID="guest-activities-empty"
+            style={{
+              marginTop: 14,
+              fontSize: 14,
+              lineHeight: 23.8,
+              color: C.muted,
+            }}
+          >
+            这几天还没有可加入的活动，先去地点看看，或者登录后发起一场。
+          </Text>
+        </If>
+
+        <If
+          when={
+            !props.activitiesLoading() &&
+            props.activitiesError() === null &&
+            props.activities().length > 0
+          }
+        >
+          <View
+            role="list"
+            style={
+              wide
+                ? { marginTop: 16, gap: 12 }
+                : { marginTop: 14, borderTopWidth: 1, borderTopColor: C.line }
+            }
+          >
+            <Each of={activitiesForDisplay()} key={(entry) => entry.id}>
+              {(entry, index) => {
+                const item = entry();
+                const list = activitiesForDisplay();
+                return activityRow(item, index(), index() === list.length - 1, wide);
+              }}
+            </Each>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  // ---- Hot places -------------------------------------------------------
+
+  function placeRow(item: LocationPublic, last: boolean, wide: boolean) {
+    const countText = placeCountText(item);
+    const hasOpen = item.open_activity_count > 0;
+    const rowStyle: ViewStyle = wide
+      ? {
+          ...PRESSABLE,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 16,
+          paddingVertical: 14,
+          borderBottomWidth: last ? 0 : 1,
+          borderBottomColor: C.line2,
+        }
+      : {
+          ...PRESSABLE,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 14,
+          paddingVertical: 14,
+          paddingHorizontal: 8,
+          marginHorizontal: -8,
+          borderBottomWidth: last ? 0 : 1,
+          borderBottomColor: C.line,
+        };
+    return (
+      <View
+        testID={`guest-place-${item.id}`}
+        role="button"
+        onPress={() => props.onOpenPlace(item.id)}
+        style={rowStyle}
+        hoverStyle={
+          wide
+            ? { backgroundColor: "#FCF6E7", borderRadius: 12 }
+            : { backgroundColor: "#F9EFD9", borderRadius: 14 }
+        }
+        activeStyle={{ opacity: 0.82 }}
+        focusVisibleStyle={FOCUS_RING}
+      >
+        <View style={{ flexShrink: 0 }}>
+          {coverArt(item, {
+            style: wide
+              ? { width: 108, height: 78, borderWidth: 1, borderColor: C.line }
+              : { width: 92, height: 68, borderWidth: 1, borderColor: C.line },
+            monogramSize: wide ? 44 : 38,
+            decorSize: wide ? 58 : 50,
+            radius: 12,
+            compact: true,
+          })}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            style={{
+              fontSize: wide ? 18 : 17,
+              fontWeight: 800,
+              lineHeight: wide ? 24 : 23,
+              color: C.ink,
+            }}
+          >
+            {item.name}
+          </Text>
+          <Text
+            style={{
+              marginTop: 3,
+              fontSize: wide ? 13 : 12.5,
+              lineHeight: wide ? 19.5 : 18.75,
+              color: C.muted,
+            }}
+          >
+            {item.description}
+          </Text>
+          <Text
+            style={{
+              marginTop: 6,
+              fontSize: wide ? 12.5 : 12,
+              fontWeight: hasOpen ? 700 : 600,
+              color: hasOpen ? C.amberInk : C.muted,
+            }}
+          >
+            {countText}
+          </Text>
+        </View>
+        <View
+          style={{
+            width: wide ? 32 : 30,
+            height: wide ? 32 : 30,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: C.line,
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+          }}
+        >
+          <ArrowRightIcon color={C.ink2} />
+        </View>
+      </View>
+    );
+  }
+
+  function placesForDisplay(): LocationPublic[] {
+    const all = props.places();
+    return isPlacesExpanded() ? all : pickHotPlaces(all, 3);
+  }
+
+  function hotPlacesSection() {
+    const wide = !props.narrow();
+    return (
+      <View
+        testID="guest-hot-places"
+        style={{
+          marginTop: props.narrow() ? 30 : 0,
+          flex: 1,
+          minWidth: 0,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "baseline",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <Text
+            testID="guest-places-title"
+            role="header"
+            accessibilityLevel={2}
+            style={{
+              fontSize: wide ? 26 : 24,
+              fontWeight: 800,
+              letterSpacing: wide ? -0.26 : -0.24,
+              color: C.ink,
+            }}
+          >
+            {isPlacesExpanded() ? "全部地点" : "热门地点"}
+          </Text>
+          <If when={props.places().length > 3}>
+            <View
+              testID="guest-places-toggle"
+              role="button"
+              hitSlop={8}
+              onPress={props.onTogglePlaces}
+              style={{
+                ...PRESSABLE,
+                minHeight: 44,
+                paddingHorizontal: 4,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 999,
+              }}
+              hoverStyle={{ opacity: 0.7 }}
+              activeStyle={{ opacity: 0.55 }}
+              focusVisibleStyle={FOCUS_RING}
+            >
+              <Text
+                style={{
+                  fontSize: wide ? 14 : 13.5,
+                  fontWeight: 700,
+                  color: C.amberInk,
+                }}
+              >
+                {isPlacesExpanded() ? "收起" : "全部地点 →"}
+              </Text>
+            </View>
+          </If>
+        </View>
+        <If when={!isPlacesExpanded()}>
+          <Text
+            style={{
+              marginTop: 6,
+              fontSize: wide ? 14 : 13.5,
+              color: C.muted,
+            }}
+          >
+            可加入的活动最多的地方
+          </Text>
+        </If>
+
+        <If when={props.placesLoading() && props.places().length === 0}>
+          <Text
+            testID="guest-places-list-loading"
+            style={{ marginTop: 14, fontSize: 13.5, color: C.muted }}
+          >
+            加载中…
+          </Text>
+        </If>
+
+        <If when={props.placesError() !== null}>
+          <View style={{ marginTop: 14, alignItems: "flex-start", gap: 12 }}>
+            <Text testID="guest-hot-places-error" style={{ fontSize: 14, color: C.pinkInk }}>
+              {props.placesError() ?? ""}
+            </Text>
+            {retryButton("guest-hot-places-retry", props.onRetryPlaces)}
+          </View>
+        </If>
+
+        <If
+          when={
+            !props.placesLoading() &&
+            props.placesError() === null &&
+            props.places().length === 0
+          }
+        >
+          <Text
+            testID="guest-hot-places-empty"
+            style={{ marginTop: 14, fontSize: 14, color: C.muted }}
+          >
+            还没有地点
+          </Text>
+        </If>
+
+        <If
+          when={
+            !(props.placesLoading() && props.places().length === 0) &&
+            props.placesError() === null &&
+            props.places().length > 0
+          }
+        >
+          <View
+            role="list"
+            style={
+              wide
+                ? {
+                    marginTop: 16,
+                    backgroundColor: C.card,
+                    borderWidth: 1,
+                    borderColor: C.line,
+                    borderRadius: 18,
+                    paddingHorizontal: 20,
+                    paddingVertical: 4,
+                    boxShadow: SHADOW_CARD,
+                  }
+                : { marginTop: 14, borderTopWidth: 1, borderTopColor: C.line }
+            }
+          >
+            <Each of={placesForDisplay()} key={(entry) => entry.id}>
+              {(entry, index) => {
+                const item = entry();
+                const list = placesForDisplay();
+                return placeRow(item, index() === list.length - 1, wide);
+              }}
+            </Each>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  // ---- Sign-in guide + footer ------------------------------------------
+
+  function joinBanner() {
+    const wide = !props.narrow();
+    const buttonHeight = wide ? 52 : 44;
+    const buttonFont = wide ? 16 : 14;
+    return (
+      <View
+        testID="guest-join"
+        style={
+          wide
+            ? {
+                marginTop: 44,
+                backgroundColor: C.amberSoft,
+                borderWidth: 1,
+                borderColor: C.amberBorder,
+                borderRadius: 26,
+                paddingVertical: 30,
+                paddingHorizontal: 36,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 32,
+              }
+            : {
+                marginTop: 34,
+                backgroundColor: C.amberSoft,
+                borderWidth: 1,
+                borderColor: C.amberBorder,
+                borderRadius: 22,
+                paddingTop: 22,
+                paddingBottom: 18,
+                paddingHorizontal: 18,
+              }
+        }
+      >
+        <View style={{ flexGrow: wide ? 1 : 0, flexShrink: 1, minWidth: 0 }}>
+          <Text
+            testID="guest-join-title"
+            role="header"
+            accessibilityLevel={2}
+            style={{
+              fontSize: wide ? 29 : 24,
+              fontWeight: 800,
+              letterSpacing: wide ? -0.435 : -0.24,
+              color: C.ink,
+            }}
+          >
+            想加入？先认个门。
+          </Text>
+          <Text
+            style={{
+              marginTop: 8,
+              fontSize: wide ? 15 : 14,
+              lineHeight: wide ? 25.5 : 23.8,
+              color: C.ink2,
+              maxWidth: wide ? 640 : undefined,
+            }}
+          >
+            登录后可以加入活动、发起自己的行程、和同行者聊天。只是逛逛的话，不用登录。
+          </Text>
+          <Text
+            style={{
+              marginTop: wide ? 10 : 12,
+              fontSize: 12.5,
+              lineHeight: 20,
+              color: C.muted,
+            }}
+          >
+            登录后进入你的「发现」页：行程、消息都在那里。
+          </Text>
+        </View>
+        <View
+          style={{
+            marginTop: wide ? 0 : 16,
+            flexDirection: "row",
+            gap: 10,
+            flexShrink: 0,
+          }}
+        >
+          <View
+            testID="guest-join-login"
+            role="button"
+            onPress={props.onLogin}
+            style={
+              wide
+                ? {
+                    ...PRESSABLE,
+                    height: buttonHeight,
+                    paddingHorizontal: 28,
+                    borderRadius: 999,
+                    backgroundColor: C.amber,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    boxShadow: SHADOW_PRIMARY,
+                  }
+                : {
+                    ...PRESSABLE,
+                    flex: 1,
+                    height: buttonHeight,
+                    borderRadius: 999,
+                    backgroundColor: C.amber,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    boxShadow: SHADOW_PRIMARY,
+                  }
+            }
+            hoverStyle={HOVER_PRIMARY}
+            activeStyle={ACTIVE_PRIMARY}
+            focusVisibleStyle={FOCUS_RING}
+          >
+            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C.amberText }}>
+              登录
+            </Text>
+          </View>
+          <View
+            testID="guest-join-register"
+            role="button"
+            onPress={props.onRegister}
+            style={
+              wide
+                ? {
+                    ...PRESSABLE,
+                    height: buttonHeight,
+                    paddingHorizontal: 26,
+                    borderRadius: 999,
+                    borderWidth: 1.5,
+                    borderColor: C.line,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "transparent",
+                  }
+                : {
+                    ...PRESSABLE,
+                    flex: 1,
+                    height: buttonHeight,
+                    borderRadius: 999,
+                    borderWidth: 1.5,
+                    borderColor: C.line,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "transparent",
+                  }
+            }
+            hoverStyle={{ backgroundColor: "#F9EFD9" }}
+            activeStyle={{ opacity: 0.72 }}
+            focusVisibleStyle={FOCUS_RING}
+          >
+            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C.ink }}>
+              注册新账号
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  function footer() {
+    return (
+      <View
+        style={{
+          paddingTop: props.narrow() ? 26 : 30,
+          paddingBottom: props.narrow() ? 40 : 34,
+          alignItems: "center",
+        }}
+      >
+        <Text
+          style={{
+            fontSize: props.narrow() ? 12.5 : 13,
+            color: C.muted,
+            textAlign: "center",
+          }}
+        >
+          GoMate · 把周末想出去走走的人凑到一起
+        </Text>
+      </View>
+    );
+  }
+
+  // ---- Page -------------------------------------------------------------
+
+  return (
+    <View testID="guest-home" style={{ flex: 1, backgroundColor: C.bg }}>
+      <If when={props.narrow()}>
+        <View testID="guest-home-narrow" style={{ flex: 1 }}>
+          {topbarNarrow()}
+          <Scroll testID="guest-scroll" style={{ flex: 1 }}>
+            <View style={narrowContainerStyle()}>
+              {heroCopy()}
+              {drawPanel()}
+              {hotActivitiesSection()}
+              {hotPlacesSection()}
+              {joinBanner()}
+              {footer()}
+            </View>
+          </Scroll>
+        </View>
+      </If>
+      <If when={!props.narrow()}>
+        <View testID="guest-home-wide" style={{ flex: 1 }}>
+          {topbarWide()}
+          <Scroll testID="guest-scroll" style={{ flex: 1 }}>
+            <View style={wideContainerStyle()}>
+              <View
+                style={{
+                  paddingTop: 46,
+                  paddingBottom: 40,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 56,
+                }}
+              >
+                <View style={{ width: 560, flexShrink: 0 }}>{heroCopy()}</View>
+                <View style={{ flex: 1, minWidth: 0 }}>{drawPanel()}</View>
+              </View>
+              <View style={{ marginTop: 12, flexDirection: "row", alignItems: "flex-start", gap: 48 }}>
+                <View style={{ flex: 1.08, minWidth: 0 }}>{hotActivitiesSection()}</View>
+                <View style={{ flex: 0.92, minWidth: 0 }}>{hotPlacesSection()}</View>
+              </View>
+              {joinBanner()}
+              {footer()}
+            </View>
+          </Scroll>
+        </View>
+      </If>
+    </View>
+  );
+}

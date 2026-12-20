@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/App.tsx",
     "./routes": "./src/routes.ts",
+    "./guest-home": "./src/guest-home.ts",
     "./messages": "./src/messages.ts",
     "./format": "./src/format.ts",
     "./activity-form": "./src/activity-form.ts",

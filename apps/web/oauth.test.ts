@@ -15,7 +15,7 @@ const SIGNED = "response_type=code&client_id=gomate-native&redirect_uri=gomate-a
 
 test("login and consent accept the signed query as the page's own search or as oauth_query", () => {
   const rawRoute = parseRoute(`/login?${SIGNED}`);
-  expect(rawRoute).toEqual({ name: "login", next: "/", oauthQuery: SIGNED });
+  expect(rawRoute).toEqual({ name: "login", next: "/", oauthQuery: SIGNED, mode: "sign-in" });
   const rawConsent = parseRoute(`/consent?${SIGNED}`);
   expect(rawConsent).toEqual({ name: "consent", oauthQuery: SIGNED });
 
@@ -25,6 +25,7 @@ test("login and consent accept the signed query as the page's own search or as o
     name: "login",
     next: "/",
     oauthQuery: SIGNED,
+    mode: "sign-in",
   });
   expect(parseRoute(`/consent?oauth_query=${encodeURIComponent(SIGNED)}`)).toEqual({
     name: "consent",
@@ -33,7 +34,7 @@ test("login and consent accept the signed query as the page's own search or as o
   expect(routeToPath({ name: "consent", oauthQuery: SIGNED })).toBe(
     `/consent?oauth_query=${encodeURIComponent(SIGNED)}`,
   );
-  expect(routeToPath({ name: "login", next: "/", oauthQuery: SIGNED })).toBe(
+  expect(routeToPath({ name: "login", next: "/", oauthQuery: SIGNED, mode: "sign-in" })).toBe(
     `/login?oauth_query=${encodeURIComponent(SIGNED)}`,
   );
 });
@@ -43,6 +44,7 @@ test("plain login, empty oauth_query and consent without a query keep their mean
     name: "login",
     next: "/activities/act-1",
     oauthQuery: null,
+    mode: "sign-in",
   });
   expect(parseRoute("/consent")).toEqual({ name: "consent", oauthQuery: null });
   expect(parseRoute("/consent?oauth_query=")).toEqual({ name: "consent", oauthQuery: null });
