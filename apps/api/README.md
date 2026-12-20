@@ -46,6 +46,26 @@ pnpm --filter @gomate/api run oauth:seed-client -- --local
 pnpm --filter @gomate/api run oauth:seed-client -- --remote --env preview
 ```
 
+### 旧 GoMate 深圳数据导入（仅 local / preview）
+
+`src/scripts/import-shenzhen-legacy.ts` 把旧 GoMate 线上库 `region-cn-shenzhen` 的公开目录快照（`src/scripts/shenzhen-legacy-data.ts`，16 个旧地点、14 个深圳用到的标签、48 条旧地点标签链接、5 个旧 team）幂等导入到重构版结构。脚本拒绝 production，只允许本机或 preview D1；所有插入为 `INSERT OR IGNORE`，导入后逐字段回读校验，已有冲突行不会被覆盖。
+
+```bash
+# 本地 D1（测试：apps/api/tests/import-shenzhen-legacy.test.ts）
+pnpm --filter @gomate/api run import:shenzhen-legacy -- --local
+# preview D1（仅 preview 绑定）
+pnpm --filter @gomate/api run import:shenzhen-legacy -- --remote --env preview
+```
+
+映射与取舍：
+
+- `region`：校验种子中的深圳市（`a2636593-1472-4b0d-b439-5cdf4bc3c7c0`），不重复插入。
+- `location`：保留旧 id；旧重复“梧桐山”`Ha2v4QFa518e_geUuz9eC` 合并进 `location-shenzhen-wutongshan`（保留更完整描述/地址/坐标、6 张图且 cover 首位、标签并集），最终 15 行；`subtitle` 以 `subtitle\n\n旧 description` 并入 description；旧 `slug` / `extra` 丢弃；旧 `cover_image_url` 调到 `images[0]`；`first_published_at = created_at`、`created_by = NULL`。
+- 地点 `suitable_activity_types`：`hiking→hiking`、`explore→citywalk`、`leisure→citywalk`；旧数据带咖啡/餐饮标签的 `leisure` 地点（Kuddo Coffee）映射为 `food_and_drink`。
+- `tag` / `location_tag`：保留旧 id，只导深圳用到的 14 个 tag；合并后 46 条链接。
+- `activity`：由 5 个旧 team 映射，保留旧 UUID 与 `starts_at/ends_at/capacity/recruitment_status(open→1, closed→0)/formed_at→confirmed_at/cancelled_at/version→plan_revision`，`timezone=Asia/Shanghai`、`is_multi_stop=0`；类型 `hiking→hiking`、`travel→travel`、`explore→citywalk`、`leisure→other`；`meeting_point` 与 `requirements` 以“集合地点：/注意事项：”追加到 description；`activity_member` / `activity_tag` 无旧数据。
+- 不导入任何旧用户、会话、消息、报名或个人数据。5 个旧 team 挂到合成占位账号 `legacy-import-gomate`（昵称“旧 GoMate 活动”、邮箱 `legacy-import@gomate.invalid`、`email_verified=0`、`status=active`），不创建 account/password/session，无法登录或收发消息。
+
 ## 认证节流（跨 isolate）
 
 - `migrations/0003_request_throttle.sql`：D1 计数表 `request_throttle`（`bucket` 为 `action/scope/identifier` 的 SHA-256，不存原始 IP/邮箱/用户 id）。
