@@ -318,7 +318,7 @@ function requestsWith(app: { requests: () => { url: string }[] }, part: string):
   return app.requests().filter((request) => request.url.includes(part)).length;
 }
 
-test("D01W wide discover: sidebar + split panes, guide while unselected, selection loads detail, resize keeps row", async () => {
+test("D01W wide discover: top nav + split panes, guide while unselected, selection loads detail, resize keeps row", async () => {
   const a1 = activity({ id: "act-1" });
   const a2 = activity({
     id: "act-2",
@@ -345,8 +345,14 @@ test("D01W wide discover: sidebar + split panes, guide while unselected, selecti
   await app.waitFor("id:discover-split");
   expect(app.texts()).toContain("发现");
   expect(app.shows("id:topbar-wide")).toBe(true);
-  expect(app.shows("id:sidebar")).toBe(true);
+  expect(app.shows("id:wide-nav")).toBe(true);
+  expect(app.accessibility("id:wide-nav")?.role).toBe("tablist");
+  expect(app.accessibility("id:nav-discover")?.role).toBe("tab");
+  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expect(app.shows("id:sidebar")).toBe(false);
+  expect(app.shows("id:page-title")).toBe(false);
   expect(app.shows("id:bottom-nav")).toBe(false);
+  expect(app.shows("id:topbar-account")).toBe(true);
   expect(app.shows("id:discover-guide")).toBe(true);
   expect(app.texts()).toContain("在左侧选一场活动");
   expect(app.texts()).toContain("查看时间、主地点和还空着几个位，再决定要不要加入。");
@@ -381,10 +387,12 @@ test("D01W wide discover: sidebar + split panes, guide while unselected, selecti
   await app.setViewport(899, 900);
   await app.waitFor("id:bottom-nav");
   expect(app.shows("id:topbar-wide")).toBe(false);
+  expect(app.shows("id:wide-nav")).toBe(false);
   expect(app.accessibility("id:activity-card-act-2")?.selected).toBe(true);
   // 900px is the wide breakpoint.
   await app.setViewport(900, 900);
   await app.waitFor("id:topbar-wide");
+  expect(app.shows("id:wide-nav")).toBe(true);
   expect(app.texts()).toContain("深圳湾晨光摄影散步");
   expect(app.shows("id:bottom-nav")).toBe(false);
 });
@@ -1317,7 +1325,7 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
   await tripsApp.waitFor("id:require-login");
 });
 
-test("wide sidebar account: guest sees 登录, signs in, and returns with the account shown", async () => {
+test("wide top bar account: guest sees 登录, signs in, and returns with the account shown", async () => {
   const network = shell({
     "GET */v1/activities?*": {
       status: 200,
@@ -1343,6 +1351,8 @@ test("wide sidebar account: guest sees 登录, signs in, and returns with the ac
   await app.waitFor("id:discover-split");
   await app.waitFor("id:account-profile");
   expect(app.shows("id:account-login")).toBe(false);
+  expect(app.shows("id:topbar-account")).toBe(true);
+  expect(app.shows("id:account-status")).toBe(false);
   expect(app.texts()).toContain("林默");
-  expect(app.texts()).toContain("已登录 · 深圳");
+  expect(app.texts()).not.toContain("已登录 · 深圳");
 });

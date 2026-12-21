@@ -4296,20 +4296,6 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     return "me";
   }
 
-  function pageTitle(): string {
-    const cur = route();
-    if (cur.name === "discover") return "发现";
-    if (cur.name === "places" || cur.name === "place") return "地点";
-    if (cur.name === "activity") return "活动详情";
-    if (cur.name === "activity_edit") return "编辑活动";
-    if (cur.name === "publish") return "发起活动";
-    if (cur.name === "trips") return "行程";
-    if (cur.name === "messages" || cur.name === "conversation") return "消息";
-    if (cur.name === "notices" || cur.name === "notice") return "正式通知";
-    if (cur.name === "ask_host") return "问发起人";
-    return ME_COPY.title;
-  }
-
   function resetNativeSession(): void {
     session.set(null);
     clearPrivateState();
@@ -8881,7 +8867,9 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     return meContent();
   }
 
-  function renderTabItems(vertical: boolean) {
+  // `fill` tabs split the row evenly (narrow bottom nav); non-fill tabs keep
+  // their natural width inside the wide top bar.
+  function renderTabItems(fill: boolean) {
     return (
       <Each of={TABS} key={(entry) => entry.key}>
         {(entry) => {
@@ -8893,22 +8881,22 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
               accessibilityState={{ selected: selectedTab() === tab.key }}
               onPress={() => pressTab(tab.key)}
               class={
-                vertical
+                fill
                   ? selectedTab() === tab.key
-                    ? "min-h-11 flex-row items-center rounded-(--radius-chip) bg-primary px-4 py-3"
-                    : "min-h-11 flex-row items-center rounded-(--radius-chip) px-4 py-3 active:bg-(--amber-soft)"
-                  : selectedTab() === tab.key
                     ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-2 py-2"
                     : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) px-2 py-2 active:bg-(--amber-soft)"
+                  : selectedTab() === tab.key
+                    ? "min-h-11 flex-row items-center justify-center gap-1 rounded-(--radius-chip) bg-primary px-4 py-2.5"
+                    : "min-h-11 flex-row items-center justify-center gap-1 rounded-(--radius-chip) px-4 py-2.5 active:bg-(--amber-soft)"
               }
             >
               <Text
                 class={
                   selectedTab() === tab.key
                     ? "text-sm font-bold text-primary-foreground"
-                    : vertical
-                      ? "text-sm text-(--ink-2)"
-                      : "text-sm text-muted-foreground"
+                    : fill
+                      ? "text-sm text-muted-foreground"
+                      : "text-sm text-(--ink-2)"
                 }
               >
                 {tab.label}
@@ -9896,7 +9884,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                 role="tablist"
                 class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
               >
-                {renderTabItems(false)}
+                {renderTabItems(true)}
               </View>
             </View>
           </If>
@@ -9905,7 +9893,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           <View testID="shell-wide" class="flex-1">
             <View
               testID="topbar-wide"
-              class="flex-row items-center gap-4 border-b border-border bg-(--bg-soft) px-5 py-3"
+              class="min-h-[60px] flex-row items-center gap-3 border-b border-border bg-(--bg-soft) px-4 py-2"
             >
               <View class="flex-row items-center gap-2">
                 <BrandMark size={24} />
@@ -9921,70 +9909,56 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                   {`${cityName()} ⌄`}
                 </Text>
               </View>
-              <Text
-                testID="page-title"
-                class="text-lg font-extrabold tracking-tight text-foreground"
-              >
-                {pageTitle()}
-              </Text>
+              <View testID="wide-nav" role="tablist" class="flex-row items-center gap-1">
+                {renderTabItems(false)}
+              </View>
+              <View class="flex-1" />
+              <View testID="topbar-account" class="flex-row items-center">
+                <If when={session() === null}>
+                  <View
+                    testID="account-login"
+                    role="button"
+                    onPress={() =>
+                      navigate({
+                        name: "login",
+                        next: publicPathForLogin(),
+                        oauthQuery: null,
+                        mode: "sign-in",
+                      })
+                    }
+                    class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
+                  >
+                    <Text class="text-base font-semibold text-(--ink-2)">登录</Text>
+                  </View>
+                </If>
+                <If when={session() !== null}>
+                  <View
+                    testID="account-profile"
+                    role="button"
+                    onPress={() => navigate({ name: "me" })}
+                    class="min-h-11 flex-row items-center gap-2 rounded-(--radius-field) px-2 py-1 active:bg-(--amber-soft)"
+                  >
+                    <UserAvatar
+                      userId={session()?.id ?? null}
+                      avatarUrl={accountAvatarUrl(me(), session()?.image)}
+                      name={accountNickname()}
+                      initial={accountInitial()}
+                      sizeClass="h-8 w-8"
+                      textClass="text-sm font-bold text-primary-foreground"
+                      tone="self"
+                    />
+                    <Text
+                      testID="account-nickname"
+                      class="max-w-[140px] text-sm font-bold text-foreground"
+                    >
+                      {accountNickname()}
+                    </Text>
+                  </View>
+                </If>
+              </View>
             </View>
-            <View class="flex-1 flex-row">
-              <View
-                testID="sidebar"
-                class="w-[200px] gap-2 border-r border-border bg-(--bg-soft) p-3"
-              >
-                <View class="flex-1 gap-1" role="tablist">
-                  {renderTabItems(true)}
-                </View>
-                <View testID="sidebar-account" class="gap-2 border-t border-border pt-3">
-                  <If when={session() === null}>
-                    <View
-                      testID="account-login"
-                      role="button"
-                      onPress={() =>
-                        navigate({
-                          name: "login",
-                          next: publicPathForLogin(),
-                          oauthQuery: null,
-                          mode: "sign-in",
-                        })
-                      }
-                      class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-                    >
-                      <Text class="text-base font-semibold text-(--ink-2)">登录</Text>
-                    </View>
-                  </If>
-                  <If when={session() !== null}>
-                    <View
-                      testID="account-profile"
-                      role="button"
-                      onPress={() => navigate({ name: "me" })}
-                      class="flex-row items-center gap-2 rounded-(--radius-field) px-2 py-2 active:bg-(--amber-soft)"
-                    >
-                      <UserAvatar
-                        userId={session()?.id ?? null}
-                        avatarUrl={accountAvatarUrl(me(), session()?.image)}
-                        name={accountNickname()}
-                        initial={accountInitial()}
-                        sizeClass="h-8 w-8"
-                        textClass="text-sm font-bold text-primary-foreground"
-                        tone="self"
-                      />
-                      <View class="flex-1 gap-0">
-                        <Text testID="account-nickname" class="text-sm font-bold text-foreground">
-                          {accountNickname()}
-                        </Text>
-                        <Text testID="account-status" class="text-xs text-muted-foreground">
-                          {`已登录 · ${cityName()}`}
-                        </Text>
-                      </View>
-                    </View>
-                  </If>
-                </View>
-              </View>
-              <View testID="shell-main" class="flex-1">
-                {pageContent()}
-              </View>
+            <View testID="shell-main" class="flex-1">
+              {pageContent()}
             </View>
           </View>
         </If>

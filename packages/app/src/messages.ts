@@ -324,7 +324,6 @@ export const EDIT_COPY = {
 
 /** Me / profile page (S06/S07), editing and account card (docs/design-profile.md). */
 export const ME_COPY = {
-  title: "我的",
   editEntry: "编辑资料",
   editPageTitle: "编辑资料",
   nicknameLabel: "昵称",
