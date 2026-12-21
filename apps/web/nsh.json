@@ -18,6 +18,7 @@
     "network": { "hosts": ["*"] },
     "openUrl": true,
     "clipboard": true,
+    "picker": true,
     "host": ["navigate.top"]
   },
   "web": {

@@ -16,6 +16,7 @@
   "capabilities": {
     "windows": true,
     "openUrl": { "schemes": ["https"] },
+    "picker": true,
     "network": {
       "hosts": [
         "gomate-v2-web-preview.wujiahong2013.workers.dev",

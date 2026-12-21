@@ -54,7 +54,8 @@
 | 通用 | `forbidden` | 403 | 已登录但无此资源操作权（如非发起人确认） |
 | 通用 | `origin_not_allowed` | 403 | 依赖 Cookie 的 Web 写请求 Origin 缺失或不符（OAuth token/revoke 豁免） |
 | 通用 | `not_found` | 404 | 资源不存在，或私有资源对当前用户不可见（不泄露存在性） |
-| 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒）。登录/注册/发送验证邮件/请求重置密码由 D1 计数表 `request_throttle` 跨 isolate 计数：登录 5/分、注册 3/分（均为 IP + 邮箱双维度），发送验证邮件 5/分、请求重置密码 3/分（IP + 邮箱）；首问（`ask-host`）按发送者 5 条/10 分钟复用同一 helper（Phase 1 路由接入）；其余路由保留 Better Auth 内存限流兜底 |
+| 通用 | `payload_too_large` | 413 | 请求体超限：`POST /v1/me/avatar` 上传文件超过 2 MiB（含 multipart 包装超限的提前判定） |
+| 通用 | `rate_limited` | 429 | 触发节流（带 `Retry-After` 秒）。登录/注册/发送验证邮件/请求重置密码由 D1 计数表 `request_throttle` 跨 isolate 计数：登录 5/分、注册 3/分（均为 IP + 邮箱双维度），发送验证邮件 5/分、请求重置密码 3/分（IP + 邮箱）；首问（`ask-host`）按发送者 5 条/10 分钟复用同一 helper（Phase 1 路由接入）；头像上传 `POST /v1/me/avatar` 按用户 10 次/小时（所有 POST 尝试均计数，含校验失败；`DELETE /v1/me/avatar` 不计数）；其余路由保留 Better Auth 内存限流兜底 |
 | 通用 | `internal_error` | 500 | 未预期错误 |
 | 地点 | `city_not_open` | 404 | `city_id` 未知、非市级或未开放 |
 | 认证 | `invalid_credentials` | 400 | 邮箱或密码不正确（登录失败合并为一句，不区分邮箱错还是密码错） |
@@ -167,7 +168,17 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 | 方法 路径 | 认证 | 说明 |
 |---|---|---|
 | `GET /v1/me` | 需要 | 返回 `Me` |
-| `PATCH /v1/me` | 需要 | 可改 `nickname`（1–30 字，去首尾空白）、`bio`（≤200 字，可空）、`gender`（`male/female/other/null`）。返回 `Me`。头像上传延后。 |
+| `PATCH /v1/me` | 需要 | 可改 `nickname`（1–30 字，去首尾空白）、`bio`（≤200 字，可空）、`gender`（`male/female/other/null`）。返回 `Me`。头像走独立接口 `POST/DELETE /v1/me/avatar`（见下）。 |
+| `POST /v1/me/avatar` | 需要 | 上传/更换头像：`multipart/form-data`，字段 `file`（JPEG/PNG/WebP，≤2 MiB，以文件头嗅探为准，声明类型须与内容一致）。服务端剥离元数据（JPEG 去掉 APP1/APP2/APP13/COM，PNG 去掉 `eXIf`/`tEXt`/`zTXt`/`iTXt`/`tIME`，WebP 去掉 `EXIF `/`XMP ` 块并清 VP8X 对应标志）后存入 R2 `avatars/{user_id}/{sha256前16位}.{jpg|png|webp}`，`users.image` 存相对路径 `/v1/media/avatars/...`（响应边界按请求 origin 展开为绝对 URL）。同内容同 URL 幂等；换图后尽力删除旧对象；成功返回 `200` `Me`（`avatar_url` 为绝对 URL）。错误：`validation_failed` 400（`errors: [{ path: "body.file", code: "required" | "unsupported_type" | "invalid_image" }]`）、`payload_too_large` 413、`rate_limited` 429（按用户 10 次/小时 + `Retry-After`）、`account_inactive` 403。 |
+| `DELETE /v1/me/avatar` | 需要 | 恢复默认头像：`users.image` 置空并尽力删除旧 R2 对象；幂等，成功返回 `200` `Me`（`avatar_url: null`，客户端回落到 `GET /v1/avatars/{seed}.svg`）。不计入上传节流。 |
+| `GET /v1/media/avatars/{user_id}/{file}` | 无 | 公开读取头像对象（`file` 形如 `<16位小写hex>.<jpg|png|webp>`）。响应 `Content-Type` 按扩展名、`Cache-Control: public, max-age=31536000, immutable`、`X-Content-Type-Options: nosniff`；路径非法 → 400 `validation_failed` + `no-store`；对象不存在 → 404 `not_found` + `no-store`。 |
+
+头像说明（#51）：
+
+- **元数据剥离端到端**：客户端选图后始终用 canvas 重编码为 PNG ≤512px（NSH 0.10.1 的 `OffscreenCanvas.convertToBlob` 只支持编码 PNG，其他 MIME 也会回落到 PNG；PNG 无损且保留透明，代价是同尺寸体积通常大于 JPEG，仍受 2 MiB 上限约束），因此浏览器/客户端正常路径上传的都是无元数据的新图；无 canvas/解码失败的兜底路径（原生直传、无头测试环境）上传原字节时由服务端剥离上述元数据块兜底。服务端嗅探与剥离为纯 JS 实现（无新依赖），剥离失败（截断/畸形文件）返回 400 `invalid_image`。
+- **默认头像零回归**：`expandMediaUrl` 只展开合法的 `/v1/media/<key>` 相对路径（拒绝 `..`、空段、查询/片段）；现有 Doodles 默认头像 `/v1/avatars/{seed}.svg` 路径、外链 `avatar_url`、`null` 均原样返回。`GET /v1/avatars/...` 未改动。
+- **OAuth/登录不覆盖头像**：本服务未配置第三方 social provider，`accountLinking.updateUserInfoOnLink` 未开启；邮箱密码 sign-up/sign-in 与 OAuth 2.1 authorize/consent/token 流程均不写 `users.image`，已设自定义头像在再次登录后保持（有测试覆盖）。`GET /v1/auth/oauth2/userinfo` 的 `picture` 字段若返回相对路径，由 Web 入口同一响应包装按 origin 展开（与 `image`/`avatar_url` 一致）；当前阶段客户端不请求 `openid` scope，该端点仍返回 400 `invalid_scope`（§8）。
+- **已知权衡**：头像对象 URL 带不可变缓存（同 URL 同内容）；恢复默认头像后旧对象已从 R2 删除，但已在浏览器/客户端缓存期内的旧 URL 仍可能被本地缓存命中展示。新内容使用新哈希 URL，不会出现同 URL 旧内容。
 | `POST /v1/me/blocks` | 需要 | 体 `{ "user_id" }`。屏蔽对方；幂等。不能屏蔽自己（400）。返回 204。 |
 | `DELETE /v1/me/blocks/{user_id}` | 需要 | 解除屏蔽；幂等。返回 204。 |
 | `GET /v1/me/blocks` | 需要 | 返回 `{ items: [{ user_id, nickname, avatar_url, created_at }] }` |

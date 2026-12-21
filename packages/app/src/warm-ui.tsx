@@ -116,12 +116,13 @@ export interface UserAvatarProps {
  * fails to load.
  */
 export function UserAvatar(props: UserAvatarProps) {
-  const src = avatarSrc(apiOrigin(), props.userId, props.avatarUrl);
   const self = props.tone === "self";
   return (
     <Avatar
       testID={props.testID}
-      src={src}
+      // Inline (not a local `const`): NSH evaluates JSX props lazily, so the
+      // avatar updates when `avatarUrl` changes (e.g. after saving a profile).
+      src={avatarSrc(apiOrigin(), props.userId, props.avatarUrl)}
       name={props.name}
       class={`${props.sizeClass} shrink-0 rounded-full`}
       imageClass="rounded-full"

@@ -216,6 +216,11 @@ export const AvatarSeedFileParamsSchema = z.object({
     .transform((value) => value.slice(0, -4)),
 });
 
+export const MediaAvatarParamsSchema = z.object({
+  user_id: z.string().regex(new RegExp(`^${AVATAR_SEED_PATTERN}$`), "Invalid user id"),
+  file: z.string().regex(/^[0-9a-f]{16}\.(?:jpg|png|webp)$/u, "Invalid avatar file"),
+});
+
 export const MemberParamsSchema = z.object({
   id: z.string().min(1),
   user_id: z.string().min(1),

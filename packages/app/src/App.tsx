@@ -17,6 +17,7 @@ import {
   lifecycle,
   openUrl,
   PanResponder,
+  Picker,
   platform,
   Scroll,
   signal,
@@ -34,6 +35,7 @@ import {
   askHost,
   cancelActivity,
   confirmActivity,
+  deleteMyAvatar,
   getActivity,
   getActivityMembers,
   getCities,
@@ -69,10 +71,16 @@ import {
   submitOAuthConsent,
   unblockUser,
   updateConversationAnnouncement,
+  uploadAvatar,
   verifyEmailToken,
   type PatchActivityInput,
   type WebSession,
 } from "./api";
+import {
+  prepareAvatarImage,
+  type AvatarImageIssue,
+  type PreparedAvatarImage,
+} from "./avatar-image";
 import {
   buildActivityPatch,
   changedFieldLabels,
@@ -569,6 +577,11 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   const profileSaving = signal(false);
   const profileError = signal<string | null>(null);
   const profileNotice = signal<string | null>(null);
+  // Avatar draft: a prepared upload (with its blob: preview URL) or a pending
+  // "restore default". Both clear as soon as the avatar step is saved.
+  const profileAvatarFile = signal<(PreparedAvatarImage & { previewUrl: string }) | null>(null);
+  const profileAvatarRemoved = signal(false);
+  const profileAvatarPicking = signal(false);
   const verificationSending = signal(false);
   const verificationSent = signal(false);
   const verificationCooldown = signal(0);
@@ -1412,7 +1425,13 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     if (dialog.kind === "confirm") return ACTION_COPY.confirmBody;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelBody;
     if (dialog.kind === "signout") return ME_COPY.signOutBody;
-    if (dialog.kind === "discard_profile") return ME_COPY.discardBody;
+    if (dialog.kind === "discard_profile") {
+      const avatarChanged = profileAvatarDirty();
+      const textChanged = profileTextDirty();
+      if (avatarChanged && textChanged) return ME_COPY.discardAvatarAndTextBody;
+      if (avatarChanged) return ME_COPY.discardAvatarBody;
+      return ME_COPY.discardBody;
+    }
     return ACTION_COPY.removeBody;
   }
 
@@ -2019,15 +2038,30 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     }
   }
 
-  function profileDirty(): boolean {
+  function profileTextDirty(): boolean {
     return (
       profileDraftNickname() !== profileOriginalNickname() ||
       profileDraftBio() !== profileOriginalBio()
     );
   }
 
+  function profileAvatarDirty(): boolean {
+    return profileAvatarFile() !== null || profileAvatarRemoved();
+  }
+
+  function profileDirty(): boolean {
+    return profileTextDirty() || profileAvatarDirty();
+  }
+
   function profileSaveDisabled(): boolean {
-    return !profileDirty() || profileSaving();
+    return !profileDirty() || profileSaving() || profileAvatarPicking();
+  }
+
+  function clearProfileAvatarDraft(): void {
+    const draft = profileAvatarFile();
+    if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
+    profileAvatarFile.set(null);
+    profileAvatarRemoved.set(false);
   }
 
   function resetProfileDraft(): void {
@@ -2035,17 +2069,19 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     profileDraftBio.set("");
     profileOriginalNickname.set("");
     profileOriginalBio.set("");
+    clearProfileAvatarDraft();
   }
 
   function openProfileEdit(): void {
     const profile = me();
-    if (profile === null || profileSaving()) return;
+    if (profile === null || profileSaving() || profileAvatarPicking()) return;
     const nickname = profile.nickname ?? "";
     const bio = profile.bio ?? "";
     profileDraftNickname.set(nickname);
     profileDraftBio.set(bio);
     profileOriginalNickname.set(nickname);
     profileOriginalBio.set(bio);
+    clearProfileAvatarDraft();
     profileError.set(null);
     profileNotice.set(null);
     profileEditing.set(true);
@@ -2058,7 +2094,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   }
 
   function requestCloseProfileEdit(): void {
-    if (profileSaving()) return;
+    if (profileSaving() || profileAvatarPicking()) return;
     if (profileDirty()) {
       confirmDialog.set({ kind: "discard_profile" });
       return;
@@ -2071,30 +2107,134 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     closeProfileEdit();
   }
 
-  async function saveProfile(): Promise<void> {
-    if (profileSaving() || !profileDirty()) return;
+  function profileAvatarPreview(): string | null {
+    const draft = profileAvatarFile();
+    if (draft !== null) return draft.previewUrl;
+    if (profileAvatarRemoved()) return null;
+    return me()?.avatar_url ?? null;
+  }
+
+  function profileAvatarResetVisible(): boolean {
+    if (profileAvatarFile() !== null) return true;
+    if (profileAvatarRemoved()) return false;
+    return (me()?.avatar_url ?? null) !== null;
+  }
+
+  function avatarIssueText(issue: AvatarImageIssue): string {
+    if (issue === "unsupported_type") return ME_COPY.avatarUnsupported;
+    if (issue === "decode_failed") return ME_COPY.avatarDecodeFailed;
+    return ME_COPY.avatarTooLarge;
+  }
+
+  async function pickProfileAvatar(): Promise<void> {
+    if (profileSaving() || profileAvatarPicking()) return;
     profileError.set(null);
     profileNotice.set(null);
-    const nickname = profileDraftNickname().trim();
-    const bioRaw = profileDraftBio();
-    const bio = bioRaw.trim().length === 0 ? null : bioRaw;
-    if (nickname.length < 1) {
-      profileError.set("昵称不能为空");
-      return;
+    profileAvatarPicking.set(true);
+    try {
+      let picked: Awaited<ReturnType<typeof Picker.pickImages>>;
+      try {
+        picked = await Picker.pickImages({
+          multiple: false,
+          maxDimension: 512,
+          quality: 0.85,
+          format: "compatible",
+        });
+      } catch {
+        profileError.set(ME_COPY.avatarPickFailed);
+        return;
+      }
+      const image = picked[0];
+      if (!image) return;
+      const result = await prepareAvatarImage({ file: image.file, size: image.size });
+      if (!result.ok) {
+        profileError.set(avatarIssueText(result.issue));
+        return;
+      }
+      const previous = profileAvatarFile();
+      if (previous !== null) URL.revokeObjectURL(previous.previewUrl);
+      const previewUrl = URL.createObjectURL(result.avatar.blob);
+      profileAvatarFile.set({ ...result.avatar, previewUrl });
+      profileAvatarRemoved.set(false);
+    } finally {
+      profileAvatarPicking.set(false);
     }
-    if (nickname.length > 30) {
-      profileError.set("昵称不能超过 30 字");
-      return;
-    }
-    if (bio !== null && bio.length > 200) {
-      profileError.set("简介不能超过 200 字");
-      return;
+  }
+
+  function resetProfileAvatar(): void {
+    if (profileSaving() || profileAvatarPicking()) return;
+    profileError.set(null);
+    profileNotice.set(null);
+    const draft = profileAvatarFile();
+    if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
+    profileAvatarFile.set(null);
+    // Only a saved custom avatar needs a pending DELETE; a default avatar
+    // stays the default once the pending upload is dropped.
+    profileAvatarRemoved.set((me()?.avatar_url ?? null) !== null);
+  }
+
+  async function saveProfile(): Promise<void> {
+    if (profileSaving() || profileAvatarPicking() || !profileDirty()) return;
+    profileError.set(null);
+    profileNotice.set(null);
+    const textDirty = profileTextDirty();
+    const pendingAvatar = profileAvatarFile();
+    const pendingRemoval = profileAvatarRemoved();
+    let nickname = "";
+    let bio: string | null = null;
+    if (textDirty) {
+      nickname = profileDraftNickname().trim();
+      const bioRaw = profileDraftBio();
+      bio = bioRaw.trim().length === 0 ? null : bioRaw;
+      if (nickname.length < 1) {
+        profileError.set("昵称不能为空");
+        return;
+      }
+      if (nickname.length > 30) {
+        profileError.set("昵称不能超过 30 字");
+        return;
+      }
+      if (bio !== null && bio.length > 200) {
+        profileError.set("简介不能超过 200 字");
+        return;
+      }
     }
     profileSaving.set(true);
     try {
-      // Gender is intentionally omitted: the API keeps any existing value.
-      const updated = await patchMe({ nickname, bio });
-      applyMe(updated);
+      // Avatar first. Once it succeeds it is part of the saved profile: drop
+      // the draft immediately so a later PATCH failure keeps the new avatar
+      // and the retry sends only the profile fields.
+      try {
+        if (pendingAvatar !== null) {
+          const updated = await uploadAvatar(pendingAvatar.blob, pendingAvatar.fileName);
+          applyMe(updated);
+          URL.revokeObjectURL(pendingAvatar.previewUrl);
+          profileAvatarFile.set(null);
+          profileAvatarRemoved.set(false);
+        } else if (pendingRemoval) {
+          const updated = await deleteMyAvatar();
+          applyMe(updated);
+          profileAvatarRemoved.set(false);
+        }
+      } catch (error) {
+        if (error instanceof ApiError) {
+          if (error.code === "unauthenticated") throw error;
+          if (error.code === "payload_too_large") {
+            profileError.set(ME_COPY.avatarTooLarge);
+            return;
+          }
+          if (error.code === "validation_failed") {
+            profileError.set(ME_COPY.avatarDecodeFailed);
+            return;
+          }
+        }
+        throw error;
+      }
+      if (textDirty) {
+        // Gender is intentionally omitted: the API keeps any existing value.
+        const updated = await patchMe({ nickname, bio });
+        applyMe(updated);
+      }
       profileEditing.set(false);
       resetProfileDraft();
       profileError.set(null);
@@ -2105,6 +2245,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           session.set(null);
           me.set(null);
           profileEditing.set(false);
+          resetProfileDraft();
           return;
         }
         profileError.set(errorMessage(error.code));
@@ -8109,8 +8250,65 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   }
 
   function profileFormFields() {
+    const avatarBusy = profileSaving() || profileAvatarPicking();
     return (
       <View class="gap-[18px]">
+        <View testID="profile-avatar-editor" class="flex-row items-center gap-4">
+          <UserAvatar
+            testID="profile-avatar-preview"
+            userId={me()?.user_id ?? session()?.id ?? null}
+            avatarUrl={profileAvatarPreview()}
+            name={accountNickname()}
+            initial={accountInitial()}
+            sizeClass="h-[72px] w-[72px]"
+            textClass="text-2xl font-bold text-primary-foreground"
+            tone="self"
+          />
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-[13px] font-semibold text-(--ink-2)">{ME_COPY.avatarLabel}</Text>
+            <View
+              testID="profile-avatar-change"
+              role="button"
+              accessibilityState={{ disabled: avatarBusy }}
+              onPress={() => {
+                if (!avatarBusy) void pickProfileAvatar();
+              }}
+              class="min-h-11 items-center justify-center self-start"
+            >
+              <Text
+                class={
+                  avatarBusy
+                    ? "text-sm font-semibold text-muted-foreground"
+                    : "text-sm font-semibold text-(--amber-ink) active:text-(--amber-deep)"
+                }
+              >
+                {profileAvatarPicking() ? ME_COPY.avatarPicking : ME_COPY.avatarChange}
+              </Text>
+            </View>
+            <If when={profileAvatarResetVisible()}>
+              <View
+                testID="profile-avatar-reset"
+                role="button"
+                accessibilityState={{ disabled: avatarBusy }}
+                onPress={() => {
+                  if (!avatarBusy) resetProfileAvatar();
+                }}
+                class="min-h-9 items-center justify-center self-start"
+              >
+                <Text
+                  class={
+                    avatarBusy
+                      ? "text-xs text-muted-foreground"
+                      : "text-xs text-(--ink-2) underline underline-offset-2 active:text-(--amber-deep)"
+                  }
+                >
+                  {ME_COPY.avatarReset}
+                </Text>
+              </View>
+            </If>
+            <Text class="text-xs leading-snug text-muted-foreground">{ME_COPY.avatarHint}</Text>
+          </View>
+        </View>
         <View class="gap-[7px]">
           <View class="flex-row items-baseline justify-between gap-3">
             <Text class="text-[13px] font-semibold text-(--ink-2)">{ME_COPY.nicknameLabel}</Text>
@@ -8162,7 +8360,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             <View
               testID="profile-edit-cancel"
               role="button"
-              accessibilityState={{ disabled: profileSaving() }}
+              accessibilityState={{ disabled: profileSaving() || profileAvatarPicking() }}
               onPress={requestCloseProfileEdit}
               class="min-h-11 items-center justify-center px-2.5 active:opacity-70"
             >
@@ -8259,7 +8457,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           <View
             testID="profile-edit-cancel"
             role="button"
-            accessibilityState={{ disabled: profileSaving() }}
+            accessibilityState={{ disabled: profileSaving() || profileAvatarPicking() }}
             onPress={requestCloseProfileEdit}
             class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2.5 active:bg-(--amber-soft)"
           >

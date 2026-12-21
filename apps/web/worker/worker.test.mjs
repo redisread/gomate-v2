@@ -269,3 +269,70 @@ test("API binding failure returns 502 Problem Details", async () => {
   assert.equal(response.headers.get("content-type"), "application/problem+json");
   assert.equal((await response.json()).code, "internal_error");
 });
+
+test("multipart avatar upload is forwarded byte-for-byte with its boundary intact", async () => {
+  const form = new FormData();
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);
+  form.append("file", new File([bytes], "avatar.jpg", { type: "image/jpeg" }));
+  const sent = new Request(`${ORIGIN}/v1/me/avatar`, { method: "POST", body: form });
+  const contentType = sent.headers.get("content-type");
+  assert.ok(contentType?.startsWith("multipart/form-data; boundary="));
+  const sentBytes = new Uint8Array(await sent.clone().arrayBuffer());
+
+  let received = null;
+  const { env } = makeEnv({
+    api: async (request) => {
+      received = request;
+      return new Response(JSON.stringify({ avatar_url: "https://example.test/a.jpg" }), {
+        status: 200,
+        headers: { "content-type": "application/json", "x-api-stub": "1" },
+      });
+    },
+  });
+  const response = await worker.fetch(sent, env);
+  assert.equal(response.status, 200);
+  assert.equal(received.method, "POST");
+  assert.equal(new URL(received.url).pathname, "/v1/me/avatar");
+  assert.equal(received.headers.get("content-type"), contentType);
+  const receivedBytes = new Uint8Array(await received.arrayBuffer());
+  assert.deepEqual([...receivedBytes], [...sentBytes]);
+  assert.equal((await response.json()).avatar_url, "https://example.test/a.jpg");
+});
+
+test("avatar media GET is proxied as a binary body with public immutable caching", async () => {
+  const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1, 2, 3]);
+  const headers = {
+    "content-type": "image/png",
+    "cache-control": "public, max-age=31536000, immutable",
+    "x-content-type-options": "nosniff",
+  };
+  const { response, calls } = await fetchWorker(
+    "/v1/media/avatars/user-1/0123456789abcdef.png",
+    { headers: { accept: "image/avif,image/webp,image/png,*/*" } },
+    { api: () => new Response(bytes, { status: 200, headers }) },
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/png");
+  assert.equal(response.headers.get("cache-control"), headers["cache-control"]);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-api-stub"), null);
+  assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [...bytes]);
+  assert.equal(calls.api.length, 1);
+  assert.equal(calls.assets.length, 0);
+
+  // A missing object surfaces the API's 404 Problem Details unchanged.
+  const missing = await fetchWorker(
+    "/v1/media/avatars/user-1/0123456789abcdef.png",
+    { headers: { accept: "image/*" } },
+    {
+      api: () =>
+        new Response(JSON.stringify({ code: "not_found", status: 404 }), {
+          status: 404,
+          headers: { "content-type": "application/problem+json", "cache-control": "no-store" },
+        }),
+    },
+  );
+  assert.equal(missing.response.status, 404);
+  assert.equal(missing.response.headers.get("cache-control"), "no-store");
+  assert.equal(missing.calls.assets.length, 0);
+});
