@@ -707,6 +707,24 @@ export function noticeDetailBody(kind: string): string {
   }
 }
 
+/** Places tab search and filters (#65). */
+export const PLACE_COPY = {
+  searchPlaceholder: "搜索地点名称、地址或关键词",
+  clearSearch: "清除搜索",
+  openOnly: "有活动可加入",
+  clearFilters: "清除",
+  tagsOpen: "🏷 标签",
+  tagSheetTitle: "按标签找地点",
+  tagSheetSubtitle: "选中的标签都会满足。",
+  tagSheetApply: "用这些标签看看",
+  tagSheetCancel: "取消",
+  tagSheetReset: "重置",
+  filteredEmptyTitle: "没有找到符合条件的地点",
+  filteredEmptyBody: "换个关键词，或清除筛选再试试",
+  clearConditions: "清除条件",
+  suitablePrefix: "适合 ",
+} as const;
+
 /** Share poster (task #63): entries, preview dialog, actions and fixed print copy. */
 export const POSTER_COPY = {
   entry: "生成海报",

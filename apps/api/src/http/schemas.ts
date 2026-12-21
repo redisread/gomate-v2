@@ -60,6 +60,7 @@ export const LocationPublicSchema = z
     description: z.string(),
     address: z.string().nullable(),
     suitable_activity_types: z.array(z.enum(["travel", "citywalk", "hiking", "food_and_drink"])),
+    tags: z.array(TagSchema),
     images: z.array(z.string()),
     open_activity_count: z.number().int(),
   })
@@ -188,6 +189,16 @@ export const PatchActivityBodySchema = z
 export const PlanRevisionBodySchema = z.object({ plan_revision: z.number().int().min(1) }).strict();
 
 export const EmptyBodySchema = z.object({}).strict();
+
+export const ListLocationsQuerySchema = z.object({
+  city_id: z.string().optional(),
+  q: z.string().optional(),
+  type: ActivityTypeSchema.optional(),
+  tag_ids: z.string().optional(),
+  has_open: z.literal("1").optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
 
 export const ListActivitiesQuerySchema = z.object({
   city_id: z.string().optional(),

@@ -49,8 +49,14 @@ test("the root and the shell pages resolve to their routes", () => {
   expect(parseRoute("/places?city_id=city-sz")).toEqual({
     name: "places",
     cityId: "city-sz",
+    q: "",
+    type: null,
+    tagIds: [],
+    hasOpen: false,
   });
-  expect(routeToPath({ name: "places", cityId: null })).toBe("/places");
+  expect(
+    routeToPath({ name: "places", cityId: null, q: "", type: null, tagIds: [], hasOpen: false }),
+  ).toBe("/places");
   expect(parseRoute("/places/loc-1")).toEqual({ name: "place", id: "loc-1" });
   expect(routeToPath({ name: "place", id: "loc-1" })).toBe("/places/loc-1");
 
@@ -66,6 +72,62 @@ test("the root and the shell pages resolve to their routes", () => {
   expect(parseRoute("/activities/act-1/edit")).toEqual({ name: "activity_edit", id: "act-1" });
   expect(parseRoute("/activities/act-1/edit/")).toEqual({ name: "activity_edit", id: "act-1" });
   expect(routeToPath({ name: "activity_edit", id: "act-1" })).toBe("/activities/act-1/edit");
+});
+
+test("places search and filter params round-trip and parse tolerantly", () => {
+  expect(
+    parseRoute("/places?city_id=city-sz&q=%E5%8D%97%E5%A4%B4&type=citywalk&tag_ids=t1,t2&open=1"),
+  ).toEqual({
+    name: "places",
+    cityId: "city-sz",
+    q: "南头",
+    type: "citywalk",
+    tagIds: ["t1", "t2"],
+    hasOpen: true,
+  });
+  expect(
+    routeToPath({
+      name: "places",
+      cityId: "city-sz",
+      q: "南头 古城",
+      type: "hiking",
+      tagIds: ["t1", "t2"],
+      hasOpen: true,
+    }),
+  ).toBe(
+    "/places?city_id=city-sz&q=%E5%8D%97%E5%A4%B4%20%E5%8F%A4%E5%9F%8E&type=hiking&tag_ids=t1%2Ct2&open=1",
+  );
+  expect(
+    routeToPath({
+      name: "places",
+      cityId: "city-sz",
+      q: "",
+      type: null,
+      tagIds: [],
+      hasOpen: false,
+    }),
+  ).toBe("/places?city_id=city-sz");
+  // Unknown type is ignored, long q is capped, tags are trimmed/deduped, open only "1".
+  expect(
+    parseRoute(
+      `/places?q=${encodeURIComponent(`  ${"字".repeat(60)}  `)}&type=other&tag_ids=%20t1,,t1,t2%20&open=0`,
+    ),
+  ).toEqual({
+    name: "places",
+    cityId: null,
+    q: "字".repeat(50),
+    type: null,
+    tagIds: ["t1", "t2"],
+    hasOpen: false,
+  });
+  expect(parseRoute("/places?open=true&type=travel")).toEqual({
+    name: "places",
+    cityId: null,
+    q: "",
+    type: "travel",
+    tagIds: [],
+    hasOpen: false,
+  });
 });
 
 test("login keeps only app-relative return targets", () => {

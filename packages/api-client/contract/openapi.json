@@ -730,6 +730,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -739,6 +745,7 @@
           "description",
           "address",
           "suitable_activity_types",
+          "tags",
           "images",
           "open_activity_count"
         ],
@@ -3731,9 +3738,43 @@
           },
           {
             "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "travel",
+                "citywalk",
+                "hiking",
+                "food_and_drink",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "tag_ids",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "has_open",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1"
+              ],
               "type": "string"
             }
           },

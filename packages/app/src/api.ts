@@ -183,7 +183,10 @@ export async function listActivities(params: ActivityListParams): Promise<Paged<
 
 export interface LocationListParams {
   cityId: string;
+  q?: string | null;
+  type?: string | null;
   tagIds?: string[];
+  hasOpen?: boolean;
   cursor?: string | null;
   limit?: number;
 }
@@ -191,7 +194,10 @@ export interface LocationListParams {
 export async function listLocations(params: LocationListParams): Promise<Paged<LocationPublic>> {
   const path = withQuery("/v1/locations", {
     city_id: params.cityId,
+    q: params.q && params.q.length > 0 ? params.q : null,
+    type: params.type && params.type.length > 0 ? params.type : null,
     tag_ids: params.tagIds && params.tagIds.length > 0 ? params.tagIds.join(",") : null,
+    has_open: params.hasOpen === true ? "1" : null,
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
