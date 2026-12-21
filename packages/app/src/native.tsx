@@ -31,6 +31,11 @@ import {
   type NativeSecureStore,
 } from "./native-auth";
 
+export {
+  createNativePosterExportHost,
+  registerNativePosterExportHost,
+} from "./poster-export-native";
+
 interface FormResult {
   status: number;
   ok: boolean;

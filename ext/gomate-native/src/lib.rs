@@ -12,6 +12,8 @@
 
 use nsh_core::prelude::*;
 
+mod album;
+
 /// Platform credential store used by GoMate's sign-in flow.
 #[module]
 pub struct SecureStore;
@@ -40,9 +42,27 @@ impl SecureStore {
     }
 }
 
+/// System photo library access for poster images.
+#[module]
+pub struct PosterAlbum;
+
+#[module]
+impl PosterAlbum {
+    /// Saves a PNG poster (a `data:image/png;base64,...` data URL) to the
+    /// system photo library. Fails with a stable code prefix
+    /// (`permission-denied`, `invalid-image`, `invalid-filename`, `save-failed`,
+    /// `timeout`, `unsupported-platform`) followed by a readable reason.
+    pub async fn save_image_to_album(data_url: String, file_name: String) -> Result<(), String> {
+        blocking(move || album::save_image(&data_url, &file_name))
+            .await
+            .map_err(|err| format!("save-failed: task failed ({err})"))?
+    }
+}
+
 #[native_module("gomate-native")]
 fn native(registry: &mut Registry) {
     registry.module::<SecureStore>();
+    registry.module::<PosterAlbum>();
 }
 
 /// Service name under which GoMate's secrets are grouped in the OS store.

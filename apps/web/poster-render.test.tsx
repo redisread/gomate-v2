@@ -87,6 +87,43 @@ async function expectRendered(app: App, shotName: string, expectedUrl: string): 
   expect(shot.length).toBeGreaterThan(10000);
 }
 
+test("poster-dialog: preview prefers a Blob URL and falls back to the data URL (#64)", async () => {
+  const app = await launch({ probe: "preview" });
+  await app.waitUntil(() => app.texts().some((text) => text.includes('"hasURL":')), {
+    timeout: 5000,
+  });
+  const raw = app.texts().find((text) => text.startsWith('{"hasURL":')) ?? "{}";
+  const parsed = JSON.parse(raw) as {
+    hasCreate?: boolean;
+    ok?: {
+      assigned?: boolean;
+      startsBlob?: boolean;
+      cached?: boolean;
+      createCalls?: number;
+      lastType?: string;
+      lastSize?: number;
+      revoked?: string[];
+    };
+    fallback?: { assigned?: boolean; equalsDataUrl?: boolean; revokeCalls?: number };
+    real?: { assigned?: boolean; isBlob?: boolean; revokeMatches?: boolean; skipped?: boolean };
+  };
+  expect(parsed.ok?.assigned).toBe(true);
+  expect(parsed.ok?.startsBlob).toBe(true);
+  expect(parsed.ok?.cached).toBe(true);
+  expect(parsed.ok?.createCalls).toBe(1);
+  expect(parsed.ok?.lastType).toBe("image/png");
+  expect(parsed.ok?.lastSize).toBe(4);
+  expect(parsed.ok?.revoked).toEqual(["blob:gomate-preview-probe"]);
+  expect(parsed.fallback?.assigned).toBe(true);
+  expect(parsed.fallback?.equalsDataUrl).toBe(true);
+  expect(parsed.fallback?.revokeCalls).toBe(0);
+  if (parsed.hasCreate === true) {
+    expect(parsed.real?.assigned).toBe(true);
+    expect(parsed.real?.isBlob).toBe(true);
+    expect(parsed.real?.revokeMatches).toBe(true);
+  }
+});
+
 test("poster-render: activity poster PNG via real OffscreenCanvas (web) / encode_failed headless", async () => {
   const app = await launch({ kind: "activity" });
   const state = await settle(app);

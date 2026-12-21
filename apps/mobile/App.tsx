@@ -1,6 +1,9 @@
-import { mount } from "nsh";
-import { SecureStore } from "gomate-native";
-import { GoMateNativeApp } from "@gomate/app/native";
+import { Clipboard, mount, platform } from "nsh";
+import * as fs from "fs/promises";
+import process from "process";
+import { PosterAlbum, SecureStore } from "gomate-native";
+import { Share } from "nsh-extra";
+import { GoMateNativeApp, registerNativePosterExportHost } from "@gomate/app/native";
 
 // Same shared flow as the desktop host; the keychain nshm owns the refresh
 // token and the shared app renders the in-app login page.
@@ -9,5 +12,21 @@ const secureStore = {
   set: (key: string, value: string) => SecureStore.set(key, value),
   delete: (key: string) => SecureStore.delete(key),
 };
+
+// Share poster export (#64): Photos on iOS, MediaStore on Android, Share
+// sheet and clipboard for the native actions.
+const clipboardWriteImage =
+  typeof Clipboard.writeImage === "function"
+    ? (src: string) => Clipboard.writeImage(src)
+    : undefined;
+registerNativePosterExportHost({
+  platformOs: platform.os,
+  dataDir: process.dataDir,
+  mkdir: fs.mkdir,
+  writeFile: fs.writeFile,
+  share: (content) => Share.show(content),
+  clipboardWriteImage,
+  saveToAlbum: (dataUrl, fileName) => PosterAlbum.saveImageToAlbum(dataUrl, fileName),
+});
 
 mount(() => <GoMateNativeApp secureStore={secureStore} />);

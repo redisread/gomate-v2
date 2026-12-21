@@ -30,25 +30,21 @@ function isWebDocument(): boolean {
 }
 
 /**
- * On the Web, the DOM image path truncates very large `data:` URLs (a 1080×1440
- * PNG is ~600 KB base64), so the preview uses a Blob URL built from the same
- * bytes; native hosts keep the artifact's `dataUrl`. URLs are cached per
- * artifact and revoked when the dialog closes.
+ * A 1080×1440 PNG is ~400 KB (~550 KB as base64), and NSH truncates very large
+ * `data:` URIs in images — on the Web and on its native hosts (task #64) — so
+ * the preview uses a Blob URL built from the same bytes whenever
+ * `URL.createObjectURL` exists, falling back to the artifact's `dataUrl`
+ * otherwise. URLs are cached per artifact and revoked when the dialog closes.
  */
 const previewUrls = new WeakMap<PosterArtifact, string>();
 
-function previewSrcFor(artifact: PosterArtifact): string {
+export function previewSrcFor(artifact: PosterArtifact): string {
   const existing = previewUrls.get(artifact);
   if (existing !== undefined) return existing;
   const g = globalThis as unknown as {
-    document?: unknown;
     URL?: { createObjectURL?: (blob: Blob) => string };
   };
-  if (
-    typeof g.document === "object" &&
-    g.document !== null &&
-    typeof g.URL?.createObjectURL === "function"
-  ) {
+  if (typeof g.URL?.createObjectURL === "function") {
     try {
       const url = g.URL.createObjectURL(new Blob([artifact.bytes], { type: "image/png" }));
       previewUrls.set(artifact, url);
@@ -60,7 +56,7 @@ function previewSrcFor(artifact: PosterArtifact): string {
   return artifact.dataUrl;
 }
 
-function releasePreviewSrc(artifact: PosterArtifact | null): void {
+export function releasePreviewSrc(artifact: PosterArtifact | null): void {
   if (artifact === null) return;
   const url = previewUrls.get(artifact);
   if (url === undefined) return;
