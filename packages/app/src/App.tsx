@@ -144,6 +144,7 @@ import {
   noticeRowSubtitle,
   noticeRowTitle,
   PHASE2_COPY,
+  POSTER_COPY,
   PUBLISH_COPY,
   spotsLabel,
   TRIPS_COPY,
@@ -159,6 +160,16 @@ import {
 } from "./oauth";
 import { GuestHome } from "./GuestHome";
 import { AppearancePage } from "./AppearancePage";
+import {
+  buildActivityPoster,
+  buildPlacePoster,
+  canPosterActivity,
+  placeShareUrl,
+  type PosterModel,
+} from "./poster";
+import { PosterDialog, type PosterDialogState } from "./poster-dialog";
+import { posterCopy, posterSave, posterShare, type PosterArtifact } from "./poster-export";
+import { renderPoster } from "./poster-render";
 import {
   appearanceTimerDelay,
   applyAppearanceTheme,
@@ -538,6 +549,14 @@ export function GoMateApp(
   const confirmDialog = signal<ConfirmDialog | null>(null);
   const shareOpen = signal(false);
   const shareError = signal<string | null>(null);
+  // Place share dialog + shared poster preview (#63).
+  const placeShareOpen = signal(false);
+  const placeShareError = signal<string | null>(null);
+  const posterOpen = signal(false);
+  const posterState = signal<PosterDialogState>({ kind: "loading" });
+  const posterStatus = signal<string | null>(null);
+  let posterSeq = 0;
+  let posterModel: PosterModel | null = null;
   const activityCache: Record<string, ActivityDetail> = {};
 
   // Places (P01/P02).
@@ -1099,6 +1118,9 @@ export function GoMateApp(
     confirmDialog.set(null);
     shareOpen.set(false);
     shareError.set(null);
+    placeShareOpen.set(false);
+    placeShareError.set(null);
+    closePoster();
     void loadActivity(id);
   }
 
@@ -1237,6 +1259,9 @@ export function GoMateApp(
     selectedPlaceId.set(id);
     actionError.set(null);
     notice.set(null);
+    placeShareOpen.set(false);
+    placeShareError.set(null);
+    closePoster();
     void loadPlace(id);
   }
 
@@ -1574,6 +1599,129 @@ export function GoMateApp(
       const name = (error as { name?: string } | null)?.name;
       if (name === "AbortError") return;
       shareError.set(ACTION_COPY.shareSystemFailed);
+    }
+  }
+
+  // ---- Place share + poster preview (#63) --------------------------------
+
+  function posterEntryVisible(): boolean {
+    const current = detail();
+    return current !== null && canPosterActivity(current);
+  }
+
+  function placeShareUrlValue(): string {
+    const place = placeDetail();
+    return place !== null ? placeShareUrl(place.id) : "";
+  }
+
+  function openPlaceShare(): void {
+    placeShareError.set(null);
+    placeShareOpen.set(true);
+  }
+
+  async function copyPlaceLink(): Promise<void> {
+    const url = placeShareUrlValue();
+    if (url.length === 0) return;
+    try {
+      const outcome = await Clipboard.writeText(url);
+      if (outcome === "failed") {
+        placeShareError.set(POSTER_COPY.placeShareCopyFailed);
+        return;
+      }
+      placeShareError.set(null);
+      placeShareOpen.set(false);
+      notice.set(POSTER_COPY.placeShareCopied);
+    } catch {
+      placeShareError.set(POSTER_COPY.placeShareCopyFailed);
+    }
+  }
+
+  async function sharePlaceSystem(): Promise<void> {
+    const url = placeShareUrlValue();
+    const place = placeDetail();
+    if (url.length === 0 || place === null) return;
+    const nav = (
+      globalThis as unknown as {
+        navigator?: { share?: (data: { title: string; url: string }) => Promise<void> };
+      }
+    ).navigator;
+    if (!nav || typeof nav.share !== "function") {
+      placeShareError.set(ACTION_COPY.shareSystemFailed);
+      return;
+    }
+    try {
+      await nav.share({ title: place.name, url });
+      placeShareError.set(null);
+      placeShareOpen.set(false);
+      notice.set(ACTION_COPY.shareShared);
+    } catch (error) {
+      const name = (error as { name?: string } | null)?.name;
+      if (name === "AbortError") return;
+      placeShareError.set(ACTION_COPY.shareSystemFailed);
+    }
+  }
+
+  function closePoster(): void {
+    posterSeq += 1;
+    posterOpen.set(false);
+    posterStatus.set(null);
+    posterModel = null;
+  }
+
+  async function generatePoster(model: PosterModel): Promise<void> {
+    posterSeq += 1;
+    const seq = posterSeq;
+    posterModel = model;
+    posterStatus.set(null);
+    posterState.set({ kind: "loading" });
+    posterOpen.set(true);
+    const result = await renderPoster(model);
+    if (seq !== posterSeq) return;
+    if (result.ok) {
+      posterState.set({ kind: "ready", artifact: result.artifact, title: model.title });
+    } else {
+      posterState.set({ kind: "error", message: result.message });
+    }
+  }
+
+  function retryPoster(): void {
+    if (posterModel !== null) void generatePoster(posterModel);
+  }
+
+  function openActivityPoster(): void {
+    const current = detail();
+    if (current === null || !canPosterActivity(current)) return;
+    shareOpen.set(false);
+    void generatePoster(buildActivityPoster(current, { cityName: cityName() }));
+  }
+
+  function openPlacePoster(): void {
+    const place = placeDetail();
+    if (place === null) return;
+    placeShareOpen.set(false);
+    void generatePoster(buildPlacePoster(place, { cityName: cityName() }));
+  }
+
+  async function runPosterAction(kind: "save" | "share" | "copy"): Promise<void> {
+    const state = posterState();
+    if (state.kind !== "ready") return;
+    const artifact: PosterArtifact = state.artifact;
+    const outcome =
+      kind === "save"
+        ? await posterSave(artifact)
+        : kind === "share"
+          ? await posterShare(artifact, state.title)
+          : await posterCopy(artifact);
+    if (outcome.ok) {
+      const fallback =
+        kind === "save"
+          ? POSTER_COPY.saved
+          : kind === "share"
+            ? POSTER_COPY.shared
+            : POSTER_COPY.copied;
+      posterStatus.set(outcome.message ?? fallback);
+    } else {
+      posterStatus.set(outcome.message);
     }
   }
 
@@ -3886,6 +4034,9 @@ export function GoMateApp(
     confirmDialog.set(null);
     shareOpen.set(false);
     shareError.set(null);
+    placeShareOpen.set(false);
+    placeShareError.set(null);
+    closePoster();
     cityDialogOpen.set(false);
     locationDialogOpen.set(false);
     tagSheetOpen.set(false);
@@ -4100,6 +4251,8 @@ export function GoMateApp(
       tagSheetOpen() ||
       confirmDialog() !== null ||
       shareOpen() ||
+      placeShareOpen() ||
+      posterOpen() ||
       announcementEditorOpen() ||
       withdrawDialogOpen() ||
       profileEditing()
@@ -5358,15 +5511,34 @@ export function GoMateApp(
     const activities = placeActivities();
     return (
       <View class="gap-4">
-        <If when={route().name === "place"}>
-          <View
-            testID="place-back"
-            role="button"
-            onPress={() => goBack(placesRouteForBack())}
-            class="min-h-11 self-start justify-center px-1"
-          >
-            <Text class="text-sm text-muted-foreground">{ACTION_COPY.back}</Text>
-          </View>
+        <View class="flex-row items-center justify-between gap-2">
+          <If when={route().name === "place"}>
+            <View
+              testID="place-back"
+              role="button"
+              onPress={() => goBack(placesRouteForBack())}
+              class="min-h-11 justify-center px-1"
+            >
+              <Text class="text-sm text-muted-foreground">{ACTION_COPY.back}</Text>
+            </View>
+          </If>
+          <If when={!placeLoading() && placeError() === null && place !== null}>
+            <View
+              testID="place-share"
+              role="button"
+              onPress={openPlaceShare}
+              class="ml-auto min-h-11 flex-row items-center rounded-(--radius-chip) px-2 py-1"
+            >
+              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
+                {POSTER_COPY.placeShare}
+              </Text>
+            </View>
+          </If>
+        </View>
+        <If when={notice() !== null}>
+          <Text testID="notice" class="text-base text-foreground">
+            {notice() ?? ""}
+          </Text>
         </If>
         <If when={placeLoading()}>
           <Text testID="place-loading" class="text-base text-muted-foreground">
@@ -10047,6 +10219,16 @@ export function GoMateApp(
                   </Text>
                 </View>
               </If>
+              <If when={posterEntryVisible()}>
+                <View
+                  testID="share-poster"
+                  role="button"
+                  onPress={openActivityPoster}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+                >
+                  <Text class="text-base font-semibold text-(--ink-2)">{POSTER_COPY.entry}</Text>
+                </View>
+              </If>
               <View
                 testID="share-cancel"
                 role="button"
@@ -10059,6 +10241,104 @@ export function GoMateApp(
               </View>
             </View>
           </Dialog>
+        </If>
+
+        <If when={placeShareOpen()}>
+          <Dialog
+            testID="place-share-dialog"
+            open={true}
+            role="dialog"
+            accessibilityLabel={POSTER_COPY.placeShareTitle}
+            onOpenChange={(event) => {
+              if (!event.open) placeShareOpen.set(false);
+            }}
+            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
+            backdropClass="bg-(--overlay)"
+          >
+            <Text
+              testID="place-share-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-extrabold tracking-tight text-foreground"
+            >
+              {POSTER_COPY.placeShareTitle}
+            </Text>
+            <Text class="text-sm text-muted-foreground">{POSTER_COPY.placeShareBody}</Text>
+            <View class="rounded-(--radius-field) bg-muted p-3">
+              <Text testID="place-share-url" class="text-sm text-foreground">
+                {placeShareUrlValue()}
+              </Text>
+            </View>
+            <If when={placeShareError() !== null}>
+              <Text testID="place-share-error" class="text-sm text-destructive">
+                {placeShareError() ?? ""}
+              </Text>
+            </If>
+            <View class="gap-2">
+              <View
+                testID="place-share-copy"
+                role="button"
+                onPress={() => {
+                  void copyPlaceLink();
+                }}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+              >
+                <Text class="text-base font-bold text-primary-foreground">
+                  {POSTER_COPY.placeShareCopy}
+                </Text>
+              </View>
+              <If when={canSystemShare()}>
+                <View
+                  testID="place-share-system"
+                  role="button"
+                  onPress={() => {
+                    void sharePlaceSystem();
+                  }}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+                >
+                  <Text class="text-base font-semibold text-(--ink-2)">
+                    {ACTION_COPY.shareSystem}
+                  </Text>
+                </View>
+              </If>
+              <View
+                testID="place-share-poster"
+                role="button"
+                onPress={openPlacePoster}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+              >
+                <Text class="text-base font-semibold text-(--ink-2)">{POSTER_COPY.entry}</Text>
+              </View>
+              <View
+                testID="place-share-cancel"
+                role="button"
+                onPress={() => placeShareOpen.set(false)}
+                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
+              >
+                <Text class="text-base font-semibold text-(--ink-2)">
+                  {ACTION_COPY.shareCancel}
+                </Text>
+              </View>
+            </View>
+          </Dialog>
+        </If>
+
+        <If when={posterOpen()}>
+          <PosterDialog
+            state={posterState()}
+            status={posterStatus()}
+            onSave={() => {
+              void runPosterAction("save");
+            }}
+            onShare={() => {
+              void runPosterAction("share");
+            }}
+            onCopy={() => {
+              void runPosterAction("copy");
+            }}
+            onRetry={retryPoster}
+            onClose={closePoster}
+          />
         </If>
         {renderPhase2Dialogs()}
       </View>
