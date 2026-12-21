@@ -275,13 +275,18 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   await app.waitFor("id:app-shell");
   await app.waitFor("id:discover-summary");
   await app.waitFor("id:activity-card-act-1");
-  await app.waitFor("id:filter-tag-tag-1");
+  await app.waitFor("id:filter-tags-open");
 
   expect(app.texts()).toContain("深圳 · 3 个活动可加入");
   expect(app.shows("id:bottom-nav")).toBe(true);
   expect(app.shows("id:sidebar")).toBe(false);
   expect(app.shows("id:guest-home")).toBe(false);
   await capture(app, "03-discover.png");
+  await app.press("id:filter-tags-open");
+  await app.waitFor("id:tag-sheet");
+  await capture(app, "03b-discover-tag-sheet.png");
+  await app.press("id:tag-sheet-close");
+  await app.waitUntil(() => !app.shows("id:tag-sheet"));
 
   // #45: activity detail shows a back entry and returns to discover.
   await app.press("id:activity-card-act-1");

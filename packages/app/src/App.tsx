@@ -19,6 +19,7 @@ import {
   PanResponder,
   Picker,
   platform,
+  reduceMotion,
   Scroll,
   signal,
   Text,
@@ -95,6 +96,17 @@ import {
   type DraftError,
   type ValidDraft,
 } from "./activity-form";
+import {
+  commonDiscoverTags,
+  discoverActiveFilterLabel,
+  discoverTagEmoji,
+  discoverTagSheetConfirmLabel,
+  discoverTypeEmoji,
+  groupDiscoverTags,
+  selectedDiscoverTags,
+  toggleDiscoverTagId,
+  type DiscoverTagGroupId,
+} from "./discover-filters";
 import {
   activityDateLine,
   activityListTime,
@@ -464,6 +476,9 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   const discoverLoadingMore = signal(false);
   const discoverError = signal<string | null>(null);
   const selectedActivityId = signal<string | null>(null);
+  const tagSheetOpen = signal(false);
+  const tagSheetDraft = signal<string[]>([]);
+  const typePulse = createAnimatedValue(1);
   let discoverSeq = 0;
 
   // Activity detail (A02/A03, and the wide discover detail pane).
@@ -3763,6 +3778,8 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     shareError.set(null);
     cityDialogOpen.set(false);
     locationDialogOpen.set(false);
+    tagSheetOpen.set(false);
+    tagSheetDraft.set([]);
     profileEditing.set(false);
     resetProfileDraft();
     profileError.set(null);
@@ -3970,6 +3987,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     return (
       cityDialogOpen() ||
       locationDialogOpen() ||
+      tagSheetOpen() ||
       confirmDialog() !== null ||
       shareOpen() ||
       announcementEditorOpen() ||
@@ -4579,11 +4597,82 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     });
   }
 
-  function discoverFilters() {
+  function openTagSheet(): void {
+    const current = discoverFilterState();
+    tagSheetDraft.set([...current.tagIds]);
+    tagSheetOpen.set(true);
+  }
+
+  function closeTagSheet(): void {
+    tagSheetOpen.set(false);
+    tagSheetDraft.set([]);
+  }
+
+  function toggleTagSheetDraft(id: string): void {
+    tagSheetDraft.set(toggleDiscoverTagId(tagSheetDraft(), id));
+  }
+
+  function confirmTagSheet(): void {
+    const current = discoverFilterState();
+    const draft = [...tagSheetDraft()];
+    closeTagSheet();
+    applyDiscoverFilters(current.type, draft);
+  }
+
+  function pulseTypeChip(): void {
+    if (reduceMotion()) return;
+    void typePulse.stop();
+    typePulse.set(1.07);
+    void typePulse.timing(1, { duration: 160, easing: Easing.out(Easing.cubic) });
+  }
+
+  function pressDiscoverType(value: string): void {
+    const current = discoverFilterState();
+    const next = current.type === value ? null : value;
+    if (next !== null) pulseTypeChip();
+    applyDiscoverFilters(next, current.tagIds);
+  }
+
+  function addDiscoverTag(id: string): void {
+    const current = discoverFilterState();
+    if (current.tagIds.includes(id)) return;
+    applyDiscoverFilters(current.type, [...current.tagIds, id]);
+  }
+
+  function removeDiscoverTag(id: string): void {
+    const current = discoverFilterState();
+    applyDiscoverFilters(
+      current.type,
+      current.tagIds.filter((value) => value !== id),
+    );
+  }
+
+  function discoverTagGroupTone(group: DiscoverTagGroupId): { chip: string; text: string } {
+    switch (group) {
+      case "outdoor":
+        return { chip: "border-(--green-soft) bg-(--green-soft)", text: "text-(--green)" };
+      case "city":
+        return {
+          chip: "border-(--amber-border) bg-(--amber-soft)",
+          text: "text-(--amber-ink)",
+        };
+      case "social":
+        return { chip: "border-(--pink) bg-(--pink)", text: "text-(--pink-ink)" };
+      default:
+        return { chip: "border-border bg-muted", text: "text-(--ink-2)" };
+    }
+  }
+
+  function discoverTypeRow() {
     return (
-      <View testID="discover-filters" class="gap-2">
-        <View class="flex-row flex-wrap items-center gap-2">
-          <Text class="text-xs text-muted-foreground">玩法</Text>
+      <View class="flex-row items-center gap-2">
+        <Scroll
+          testID="discover-type-scroll"
+          horizontal={true}
+          scrollbar={false}
+          class="flex-1"
+          contentClass="flex-row items-center gap-2"
+        >
           <Each of={ACTIVITY_TYPES} key={(entry) => entry.value}>
             {(entry) => {
               const option = entry();
@@ -4591,20 +4680,21 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                 <View
                   testID={`filter-type-${option.value}`}
                   role="button"
+                  accessibilityLabel={`玩法：${option.label}`}
                   accessibilityState={{ selected: discoverFilterState().type === option.value }}
-                  onPress={() => {
-                    const current = discoverFilterState();
-                    applyDiscoverFilters(
-                      current.type === option.value ? null : option.value,
-                      current.tagIds,
-                    );
-                  }}
+                  onPress={() => pressDiscoverType(option.value)}
+                  style={
+                    discoverFilterState().type === option.value
+                      ? { transform: [{ scale: typePulse }] }
+                      : undefined
+                  }
                   class={
                     discoverFilterState().type === option.value
-                      ? "rounded-(--radius-chip) bg-primary px-3 py-1"
-                      : "rounded-(--radius-chip) border border-border bg-card px-3 py-1"
+                      ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
+                      : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
                   }
                 >
+                  <Text class="text-sm">{discoverTypeEmoji(option.value)}</Text>
                   <Text
                     class={
                       discoverFilterState().type === option.value
@@ -4614,63 +4704,259 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                   >
                     {option.label}
                   </Text>
+                  <If when={discoverFilterState().type === option.value}>
+                    <Text class="text-xs font-bold text-primary-foreground">✓</Text>
+                  </If>
                 </View>
               );
             }}
           </Each>
-        </View>
-        <If when={tags().length > 0}>
-          <View class="flex-row flex-wrap items-center gap-2">
-            <Text class="text-xs text-muted-foreground">标签</Text>
-            <Each of={tags()} key={(entry) => entry.id}>
+        </Scroll>
+        <If when={hasDiscoverFilters()}>
+          <View
+            testID="filter-clear"
+            role="button"
+            accessibilityLabel="清除筛选"
+            onPress={() => applyDiscoverFilters(null, [])}
+            class="min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
+          >
+            <Text class="text-xs font-semibold text-(--amber-ink)">清除</Text>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  function discoverTagRow() {
+    return (
+      <If when={tags().length > 0}>
+        <View class="flex-row items-center gap-2">
+          <Scroll
+            testID="discover-tag-scroll"
+            horizontal={true}
+            scrollbar={false}
+            class="flex-1"
+            contentClass="flex-row items-center gap-2"
+          >
+            <Each
+              of={selectedDiscoverTags(tags(), discoverFilterState().tagIds)}
+              key={(entry) => `selected-${entry.id}`}
+            >
               {(entry) => {
                 const tag = entry();
                 return (
                   <View
                     testID={`filter-tag-${tag.id}`}
                     role="button"
-                    accessibilityState={{ selected: discoverFilterState().tagIds.includes(tag.id) }}
-                    onPress={() => {
-                      const current = discoverFilterState();
-                      applyDiscoverFilters(
-                        current.type,
-                        current.tagIds.includes(tag.id)
-                          ? current.tagIds.filter((id) => id !== tag.id)
-                          : [...current.tagIds, tag.id],
-                      );
-                    }}
-                    class={
-                      discoverFilterState().tagIds.includes(tag.id)
-                        ? "rounded-(--radius-chip) bg-primary px-3 py-1"
-                        : "rounded-(--radius-chip) border border-border bg-card px-3 py-1"
-                    }
+                    accessibilityLabel={`已选标签：${tag.name}，点按取消`}
+                    accessibilityState={{ selected: true }}
+                    onPress={() => removeDiscoverTag(tag.id)}
+                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
                   >
-                    <Text
-                      class={
-                        discoverFilterState().tagIds.includes(tag.id)
-                          ? "text-xs font-semibold text-primary-foreground"
-                          : "text-xs text-(--ink-2)"
-                      }
-                    >
-                      {tag.name}
+                    <Text class="text-xs font-semibold text-primary-foreground">
+                      {`${discoverTagEmoji(tag)} ${tag.name}`}
+                    </Text>
+                    <Text class="text-sm font-bold text-primary-foreground">×</Text>
+                  </View>
+                );
+              }}
+            </Each>
+            <Each
+              of={commonDiscoverTags(tags(), discoverFilterState().tagIds)}
+              key={(entry) => `common-${entry.id}`}
+            >
+              {(entry) => {
+                const tag = entry();
+                return (
+                  <View
+                    testID={`filter-common-tag-${tag.id}`}
+                    role="button"
+                    accessibilityLabel={`标签：${tag.name}`}
+                    accessibilityState={{ selected: false }}
+                    onPress={() => addDiscoverTag(tag.id)}
+                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5 active:bg-(--amber-soft)"
+                  >
+                    <Text class="text-xs text-(--ink-2)">
+                      {`${discoverTagEmoji(tag)} ${tag.name}`}
                     </Text>
                   </View>
                 );
               }}
             </Each>
-          </View>
-        </If>
-        <If when={discoverFilterState().type !== null || discoverFilterState().tagIds.length > 0}>
+          </Scroll>
           <View
-            testID="filter-clear"
+            testID="filter-tags-open"
             role="button"
-            onPress={() => applyDiscoverFilters(null, [])}
-            class="self-start py-1"
+            accessibilityLabel={
+              discoverFilterState().tagIds.length > 0
+                ? `选择标签，已选 ${discoverFilterState().tagIds.length} 个`
+                : "选择标签"
+            }
+            onPress={openTagSheet}
+            class={
+              discoverFilterState().tagIds.length > 0
+                ? "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-(--amber-line) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
+                : "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
+            }
           >
-            <Text class="text-xs text-muted-foreground underline">清除筛选</Text>
+            <Text
+              class={
+                discoverFilterState().tagIds.length > 0
+                  ? "text-xs font-semibold text-(--amber-ink)"
+                  : "text-xs font-semibold text-(--ink-2)"
+              }
+            >
+              {discoverFilterState().tagIds.length > 0
+                ? `🏷 标签 · ${discoverFilterState().tagIds.length}`
+                : "🏷 标签"}
+            </Text>
           </View>
-        </If>
+        </View>
+      </If>
+    );
+  }
+
+  function discoverFilters() {
+    return (
+      <View testID="discover-filters" class="gap-2">
+        {discoverTypeRow()}
+        {discoverTagRow()}
       </View>
+    );
+  }
+
+  function tagSheetDialog() {
+    return (
+      <Dialog
+        testID="tag-sheet"
+        open={true}
+        role="dialog"
+        accessibilityLabel="选择标签"
+        onOpenChange={(event) => {
+          if (!event.open) closeTagSheet();
+        }}
+        class={
+          narrow()
+            ? "mt-auto w-full flex-col gap-0 overflow-hidden rounded-t-(--radius-panel) bg-card shadow-panel"
+            : "mx-auto my-auto w-full max-w-[480px] flex-col gap-0 overflow-hidden rounded-(--radius-panel) bg-card shadow-panel"
+        }
+        style={{ maxHeight: Math.round(windowSize().height * (narrow() ? 0.78 : 0.85)) }}
+        backdropTestID="tag-sheet-backdrop"
+        backdropClass="bg-(--overlay)"
+      >
+        <View class="flex-row items-start justify-between gap-3 px-5 pb-3 pt-4">
+          <View class="flex-1 gap-1">
+            <Text
+              testID="tag-sheet-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-extrabold tracking-tight text-foreground"
+            >
+              今天想怎么出门？
+            </Text>
+            <Text class="text-sm text-muted-foreground">
+              挑几个今天想玩的，选中的标签都会满足。
+            </Text>
+          </View>
+          <View
+            testID="tag-sheet-close"
+            role="button"
+            accessibilityLabel="关闭标签选择"
+            onPress={closeTagSheet}
+            class="h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-(--amber-soft)"
+          >
+            <CloseIcon />
+          </View>
+        </View>
+        <Scroll
+          testID="tag-sheet-scroll"
+          style={{
+            maxHeight: Math.max(
+              200,
+              Math.round(windowSize().height * (narrow() ? 0.78 : 0.85)) - 180,
+            ),
+          }}
+          contentClass="gap-4 px-5 pb-4"
+        >
+          <If when={tags().length === 0}>
+            <Text class="text-sm text-muted-foreground">暂无标签</Text>
+          </If>
+          <Each of={groupDiscoverTags(tags())} key={(entry) => entry.id}>
+            {(entry) => {
+              const group = entry();
+              const tone = discoverTagGroupTone(group.id);
+              return (
+                <View class="gap-2">
+                  <Text class={`text-sm font-bold ${tone.text}`}>
+                    {`${group.emoji} ${group.title}`}
+                  </Text>
+                  <View class="flex-row flex-wrap gap-2">
+                    <Each of={group.tags} key={(tagEntry) => tagEntry.id}>
+                      {(tagEntry) => {
+                        const tag = tagEntry();
+                        return (
+                          <View
+                            testID={`tag-option-${tag.id}`}
+                            role="button"
+                            accessibilityLabel={`${discoverTagEmoji(tag)} ${tag.name}`}
+                            accessibilityState={{
+                              selected: tagSheetDraft().includes(tag.id),
+                            }}
+                            onPress={() => toggleTagSheetDraft(tag.id)}
+                            class={
+                              tagSheetDraft().includes(tag.id)
+                                ? "min-h-10 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
+                                : `min-h-10 flex-row items-center gap-1 rounded-(--radius-chip) border px-3 py-1.5 ${tone.chip}`
+                            }
+                          >
+                            <Text
+                              class={
+                                tagSheetDraft().includes(tag.id)
+                                  ? "text-xs font-semibold text-primary-foreground"
+                                  : `text-xs ${tone.text}`
+                              }
+                            >
+                              {`${discoverTagEmoji(tag)} ${tag.name}`}
+                            </Text>
+                            <If when={tagSheetDraft().includes(tag.id)}>
+                              <Text class="text-xs font-bold text-primary-foreground">✓</Text>
+                            </If>
+                          </View>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                </View>
+              );
+            }}
+          </Each>
+        </Scroll>
+        <View class="flex-row gap-2 border-t border-border bg-card px-5 pb-5 pt-3">
+          <View
+            testID="tag-sheet-reset"
+            role="button"
+            accessibilityState={{ disabled: tagSheetDraft().length === 0 }}
+            onPress={() => tagSheetDraft.set([])}
+            class="min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 active:bg-(--amber-soft)"
+          >
+            <Text class="text-sm font-semibold text-(--ink-2)">重置</Text>
+          </View>
+          <View
+            testID="tag-sheet-confirm"
+            role="button"
+            onPress={confirmTagSheet}
+            class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 shadow-amber active:bg-(--amber-deep)"
+          >
+            <Text class="text-sm font-bold text-primary-foreground">
+              {discoverTagSheetConfirmLabel(
+                tagSheetDraft(),
+                discoverFilterState().tagIds,
+                discoverItems().length,
+              )}
+            </Text>
+          </View>
+        </View>
+      </Dialog>
     );
   }
 
@@ -4695,6 +4981,15 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         <Text testID="discover-summary" class="text-sm text-muted-foreground">
           {`${cityName()} · ${discoverItems().length} 个活动可加入`}
         </Text>
+        <If when={hasDiscoverFilters()}>
+          <Text testID="discover-active-filters" class="text-xs font-semibold text-(--amber-ink)">
+            {discoverActiveFilterLabel(
+              discoverFilterState().type,
+              discoverFilterState().tagIds,
+              tags(),
+            ) ?? ""}
+          </Text>
+        </If>
         {discoverFilters()}
 
         <If when={discoverLoading()}>
@@ -9240,6 +9535,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   function renderDialogs() {
     return (
       <View>
+        <If when={tagSheetOpen()}>{tagSheetDialog()}</If>
         <If when={profileEditing() && !narrow()}>{profileEditDialog()}</If>
         <If when={cityDialogOpen()}>
           <Dialog

@@ -251,7 +251,7 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   expect(app.shows("id:discover-end")).toBe(true);
 
   // Type filter.
-  await app.waitFor("id:filter-tag-tag-1");
+  await app.waitFor("id:filter-tags-open");
   await app.press("id:filter-type-citywalk");
   await app.waitUntil(
     () =>
@@ -263,20 +263,34 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   const typeQuery = new URL(listRequests[listRequests.length - 1] ?? "").searchParams;
   expect(typeQuery.get("type")).toBe("citywalk");
   expect(typeQuery.get("city_id")).toBe("city-sz");
+  expect(app.texts()).toContain("筛选：城市漫步");
 
-  // Clear the type filter, then apply a tag filter.
+  // Clear the type filter, then apply a tag filter through the tag sheet.
   await app.press("id:filter-type-citywalk");
   await app.waitFor("id:activity-card-act-3");
-  await app.press("id:filter-tag-tag-1");
+  const tagRequestsBeforeDraft = listRequests.length;
+  await app.press("id:filter-tags-open");
+  await app.waitFor("id:tag-sheet");
+  expect(app.texts()).toContain("今天想怎么出门？");
+  expect(app.shows("id:tag-option-tag-1")).toBe(true);
+  expect(app.shows("id:tag-option-tag-2")).toBe(true);
+  await app.press("id:tag-option-tag-1");
+  expect(listRequests.length).toBe(tagRequestsBeforeDraft);
+  await app.press("id:tag-sheet-confirm");
   await app.waitUntil(() => {
     const query = new URL(listRequests[listRequests.length - 1] ?? "").searchParams;
     return query.get("tag_ids") === "tag-1" && app.texts().includes("深圳 · 1 个活动可加入");
   });
+  expect(app.shows("id:tag-sheet")).toBe(false);
+  expect(app.accessibility("id:filter-tag-tag-1")?.selected).toBe(true);
+  expect(app.shows("id:filter-common-tag-tag-1")).toBe(false);
 
   // Type + tag with no matches shows the empty state and clears filters.
   await app.press("id:filter-type-hiking");
   await app.waitFor("id:discover-empty");
-  expect(app.texts()).toContain("暂时没有可加入的活动");
+  expect(app.texts()).toContain("这次没撞上合适的");
+  expect(app.texts()).toContain("换个玩法或标签再试试？");
+  expect(app.texts()).toContain("筛选：徒步 · 古建");
   await app.press("id:discover-clear-filters");
   await app.waitFor("id:activity-card-act-2");
   expect(app.shows("id:discover-empty")).toBe(false);
