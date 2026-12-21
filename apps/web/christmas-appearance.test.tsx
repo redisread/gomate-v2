@@ -20,6 +20,7 @@ function place(id: string): LocationPublic {
     description: `描述 ${id}`,
     address: "深圳市南山区",
     suitable_activity_types: ["citywalk"],
+    tags: [],
     images: [],
     open_activity_count: 0,
   };

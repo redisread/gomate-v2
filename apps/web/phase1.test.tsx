@@ -79,6 +79,7 @@ function location(overrides: Partial<LocationPublic> = {}): LocationPublic {
     description: "街巷里是城墙遗迹、老屋和小店。",
     address: "深圳市南山区",
     suitable_activity_types: ["citywalk"],
+    tags: [],
     images: [],
     open_activity_count: 2,
     ...overrides,
@@ -442,7 +443,7 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
   expect(app.texts()).toContain("2 个活动可加入");
   expect(app.texts()).toContain("暂无活动");
   expect(app.shows("id:map-toggle")).toBe(false);
-  expect(app.shows("id:place-search")).toBe(false);
+  expect(app.shows("id:places-search")).toBe(true);
 
   await app.press("id:location-card-loc-1");
   await app.waitFor("id:place-name");

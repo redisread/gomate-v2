@@ -100,16 +100,24 @@ import {
   type ValidDraft,
 } from "./activity-form";
 import {
-  commonDiscoverTags,
   discoverActiveFilterLabel,
-  discoverTagEmoji,
   discoverTagSheetConfirmLabel,
   discoverTypeEmoji,
-  groupDiscoverTags,
-  selectedDiscoverTags,
-  toggleDiscoverTagId,
   type DiscoverTagGroupId,
 } from "./discover-filters";
+import {
+  commonDiscoverTags,
+  discoverTagEmoji,
+  groupDiscoverTags,
+  hasPlaceFilters,
+  isPlaceFilterType,
+  normalizePlaceSearchQuery,
+  placeCardTags,
+  placeSuitableText,
+  selectedDiscoverTags,
+  toggleDiscoverTagId,
+  type PlaceFilterState,
+} from "./place-filters";
 import {
   activityDateLine,
   activityListTime,
@@ -144,6 +152,7 @@ import {
   noticeRowSubtitle,
   noticeRowTitle,
   PHASE2_COPY,
+  PLACE_COPY,
   POSTER_COPY,
   PUBLISH_COPY,
   spotsLabel,
@@ -200,7 +209,14 @@ import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
 import { GUEST_PAGE_LIMIT, drawPlace, fetchAllPages, readRecent, writeRecent } from "./guest-home";
-import { DEFAULT_ROUTE, parseRoute, routeToPath, type Route } from "./routes";
+import {
+  DEFAULT_ROUTE,
+  normalizeRoute,
+  parseRoute,
+  routeToPath,
+  type Route,
+  type RouteInput,
+} from "./routes";
 import type {
   ActivityDetail,
   ActivityMember,
@@ -228,6 +244,12 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "messages", label: "消息" },
   { key: "me", label: "我的" },
 ];
+
+/** The place-applicable activity types, in the discover chip order. */
+const PLACE_TYPE_OPTIONS = ACTIVITY_TYPES.filter((entry) => isPlaceFilterType(entry.value));
+
+/** Debounce before a typed place search is sent (#65). */
+const PLACES_SEARCH_DEBOUNCE_MS = 300;
 
 type ConfirmDialog =
   | { kind: "leave" }
@@ -400,6 +422,29 @@ function CloseIcon() {
   );
 }
 
+function SearchIcon() {
+  return (
+    <View style={{ width: 16, height: 16, position: "relative" }}>
+      <View
+        class="border border-(--muted-foreground)"
+        style={{ position: "absolute", width: 11, height: 11, borderRadius: 6, left: 1, top: 1 }}
+      />
+      <View
+        class="bg-(--muted-foreground)"
+        style={{
+          position: "absolute",
+          width: 6,
+          height: 1.8,
+          borderRadius: 1,
+          left: 10,
+          top: 12,
+          transform: "rotate(45deg)",
+        }}
+      />
+    </View>
+  );
+}
+
 /** Real accounts have no nickname until the profile is edited; render a role fallback. */
 function displayNickname(nickname: string | null | undefined, fallback: string): string {
   const trimmed = (nickname ?? "").trim();
@@ -566,6 +611,12 @@ export function GoMateApp(
   const placesLoadingMore = signal(false);
   const placesError = signal<string | null>(null);
   let placesSeq = 0;
+  // Search input (debounced before it reaches the route) and tag sheet (#65).
+  const placesSearchInput = signal(start.name === "places" ? start.q : "");
+  const placesSearchFocused = signal(false);
+  let placesSearchTimer: ReturnType<typeof setTimeout> | null = null;
+  const placesTagSheetOpen = signal(false);
+  const placesTagSheetDraft = signal<string[]>([]);
   const selectedPlaceId = signal<string | null>(null);
   const placeDetail = signal<LocationPublic | null>(null);
   const placeLoading = signal(false);
@@ -785,7 +836,14 @@ export function GoMateApp(
   }
 
   function placesRouteForBack(): Route {
-    return { name: "places", cityId: currentCityId() };
+    return {
+      name: "places",
+      cityId: currentCityId(),
+      q: "",
+      type: null,
+      tagIds: [],
+      hasOpen: false,
+    };
   }
 
   function cityName(): string {
@@ -1098,7 +1156,14 @@ export function GoMateApp(
         navigate({ name: "discover", cityId, type: cur.type, tagIds: cur.tagIds });
       }
     } else if (cur.name === "places") {
-      navigate({ name: "places", cityId });
+      navigate({
+        name: "places",
+        cityId,
+        q: cur.q,
+        type: cur.type,
+        tagIds: cur.tagIds,
+        hasOpen: cur.hasOpen,
+      });
     } else if (cur.name === "me") {
       // Stay on the profile page; the current city row updates in place.
     } else {
@@ -1156,6 +1221,10 @@ export function GoMateApp(
       }
       const page = await listLocations({
         cityId,
+        q: cur.q,
+        type: cur.type,
+        tagIds: cur.tagIds,
+        hasOpen: cur.hasOpen,
         cursor: reset ? null : placesCursor(),
         limit: PAGE_LIMIT,
       });
@@ -1178,6 +1247,120 @@ export function GoMateApp(
         placesLoadingMore.set(false);
       }
     }
+  }
+
+  function placesFilterState(): PlaceFilterState {
+    const cur = route();
+    return cur.name === "places"
+      ? { q: cur.q, type: cur.type, tagIds: cur.tagIds, hasOpen: cur.hasOpen }
+      : { q: "", type: null, tagIds: [], hasOpen: false };
+  }
+
+  function clearPlacesSearchTimer(): void {
+    if (placesSearchTimer !== null) {
+      clearTimeout(placesSearchTimer);
+      placesSearchTimer = null;
+    }
+  }
+
+  function applyPlaceFilters(patch: Partial<PlaceFilterState>): void {
+    const base = route();
+    if (base.name !== "places") return;
+    // A filter tap during the search debounce keeps the text the user typed.
+    let q = base.q;
+    if (patch.q === undefined && placesSearchTimer !== null) {
+      clearPlacesSearchTimer();
+      q = normalizePlaceSearchQuery(placesSearchInput());
+    }
+    navigate({
+      name: "places",
+      cityId: base.cityId,
+      q: patch.q !== undefined ? patch.q : q,
+      type: patch.type !== undefined ? patch.type : base.type,
+      tagIds: patch.tagIds !== undefined ? patch.tagIds : base.tagIds,
+      hasOpen: patch.hasOpen !== undefined ? patch.hasOpen : base.hasOpen,
+    });
+  }
+
+  function commitPlacesSearch(raw: string): void {
+    clearPlacesSearchTimer();
+    const q = normalizePlaceSearchQuery(raw);
+    const base = route();
+    if (base.name !== "places") {
+      placesSearchInput.set(q);
+      return;
+    }
+    if (base.q === q) {
+      placesSearchInput.set(q);
+      return;
+    }
+    applyPlaceFilters({ q });
+  }
+
+  function changePlacesSearch(value: string): void {
+    placesSearchInput.set(value);
+    clearPlacesSearchTimer();
+    placesSearchTimer = setTimeout(() => {
+      placesSearchTimer = null;
+      commitPlacesSearch(placesSearchInput());
+    }, PLACES_SEARCH_DEBOUNCE_MS);
+  }
+
+  function clearPlacesSearch(): void {
+    clearPlacesSearchTimer();
+    placesSearchInput.set("");
+    const base = route();
+    if (base.name !== "places") return;
+    if (base.q === "") return;
+    applyPlaceFilters({ q: "" });
+  }
+
+  function clearPlaceFilters(): void {
+    clearPlacesSearchTimer();
+    placesSearchInput.set("");
+    applyPlaceFilters({ q: "", type: null, tagIds: [], hasOpen: false });
+  }
+
+  function pressPlaceType(value: string): void {
+    const current = placesFilterState();
+    const next = current.type === value ? null : isPlaceFilterType(value) ? value : null;
+    if (next !== null) pulseTypeChip();
+    applyPlaceFilters({ type: next });
+  }
+
+  function togglePlacesOpenOnly(): void {
+    applyPlaceFilters({ hasOpen: !placesFilterState().hasOpen });
+  }
+
+  function addPlaceTag(id: string): void {
+    const current = placesFilterState();
+    if (current.tagIds.includes(id)) return;
+    applyPlaceFilters({ tagIds: [...current.tagIds, id] });
+  }
+
+  function removePlaceTag(id: string): void {
+    const current = placesFilterState();
+    applyPlaceFilters({ tagIds: current.tagIds.filter((value) => value !== id) });
+  }
+
+  function openPlaceTagSheet(): void {
+    placesTagSheetDraft.set([...placesFilterState().tagIds]);
+    placesTagSheetOpen.set(true);
+  }
+
+  function closePlaceTagSheet(): void {
+    placesTagSheetOpen.set(false);
+    placesTagSheetDraft.set([]);
+  }
+
+  function togglePlaceTagSheetDraft(id: string): void {
+    placesTagSheetDraft.set(toggleDiscoverTagId(placesTagSheetDraft(), id));
+  }
+
+  function confirmPlaceTagSheet(): void {
+    const draft = [...placesTagSheetDraft()];
+    closePlaceTagSheet();
+    applyPlaceFilters({ tagIds: draft });
   }
 
   function placeShown(id: string): boolean {
@@ -3971,8 +4154,10 @@ export function GoMateApp(
     if (next.name === "activity") void loadActivity(next.id);
     else if (next.name === "activity_edit") void loadEdit(next.id);
     else if (next.name === "publish") startPublish();
-    else if (next.name === "places") void loadPlaces(true);
-    else if (next.name === "place") void loadPlace(next.id);
+    else if (next.name === "places") {
+      void loadPlaces(true);
+      void ensureTags();
+    } else if (next.name === "place") void loadPlace(next.id);
     else if (next.name === "trips") void loadTrips(true);
     else if (next.name === "me") void loadMe();
     else if (next.name === "login") void loadLoginSummary(next);
@@ -3993,10 +4178,11 @@ export function GoMateApp(
   }
 
   function navigate(
-    next: Route,
+    input: RouteInput,
     updateAddress = true,
     options: { history?: "push" | "replace"; recordBack?: boolean } = {},
   ): void {
+    let next = normalizeRoute(input);
     if (runtime !== null) {
       // Native hosts never show the Web-only identity pages; `/login` renders
       // the in-app form, so any OAuth query is dropped.
@@ -4041,6 +4227,11 @@ export function GoMateApp(
     locationDialogOpen.set(false);
     tagSheetOpen.set(false);
     tagSheetDraft.set([]);
+    clearPlacesSearchTimer();
+    placesTagSheetOpen.set(false);
+    placesTagSheetDraft.set([]);
+    if (next.name === "places") placesSearchInput.set(next.q);
+    else placesSearchFocused.set(false);
     profileEditing.set(false);
     resetProfileDraft();
     profileError.set(null);
@@ -4194,7 +4385,7 @@ export function GoMateApp(
     const cityId = currentCityId();
     let target: Route;
     if (key === "discover") target = { name: "discover", cityId, type: null, tagIds: [] };
-    else if (key === "places") target = { name: "places", cityId };
+    else if (key === "places") target = normalizeRoute({ name: "places", cityId });
     else target = { name: key };
     if ((key === "trips" || key === "messages" || key === "me") && session() === null) {
       navigate({ name: "login", next: routeToPath(target), oauthQuery: null, mode: "sign-in" });
@@ -4249,6 +4440,8 @@ export function GoMateApp(
       cityDialogOpen() ||
       locationDialogOpen() ||
       tagSheetOpen() ||
+      placesTagSheetOpen() ||
+      placesSearchFocused() ||
       confirmDialog() !== null ||
       shareOpen() ||
       placeShareOpen() ||
@@ -5405,6 +5598,8 @@ export function GoMateApp(
         navigate({ name: "place", id: item.id });
       }
     };
+    const suitable = placeSuitableText(item.suitable_activity_types);
+    const cardTags = placeCardTags(item.tags);
     return (
       <View
         testID={`location-card-${item.id}`}
@@ -5425,11 +5620,401 @@ export function GoMateApp(
           radius={12}
         />
         <Text class="text-base font-bold text-foreground">{item.name}</Text>
+        <If when={suitable !== null}>
+          <Text
+            testID={`location-suitable-${item.id}`}
+            class="text-xs font-semibold text-(--amber-ink)"
+          >
+            {suitable ?? ""}
+          </Text>
+        </If>
         <Text class="text-sm text-muted-foreground">{item.description}</Text>
+        <If when={cardTags.visible.length > 0}>
+          <View testID={`location-tags-${item.id}`} class="flex-row flex-wrap items-center gap-1.5">
+            <Each of={cardTags.visible} key={(tagEntry) => tagEntry.id}>
+              {(tagEntry) => {
+                const tag = tagEntry();
+                return (
+                  <View class="rounded-(--radius-chip) border border-border bg-muted px-2 py-0.5">
+                    <Text class="text-xs text-(--ink-2)">{`${discoverTagEmoji(tag)} ${tag.name}`}</Text>
+                  </View>
+                );
+              }}
+            </Each>
+            <If when={cardTags.extra > 0}>
+              <Text
+                testID={`location-tags-extra-${item.id}`}
+                class="text-xs font-semibold text-muted-foreground"
+              >
+                {`+${cardTags.extra}`}
+              </Text>
+            </If>
+          </View>
+        </If>
         <Text testID={`location-count-${item.id}`} class="text-sm text-muted-foreground">
           {item.open_activity_count > 0 ? `${item.open_activity_count} 个活动可加入` : "暂无活动"}
         </Text>
       </View>
+    );
+  }
+
+  function placesSearchRow() {
+    return (
+      <View
+        testID="places-search-row"
+        class={
+          placesSearchFocused()
+            ? "min-h-11 flex-row items-center gap-2 rounded-(--radius-field) border border-(--amber-line) bg-card px-3"
+            : "min-h-11 flex-row items-center gap-2 rounded-(--radius-field) border border-(--input) bg-card px-3"
+        }
+        onFocusIn={() => placesSearchFocused.set(true)}
+        onFocusOut={() => placesSearchFocused.set(false)}
+      >
+        <SearchIcon />
+        <Input
+          testID="places-search"
+          value={placesSearchInput()}
+          onChange={(event) => changePlacesSearch(event.value)}
+          onSubmit={() => commitPlacesSearch(placesSearchInput())}
+          placeholder={PLACE_COPY.searchPlaceholder}
+          returnKeyType="search"
+          autoCapitalize="none"
+          autoCorrect={false}
+          class="h-10 flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground"
+        />
+        <If when={placesSearchInput().length > 0}>
+          <View
+            testID="places-search-clear"
+            role="button"
+            accessibilityLabel={PLACE_COPY.clearSearch}
+            onPress={clearPlacesSearch}
+            class="h-9 w-8 shrink-0 items-center justify-center rounded-full active:bg-(--amber-soft)"
+          >
+            <CloseIcon />
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  function placesTypeRow() {
+    const state = placesFilterState();
+    return (
+      <View class="flex-row items-center gap-2">
+        <Scroll
+          testID="places-type-scroll"
+          horizontal={true}
+          scrollbar={false}
+          class="flex-1"
+          contentClass="flex-row items-center gap-2"
+        >
+          <Each of={PLACE_TYPE_OPTIONS} key={(entry) => entry.value}>
+            {(entry) => {
+              const option = entry();
+              const selected = state.type === option.value;
+              return (
+                <View
+                  testID={`places-type-${option.value}`}
+                  role="button"
+                  accessibilityLabel={`玩法：${option.label}`}
+                  accessibilityState={{ selected }}
+                  onPress={() => pressPlaceType(option.value)}
+                  style={selected ? { transform: [{ scale: typePulse }] } : undefined}
+                  class={
+                    selected
+                      ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
+                      : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+                  }
+                >
+                  <Text class="text-sm">{discoverTypeEmoji(option.value)}</Text>
+                  <Text
+                    class={
+                      selected
+                        ? "text-xs font-semibold text-primary-foreground"
+                        : "text-xs text-(--ink-2)"
+                    }
+                  >
+                    {option.label}
+                  </Text>
+                  <If when={selected}>
+                    <Text class="text-xs font-bold text-primary-foreground">✓</Text>
+                  </If>
+                </View>
+              );
+            }}
+          </Each>
+        </Scroll>
+        <View
+          testID="places-open-only"
+          role="button"
+          accessibilityLabel={PLACE_COPY.openOnly}
+          accessibilityState={{ selected: state.hasOpen }}
+          onPress={togglePlacesOpenOnly}
+          class={
+            state.hasOpen
+              ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
+              : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+          }
+        >
+          <Text
+            class={
+              state.hasOpen
+                ? "text-xs font-semibold text-primary-foreground"
+                : "text-xs text-(--ink-2)"
+            }
+          >
+            {PLACE_COPY.openOnly}
+          </Text>
+          <If when={state.hasOpen}>
+            <Text class="text-xs font-bold text-primary-foreground">✓</Text>
+          </If>
+        </View>
+        <If when={hasPlaceFilters(state)}>
+          <View
+            testID="places-clear"
+            role="button"
+            accessibilityLabel={PLACE_COPY.clearFilters}
+            onPress={clearPlaceFilters}
+            class="min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
+          >
+            <Text class="text-xs font-semibold text-(--amber-ink)">{PLACE_COPY.clearFilters}</Text>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
+  function placesTagRow() {
+    const state = placesFilterState();
+    return (
+      <If when={tags().length > 0}>
+        <View class="flex-row items-center gap-2">
+          <Scroll
+            testID="places-tag-scroll"
+            horizontal={true}
+            scrollbar={false}
+            class="flex-1"
+            contentClass="flex-row items-center gap-2"
+          >
+            <Each
+              of={selectedDiscoverTags(tags(), state.tagIds)}
+              key={(entry) => `selected-${entry.id}`}
+            >
+              {(entry) => {
+                const tag = entry();
+                return (
+                  <View
+                    testID={`places-tag-${tag.id}`}
+                    role="button"
+                    accessibilityLabel={`已选标签：${tag.name}，点按取消`}
+                    accessibilityState={{ selected: true }}
+                    onPress={() => removePlaceTag(tag.id)}
+                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
+                  >
+                    <Text class="text-xs font-semibold text-primary-foreground">
+                      {`${discoverTagEmoji(tag)} ${tag.name}`}
+                    </Text>
+                    <Text class="text-sm font-bold text-primary-foreground">×</Text>
+                  </View>
+                );
+              }}
+            </Each>
+            <Each
+              of={commonDiscoverTags(tags(), state.tagIds)}
+              key={(entry) => `common-${entry.id}`}
+            >
+              {(entry) => {
+                const tag = entry();
+                return (
+                  <View
+                    testID={`places-tag-common-${tag.id}`}
+                    role="button"
+                    accessibilityLabel={`标签：${tag.name}`}
+                    accessibilityState={{ selected: false }}
+                    onPress={() => addPlaceTag(tag.id)}
+                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5 active:bg-(--amber-soft)"
+                  >
+                    <Text class="text-xs text-(--ink-2)">
+                      {`${discoverTagEmoji(tag)} ${tag.name}`}
+                    </Text>
+                  </View>
+                );
+              }}
+            </Each>
+          </Scroll>
+          <View
+            testID="places-tags-open"
+            role="button"
+            accessibilityLabel={
+              state.tagIds.length > 0 ? `选择标签，已选 ${state.tagIds.length} 个` : "选择标签"
+            }
+            onPress={openPlaceTagSheet}
+            class={
+              state.tagIds.length > 0
+                ? "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-(--amber-line) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
+                : "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
+            }
+          >
+            <Text
+              class={
+                state.tagIds.length > 0
+                  ? "text-xs font-semibold text-(--amber-ink)"
+                  : "text-xs font-semibold text-(--ink-2)"
+              }
+            >
+              {state.tagIds.length > 0
+                ? `${PLACE_COPY.tagsOpen} · ${state.tagIds.length}`
+                : PLACE_COPY.tagsOpen}
+            </Text>
+          </View>
+        </View>
+      </If>
+    );
+  }
+
+  function placesFilters() {
+    return (
+      <View testID="places-filters" class="gap-2">
+        {placesTypeRow()}
+        {placesTagRow()}
+      </View>
+    );
+  }
+
+  function placesTagSheetDialog() {
+    const draft = placesTagSheetDraft();
+    return (
+      <Dialog
+        testID="places-tag-sheet"
+        open={true}
+        role="dialog"
+        accessibilityLabel={PLACE_COPY.tagSheetTitle}
+        onOpenChange={(event) => {
+          if (!event.open) closePlaceTagSheet();
+        }}
+        class={
+          narrow()
+            ? "mt-auto w-full flex-col gap-0 overflow-hidden rounded-t-(--radius-panel) bg-card shadow-panel"
+            : "mx-auto my-auto w-full max-w-[480px] flex-col gap-0 overflow-hidden rounded-(--radius-panel) bg-card shadow-panel"
+        }
+        style={{ maxHeight: Math.round(windowSize().height * (narrow() ? 0.78 : 0.85)) }}
+        backdropTestID="places-tag-sheet-backdrop"
+        backdropClass="bg-(--overlay)"
+      >
+        <View class="flex-row items-start justify-between gap-3 px-5 pb-3 pt-4">
+          <View class="flex-1 gap-1">
+            <Text
+              testID="places-tag-sheet-title"
+              role="header"
+              accessibilityLevel={1}
+              class="text-xl font-extrabold tracking-tight text-foreground"
+            >
+              {PLACE_COPY.tagSheetTitle}
+            </Text>
+            <Text class="text-sm text-muted-foreground">{PLACE_COPY.tagSheetSubtitle}</Text>
+          </View>
+          <View
+            testID="places-tag-sheet-close"
+            role="button"
+            accessibilityLabel={PLACE_COPY.tagSheetCancel}
+            onPress={closePlaceTagSheet}
+            class="h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-(--amber-soft)"
+          >
+            <CloseIcon />
+          </View>
+        </View>
+        <Scroll
+          testID="places-tag-sheet-scroll"
+          style={{
+            maxHeight: Math.max(
+              200,
+              Math.round(windowSize().height * (narrow() ? 0.78 : 0.85)) - 200,
+            ),
+          }}
+          contentClass="gap-4 px-5 pb-4"
+        >
+          <If when={tags().length === 0}>
+            <Text class="text-sm text-muted-foreground">暂无标签</Text>
+          </If>
+          <Each of={groupDiscoverTags(tags())} key={(entry) => entry.id}>
+            {(entry) => {
+              const group = entry();
+              const tone = discoverTagGroupTone(group.id);
+              return (
+                <View class="gap-2">
+                  <Text class={`text-sm font-bold ${tone.text}`}>
+                    {`${group.emoji} ${group.title}`}
+                  </Text>
+                  <View class="flex-row flex-wrap gap-2">
+                    <Each of={group.tags} key={(tagEntry) => tagEntry.id}>
+                      {(tagEntry) => {
+                        const tag = tagEntry();
+                        const selected = draft.includes(tag.id);
+                        return (
+                          <View
+                            testID={`places-tag-option-${tag.id}`}
+                            role="button"
+                            accessibilityLabel={`${discoverTagEmoji(tag)} ${tag.name}`}
+                            accessibilityState={{ selected }}
+                            onPress={() => togglePlaceTagSheetDraft(tag.id)}
+                            class={
+                              selected
+                                ? "min-h-10 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
+                                : `min-h-10 flex-row items-center gap-1 rounded-(--radius-chip) border px-3 py-1.5 ${tone.chip}`
+                            }
+                          >
+                            <Text
+                              class={
+                                selected
+                                  ? "text-xs font-semibold text-primary-foreground"
+                                  : `text-xs ${tone.text}`
+                              }
+                            >
+                              {`${discoverTagEmoji(tag)} ${tag.name}`}
+                            </Text>
+                            <If when={selected}>
+                              <Text class="text-xs font-bold text-primary-foreground">✓</Text>
+                            </If>
+                          </View>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                </View>
+              );
+            }}
+          </Each>
+        </Scroll>
+        <View class="flex-row gap-2 border-t border-border bg-card px-5 pb-5 pt-3">
+          <View
+            testID="places-tag-reset"
+            role="button"
+            accessibilityState={{ disabled: draft.length === 0 }}
+            onPress={() => placesTagSheetDraft.set([])}
+            class="min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
+          >
+            <Text class="text-sm font-semibold text-(--ink-2)">{PLACE_COPY.tagSheetReset}</Text>
+          </View>
+          <View
+            testID="places-tag-cancel"
+            role="button"
+            onPress={closePlaceTagSheet}
+            class="min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
+          >
+            <Text class="text-sm font-semibold text-(--ink-2)">{PLACE_COPY.tagSheetCancel}</Text>
+          </View>
+          <View
+            testID="places-tag-apply"
+            role="button"
+            onPress={confirmPlaceTagSheet}
+            class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 shadow-amber active:bg-(--amber-deep)"
+          >
+            <Text class="text-sm font-bold text-primary-foreground">
+              {PLACE_COPY.tagSheetApply}
+            </Text>
+          </View>
+        </View>
+      </Dialog>
     );
   }
 
@@ -5444,6 +6029,8 @@ export function GoMateApp(
         >
           {`逛${cityName()}的地点`}
         </Text>
+        {placesSearchRow()}
+        {placesFilters()}
 
         <If when={placesLoading()}>
           <Text testID="places-loading" class="text-base text-muted-foreground">
@@ -5468,16 +6055,41 @@ export function GoMateApp(
         </If>
 
         <If when={!placesLoading() && placesError() === null && placesItems().length === 0}>
-          <View
-            testID="places-empty"
-            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-          >
-            <If when={hasDecoration("tree")}>
-              <ChristmasTree testID="festive-tree" size={30} />
-            </If>
-            <Text class="text-base font-bold text-foreground">这座城市还没有开放的地点</Text>
-            <Text class="text-sm text-muted-foreground">等有新的地点开放后再来看看。</Text>
-          </View>
+          <If when={hasPlaceFilters(placesFilterState())}>
+            <View
+              testID="places-empty-filtered"
+              class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+            >
+              <View class="gap-2">
+                <Text class="text-base font-bold text-foreground">
+                  {PLACE_COPY.filteredEmptyTitle}
+                </Text>
+                <Text class="text-sm text-muted-foreground">{PLACE_COPY.filteredEmptyBody}</Text>
+              </View>
+              <View
+                testID="places-empty-clear"
+                role="button"
+                onPress={clearPlaceFilters}
+                class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
+              >
+                <Text class="text-sm font-semibold text-(--ink-2)">
+                  {PLACE_COPY.clearConditions}
+                </Text>
+              </View>
+            </View>
+          </If>
+          <If when={!hasPlaceFilters(placesFilterState())}>
+            <View
+              testID="places-empty"
+              class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+            >
+              <If when={hasDecoration("tree")}>
+                <ChristmasTree testID="festive-tree" size={30} />
+              </If>
+              <Text class="text-base font-bold text-foreground">这座城市还没有开放的地点</Text>
+              <Text class="text-sm text-muted-foreground">等有新的地点开放后再来看看。</Text>
+            </View>
+          </If>
         </If>
 
         <If when={!placesLoading() && placesError() === null && placesItems().length > 0}>
@@ -5509,6 +6121,8 @@ export function GoMateApp(
   function placeDetailContent() {
     const place = placeDetail();
     const activities = placeActivities();
+    const suitable = placeSuitableText(place?.suitable_activity_types);
+    const placeTags = place?.tags ?? [];
     return (
       <View class="gap-4">
         <View class="flex-row items-center justify-between gap-2">
@@ -5590,6 +6204,27 @@ export function GoMateApp(
             <Text testID="place-address" class="text-sm text-muted-foreground">
               {place?.address ?? ""}
             </Text>
+          </If>
+          <If when={suitable !== null}>
+            <Text testID="place-suitable" class="text-sm font-semibold text-(--amber-ink)">
+              {suitable ?? ""}
+            </Text>
+          </If>
+          <If when={placeTags.length > 0}>
+            <View testID="place-tags" class="flex-row flex-wrap items-center gap-1.5">
+              <Each of={placeTags} key={(tagEntry) => tagEntry.id}>
+                {(tagEntry) => {
+                  const tag = tagEntry();
+                  return (
+                    <View class="rounded-(--radius-chip) border border-border bg-card px-3 py-1">
+                      <Text class="text-xs text-(--ink-2)">
+                        {`${discoverTagEmoji(tag)} ${tag.name}`}
+                      </Text>
+                    </View>
+                  );
+                }}
+              </Each>
+            </View>
           </If>
 
           <View class="gap-1">
@@ -9926,6 +10561,7 @@ export function GoMateApp(
     return (
       <View>
         <If when={tagSheetOpen()}>{tagSheetDialog()}</If>
+        <If when={placesTagSheetOpen()}>{placesTagSheetDialog()}</If>
         <If when={profileEditing() && !narrow()}>{profileEditDialog()}</If>
         <If when={cityDialogOpen()}>
           <Dialog

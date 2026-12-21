@@ -10,6 +10,7 @@
     "./avatar-image": "./src/avatar-image.ts",
     "./guest-home": "./src/guest-home.ts",
     "./discover-filters": "./src/discover-filters.ts",
+    "./place-filters": "./src/place-filters.ts",
     "./messages": "./src/messages.ts",
     "./format": "./src/format.ts",
     "./activity-form": "./src/activity-form.ts",

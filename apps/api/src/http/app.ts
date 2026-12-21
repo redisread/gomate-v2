@@ -70,6 +70,7 @@ import {
   GenerateAvatarBodySchema,
   IdParamsSchema,
   ListActivitiesQuerySchema,
+  ListLocationsQuerySchema,
   LocationPublicSchema,
   MarkReadBodySchema,
   MediaAvatarParamsSchema,
@@ -918,12 +919,7 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
       method: "get",
       path: "/v1/locations",
       request: {
-        query: z.object({
-          city_id: z.string().optional(),
-          tag_ids: z.string().optional(),
-          cursor: z.string().optional(),
-          limit: z.coerce.number().int().min(1).max(50).optional(),
-        }),
+        query: ListLocationsQuerySchema,
       },
       responses: {
         200: jsonResponse(
@@ -936,9 +932,21 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
     }),
     async (c) => {
       const query = c.req.valid("query");
-      const tagIds = query.tag_ids ? query.tag_ids.split(",").filter(Boolean) : [];
+      const tagIds = query.tag_ids
+        ? [
+            ...new Set(
+              query.tag_ids
+                .split(",")
+                .map((id) => id.trim())
+                .filter((id) => id.length > 0),
+            ),
+          ]
+        : [];
       const page = await listPublicLocations(c.env, {
         cityId: query.city_id,
+        q: query.q,
+        type: query.type,
+        hasOpen: query.has_open === "1",
         tagIds,
         limit: query.limit ?? 20,
         cursor: query.cursor ?? null,

@@ -2244,7 +2244,10 @@ export interface paths {
             parameters: {
                 query?: {
                     city_id?: string;
+                    q?: string;
+                    type?: "travel" | "citywalk" | "hiking" | "food_and_drink" | "other";
                     tag_ids?: string;
+                    has_open?: "1";
                     cursor?: string;
                     limit?: number;
                 };
@@ -3491,6 +3494,7 @@ export interface components {
             open_activity_count: number;
             region_id: string;
             suitable_activity_types: ("travel" | "citywalk" | "hiking" | "food_and_drink")[];
+            tags: components["schemas"]["Tag"][];
         };
         Me: {
             appearance: components["schemas"]["Appearance"];

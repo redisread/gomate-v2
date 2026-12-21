@@ -49,6 +49,7 @@ const LOCATION_1 = {
   description: "街巷里是城墙遗迹、老屋和小店。从南门牌坊走到中山公园，一路都能看到旧城的生活痕迹。",
   address: "深圳市南山区南头街道",
   suitable_activity_types: ["citywalk", "food_and_drink"],
+  tags: [],
   images: [],
   open_activity_count: 2,
 };
@@ -59,6 +60,7 @@ const LOCATION_2 = {
   description: "从城门走进青石小巷，海风会一路跟着你。",
   address: "深圳市大鹏新区大鹏街道",
   suitable_activity_types: ["citywalk", "travel"],
+  tags: [],
   images: [],
   open_activity_count: 1,
 };
@@ -69,6 +71,7 @@ const LOCATION_3 = {
   description: "沿海骑行道和日落草坪，适合慢慢走一个下午。",
   address: "深圳市南山区滨海大道",
   suitable_activity_types: ["citywalk"],
+  tags: [],
   images: [],
   open_activity_count: 0,
 };

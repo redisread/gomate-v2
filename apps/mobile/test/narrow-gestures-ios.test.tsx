@@ -83,6 +83,7 @@ function location(overrides: Partial<LocationPublic> = {}): LocationPublic {
     description: "街巷里是城墙遗迹、老屋和小店。",
     address: "深圳市南山区",
     suitable_activity_types: ["citywalk"],
+    tags: [],
     images: [],
     open_activity_count: 1,
     ...overrides,

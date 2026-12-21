@@ -5,10 +5,25 @@
  */
 
 import { extractOAuthQuery } from "./oauth";
+import { normalizePlaceFilters, parsePlaceFilters, type PlaceFilterState } from "./place-filters";
+
+export interface PlacesRoute extends PlaceFilterState {
+  name: "places";
+  cityId: string | null;
+}
+
+export type PlacesRouteInput = {
+  name: "places";
+  cityId: string | null;
+  q?: string;
+  type?: string | null;
+  tagIds?: string[];
+  hasOpen?: boolean;
+};
 
 export type Route =
   | { name: "discover"; cityId: string | null; type: string | null; tagIds: string[] }
-  | { name: "places"; cityId: string | null }
+  | PlacesRoute
   | { name: "place"; id: string }
   | { name: "activity"; id: string }
   | { name: "activity_edit"; id: string }
@@ -25,6 +40,14 @@ export type Route =
   | { name: "appearance" }
   | { name: "login"; next: string; oauthQuery: string | null; mode: "sign-in" | "sign-up" }
   | { name: "consent"; oauthQuery: string | null };
+
+export type RouteInput = Exclude<Route, PlacesRoute> | PlacesRouteInput;
+
+/** Fills defaults for places navigation so older `{name:"places", cityId}` calls keep working. */
+export function normalizeRoute(route: RouteInput): Route {
+  if (route.name !== "places") return route;
+  return { name: "places", cityId: route.cityId, ...normalizePlaceFilters(route) };
+}
 
 export const DEFAULT_ROUTE: Route = { name: "discover", cityId: null, type: null, tagIds: [] };
 
@@ -95,7 +118,13 @@ export function routeToPath(route: Route): string {
       return query.length > 0 ? `/discover${query}` : "/";
     }
     case "places":
-      return `/places${queryString([["city_id", route.cityId]])}`;
+      return `/places${queryString([
+        ["city_id", route.cityId],
+        ["q", route.q],
+        ["type", route.type],
+        ["tag_ids", route.tagIds.length > 0 ? route.tagIds.join(",") : null],
+        ["open", route.hasOpen ? "1" : null],
+      ])}`;
     case "place":
       return `/places/${encodeURIComponent(route.id)}`;
     case "activity":
@@ -209,7 +238,16 @@ export function parseRoute(url: string | null | undefined): Route | null {
 
   if (parsed.pathname === "/places" || parsed.pathname === "/places/") {
     const cityId = parsed.searchParams.get("city_id");
-    return { name: "places", cityId: cityId && cityId.length > 0 ? cityId : null };
+    return {
+      name: "places",
+      cityId: cityId && cityId.length > 0 ? cityId : null,
+      ...parsePlaceFilters({
+        q: parsed.searchParams.get("q"),
+        type: parsed.searchParams.get("type"),
+        tagIds: parsed.searchParams.get("tag_ids"),
+        open: parsed.searchParams.get("open"),
+      }),
+    };
   }
 
   if (parsed.pathname === "/trips" || parsed.pathname === "/trips/") return { name: "trips" };
