@@ -78,7 +78,7 @@ import {
   type PatchActivityInput,
   type WebSession,
 } from "./api";
-import { defaultAvatarUrl, randomAvatarSeed } from "./avatar";
+import { accountAvatarUrl, defaultAvatarUrl, randomAvatarSeed, sessionFromProfile } from "./avatar";
 import {
   prepareAvatarImage,
   type AvatarImageIssue,
@@ -2007,18 +2007,16 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   function applyMe(profile: Me): void {
     me.set(profile);
     const current = session();
+    const next = sessionFromProfile(profile);
     if (
       current === null ||
-      current.id !== profile.user_id ||
-      current.nickname !== profile.nickname ||
-      current.name !== profile.name
+      current.id !== next.id ||
+      current.nickname !== next.nickname ||
+      current.name !== next.name ||
+      current.email !== next.email ||
+      (current.image ?? null) !== next.image
     ) {
-      session.set({
-        id: profile.user_id,
-        email: profile.email,
-        name: profile.name,
-        nickname: profile.nickname,
-      });
+      session.set(next);
     }
   }
 
@@ -8083,7 +8081,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           <View class="items-start gap-3">
             <UserAvatar
               userId={profile?.user_id ?? session()?.id ?? null}
-              avatarUrl={profile?.avatar_url ?? session()?.image ?? null}
+              avatarUrl={accountAvatarUrl(profile, session()?.image)}
               name={name}
               initial={accountInitial()}
               sizeClass="h-[72px] w-[72px]"
@@ -8114,7 +8112,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         <View class="flex-row items-center gap-3">
           <UserAvatar
             userId={profile?.user_id ?? session()?.id ?? null}
-            avatarUrl={profile?.avatar_url ?? session()?.image ?? null}
+            avatarUrl={accountAvatarUrl(profile, session()?.image)}
             name={name}
             initial={accountInitial()}
             sizeClass="h-14 w-14"
@@ -9669,7 +9667,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                     >
                       <UserAvatar
                         userId={session()?.id ?? null}
-                        avatarUrl={me()?.avatar_url ?? session()?.image ?? null}
+                        avatarUrl={accountAvatarUrl(me(), session()?.image)}
                         name={accountNickname()}
                         initial={accountInitial()}
                         sizeClass="h-8 w-8"

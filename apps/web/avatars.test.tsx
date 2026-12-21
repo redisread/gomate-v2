@@ -241,3 +241,65 @@ test("UserAvatar without user id or avatar_url stays on the initial fallback", a
   expect(app.texts()).toContain("小");
   expect(app.texts()).toContain("idle");
 });
+
+test("a loaded profile's default avatar wins over a stale session random/photo image", async () => {
+  const staleRandom = `${ORIGIN}/v1/avatars/${"r".repeat(32)}.svg`;
+  const stalePhoto = `${ORIGIN}/v1/media/avatars/${USER_ID}/0123456789abcdef.png`;
+  const defaultUrl = `${ORIGIN}/v1/avatars/${USER_ID}.svg`;
+  for (const stale of [staleRandom, stalePhoto]) {
+    const app = await launchAvatar({
+      account_profile: true,
+      profile_loaded: true,
+      avatar_url: null,
+      session_image: stale,
+      user_id: USER_ID,
+    });
+    await app.waitFor("id:avatar-status");
+    expect(app.texts()).toContain("loading");
+    // The stale URL is not the avatar any more: failing it changes nothing.
+    await app.failImages(stale);
+    expect(app.texts()).toContain("loading");
+    // The generated default URL is the requested image.
+    await app.failImages(defaultUrl);
+    expect(app.texts()).toContain("error");
+    expect(app.texts()).toContain("小");
+  }
+});
+
+test("a loaded profile's saved random/photo avatar wins over a stale session image", async () => {
+  const savedRandom = `${ORIGIN}/v1/avatars/${"s".repeat(32)}.svg`;
+  const savedPhoto = `${ORIGIN}/v1/media/avatars/${USER_ID}/saved.png`;
+  const staleOther = `${ORIGIN}/v1/avatars/${"o".repeat(32)}.svg`;
+  const defaultUrl = `${ORIGIN}/v1/avatars/${USER_ID}.svg`;
+  for (const saved of [savedRandom, savedPhoto]) {
+    const app = await launchAvatar({
+      account_profile: true,
+      profile_loaded: true,
+      avatar_url: saved,
+      session_image: staleOther,
+      user_id: USER_ID,
+    });
+    await app.waitFor("id:avatar-status");
+    await app.failImages(defaultUrl);
+    expect(app.texts()).toContain("loading");
+    await app.failImages(saved);
+    expect(app.texts()).toContain("error");
+  }
+});
+
+test("before the profile loads the session image is the avatar fallback", async () => {
+  const sessionPhoto = `${ORIGIN}/v1/media/avatars/${USER_ID}/0123456789abcdef.png`;
+  const defaultUrl = `${ORIGIN}/v1/avatars/${USER_ID}.svg`;
+  const app = await launchAvatar({
+    account_profile: true,
+    profile_loaded: false,
+    avatar_url: null,
+    session_image: sessionPhoto,
+    user_id: USER_ID,
+  });
+  await app.waitFor("id:avatar-status");
+  await app.failImages(defaultUrl);
+  expect(app.texts()).toContain("loading");
+  await app.failImages(sessionPhoto);
+  expect(app.texts()).toContain("error");
+});
