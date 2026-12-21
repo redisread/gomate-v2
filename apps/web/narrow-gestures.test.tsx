@@ -335,6 +335,28 @@ test("narrow gestures A: an open dialog does not switch tabs while dragged", asy
   expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
 });
 
+test("narrow gestures A: the tag sheet blocks tab swipes until closed", async () => {
+  const app = await launch("/", shell());
+  await app.waitFor("id:discover-scroll");
+  await app.waitFor("id:filter-tags-open");
+  await app.press("id:filter-tags-open");
+  await app.waitFor("id:tag-sheet");
+
+  await flick(app, "id:tag-sheet-title", { x: 300, y: 120 }, -160);
+  await app.wait(250);
+  await flick(app, "id:tag-sheet-title", { x: 80, y: 120 }, 160);
+  await app.wait(250);
+  expect(app.shows("id:tag-sheet")).toBe(true);
+  expect(app.shows("id:discover-scroll")).toBe(true);
+  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+
+  await app.press("id:tag-sheet-close");
+  await app.waitUntil(() => !app.shows("id:tag-sheet"));
+  await flick(app, SURFACE, { x: 240, y: 320 }, -80);
+  await app.waitFor("id:places-scroll");
+  expect(app.accessibility("id:nav-places")?.selected).toBe(true);
+});
+
 test("narrow gestures A: a short slow drag rebounds; a quick flick switches", async () => {
   const app = await launch("/", shell());
   await app.waitFor("id:discover-scroll");
@@ -388,6 +410,7 @@ test("narrow gestures A: disabled on wide layouts, the web platform and desktop 
 test("narrow gestures B: edge swipe on activity detail restores discover filters; other drags do not return", async () => {
   const app = await launch("/?type=citywalk&tag_ids=tag-1", shell());
   await app.waitFor("id:discover-scroll");
+  await app.waitFor("id:filter-tag-tag-1");
   expect(app.accessibility("id:filter-type-citywalk")?.selected).toBe(true);
   expect(app.accessibility("id:filter-tag-tag-1")?.selected).toBe(true);
 

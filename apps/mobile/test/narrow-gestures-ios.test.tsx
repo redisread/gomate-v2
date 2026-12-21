@@ -362,9 +362,68 @@ test("ios gestures A: an open dialog does not switch tabs while dragged", async 
   await capture(app, "05-dialog-open.png");
 }, 120_000);
 
+test("ios gestures A: horizontal tag row scrolls without switching tabs", async () => {
+  const commonTags = [
+    { id: "tag-weekend", name: "周末" },
+    { id: "tag-coffee", name: "咖啡" },
+    { id: "tag-sunset", name: "看日落" },
+    { id: "tag-family", name: "亲子" },
+    { id: "tag-city", name: "城市漫游" },
+    { id: "tag-photo", name: "摄影" },
+    { id: "tag-nature", name: "自然" },
+    { id: "tag-mountain", name: "山野" },
+  ];
+  const app = await launch(
+    "/",
+    shell({ "GET */v1/tags": { status: 200, body: { items: commonTags } } }),
+  );
+  await app.waitFor("id:discover-scroll");
+  await app.waitFor("id:filter-common-tag-tag-weekend");
+  const tagBefore = app.layout("id:filter-common-tag-tag-weekend");
+  expect(tagBefore).not.toBeNull();
+  expect(app.layout("id:filter-common-tag-tag-mountain")!.clipped).toBe(true);
+
+  await app.wait(250);
+  await app.drag("id:discover-tag-scroll", { x: -160 });
+  await app.wait(350);
+  expect(app.shows("id:discover-scroll")).toBe(true);
+  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  const tagAfter = app.layout("id:filter-common-tag-tag-weekend");
+  expect(tagAfter).not.toBeNull();
+  expect(tagAfter!.x).toBeLessThan(tagBefore!.x - 20);
+}, 120_000);
+
+test("ios gestures A: the tag sheet blocks tab swipes until closed", async () => {
+  const app = await launch("/", shell());
+  await app.waitFor("id:discover-scroll");
+  await app.waitFor("id:filter-tags-open");
+  await app.press("id:filter-tags-open");
+  await app.waitFor("id:tag-sheet");
+  const sheetScroll = app.layout("id:tag-sheet-scroll");
+  const firstOption = app.layout("id:tag-option-tag-1");
+  expect(sheetScroll).not.toBeNull();
+  expect(sheetScroll!.height).toBeGreaterThan(60);
+  expect(firstOption).not.toBeNull();
+  expect(firstOption!.height).toBeGreaterThan(20);
+  await app.drag("id:tag-sheet-title", { x: -160 });
+  await app.wait(250);
+  await app.drag("id:tag-sheet-title", { x: 160 });
+  await app.wait(250);
+  expect(app.shows("id:tag-sheet")).toBe(true);
+  expect(app.shows("id:discover-scroll")).toBe(true);
+  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  await capture(app, "05b-tag-sheet-open.png");
+  await app.press("id:tag-sheet-close");
+  await app.waitUntil(() => !app.shows("id:tag-sheet"));
+  await dragTab(app, -160);
+  await app.waitFor("id:places-scroll");
+  expect(app.accessibility("id:nav-places")?.selected).toBe(true);
+}, 120_000);
+
 test("ios gestures B: activity edge swipe back keeps discover filters", async () => {
   const app = await launch("/?type=citywalk&tag_ids=tag-1", shell());
   await app.waitFor("id:discover-scroll");
+  await app.waitFor("id:filter-tag-tag-1");
   expect(app.accessibility("id:filter-type-citywalk")?.selected).toBe(true);
   expect(app.accessibility("id:filter-tag-tag-1")?.selected).toBe(true);
 
