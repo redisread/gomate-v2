@@ -5,8 +5,21 @@ import {
   ApiError,
   apiFormRequest as sendFormRequest,
   apiRequest as sendRequest,
+  type ActivityList,
+  type ActivityMemberList,
   type ApiRequestOptions,
   type ApiResponse,
+  type CityList,
+  type ConversationList,
+  type LocationList,
+  type MessageList,
+  type MyActivityList,
+  type NoticePage,
+  type NoticeReadAllResult,
+  type NoticeReadResult,
+  type ReadState,
+  type RemoveMemberResult,
+  type TagList,
 } from "@gomate/api-client";
 import type {
   ActivityDetail,
@@ -20,7 +33,6 @@ import type {
   Me,
   Message,
   Notice,
-  NoticePage,
   Paged,
   Tag,
   Unread,
@@ -131,12 +143,12 @@ function withQuery(path: string, params: Record<string, string | null | undefine
 }
 
 export async function getCities(): Promise<City[]> {
-  const { data } = await apiRequest<{ items?: City[] }>("/v1/cities", { origin: apiOrigin() });
+  const { data } = await apiRequest<CityList>("/v1/cities", { origin: apiOrigin() });
   return Array.isArray(data?.items) ? data.items : [];
 }
 
 export async function getTags(): Promise<Tag[]> {
-  const { data } = await apiRequest<{ items?: Tag[] }>("/v1/tags", { origin: apiOrigin() });
+  const { data } = await apiRequest<TagList>("/v1/tags", { origin: apiOrigin() });
   return Array.isArray(data?.items) ? data.items : [];
 }
 
@@ -158,7 +170,7 @@ export async function listActivities(params: ActivityListParams): Promise<Paged<
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<Paged<ActivityPublic>>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<ActivityList>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -182,7 +194,7 @@ export async function listLocations(params: LocationListParams): Promise<Paged<L
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<Paged<LocationPublic>>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<LocationList>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -207,7 +219,7 @@ export async function getActivity(id: string): Promise<ActivityDetail> {
 }
 
 export async function getActivityMembers(id: string): Promise<ActivityMember[]> {
-  const { data } = await apiRequest<{ items?: ActivityMember[] }>(
+  const { data } = await apiRequest<ActivityMemberList>(
     `/v1/activities/${encodeURIComponent(id)}/members`,
     { origin: apiOrigin() },
   );
@@ -360,7 +372,7 @@ export async function removeActivityMember(
   id: string,
   userId: string,
 ): Promise<{ removed: boolean; user_id: string }> {
-  const { data } = await apiRequest<{ removed?: boolean; user_id?: string }>(
+  const { data } = await apiRequest<Partial<RemoveMemberResult>>(
     `/v1/activities/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}/remove`,
     { origin: apiOrigin(), method: "POST", body: {} },
   );
@@ -430,7 +442,7 @@ export async function listMyActivities(params: MyActivitiesParams): Promise<Page
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<Paged<ActivityDetail>>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<MyActivityList>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -501,7 +513,7 @@ export async function listConversations(
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<Paged<Conversation>>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<ConversationList>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -536,14 +548,14 @@ export async function markConversationRead(
 ): Promise<{ last_read_message_id: string | null; unread_count: number }> {
   const body: Record<string, unknown> = { last_read_message_id: lastReadMessageId };
   if (joinNo !== undefined && joinNo !== null) body.join_no = joinNo;
-  const { data } = await apiRequest<{
-    last_read_message_id?: string | null;
-    unread_count?: number;
-  }>(`/v1/conversations/${encodeURIComponent(id)}/read`, {
-    origin: apiOrigin(),
-    method: "POST",
-    body,
-  });
+  const { data } = await apiRequest<Partial<ReadState>>(
+    `/v1/conversations/${encodeURIComponent(id)}/read`,
+    {
+      origin: apiOrigin(),
+      method: "POST",
+      body,
+    },
+  );
   return {
     last_read_message_id: data?.last_read_message_id ?? null,
     unread_count: Number(data?.unread_count ?? 0),
@@ -565,7 +577,7 @@ export async function listMessages(
     before: params.before ?? null,
     after: params.after ?? null,
   });
-  const { data } = await apiRequest<Paged<Message>>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<MessageList>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -629,7 +641,7 @@ export async function listNotices(params: NoticeListParams = {}): Promise<Notice
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<Partial<NoticePage>>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<NoticePage>(path, { origin: apiOrigin() });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -648,7 +660,7 @@ export async function getNotice(id: string): Promise<Notice> {
 }
 
 export async function markNoticeRead(id: string): Promise<{ id: string; read_at: string | null }> {
-  const { data } = await apiRequest<{ id?: string; read_at?: string | null }>(
+  const { data } = await apiRequest<Partial<NoticeReadResult>>(
     `/v1/notices/${encodeURIComponent(id)}/read`,
     { origin: apiOrigin(), method: "POST", body: {} },
   );
@@ -656,7 +668,7 @@ export async function markNoticeRead(id: string): Promise<{ id: string; read_at:
 }
 
 export async function markAllNoticesRead(): Promise<number> {
-  const { data } = await apiRequest<{ updated?: number }>("/v1/notices/read-all", {
+  const { data } = await apiRequest<NoticeReadAllResult>("/v1/notices/read-all", {
     origin: apiOrigin(),
     method: "POST",
     body: {},

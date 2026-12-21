@@ -30,6 +30,9 @@
         "scripts/*.mjs"
       ],
       "ignoreDependencies": ["gomate-native"]
+    },
+    "packages/api-client": {
+      "ignore": ["src/generated.ts"]
     }
   },
   "ignoreExportsUsedInFile": true,

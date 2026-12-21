@@ -15,6 +15,7 @@
     "**/target",
     "pnpm-lock.yaml",
     "packages/api-client/contract/openapi.json",
+    "packages/api-client/src/generated.ts",
     "docs/**",
     "AGENTS.md",
     "vendor/**",

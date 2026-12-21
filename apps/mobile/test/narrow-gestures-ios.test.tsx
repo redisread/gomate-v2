@@ -106,8 +106,8 @@ function groupConversation(): Conversation {
     },
     peer: null,
     announcement: null,
-    membership: { join_no: 1, after_message_id: null, role: "member" },
-    last_read_message_id: null,
+    membership: { join_no: 1, after_message_id: "0", role: "member" },
+    last_read_message_id: "0",
     first_unread_message_id: null,
     unread_count: 0,
     last_message: {

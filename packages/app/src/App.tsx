@@ -4916,7 +4916,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           <Text testID="place-description" class="text-base text-foreground">
             {place && place.description.length > 0 ? place.description : "暂无介绍"}
           </Text>
-          <If when={place !== null && place.address.length > 0}>
+          <If when={place !== null && place.address !== null && place.address.length > 0}>
             <Text testID="place-address" class="text-sm text-muted-foreground">
               {place?.address ?? ""}
             </Text>
