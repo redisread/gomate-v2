@@ -24,7 +24,7 @@ const SUMMARY = {
   lifecycle: "confirmed",
   starts_at: "2026-12-26T08:30:00.000Z",
   timezone: "Asia/Shanghai",
-};
+} as const;
 
 function unread(overrides: Record<string, number> = {}) {
   return { total: 0, direct: 0, activity_group: 0, notices: 0, ...overrides };
@@ -38,8 +38,8 @@ function groupConversation(overrides: Partial<Conversation> = {}): Conversation 
     activity: SUMMARY,
     peer: null,
     announcement: { body: "南门集合", revision: 1, updated_at: "2026-12-19T09:00:00.000Z" },
-    membership: { join_no: 2, after_message_id: null, role: "member" },
-    last_read_message_id: null,
+    membership: { join_no: 2, after_message_id: "0", role: "member" },
+    last_read_message_id: "0",
     first_unread_message_id: "m-1",
     unread_count: 2,
     last_message: {
@@ -354,7 +354,7 @@ test("M05/M11/M12 host announcement: edits, withdraws and sees read-only termina
     "GET */v1/conversations/conv-group": () => ({
       status: 200,
       body: groupConversation({
-        membership: { join_no: 1, after_message_id: null, role: "host" },
+        membership: { join_no: 1, after_message_id: "0", role: "host" },
         announcement:
           announcement === null
             ? null

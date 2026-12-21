@@ -10,6 +10,8 @@
  * handling defined in docs/api-contract-phase1.md §0.3.
  */
 
+export type * from "./types";
+
 export interface ProblemIssue {
   path: string;
   code: string;

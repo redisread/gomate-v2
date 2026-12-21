@@ -123,11 +123,11 @@ jobs:
       - name: Format check
         run: pnpm fmt:check
 
-      # Always check the OpenAPI snapshot for drift (it is cheap and must not
-      # be skipped when only @gomate/api-client, which owns the snapshot, or a
-      # root config changed).
+      # Always check the OpenAPI snapshot and generated client types for
+      # drift (both are cheap and must not be skipped when only
+      # @gomate/api-client, which owns the snapshot, or a root config changed).
       - name: OpenAPI drift check
-        run: pnpm exec turbo run openapi:check --filter='@gomate/api'
+        run: pnpm exec turbo run openapi:check --filter='@gomate/api' --filter='@gomate/api-client'
 
   native:
     name: native (macos-arm64)
