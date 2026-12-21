@@ -5,11 +5,12 @@ import { ApiError } from "../http/problem";
  * Uploaded avatar media stored in the R2 bucket `MEDIA` (binding `MEDIA`,
  * bucket `gomate-v2-media` / `gomate-v2-media-preview`).
  *
- * Objects live under `avatars/<user_id>/<sha256-16hex>.<jpg|png|webp>`; the
- * `users.image` column holds the relative path `/v1/media/<key>`, and DTOs
- * expand it to the request origin at the response boundary (see
- * `expandMediaJson`). The same bytes always map to the same key, so an
- * unchanged re-upload reuses one immutable URL.
+ * Uploaded objects live under `avatars/<user_id>/<sha256-16hex>.<jpg|png|webp>`;
+ * the `users.image` column holds the relative path `/v1/media/<key>`.
+ * Randomly generated Doodles avatars store `/v1/avatars/<seed>.svg` there
+ * instead (no R2 object). DTOs expand both shapes to the request origin at the
+ * response boundary (see `expandMediaJson`). The same bytes always map to the
+ * same key, so an unchanged re-upload reuses one immutable URL.
  */
 
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
@@ -34,7 +35,13 @@ export const AVATAR_CONTENT_TYPE: Record<string, AvatarImageType> = {
 /** Media URL prefix inside the API namespace (expanded to an absolute URL). */
 export const MEDIA_PATH_PREFIX = "/v1/media/";
 
+/** Seed accepted by the generated Doodles avatar route (user id or random seed). */
+const UUID_SOURCE = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+export const AVATAR_SEED_SOURCE = `(?:${UUID_SOURCE}|[A-Za-z0-9]{32})`;
+const AVATAR_SEED_RE = new RegExp(`^${AVATAR_SEED_SOURCE}$`, "u");
+
 const AVATAR_MEDIA_PATH = /^\/v1\/media\/avatars\/[A-Za-z0-9-]+\/[0-9a-f]{16}\.(?:jpg|png|webp)$/u;
+const GENERATED_AVATAR_PATH = new RegExp(`^/v1/avatars/${AVATAR_SEED_SOURCE}\\.svg$`, "u");
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 const PNG_METADATA_CHUNKS = new Set(["eXIf", "tEXt", "zTXt", "iTXt", "tIME"]);
 const WEBP_METADATA_CHUNKS = new Set(["EXIF", "XMP "]);
@@ -234,9 +241,26 @@ function isExpandableMediaPath(value: string): boolean {
   return key.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 
-/** Absolute URL for our own `/v1/media/...` paths; other values pass through. */
+export function isAvatarSeed(value: string): boolean {
+  return AVATAR_SEED_RE.test(value);
+}
+
+/** Relative URL persisted in `users.image` for a generated Doodles avatar. */
+export function generatedAvatarPath(seed: string): string {
+  return `/v1/avatars/${seed}.svg`;
+}
+
+/** Strict `/v1/avatars/<seed>.svg` path (no traversal, query or fragment). */
+export function isGeneratedAvatarPath(value: string): boolean {
+  return GENERATED_AVATAR_PATH.test(value);
+}
+
+/**
+ * Absolute URL for our own stored media paths (`/v1/media/...` and generated
+ * `/v1/avatars/<seed>.svg`); other values pass through.
+ */
 export function expandMediaUrl(origin: string, value: string): string {
-  return isExpandableMediaPath(value) ? `${origin}${value}` : value;
+  return isExpandableMediaPath(value) || isGeneratedAvatarPath(value) ? `${origin}${value}` : value;
 }
 
 export interface StoredAvatarMedia {

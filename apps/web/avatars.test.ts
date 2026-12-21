@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { avatarSrc, defaultAvatarUrl } from "@gomate/app/avatar";
+import { avatarSrc, defaultAvatarUrl, randomAvatarSeed } from "@gomate/app/avatar";
 
 const ORIGIN = "https://gomate.test";
 // Better Auth's default user id: 32 random [A-Za-z0-9] characters.
@@ -26,4 +26,19 @@ test("avatar src is null without a user id or avatar_url (initial fallback)", ()
   expect(avatarSrc(ORIGIN, null, null)).toBeNull();
   expect(avatarSrc(ORIGIN, undefined, null)).toBeNull();
   expect(avatarSrc(ORIGIN, "", null)).toBeNull();
+});
+
+test("random avatar seeds are 32 lowercase alphanumeric characters and unique per call", () => {
+  const seeds = new Set<string>();
+  for (let i = 0; i < 50; i += 1) {
+    const seed = randomAvatarSeed();
+    expect(seed).toMatch(/^[a-z0-9]{32}$/);
+    seeds.add(seed);
+  }
+  expect(seeds.size).toBe(50);
+  const seed = randomAvatarSeed();
+  expect(defaultAvatarUrl(ORIGIN, seed)).toBe(`${ORIGIN}/v1/avatars/${seed}.svg`);
+  expect(avatarSrc(ORIGIN, USER_ID, defaultAvatarUrl(ORIGIN, seed))).toBe(
+    `${ORIGIN}/v1/avatars/${seed}.svg`,
+  );
 });

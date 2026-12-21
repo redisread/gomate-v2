@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { AVATAR_SEED_SOURCE } from "../modules/avatar-media";
 
 export const ErrorResponseSchema = z
   .object({
@@ -194,16 +195,23 @@ export const MyActivitiesQuerySchema = z.object({
 
 export const IdParamsSchema = z.object({ id: z.string().min(1) });
 
-const UUID_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-
 // Better Auth's default user ids are 32 random alphanumeric characters; UUIDs
 // cover test fixtures and legacy accounts. The seed is only a hash input (no
-// database lookup), so either shape renders a default avatar.
-const AVATAR_SEED_PATTERN = `(?:${UUID_PATTERN}|[A-Za-z0-9]{32})`;
+// database lookup), so either shape renders a Doodles avatar. Random avatars
+// use the same seed shape (generated client-side).
+const AVATAR_SEED_PATTERN = AVATAR_SEED_SOURCE;
 
 export const AvatarSeedParamsSchema = z.object({
   seed: z.string().regex(new RegExp(`^${AVATAR_SEED_PATTERN}$`), "Invalid avatar seed"),
 });
+
+// POST /v1/me/avatar/generated: store a client-generated seed as the user's
+// Doodles avatar. Strict so unknown fields are rejected like other bodies.
+export const GenerateAvatarBodySchema = z
+  .object({
+    seed: z.string().regex(new RegExp(`^${AVATAR_SEED_PATTERN}$`), "Invalid avatar seed"),
+  })
+  .strict();
 
 // The runtime route matches the whole `/v1/avatars/{seed}.svg` segment (Hono
 // cannot suffix a path parameter), so it validates `{seed}.svg` and strips the

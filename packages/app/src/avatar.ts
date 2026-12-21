@@ -1,8 +1,28 @@
 /** Avatar URLs shared by the signed-in app and its tests. */
 
-/** Public API route of the generated winkfold Doodles avatar for a user id. */
-export function defaultAvatarUrl(origin: string, userId: string): string {
-  return `${origin}/v1/avatars/${encodeURIComponent(userId)}.svg`;
+/** Public API route of a generated winkfold Doodles avatar seed (user id or random seed). */
+export function defaultAvatarUrl(origin: string, seed: string): string {
+  return `${origin}/v1/avatars/${encodeURIComponent(seed)}.svg`;
+}
+
+/**
+ * Random 32-character lowercase alphanumeric seed for "随机生成头像" drafts.
+ * Previewing seeds is client-local; only saving sends the seed to the API.
+ */
+export function randomAvatarSeed(): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const bytes = new Uint8Array(32);
+  const scope = globalThis as unknown as {
+    crypto?: { getRandomValues?: (array: Uint8Array) => Uint8Array };
+  };
+  let out = "";
+  if (typeof scope.crypto?.getRandomValues === "function") {
+    scope.crypto.getRandomValues(bytes);
+    for (const byte of bytes) out += alphabet[byte % alphabet.length];
+    return out;
+  }
+  for (let i = 0; i < 32; i += 1) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return out;
 }
 
 /**

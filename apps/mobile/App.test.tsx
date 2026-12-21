@@ -847,3 +847,52 @@ test("native avatar upload sends multipart with the bearer, refreshes once on 40
     false,
   );
 });
+
+test("native random avatar saves the generated seed as JSON with the bearer and updates Me", async () => {
+  const store = fakeStore({ refresh_token: "rt-old", access_token: "at-1" });
+  let avatarUrl: string | null = null;
+  const generated: StubRequest[] = [];
+  const app = await launch(store, {
+    ...apiRoutes(),
+    "GET */v1/me": (request: StubRequest) => ({
+      status: 200,
+      body: { ...ME, avatar_url: avatarUrl },
+    }),
+    [`POST ${API}/v1/me/avatar/generated`]: (request: StubRequest) => {
+      generated.push(request);
+      const body = jsonBody(request.body);
+      avatarUrl = `${API}/v1/avatars/${String(body.seed ?? "")}.svg`;
+      return { status: 200, body: { ...ME, avatar_url: avatarUrl } };
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: () => tokens("at-1", "rt-1"),
+  });
+  await app.waitFor("id:app-shell");
+  await app.press("id:nav-me");
+  await app.waitFor("id:me-content");
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+
+  // Generating and rerolling stay client-local: no API request before save.
+  expect(app.texts()).toContain("随机生成头像");
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  expect(generated.length).toBe(0);
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.shows("id:profile-avatar-reset"));
+  expect(generated.length).toBe(0);
+
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(app.texts()).toContain("资料已保存");
+  expect(generated.length).toBe(1);
+  expect(generated[0]?.method).toBe("POST");
+  expect(generated[0]?.url).toBe(`${API}/v1/me/avatar/generated`);
+  expect(header(generated[0]!, "authorization")).toBe("Bearer at-1");
+  expect(header(generated[0]!, "content-type")).toContain("application/json");
+  const seed = String(jsonBody(generated[0]!.body).seed ?? "");
+  expect(seed).toMatch(/^[a-z0-9]{32}$/);
+  expect(avatarUrl).toBe(`${API}/v1/avatars/${seed}.svg`);
+  expect(app.requests().some((r) => r.url.includes("/v1/me/avatar") && r.method === "DELETE")).toBe(
+    false,
+  );
+});

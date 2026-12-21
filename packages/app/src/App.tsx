@@ -32,6 +32,7 @@ import { Dialog, Input } from "nsh/base";
 import { ApiError } from "@gomate/api-client";
 import {
   activityShareUrl,
+  apiOrigin,
   askHost,
   cancelActivity,
   confirmActivity,
@@ -63,6 +64,7 @@ import {
   publishActivity,
   removeActivityMember,
   resetPasswordWithToken,
+  saveGeneratedAvatar,
   sendMessage,
   sendVerificationEmail,
   signInWithEmail,
@@ -76,6 +78,7 @@ import {
   type PatchActivityInput,
   type WebSession,
 } from "./api";
+import { defaultAvatarUrl, randomAvatarSeed } from "./avatar";
 import {
   prepareAvatarImage,
   type AvatarImageIssue,
@@ -577,9 +580,11 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   const profileSaving = signal(false);
   const profileError = signal<string | null>(null);
   const profileNotice = signal<string | null>(null);
-  // Avatar draft: a prepared upload (with its blob: preview URL) or a pending
-  // "restore default". Both clear as soon as the avatar step is saved.
+  // Avatar draft: a prepared upload (with its blob: preview URL), a
+  // client-generated Doodles seed, or a pending "restore default". The drafts
+  // are mutually exclusive and clear as soon as the avatar step is saved.
   const profileAvatarFile = signal<(PreparedAvatarImage & { previewUrl: string }) | null>(null);
+  const profileAvatarGeneratedSeed = signal<string | null>(null);
   const profileAvatarRemoved = signal(false);
   const profileAvatarPicking = signal(false);
   const verificationSending = signal(false);
@@ -2046,7 +2051,11 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   }
 
   function profileAvatarDirty(): boolean {
-    return profileAvatarFile() !== null || profileAvatarRemoved();
+    return (
+      profileAvatarFile() !== null ||
+      profileAvatarGeneratedSeed() !== null ||
+      profileAvatarRemoved()
+    );
   }
 
   function profileDirty(): boolean {
@@ -2061,6 +2070,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     const draft = profileAvatarFile();
     if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
     profileAvatarFile.set(null);
+    profileAvatarGeneratedSeed.set(null);
     profileAvatarRemoved.set(false);
   }
 
@@ -2110,12 +2120,14 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   function profileAvatarPreview(): string | null {
     const draft = profileAvatarFile();
     if (draft !== null) return draft.previewUrl;
+    const seed = profileAvatarGeneratedSeed();
+    if (seed !== null) return defaultAvatarUrl(apiOrigin(), seed);
     if (profileAvatarRemoved()) return null;
     return me()?.avatar_url ?? null;
   }
 
   function profileAvatarResetVisible(): boolean {
-    if (profileAvatarFile() !== null) return true;
+    if (profileAvatarFile() !== null || profileAvatarGeneratedSeed() !== null) return true;
     if (profileAvatarRemoved()) return false;
     return (me()?.avatar_url ?? null) !== null;
   }
@@ -2155,6 +2167,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       if (previous !== null) URL.revokeObjectURL(previous.previewUrl);
       const previewUrl = URL.createObjectURL(result.avatar.blob);
       profileAvatarFile.set({ ...result.avatar, previewUrl });
+      profileAvatarGeneratedSeed.set(null);
       profileAvatarRemoved.set(false);
     } finally {
       profileAvatarPicking.set(false);
@@ -2168,9 +2181,25 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     const draft = profileAvatarFile();
     if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
     profileAvatarFile.set(null);
+    profileAvatarGeneratedSeed.set(null);
     // Only a saved custom avatar needs a pending DELETE; a default avatar
-    // stays the default once the pending upload is dropped.
+    // stays the default once the pending upload or generated seed is dropped.
     profileAvatarRemoved.set((me()?.avatar_url ?? null) !== null);
+  }
+
+  function rollProfileAvatar(): void {
+    if (profileSaving() || profileAvatarPicking()) return;
+    profileError.set(null);
+    profileNotice.set(null);
+    const draft = profileAvatarFile();
+    if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
+    profileAvatarFile.set(null);
+    // Client-local reseed: previewing never calls the API or counts throttling.
+    const current = profileAvatarGeneratedSeed();
+    let seed = randomAvatarSeed();
+    while (seed === current) seed = randomAvatarSeed();
+    profileAvatarGeneratedSeed.set(seed);
+    profileAvatarRemoved.set(false);
   }
 
   async function saveProfile(): Promise<void> {
@@ -2179,6 +2208,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     profileNotice.set(null);
     const textDirty = profileTextDirty();
     const pendingAvatar = profileAvatarFile();
+    const pendingGeneratedSeed = profileAvatarGeneratedSeed();
     const pendingRemoval = profileAvatarRemoved();
     let nickname = "";
     let bio: string | null = null;
@@ -2210,6 +2240,12 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           applyMe(updated);
           URL.revokeObjectURL(pendingAvatar.previewUrl);
           profileAvatarFile.set(null);
+          profileAvatarGeneratedSeed.set(null);
+          profileAvatarRemoved.set(false);
+        } else if (pendingGeneratedSeed !== null) {
+          const updated = await saveGeneratedAvatar(pendingGeneratedSeed);
+          applyMe(updated);
+          profileAvatarGeneratedSeed.set(null);
           profileAvatarRemoved.set(false);
         } else if (pendingRemoval) {
           const updated = await deleteMyAvatar();
@@ -8266,24 +8302,47 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           />
           <View class="min-w-0 flex-1 gap-0.5">
             <Text class="text-[13px] font-semibold text-(--ink-2)">{ME_COPY.avatarLabel}</Text>
-            <View
-              testID="profile-avatar-change"
-              role="button"
-              accessibilityState={{ disabled: avatarBusy }}
-              onPress={() => {
-                if (!avatarBusy) void pickProfileAvatar();
-              }}
-              class="min-h-11 items-center justify-center self-start"
-            >
-              <Text
-                class={
-                  avatarBusy
-                    ? "text-sm font-semibold text-muted-foreground"
-                    : "text-sm font-semibold text-(--amber-ink) active:text-(--amber-deep)"
-                }
+            <View class="flex-row flex-wrap items-center gap-x-4">
+              <View
+                testID="profile-avatar-change"
+                role="button"
+                accessibilityState={{ disabled: avatarBusy }}
+                onPress={() => {
+                  if (!avatarBusy) void pickProfileAvatar();
+                }}
+                class="min-h-11 items-center justify-center"
               >
-                {profileAvatarPicking() ? ME_COPY.avatarPicking : ME_COPY.avatarChange}
-              </Text>
+                <Text
+                  class={
+                    avatarBusy
+                      ? "text-sm font-semibold text-muted-foreground"
+                      : "text-sm font-semibold text-(--amber-ink) active:text-(--amber-deep)"
+                  }
+                >
+                  {profileAvatarPicking() ? ME_COPY.avatarPicking : ME_COPY.avatarChange}
+                </Text>
+              </View>
+              <View
+                testID="profile-avatar-random"
+                role="button"
+                accessibilityState={{ disabled: avatarBusy }}
+                onPress={() => {
+                  if (!avatarBusy) rollProfileAvatar();
+                }}
+                class="min-h-11 items-center justify-center"
+              >
+                <Text
+                  class={
+                    avatarBusy
+                      ? "text-sm font-semibold text-muted-foreground"
+                      : "text-sm font-semibold text-(--amber-ink) active:text-(--amber-deep)"
+                  }
+                >
+                  {profileAvatarGeneratedSeed() !== null
+                    ? ME_COPY.avatarReroll
+                    : ME_COPY.avatarRandom}
+                </Text>
+              </View>
             </View>
             <If when={profileAvatarResetVisible()}>
               <View

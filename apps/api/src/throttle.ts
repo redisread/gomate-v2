@@ -54,6 +54,16 @@ export const THROTTLE_POLICIES = {
     windowSeconds: 3600,
     limits: { user: 10 },
   },
+  /**
+   * Random (generated Doodles) avatar saves per user, 60 / hour. Only
+   * successful saves are counted: invalid bodies fail validation before the
+   * bucket is touched, and previewing seeds ("换一个") never reaches the API.
+   */
+  avatarGenerate: {
+    action: "avatar.generate",
+    windowSeconds: 3600,
+    limits: { user: 60 },
+  },
 } as const satisfies Record<string, ThrottlePolicy>;
 
 export interface ThrottleResult {
