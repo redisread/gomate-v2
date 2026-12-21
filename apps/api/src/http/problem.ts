@@ -8,6 +8,7 @@ export type ErrorCode =
   | "origin_not_allowed"
   | "not_found"
   | "rate_limited"
+  | "payload_too_large"
   | "internal_error"
   | "city_not_open"
   | "invalid_credentials"
@@ -53,6 +54,7 @@ export const PROBLEM_STATUS: Record<ErrorCode, number> = {
   origin_not_allowed: 403,
   not_found: 404,
   rate_limited: 429,
+  payload_too_large: 413,
   internal_error: 500,
   city_not_open: 404,
   invalid_credentials: 400,
@@ -99,6 +101,7 @@ const PROBLEM_TITLE: Record<ErrorCode, string> = {
   origin_not_allowed: "Origin not allowed",
   not_found: "Not found",
   rate_limited: "Too many requests",
+  payload_too_large: "Payload too large",
   internal_error: "Internal error",
   city_not_open: "City is not open",
   invalid_credentials: "Invalid email or password",

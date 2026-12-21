@@ -113,6 +113,44 @@ export async function apiRequest<T>(
   if (options.signal !== undefined) init.signal = options.signal;
 
   const response = await fetch(url, init);
+  return parseResponse<T>(response);
+}
+
+export interface ApiFormRequestOptions {
+  /** Origin the API lives on (`https://app.example` on the Web entry). */
+  origin: string;
+  method?: "POST" | "PUT";
+  /** Multipart payload; the transport leaves `Content-Type` to the runtime for the boundary. */
+  form: FormData;
+  signal?: AbortSignal;
+  /** Adds an opaque bearer token (native hosts; contract §8). */
+  accessToken?: string | null;
+}
+
+/**
+ * Sends one multipart `FormData` request (no caller-supplied `Content-Type`,
+ * so the runtime writes the boundary) and parses the JSON response the same
+ * way as `apiRequest`.
+ */
+export async function apiFormRequest<T>(
+  path: string,
+  options: ApiFormRequestOptions,
+): Promise<ApiResponse<T>> {
+  const url = new URL(path, options.origin).toString();
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (options.accessToken) headers.Authorization = `Bearer ${options.accessToken}`;
+  const init: RequestInit = {
+    method: options.method ?? "POST",
+    headers,
+    body: options.form,
+    credentials: "same-origin",
+  };
+  if (options.signal !== undefined) init.signal = options.signal;
+  const response = await fetch(url, init);
+  return parseResponse<T>(response);
+}
+
+async function parseResponse<T>(response: Response): Promise<ApiResponse<T>> {
   const text = await response.text();
   let parsed: unknown = null;
   if (text.length > 0) {

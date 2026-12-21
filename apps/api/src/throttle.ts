@@ -10,7 +10,7 @@ import type { Env } from "./env";
  * `action\0scope\0identifier`; raw IPs, emails and user ids never reach D1.
  */
 
-export type ThrottleScope = "ip" | "email" | "sender";
+export type ThrottleScope = "ip" | "email" | "sender" | "user";
 
 export interface ThrottlePolicy {
   /** Stable action name, part of every bucket key. */
@@ -47,6 +47,12 @@ export const THROTTLE_POLICIES = {
     action: "ask_host",
     windowSeconds: 600,
     limits: { sender: 5 },
+  },
+  /** Avatar uploads per user, 10 / hour (deletes are not counted). */
+  avatarUpload: {
+    action: "avatar.upload",
+    windowSeconds: 3600,
+    limits: { user: 10 },
   },
 } as const satisfies Record<string, ThrottlePolicy>;
 

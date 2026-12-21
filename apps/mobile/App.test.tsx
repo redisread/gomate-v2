@@ -769,3 +769,79 @@ test("a 403 account_inactive is not treated as a refreshable 401", async () => {
   expect(tokenBodies.length).toBe(1);
   expect(app.shows("id:native-error")).toBe(false);
 });
+
+test("native avatar upload sends multipart with the bearer, refreshes once on 401, and saves", async () => {
+  const PICKED_PNG = (() => {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const source =
+      "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mP4z8AARwzEcQCukw/xOF6MEQAAAABJRU5ErkJggg==";
+    const out: number[] = [];
+    let buffer = 0;
+    let bits = 0;
+    for (const char of source) {
+      if (char === "=") break;
+      buffer = (buffer << 6) | alphabet.indexOf(char);
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        out.push((buffer >> bits) & 0xff);
+      }
+    }
+    return new Uint8Array(out);
+  })();
+  const STORED = "/v1/media/avatars/u-1/0123456789abcdef.png";
+  const store = fakeStore({ refresh_token: "rt-old" });
+  let avatarUrl: string | null = null;
+  let avatarCalls = 0;
+  const avatarAuth: (string | null)[] = [];
+  const avatarContentTypes: (string | null)[] = [];
+  const tokenBodies: Record<string, string>[] = [];
+  const app = await launch(store, {
+    ...apiRoutes(),
+    "GET */v1/me": () => ({ status: 200, body: { ...ME, avatar_url: avatarUrl } }),
+    [`POST ${API}/v1/me/avatar`]: (request: StubRequest) => {
+      avatarCalls++;
+      avatarAuth.push(header(request, "authorization"));
+      avatarContentTypes.push(header(request, "content-type"));
+      // First attempt carries the expired access token: the runtime must
+      // rotate the refresh token and retry the same multipart upload once.
+      if (avatarCalls === 1) return unauthorized();
+      avatarUrl = `${API}${STORED}`;
+      return { status: 200, body: { ...ME, avatar_url: avatarUrl } };
+    },
+    [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
+      const body = form(request.body);
+      tokenBodies.push(body);
+      if (body["refresh_token"] === "rt-old") return tokens("at-1", "rt-1");
+      if (body["refresh_token"] === "rt-1") return tokens("at-2", "rt-2");
+      return { status: 400, body: { error: "invalid_grant" } };
+    },
+  });
+  await app.waitFor("id:app-shell");
+  await app.press("id:nav-me");
+  await app.waitFor("id:me-content");
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  app.onPick(() => [{ name: "me.png", type: "image/png", data: PICKED_PNG }]);
+  await app.press("id:profile-avatar-change");
+  await app.waitUntil(() => app.shows("id:profile-avatar-reset"));
+  expect(avatarCalls).toBe(0);
+
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(app.texts()).toContain("资料已保存");
+  expect(avatarCalls).toBe(2);
+  expect(avatarAuth).toEqual(["Bearer at-1", "Bearer at-2"]);
+  expect(
+    avatarContentTypes.every((type) => type?.startsWith("multipart/form-data; boundary=")),
+  ).toBe(true);
+  expect(
+    tokenBodies
+      .filter((body) => body["grant_type"] === "refresh_token")
+      .map((body) => body["refresh_token"]),
+  ).toEqual(["rt-old", "rt-1"]);
+  expect(store.data.get("refresh_token")).toBe("rt-2");
+  expect(app.requests().some((r) => r.url.includes("/v1/me/avatar") && r.method === "PATCH")).toBe(
+    false,
+  );
+});

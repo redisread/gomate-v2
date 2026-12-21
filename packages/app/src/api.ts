@@ -3,6 +3,7 @@
 import { host, UrlScheme } from "nsh";
 import {
   ApiError,
+  apiFormRequest as sendFormRequest,
   apiRequest as sendRequest,
   type ApiRequestOptions,
   type ApiResponse,
@@ -34,11 +35,11 @@ import { appRuntime } from "./runtime";
  * single shared rotation for concurrent 401s) and retries the request; when
  * the rotation fails the runtime is told and the error propagates.
  */
-async function apiRequest<T>(path: string, options: ApiRequestOptions): Promise<ApiResponse<T>> {
+async function withRuntimeAuth<T>(
+  send: (accessToken: string | null) => Promise<ApiResponse<T>>,
+): Promise<ApiResponse<T>> {
   const runtime = appRuntime();
-  if (runtime === null) return sendRequest<T>(path, options);
-  const send = (token: string | null) =>
-    sendRequest<T>(path, { ...options, origin: runtime.apiBase, accessToken: token });
+  if (runtime === null) return send(null);
   const unauthenticated = (error: unknown): boolean =>
     error instanceof ApiError && error.status === 401 && error.code === "unauthenticated";
   try {
@@ -62,6 +63,22 @@ async function apiRequest<T>(path: string, options: ApiRequestOptions): Promise<
       throw retryError;
     }
   }
+}
+
+async function apiRequest<T>(path: string, options: ApiRequestOptions): Promise<ApiResponse<T>> {
+  const runtime = appRuntime();
+  return withRuntimeAuth((token) =>
+    sendRequest<T>(
+      path,
+      runtime === null ? options : { ...options, origin: runtime.apiBase, accessToken: token },
+    ),
+  );
+}
+
+async function apiFormRequest<T>(path: string, form: FormData): Promise<ApiResponse<T>> {
+  const runtime = appRuntime();
+  const origin = runtime === null ? apiOrigin() : runtime.apiBase;
+  return withRuntimeAuth((token) => sendFormRequest<T>(path, { origin, form, accessToken: token }));
 }
 
 /**
@@ -439,6 +456,23 @@ export async function patchMe(input: PatchMeInput): Promise<Me> {
     origin: apiOrigin(),
     method: "PATCH",
     body: input,
+  });
+  return data;
+}
+
+/** Uploads a validated, re-encoded avatar image (multipart `file` field). */
+export async function uploadAvatar(file: Blob, fileName: string): Promise<Me> {
+  const form = new FormData();
+  form.append("file", file, fileName);
+  const { data } = await apiFormRequest<Me>("/v1/me/avatar", form);
+  return data;
+}
+
+/** Clears the custom avatar and returns the default-avatar `Me`. */
+export async function deleteMyAvatar(): Promise<Me> {
+  const { data } = await apiRequest<Me>("/v1/me/avatar", {
+    origin: apiOrigin(),
+    method: "DELETE",
   });
   return data;
 }
