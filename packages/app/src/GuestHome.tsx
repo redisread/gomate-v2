@@ -17,6 +17,9 @@ import {
   type ViewStyle,
 } from "nsh";
 import type { ActivityPublic, LocationPublic } from "./types";
+import type { GuestColorPalette } from "./appearance";
+import type { FestiveDecoration } from "./appearance-campaigns";
+import { ChristmasTree, SantaLineArt } from "./festive";
 import { activityListTime } from "./format";
 import { activityTypeLabel, hostCredit, spotsLabel } from "./messages";
 import {
@@ -37,8 +40,6 @@ import {
   WARM_SHADOW_PLACE as SHADOW_PLACE,
   WARM_SHADOW_PRIMARY as SHADOW_PRIMARY,
 } from "./warm-ui";
-
-const C = GUEST_COLORS;
 
 export interface GuestHomeProps {
   narrow: () => boolean;
@@ -65,6 +66,15 @@ export interface GuestHomeProps {
   onTogglePlaces: () => void;
   onOpenPlace: (id: string) => void;
   onOpenActivity: (id: string) => void;
+  /** Theme-derived palette (defaults to the warm GUEST_COLORS). */
+  colors?: () => GuestColorPalette;
+  /** Active festive decorations; empty or absent means none. */
+  decorations?: () => readonly FestiveDecoration[];
+  /** Whether a festive campaign is active (shows the bottom toggle). */
+  festiveCampaign?: () => boolean;
+  /** Whether festive decorations are currently enabled. */
+  festiveOn?: () => boolean;
+  onToggleFestive?: () => void;
 }
 
 function splitActivityTime(item: ActivityPublic): { day: string; time: string } {
@@ -122,14 +132,15 @@ function ArrowRightIcon(props: { color: string }) {
   );
 }
 
-function CompassIllustration() {
+function CompassIllustration(props: { colors: GuestColorPalette }) {
+  const C = props.colors;
   return (
     <View
       style={{
         width: 56,
         height: 56,
         borderRadius: 28,
-        backgroundColor: "#FBF0D6",
+        backgroundColor: C.amberSoft,
         borderWidth: 2,
         borderColor: C.amberDeep,
         alignItems: "center",
@@ -156,14 +167,15 @@ function CompassIllustration() {
           borderRadius: 5,
           backgroundColor: C.amberInk,
           borderWidth: 2,
-          borderColor: "#FBF0D6",
+          borderColor: C.amberSoft,
         }}
       />
     </View>
   );
 }
 
-function PinDot() {
+function PinDot(props: { colors: GuestColorPalette }) {
+  const C = props.colors;
   return (
     <View style={{ width: 12, height: 12, alignItems: "center", justifyContent: "center" }}>
       <View
@@ -184,6 +196,10 @@ function PinDot() {
 }
 
 export function GuestHome(props: GuestHomeProps) {
+  const C = (): GuestColorPalette => props.colors?.() ?? GUEST_COLORS;
+  const decorations = (): readonly FestiveDecoration[] => props.decorations?.() ?? [];
+  const hasDecoration = (decoration: FestiveDecoration): boolean =>
+    decorations().includes(decoration);
   const resultMotion = createMotion();
   const wantFocus = signal(false);
   let hotRef: ViewRef | null = null;
@@ -270,9 +286,9 @@ export function GuestHome(props: GuestHomeProps) {
       alignItems: "center",
       paddingHorizontal: 16,
       borderWidth: 1,
-      borderColor: C.line,
+      borderColor: C().line,
       borderRadius: 999,
-      backgroundColor: C.card,
+      backgroundColor: C().card,
     };
     const narrowStyle: ViewStyle = {
       ...PRESSABLE,
@@ -289,13 +305,13 @@ export function GuestHome(props: GuestHomeProps) {
         hitSlop={4}
         onPress={props.onOpenCity}
         style={wide ? wideStyle : narrowStyle}
-        hoverStyle={{ backgroundColor: wide ? "#F8EED7" : C.amberSoft }}
+        hoverStyle={{ backgroundColor: C().amberSoft }}
         activeStyle={{ opacity: 0.75 }}
         focusVisibleStyle={FOCUS_RING}
       >
         <Text
           testID="city-name"
-          style={{ fontSize: wide ? 15 : 14, fontWeight: 700, color: C.ink }}
+          style={{ fontSize: wide ? 15 : 14, fontWeight: 700, color: C().ink }}
         >
           {`${props.cityName()} ⌄`}
         </Text>
@@ -310,8 +326,8 @@ export function GuestHome(props: GuestHomeProps) {
         style={{
           width: "100%",
           borderBottomWidth: 1,
-          borderBottomColor: C.line,
-          backgroundColor: C.bg,
+          borderBottomColor: C().line,
+          backgroundColor: C().bg,
         }}
       >
         <View
@@ -326,8 +342,8 @@ export function GuestHome(props: GuestHomeProps) {
           ]}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <BrandMark size={34} />
-            <Text style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.4, color: C.ink }}>
+            <BrandMark size={34} hat={hasDecoration("santa_hat")} />
+            <Text style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.4, color: C().ink }}>
               GoMate
             </Text>
           </View>
@@ -343,7 +359,7 @@ export function GuestHome(props: GuestHomeProps) {
                 height: 36,
                 paddingHorizontal: 18,
                 borderRadius: 999,
-                backgroundColor: C.amber,
+                backgroundColor: C().amber,
                 alignItems: "center",
                 justifyContent: "center",
                 boxShadow: SHADOW_PRIMARY,
@@ -352,7 +368,7 @@ export function GuestHome(props: GuestHomeProps) {
               activeStyle={ACTIVE_PRIMARY}
               focusVisibleStyle={FOCUS_RING}
             >
-              <Text style={{ fontSize: 14, fontWeight: 700, color: C.amberText }}>登录</Text>
+              <Text style={{ fontSize: 14, fontWeight: 700, color: C().amberText }}>登录</Text>
             </View>
           </View>
         </View>
@@ -367,8 +383,8 @@ export function GuestHome(props: GuestHomeProps) {
         style={{
           width: "100%",
           borderBottomWidth: 1,
-          borderBottomColor: C.line,
-          backgroundColor: C.bg,
+          borderBottomColor: C().line,
+          backgroundColor: C().bg,
         }}
       >
         <View
@@ -384,8 +400,8 @@ export function GuestHome(props: GuestHomeProps) {
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 28 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <BrandMark size={38} />
-              <Text style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.52, color: C.ink }}>
+              <BrandMark size={38} hat={hasDecoration("santa_hat")} />
+              <Text style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.52, color: C().ink }}>
                 GoMate
               </Text>
             </View>
@@ -404,11 +420,11 @@ export function GuestHome(props: GuestHomeProps) {
                 alignItems: "center",
                 justifyContent: "center",
               }}
-              hoverStyle={{ backgroundColor: C.amberSoft }}
+              hoverStyle={{ backgroundColor: C().amberSoft }}
               activeStyle={{ opacity: 0.75 }}
               focusVisibleStyle={FOCUS_RING}
             >
-              <Text style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>登录</Text>
+              <Text style={{ fontSize: 15, fontWeight: 700, color: C().ink }}>登录</Text>
             </View>
             <View
               testID="guest-register"
@@ -419,7 +435,7 @@ export function GuestHome(props: GuestHomeProps) {
                 height: 44,
                 paddingHorizontal: 22,
                 borderRadius: 999,
-                backgroundColor: C.amber,
+                backgroundColor: C().amber,
                 alignItems: "center",
                 justifyContent: "center",
                 boxShadow: SHADOW_PRIMARY,
@@ -428,7 +444,7 @@ export function GuestHome(props: GuestHomeProps) {
               activeStyle={ACTIVE_PRIMARY}
               focusVisibleStyle={FOCUS_RING}
             >
-              <Text style={{ fontSize: 15, fontWeight: 700, color: C.amberText }}>注册</Text>
+              <Text style={{ fontSize: 15, fontWeight: 700, color: C().amberText }}>注册</Text>
             </View>
           </View>
         </View>
@@ -447,7 +463,7 @@ export function GuestHome(props: GuestHomeProps) {
         lineHeight: 44,
         fontWeight: 800,
         letterSpacing: -0.76,
-        color: C.ink,
+        color: C().ink,
       };
     }
     // Both H1 lines are seven CJK glyphs: shrink the type with the copy column
@@ -461,7 +477,7 @@ export function GuestHome(props: GuestHomeProps) {
       lineHeight: Math.round(69 * scale),
       fontWeight: 800,
       letterSpacing: Math.round(-1.55 * scale * 100) / 100,
-      color: C.ink,
+      color: C().ink,
     };
   }
 
@@ -478,7 +494,7 @@ export function GuestHome(props: GuestHomeProps) {
             height: 32,
             paddingHorizontal: 14,
             borderRadius: 999,
-            backgroundColor: C.amberSoft,
+            backgroundColor: C().amberSoft,
           }}
         >
           <View
@@ -486,11 +502,11 @@ export function GuestHome(props: GuestHomeProps) {
               width: 7,
               height: 7,
               borderRadius: 4,
-              backgroundColor: C.amberDeep,
+              backgroundColor: C().amberDeep,
               boxShadow: "0 0 0 4px rgba(234,181,75,0.25)",
             }}
           />
-          <Text style={{ fontSize: 13, fontWeight: 700, color: C.amberInk }}>
+          <Text style={{ fontSize: 13, fontWeight: 700, color: C().amberInk }}>
             {`周末号外 · ${props.cityName()}`}
           </Text>
         </View>
@@ -501,14 +517,14 @@ export function GuestHome(props: GuestHomeProps) {
           style={heroTitleStyle()}
         >
           {"还没想好去哪？\n"}
-          <Text style={{ color: C.amberDeep }}>先抽一个地方。</Text>
+          <Text style={{ color: C().amberDeep }}>先抽一个地方。</Text>
         </Text>
         <Text
           style={{
             marginTop: wide ? 18 : 12,
             fontSize: wide ? 17.5 : 15,
             lineHeight: wide ? 31.5 : 25.5,
-            color: C.ink2,
+            color: C().ink2,
             maxWidth: wide ? 500 : undefined,
           }}
         >
@@ -535,7 +551,7 @@ export function GuestHome(props: GuestHomeProps) {
                 height: 52,
                 paddingHorizontal: 26,
                 borderRadius: 999,
-                backgroundColor: C.amber,
+                backgroundColor: C().amber,
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
@@ -547,8 +563,8 @@ export function GuestHome(props: GuestHomeProps) {
               focusVisibleStyle={FOCUS_RING}
               disabledStyle={{ opacity: 0.55, boxShadow: "none" }}
             >
-              <ShuffleIcon color={C.amberText} />
-              <Text style={{ fontSize: 16, fontWeight: 700, color: C.amberText }}>
+              <ShuffleIcon color={C().amberText} />
+              <Text style={{ fontSize: 16, fontWeight: 700, color: C().amberText }}>
                 帮我选个地方
               </Text>
             </View>
@@ -564,7 +580,7 @@ export function GuestHome(props: GuestHomeProps) {
                 justifyContent: "center",
                 borderRadius: 999,
               }}
-              hoverStyle={{ backgroundColor: C.amberSoft }}
+              hoverStyle={{ backgroundColor: C().amberSoft }}
               activeStyle={{ opacity: 0.7 }}
               focusVisibleStyle={FOCUS_RING}
             >
@@ -572,7 +588,7 @@ export function GuestHome(props: GuestHomeProps) {
                 style={{
                   fontSize: wide ? 15 : 13.5,
                   fontWeight: 700,
-                  color: C.amberInk,
+                  color: C().amberInk,
                 }}
               >
                 先看看大家在去哪 ↓
@@ -585,7 +601,7 @@ export function GuestHome(props: GuestHomeProps) {
             marginTop: wide ? 12 : 10,
             fontSize: wide ? 13 : 12.5,
             lineHeight: 20,
-            color: C.muted,
+            color: C().muted,
           }}
         >
           浏览公开地点和活动无需登录
@@ -644,7 +660,7 @@ export function GuestHome(props: GuestHomeProps) {
       height: 252,
       borderRadius: 20,
       borderWidth: 1,
-      borderColor: C.line,
+      borderColor: C().line,
       backgroundColor: color,
       opacity,
       transform,
@@ -658,7 +674,7 @@ export function GuestHome(props: GuestHomeProps) {
         <View
           style={backCardStyle(
             width,
-            C.deckBack1,
+            C().deckBack1,
             "rotate(-7deg) translate(-22px, 8px) scale(0.94)",
             0.92,
           )}
@@ -667,7 +683,7 @@ export function GuestHome(props: GuestHomeProps) {
           style={[
             backCardStyle(
               width,
-              C.deckBack2,
+              C().deckBack2,
               "rotate(6deg) translate(22px, 6px) scale(0.94)",
               0.86,
             ),
@@ -683,8 +699,8 @@ export function GuestHome(props: GuestHomeProps) {
             zIndex: 2,
             borderRadius: 20,
             borderWidth: 1,
-            borderColor: C.line,
-            backgroundColor: C.card,
+            borderColor: C().line,
+            backgroundColor: C().card,
             boxShadow: SHADOW_CARD,
             paddingTop: 18,
             paddingBottom: 18,
@@ -692,14 +708,28 @@ export function GuestHome(props: GuestHomeProps) {
             alignItems: "center",
           }}
         >
-          <CompassIllustration />
+          <If when={hasDecoration("tree")}>
+            <ChristmasTree
+              testID="festive-tree"
+              size={props.narrow() ? 40 : 46}
+              style={{ position: "absolute", left: 10, top: 8 }}
+            />
+          </If>
+          <If when={hasDecoration("santa")}>
+            <SantaLineArt
+              testID="festive-santa"
+              size={props.narrow() ? 42 : 48}
+              style={{ position: "absolute", right: 8, top: 6 }}
+            />
+          </If>
+          <CompassIllustration colors={C()} />
           <Text
             style={{
               marginTop: 10,
               fontSize: props.narrow() ? 21 : 22,
               fontWeight: 800,
               letterSpacing: -0.21,
-              color: C.ink,
+              color: C().ink,
               textAlign: "center",
             }}
           >
@@ -713,7 +743,7 @@ export function GuestHome(props: GuestHomeProps) {
                 alignSelf: "center",
                 fontSize: 13,
                 lineHeight: 21.5,
-                color: C.muted,
+                color: C().muted,
                 textAlign: "center",
               }}
             >
@@ -735,7 +765,7 @@ export function GuestHome(props: GuestHomeProps) {
               width: "100%",
               height: 52,
               borderRadius: 999,
-              backgroundColor: C.amber,
+              backgroundColor: C().amber,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
@@ -747,8 +777,8 @@ export function GuestHome(props: GuestHomeProps) {
             focusVisibleStyle={FOCUS_RING}
             disabledStyle={{ opacity: 0.55, boxShadow: "none" }}
           >
-            <ShuffleIcon color={props.placesLoading() ? C.ink2 : C.amberText} />
-            <Text style={{ fontSize: 16, fontWeight: 700, color: C.amberText }}>
+            <ShuffleIcon color={props.placesLoading() ? C().ink2 : C().amberText} />
+            <Text style={{ fontSize: 16, fontWeight: 700, color: C().amberText }}>
               {props.placesLoading() ? "正在加载地点…" : "帮我选个地方"}
             </Text>
           </View>
@@ -763,7 +793,7 @@ export function GuestHome(props: GuestHomeProps) {
       paddingHorizontal: 12,
       borderRadius: 999,
       borderWidth: 1,
-      borderColor: C.line,
+      borderColor: C().line,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: "transparent",
@@ -786,7 +816,7 @@ export function GuestHome(props: GuestHomeProps) {
                     height: 28,
                     borderTopLeftRadius: 16,
                     borderTopRightRadius: 16,
-                    backgroundColor: C.deckBack1,
+                    backgroundColor: C().deckBack1,
                     zIndex: 0,
                   }}
                 />
@@ -796,9 +826,9 @@ export function GuestHome(props: GuestHomeProps) {
                   style={{
                     position: "relative",
                     zIndex: 1,
-                    backgroundColor: C.card,
+                    backgroundColor: C().card,
                     borderWidth: 1,
-                    borderColor: C.line,
+                    borderColor: C().line,
                     borderRadius: wide ? 22 : 18,
                     overflow: "hidden",
                     boxShadow: SHADOW_PLACE,
@@ -829,8 +859,8 @@ export function GuestHome(props: GuestHomeProps) {
                         backgroundColor: "rgba(255,253,248,0.92)",
                       }}
                     >
-                      <PinDot />
-                      <Text style={{ fontSize: 12, fontWeight: 700, color: C.ink2 }}>
+                      <PinDot colors={C()} />
+                      <Text style={{ fontSize: 12, fontWeight: 700, color: C().ink2 }}>
                         {props.cityName()}
                       </Text>
                     </View>
@@ -842,7 +872,7 @@ export function GuestHome(props: GuestHomeProps) {
                       paddingTop: wide ? 20 : 16,
                       paddingBottom: wide ? 18 : 16,
                       paddingHorizontal: wide ? 20 : 16,
-                      backgroundColor: C.card,
+                      backgroundColor: C().card,
                     }}
                   >
                     <Text
@@ -854,7 +884,7 @@ export function GuestHome(props: GuestHomeProps) {
                         fontWeight: 800,
                         letterSpacing: wide ? -0.435 : -0.26,
                         lineHeight: wide ? 36 : 33,
-                        color: C.ink,
+                        color: C().ink,
                       }}
                     >
                       {place().name}
@@ -865,7 +895,7 @@ export function GuestHome(props: GuestHomeProps) {
                         marginTop: wide ? 8 : 6,
                         fontSize: wide ? 15 : 14,
                         lineHeight: wide ? 25.5 : 23,
-                        color: C.ink2,
+                        color: C().ink2,
                       }}
                     >
                       {place().description}
@@ -892,9 +922,9 @@ export function GuestHome(props: GuestHomeProps) {
                           alignItems: "center",
                           justifyContent: "center",
                           backgroundColor:
-                            place().open_activity_count > 0 ? C.amberSoft : "transparent",
+                            place().open_activity_count > 0 ? C().amberSoft : "transparent",
                           borderWidth: place().open_activity_count > 0 ? 0 : 1,
-                          borderColor: C.line,
+                          borderColor: C().line,
                         }}
                         hoverStyle={{ opacity: 0.78 }}
                         activeStyle={{ opacity: 0.65 }}
@@ -904,7 +934,7 @@ export function GuestHome(props: GuestHomeProps) {
                           style={{
                             fontSize: 12.5,
                             fontWeight: 600,
-                            color: place().open_activity_count > 0 ? C.amberInk : C.muted,
+                            color: place().open_activity_count > 0 ? C().amberInk : C().muted,
                           }}
                         >
                           {placeCountText(place())}
@@ -913,7 +943,7 @@ export function GuestHome(props: GuestHomeProps) {
                       <Each of={placeTypeLabels(place())} key={(entry) => entry}>
                         {(label) => (
                           <View style={chipLineStyle()}>
-                            <Text style={{ fontSize: 12.5, fontWeight: 600, color: C.ink2 }}>
+                            <Text style={{ fontSize: 12.5, fontWeight: 600, color: C().ink2 }}>
                               {label()}
                             </Text>
                           </View>
@@ -937,7 +967,7 @@ export function GuestHome(props: GuestHomeProps) {
                           height: 44,
                           paddingHorizontal: 8,
                           borderRadius: 999,
-                          backgroundColor: C.amber,
+                          backgroundColor: C().amber,
                           flexDirection: "row",
                           alignItems: "center",
                           justifyContent: "center",
@@ -952,12 +982,12 @@ export function GuestHome(props: GuestHomeProps) {
                           style={{
                             fontSize: wide ? 13.5 : 14,
                             fontWeight: 700,
-                            color: C.amberText,
+                            color: C().amberText,
                           }}
                         >
                           查看地点
                         </Text>
-                        <ArrowRightIcon color={C.amberText} />
+                        <ArrowRightIcon color={C().amberText} />
                       </View>
                       <View
                         testID="guest-result-again"
@@ -975,24 +1005,24 @@ export function GuestHome(props: GuestHomeProps) {
                           paddingHorizontal: 8,
                           borderRadius: 999,
                           borderWidth: 1.5,
-                          borderColor: C.line,
+                          borderColor: C().line,
                           flexDirection: "row",
                           alignItems: "center",
                           justifyContent: "center",
                           gap: 6,
                           backgroundColor: "transparent",
                         }}
-                        hoverStyle={{ backgroundColor: "#F9EFD9" }}
+                        hoverStyle={{ backgroundColor: C().amberSoft }}
                         activeStyle={{ opacity: 0.72 }}
                         focusVisibleStyle={FOCUS_RING}
                         disabledStyle={{ opacity: 0.5 }}
                       >
-                        <ShuffleIcon color={C.ink2} />
+                        <ShuffleIcon color={C().ink2} />
                         <Text
                           style={{
                             fontSize: wide ? 13.5 : 14,
                             fontWeight: 700,
-                            color: C.ink,
+                            color: C().ink,
                           }}
                         >
                           再抽一个
@@ -1009,7 +1039,7 @@ export function GuestHome(props: GuestHomeProps) {
                 marginTop: wide ? 12 : 10,
                 fontSize: wide ? 12.5 : 12,
                 lineHeight: 19,
-                color: C.muted,
+                color: C().muted,
                 textAlign: "center",
               }}
             >
@@ -1036,16 +1066,16 @@ export function GuestHome(props: GuestHomeProps) {
           paddingHorizontal: 16,
           borderRadius: 999,
           borderWidth: 1.5,
-          borderColor: C.line,
+          borderColor: C().line,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: "transparent",
         }}
-        hoverStyle={{ backgroundColor: "#F9EFD9" }}
+        hoverStyle={{ backgroundColor: C().amberSoft }}
         activeStyle={{ opacity: 0.72 }}
         focusVisibleStyle={FOCUS_RING}
       >
-        <Text style={{ fontSize: 13, fontWeight: 700, color: C.ink }}>重试</Text>
+        <Text style={{ fontSize: 13, fontWeight: 700, color: C().ink }}>重试</Text>
       </View>
     );
   }
@@ -1060,9 +1090,9 @@ export function GuestHome(props: GuestHomeProps) {
         testID="guest-draw"
         style={{
           marginTop: wide ? 0 : 20,
-          backgroundColor: C.bgSoft,
+          backgroundColor: C().bgSoft,
           borderWidth: 1,
-          borderColor: C.line,
+          borderColor: C().line,
           borderRadius: wide ? 26 : 22,
           padding: wide ? 20 : 16,
         }}
@@ -1085,7 +1115,7 @@ export function GuestHome(props: GuestHomeProps) {
               fontSize: wide ? 18 : 17,
               fontWeight: 800,
               letterSpacing: -0.18,
-              color: C.ink,
+              color: C().ink,
             }}
           >
             下一站，交给一点偶然
@@ -1093,7 +1123,7 @@ export function GuestHome(props: GuestHomeProps) {
           <If when={!props.placesLoading() && props.placesError() === null}>
             <Text
               testID="guest-draw-count"
-              style={{ fontSize: wide ? 12.5 : 12, color: C.muted, flexShrink: 0 }}
+              style={{ fontSize: wide ? 12.5 : 12, color: C().muted, flexShrink: 0 }}
             >
               {`${props.cityName()} · ${props.places().length} 个地点`}
             </Text>
@@ -1102,7 +1132,7 @@ export function GuestHome(props: GuestHomeProps) {
 
         <If when={props.placesError() !== null}>
           <View style={{ alignItems: "flex-start", gap: 12, paddingVertical: 8 }}>
-            <Text testID="guest-places-error" style={{ fontSize: 14, color: C.pinkInk }}>
+            <Text testID="guest-places-error" style={{ fontSize: 14, color: C().pinkInk }}>
               {props.placesError() ?? ""}
             </Text>
             {retryButton("guest-places-retry", props.onRetryPlaces)}
@@ -1119,7 +1149,7 @@ export function GuestHome(props: GuestHomeProps) {
                   marginTop: wide ? 12 : 14,
                   fontSize: wide ? 12.5 : 12,
                   lineHeight: 19,
-                  color: C.muted,
+                  color: C().muted,
                   textAlign: "center",
                 }}
               >
@@ -1133,7 +1163,7 @@ export function GuestHome(props: GuestHomeProps) {
                   paddingVertical: 20,
                   fontSize: 14,
                   lineHeight: 1.7,
-                  color: C.muted,
+                  color: C().muted,
                   textAlign: "center",
                 }}
               >
@@ -1157,9 +1187,9 @@ export function GuestHome(props: GuestHomeProps) {
           flexDirection: "row",
           alignItems: "center",
           gap: 18,
-          backgroundColor: index === 0 ? "#FFFBF0" : C.card,
+          backgroundColor: index === 0 ? C().bgSoft : C().card,
           borderWidth: 1,
-          borderColor: index === 0 ? "#E7D3A6" : C.line,
+          borderColor: index === 0 ? C().amberBorder : C().line,
           borderRadius: 18,
           paddingVertical: 16,
           paddingHorizontal: 20,
@@ -1173,7 +1203,7 @@ export function GuestHome(props: GuestHomeProps) {
           paddingHorizontal: 8,
           marginHorizontal: -8,
           borderBottomWidth: last ? 0 : 1,
-          borderBottomColor: C.line,
+          borderBottomColor: C().line,
         };
     return (
       <View
@@ -1183,20 +1213,20 @@ export function GuestHome(props: GuestHomeProps) {
         style={rowStyle}
         hoverStyle={
           wide
-            ? { backgroundColor: index === 0 ? "#FFF8E8" : "#FCF6E7", borderColor: "#DCC69A" }
-            : { backgroundColor: "#F9EFD9", borderRadius: 14 }
+            ? { backgroundColor: C().card, borderColor: C().amberBorder }
+            : { backgroundColor: C().amberSoft, borderRadius: 14 }
         }
         activeStyle={{ opacity: 0.82 }}
         focusVisibleStyle={FOCUS_RING}
       >
         <View style={{ width: wide ? 84 : 76, flexShrink: 0, paddingTop: wide ? 0 : 2 }}>
-          <Text style={{ fontSize: wide ? 16 : 15, fontWeight: 800, color: C.ink }}>{day}</Text>
+          <Text style={{ fontSize: wide ? 16 : 15, fontWeight: 800, color: C().ink }}>{day}</Text>
           <Text
             style={{
               marginTop: 2,
               fontSize: wide ? 13.5 : 13,
               fontWeight: 600,
-              color: C.ink2,
+              color: C().ink2,
             }}
           >
             {time}
@@ -1209,12 +1239,12 @@ export function GuestHome(props: GuestHomeProps) {
               fontWeight: 800,
               letterSpacing: wide ? -0.19 : -0.175,
               lineHeight: wide ? 25 : 24,
-              color: C.ink,
+              color: C().ink,
             }}
           >
             {item.title}
           </Text>
-          <Text style={{ marginTop: 4, fontSize: wide ? 13.5 : 13, color: C.muted }}>{meta}</Text>
+          <Text style={{ marginTop: 4, fontSize: wide ? 13.5 : 13, color: C().muted }}>{meta}</Text>
           <View
             style={{
               marginTop: wide ? 8 : 9,
@@ -1222,12 +1252,12 @@ export function GuestHome(props: GuestHomeProps) {
               height: 26,
               paddingHorizontal: 10,
               borderRadius: 999,
-              backgroundColor: C.pink,
+              backgroundColor: C().pink,
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: 600, color: C.pinkInk }}>
+            <Text style={{ fontSize: 12, fontWeight: 600, color: C().pinkInk }}>
               {spotsLabel(item.going_count, item.capacity, item.spots_left)}
             </Text>
           </View>
@@ -1271,7 +1301,7 @@ export function GuestHome(props: GuestHomeProps) {
               fontSize: wide ? 26 : 24,
               fontWeight: 800,
               letterSpacing: wide ? -0.26 : -0.24,
-              color: C.ink,
+              color: C().ink,
             }}
           >
             {isActivitiesExpanded() ? "全部活动" : "热门活动"}
@@ -1298,7 +1328,7 @@ export function GuestHome(props: GuestHomeProps) {
                 style={{
                   fontSize: wide ? 14 : 13.5,
                   fontWeight: 700,
-                  color: C.amberInk,
+                  color: C().amberInk,
                 }}
               >
                 {isActivitiesExpanded() ? "收起" : "全部活动 →"}
@@ -1311,7 +1341,7 @@ export function GuestHome(props: GuestHomeProps) {
             style={{
               marginTop: 6,
               fontSize: wide ? 14 : 13.5,
-              color: C.muted,
+              color: C().muted,
             }}
           >
             这几天大家报名最多的几场，都还空着位
@@ -1321,7 +1351,7 @@ export function GuestHome(props: GuestHomeProps) {
         <If when={props.activitiesLoading()}>
           <Text
             testID="guest-activities-loading"
-            style={{ marginTop: 14, fontSize: 13.5, color: C.muted }}
+            style={{ marginTop: 14, fontSize: 13.5, color: C().muted }}
           >
             加载中…
           </Text>
@@ -1329,7 +1359,7 @@ export function GuestHome(props: GuestHomeProps) {
 
         <If when={!props.activitiesLoading() && props.activitiesError() !== null}>
           <View style={{ marginTop: 14, alignItems: "flex-start", gap: 12 }}>
-            <Text testID="guest-activities-error" style={{ fontSize: 14, color: C.pinkInk }}>
+            <Text testID="guest-activities-error" style={{ fontSize: 14, color: C().pinkInk }}>
               {props.activitiesError() ?? ""}
             </Text>
             {retryButton("guest-activities-retry", props.onRetryActivities)}
@@ -1349,7 +1379,7 @@ export function GuestHome(props: GuestHomeProps) {
               marginTop: 14,
               fontSize: 14,
               lineHeight: 23.8,
-              color: C.muted,
+              color: C().muted,
             }}
           >
             这几天还没有可加入的活动，先去地点看看，或者登录后发起一场。
@@ -1368,7 +1398,7 @@ export function GuestHome(props: GuestHomeProps) {
             style={
               wide
                 ? { marginTop: 16, gap: 12 }
-                : { marginTop: 14, borderTopWidth: 1, borderTopColor: C.line }
+                : { marginTop: 14, borderTopWidth: 1, borderTopColor: C().line }
             }
           >
             <Each of={activitiesForDisplay()} key={(entry) => entry.id}>
@@ -1397,7 +1427,7 @@ export function GuestHome(props: GuestHomeProps) {
           gap: 16,
           paddingVertical: 14,
           borderBottomWidth: last ? 0 : 1,
-          borderBottomColor: C.line2,
+          borderBottomColor: C().line2,
         }
       : {
           ...PRESSABLE,
@@ -1408,7 +1438,7 @@ export function GuestHome(props: GuestHomeProps) {
           paddingHorizontal: 8,
           marginHorizontal: -8,
           borderBottomWidth: last ? 0 : 1,
-          borderBottomColor: C.line,
+          borderBottomColor: C().line,
         };
     return (
       <View
@@ -1418,8 +1448,8 @@ export function GuestHome(props: GuestHomeProps) {
         style={rowStyle}
         hoverStyle={
           wide
-            ? { backgroundColor: "#FCF6E7", borderRadius: 12 }
-            : { backgroundColor: "#F9EFD9", borderRadius: 14 }
+            ? { backgroundColor: C().card, borderRadius: 12 }
+            : { backgroundColor: C().amberSoft, borderRadius: 14 }
         }
         activeStyle={{ opacity: 0.82 }}
         focusVisibleStyle={FOCUS_RING}
@@ -1427,8 +1457,8 @@ export function GuestHome(props: GuestHomeProps) {
         <View style={{ flexShrink: 0 }}>
           {coverArt(item, {
             style: wide
-              ? { width: 108, height: 78, borderWidth: 1, borderColor: C.line }
-              : { width: 92, height: 68, borderWidth: 1, borderColor: C.line },
+              ? { width: 108, height: 78, borderWidth: 1, borderColor: C().line }
+              : { width: 92, height: 68, borderWidth: 1, borderColor: C().line },
             monogramSize: wide ? 44 : 38,
             decorSize: wide ? 58 : 50,
             radius: 12,
@@ -1441,7 +1471,7 @@ export function GuestHome(props: GuestHomeProps) {
               fontSize: wide ? 18 : 17,
               fontWeight: 800,
               lineHeight: wide ? 24 : 23,
-              color: C.ink,
+              color: C().ink,
             }}
           >
             {item.name}
@@ -1451,7 +1481,7 @@ export function GuestHome(props: GuestHomeProps) {
               marginTop: 3,
               fontSize: wide ? 13 : 12.5,
               lineHeight: wide ? 19.5 : 18.75,
-              color: C.muted,
+              color: C().muted,
             }}
           >
             {item.description}
@@ -1461,7 +1491,7 @@ export function GuestHome(props: GuestHomeProps) {
               marginTop: 6,
               fontSize: wide ? 12.5 : 12,
               fontWeight: hasOpen ? 700 : 600,
-              color: hasOpen ? C.amberInk : C.muted,
+              color: hasOpen ? C().amberInk : C().muted,
             }}
           >
             {countText}
@@ -1473,13 +1503,13 @@ export function GuestHome(props: GuestHomeProps) {
             height: wide ? 32 : 30,
             borderRadius: 999,
             borderWidth: 1,
-            borderColor: C.line,
+            borderColor: C().line,
             alignItems: "center",
             justifyContent: "center",
             flexShrink: 0,
           }}
         >
-          <ArrowRightIcon color={C.ink2} />
+          <ArrowRightIcon color={C().ink2} />
         </View>
       </View>
     );
@@ -1517,7 +1547,7 @@ export function GuestHome(props: GuestHomeProps) {
               fontSize: wide ? 26 : 24,
               fontWeight: 800,
               letterSpacing: wide ? -0.26 : -0.24,
-              color: C.ink,
+              color: C().ink,
             }}
           >
             {isPlacesExpanded() ? "全部地点" : "热门地点"}
@@ -1544,7 +1574,7 @@ export function GuestHome(props: GuestHomeProps) {
                 style={{
                   fontSize: wide ? 14 : 13.5,
                   fontWeight: 700,
-                  color: C.amberInk,
+                  color: C().amberInk,
                 }}
               >
                 {isPlacesExpanded() ? "收起" : "全部地点 →"}
@@ -1557,7 +1587,7 @@ export function GuestHome(props: GuestHomeProps) {
             style={{
               marginTop: 6,
               fontSize: wide ? 14 : 13.5,
-              color: C.muted,
+              color: C().muted,
             }}
           >
             可加入的活动最多的地方
@@ -1567,7 +1597,7 @@ export function GuestHome(props: GuestHomeProps) {
         <If when={props.placesLoading() && props.places().length === 0}>
           <Text
             testID="guest-places-list-loading"
-            style={{ marginTop: 14, fontSize: 13.5, color: C.muted }}
+            style={{ marginTop: 14, fontSize: 13.5, color: C().muted }}
           >
             加载中…
           </Text>
@@ -1575,7 +1605,7 @@ export function GuestHome(props: GuestHomeProps) {
 
         <If when={props.placesError() !== null}>
           <View style={{ marginTop: 14, alignItems: "flex-start", gap: 12 }}>
-            <Text testID="guest-hot-places-error" style={{ fontSize: 14, color: C.pinkInk }}>
+            <Text testID="guest-hot-places-error" style={{ fontSize: 14, color: C().pinkInk }}>
               {props.placesError() ?? ""}
             </Text>
             {retryButton("guest-hot-places-retry", props.onRetryPlaces)}
@@ -1589,7 +1619,7 @@ export function GuestHome(props: GuestHomeProps) {
         >
           <Text
             testID="guest-hot-places-empty"
-            style={{ marginTop: 14, fontSize: 14, color: C.muted }}
+            style={{ marginTop: 14, fontSize: 14, color: C().muted }}
           >
             还没有地点
           </Text>
@@ -1608,15 +1638,15 @@ export function GuestHome(props: GuestHomeProps) {
               wide
                 ? {
                     marginTop: 16,
-                    backgroundColor: C.card,
+                    backgroundColor: C().card,
                     borderWidth: 1,
-                    borderColor: C.line,
+                    borderColor: C().line,
                     borderRadius: 18,
                     paddingHorizontal: 20,
                     paddingVertical: 4,
                     boxShadow: SHADOW_CARD,
                   }
-                : { marginTop: 14, borderTopWidth: 1, borderTopColor: C.line }
+                : { marginTop: 14, borderTopWidth: 1, borderTopColor: C().line }
             }
           >
             <Each of={placesForDisplay()} key={(entry) => entry.id}>
@@ -1645,9 +1675,9 @@ export function GuestHome(props: GuestHomeProps) {
           wide
             ? {
                 marginTop: 44,
-                backgroundColor: C.amberSoft,
+                backgroundColor: C().amberSoft,
                 borderWidth: 1,
-                borderColor: C.amberBorder,
+                borderColor: C().amberBorder,
                 borderRadius: 26,
                 paddingVertical: 30,
                 paddingHorizontal: 36,
@@ -1658,9 +1688,9 @@ export function GuestHome(props: GuestHomeProps) {
               }
             : {
                 marginTop: 34,
-                backgroundColor: C.amberSoft,
+                backgroundColor: C().amberSoft,
                 borderWidth: 1,
-                borderColor: C.amberBorder,
+                borderColor: C().amberBorder,
                 borderRadius: 22,
                 paddingTop: 22,
                 paddingBottom: 18,
@@ -1677,7 +1707,7 @@ export function GuestHome(props: GuestHomeProps) {
               fontSize: wide ? 29 : 24,
               fontWeight: 800,
               letterSpacing: wide ? -0.435 : -0.24,
-              color: C.ink,
+              color: C().ink,
             }}
           >
             想加入？先认个门。
@@ -1687,7 +1717,7 @@ export function GuestHome(props: GuestHomeProps) {
               marginTop: 8,
               fontSize: wide ? 15 : 14,
               lineHeight: wide ? 25.5 : 23.8,
-              color: C.ink2,
+              color: C().ink2,
               maxWidth: wide ? 640 : undefined,
             }}
           >
@@ -1698,7 +1728,7 @@ export function GuestHome(props: GuestHomeProps) {
               marginTop: wide ? 10 : 12,
               fontSize: 12.5,
               lineHeight: 20,
-              color: C.muted,
+              color: C().muted,
             }}
           >
             登录后进入你的「发现」页：行程、消息都在那里。
@@ -1723,7 +1753,7 @@ export function GuestHome(props: GuestHomeProps) {
                     height: buttonHeight,
                     paddingHorizontal: 28,
                     borderRadius: 999,
-                    backgroundColor: C.amber,
+                    backgroundColor: C().amber,
                     alignItems: "center",
                     justifyContent: "center",
                     boxShadow: SHADOW_PRIMARY,
@@ -1733,7 +1763,7 @@ export function GuestHome(props: GuestHomeProps) {
                     flex: 1,
                     height: buttonHeight,
                     borderRadius: 999,
-                    backgroundColor: C.amber,
+                    backgroundColor: C().amber,
                     alignItems: "center",
                     justifyContent: "center",
                     boxShadow: SHADOW_PRIMARY,
@@ -1743,7 +1773,9 @@ export function GuestHome(props: GuestHomeProps) {
             activeStyle={ACTIVE_PRIMARY}
             focusVisibleStyle={FOCUS_RING}
           >
-            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C.amberText }}>登录</Text>
+            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C().amberText }}>
+              登录
+            </Text>
           </View>
           <View
             testID="guest-join-register"
@@ -1757,7 +1789,7 @@ export function GuestHome(props: GuestHomeProps) {
                     paddingHorizontal: 26,
                     borderRadius: 999,
                     borderWidth: 1.5,
-                    borderColor: C.line,
+                    borderColor: C().line,
                     alignItems: "center",
                     justifyContent: "center",
                     backgroundColor: "transparent",
@@ -1768,17 +1800,19 @@ export function GuestHome(props: GuestHomeProps) {
                     height: buttonHeight,
                     borderRadius: 999,
                     borderWidth: 1.5,
-                    borderColor: C.line,
+                    borderColor: C().line,
                     alignItems: "center",
                     justifyContent: "center",
                     backgroundColor: "transparent",
                   }
             }
-            hoverStyle={{ backgroundColor: "#F9EFD9" }}
+            hoverStyle={{ backgroundColor: C().amberSoft }}
             activeStyle={{ opacity: 0.72 }}
             focusVisibleStyle={FOCUS_RING}
           >
-            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C.ink }}>注册新账号</Text>
+            <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C().ink }}>
+              注册新账号
+            </Text>
           </View>
         </View>
       </View>
@@ -1797,12 +1831,42 @@ export function GuestHome(props: GuestHomeProps) {
         <Text
           style={{
             fontSize: props.narrow() ? 12.5 : 13,
-            color: C.muted,
+            color: C().muted,
             textAlign: "center",
           }}
         >
           GoMate · 把周末想出去走走的人凑到一起
         </Text>
+        <If when={props.festiveCampaign?.() === true && props.onToggleFestive !== undefined}>
+          <View
+            testID="guest-festive-toggle"
+            role="button"
+            onPress={props.onToggleFestive}
+            style={{
+              ...PRESSABLE,
+              minHeight: 44,
+              marginTop: 4,
+              paddingHorizontal: 14,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 999,
+            }}
+            hoverStyle={{ backgroundColor: C().amberSoft }}
+            activeStyle={{ opacity: 0.7 }}
+            focusVisibleStyle={FOCUS_RING}
+          >
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: 700,
+                color: C().amberInk,
+                textDecorationLine: "underline",
+              }}
+            >
+              {props.festiveOn?.() === false ? "开启节日装饰" : "关闭节日装饰"}
+            </Text>
+          </View>
+        </If>
       </View>
     );
   }
@@ -1810,7 +1874,7 @@ export function GuestHome(props: GuestHomeProps) {
   // ---- Page -------------------------------------------------------------
 
   return (
-    <View testID="guest-home" style={{ flex: 1, backgroundColor: C.bg }}>
+    <View testID="guest-home" style={{ flex: 1, backgroundColor: C().bg }}>
       <If when={props.narrow()}>
         <View testID="guest-home-narrow" style={{ flex: 1 }}>
           {topbarNarrow()}

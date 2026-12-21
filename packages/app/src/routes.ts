@@ -22,6 +22,7 @@ export type Route =
   | { name: "verify_email"; token: string | null }
   | { name: "reset_password"; token: string | null }
   | { name: "me" }
+  | { name: "appearance" }
   | { name: "login"; next: string; oauthQuery: string | null; mode: "sign-in" | "sign-up" }
   | { name: "consent"; oauthQuery: string | null };
 
@@ -125,6 +126,8 @@ export function routeToPath(route: Route): string {
         : `/reset-password?token=${encodeURIComponent(route.token)}`;
     case "me":
       return "/me";
+    case "appearance":
+      return "/me/appearance";
     case "login": {
       const mode = route.mode === "sign-up" ? "&mode=sign-up" : "";
       if (route.oauthQuery !== null) {
@@ -232,6 +235,9 @@ export function parseRoute(url: string | null | undefined): Route | null {
   if (parsed.pathname === "/reset-password" || parsed.pathname === "/reset-password/") {
     const token = parsed.searchParams.get("token");
     return { name: "reset_password", token: token && token.length > 0 ? token : null };
+  }
+  if (parsed.pathname === "/me/appearance" || parsed.pathname === "/me/appearance/") {
+    return { name: "appearance" };
   }
   if (parsed.pathname === "/me" || parsed.pathname === "/me/") return { name: "me" };
 

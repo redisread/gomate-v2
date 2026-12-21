@@ -156,7 +156,9 @@ test("restore rotates the stored refresh token and uses the access token in memo
     refresh_token: "rt-old",
     client_id: "gomate-native",
   });
-  expect(meAuth).toEqual(["Bearer at-new"]);
+  // One GET /v1/me comes from the native restore, one from the shared app's
+  // session-start appearance sync; both carry the rotated in-memory token.
+  expect(meAuth).toEqual(["Bearer at-new", "Bearer at-new"]);
   expect(store.data.get("refresh_token")).toBe("rt-new");
   expect(store.calls.filter((call) => call.op === "set")).toEqual([
     { op: "set", key: "refresh_token", value: "rt-new" },
