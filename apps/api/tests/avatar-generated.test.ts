@@ -219,6 +219,11 @@ describe("POST /v1/me/avatar/generated", () => {
       await web("/v1/me", { headers: { cookie: cookieHeader(cookieJar) } })
     ).json()) as MeBody;
     expect(me.avatar_url).toBe(`${APP_ORIGIN}/v1/avatars/${SEED}.svg`);
+    // get-session's `user.image` goes through the same response-boundary expansion.
+    const session = (await (
+      await web("/v1/auth/get-session", { headers: { cookie: cookieHeader(cookieJar) } })
+    ).json()) as { user?: { image?: string | null } };
+    expect(session.user?.image).toBe(`${APP_ORIGIN}/v1/avatars/${SEED}.svg`);
 
     const noOrigin = await generatedWeb(cookieJar, SEED_OTHER, null);
     expect(noOrigin.status).toBe(403);
