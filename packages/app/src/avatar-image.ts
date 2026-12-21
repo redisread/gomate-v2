@@ -2,19 +2,24 @@
  * Avatar pick validation and re-encoding (shared by Web and native hosts).
  *
  * Picker.pickImages already converts HEIC/TIFF to JPEG and scales oversized
- * images down; this module then:
+ * images down (natively on NSH's own hosts); this module then:
  * - rejects GIF and other unsupported picks with a specific issue before any
  *   upload attempt;
- * - always re-encodes the image through an OffscreenCanvas to a ≤512px PNG
- *   (stripping EXIF/GPS/text metadata in the client, not only for large
+ * - on the web, re-encodes the image through an OffscreenCanvas to a ≤512px
+ *   PNG (stripping EXIF/GPS/text metadata in the client, not only for large
  *   files). NSH's `OffscreenCanvas.convertToBlob` currently encodes PNG only
  *   (nsh-core 0.10.1 `ImageFormat`), so the prepared upload is PNG;
- * - falls back to the original bytes only where the platform cannot render a
- *   canvas (headless test runners); the server strips metadata on that path;
+ * - on NSH's native hosts (iOS, Android, desktop), uploads the picker's bytes
+ *   as they are. There `drawImage` loads the image asynchronously and a
+ *   `convertToBlob` right after renders an empty (fully transparent) canvas,
+ *   so the browser canvas path cannot be used; the native picker has already
+ *   scaled and transcoded the photo, and the server strips metadata;
+ * - falls back to the original bytes where the web platform cannot render a
+ *   canvas (headless test runners);
  * - checks the final bytes are JPEG/PNG/WebP and within 2 MiB.
  */
 
-import { OffscreenCanvas } from "nsh";
+import { OffscreenCanvas, platform } from "nsh";
 
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 export const AVATAR_MAX_DIMENSION = 512;
@@ -117,6 +122,11 @@ async function reencodeThroughCanvas(
     // PNG is the only encoding NSH's canvas renderer produces today; it is
     // lossless, keeps transparency, and carries none of the source metadata.
     const blob = await canvas.convertToBlob({ type: "image/png", scale: 1 });
+    // Never accept an empty or non-image encode as a prepared avatar.
+    const encoded = new Uint8Array(await blob.arrayBuffer());
+    if (encoded.length === 0 || sniffAvatarType(encoded) !== "image/png") {
+      return { kind: "failed" };
+    }
     return { kind: "ok", blob, width, height };
   } catch (error) {
     return isFeatureUnavailable(error) ? { kind: "unavailable" } : { kind: "failed" };
@@ -156,7 +166,12 @@ export async function prepareAvatarImage(input: AvatarPickInput): Promise<Prepar
 
   const width = input.size?.width ?? 0;
   const height = input.size?.height ?? 0;
-  if (width > 0 && height > 0) {
+  // Only the browser's canvas draws a picked image synchronously. On NSH's
+  // native hosts `drawImage` loads the image asynchronously, so converting
+  // right after draws an empty (fully transparent) canvas; the native picker
+  // has already scaled and transcoded the photo, so upload its bytes as-is
+  // and let the server strip metadata.
+  if (platform.os === "web" && width > 0 && height > 0) {
     const encoded = await reencodeThroughCanvas(file, width, height);
     if (encoded.kind === "failed") return { ok: false, issue: "decode_failed" };
     if (encoded.kind === "ok") {
@@ -176,10 +191,14 @@ export async function prepareAvatarImage(input: AvatarPickInput): Promise<Prepar
   }
 
   if (bytes.length > AVATAR_MAX_BYTES) return { ok: false, issue: "too_large" };
+  // Keep the picker's own File when its declared type matches the bytes (its
+  // bytes stay native for preview and upload); otherwise wrap them with the
+  // sniffed type so the multipart part carries the right content type.
+  const blob = declared === sniffed ? file : new Blob([bytes], { type: sniffed });
   return {
     ok: true,
     avatar: {
-      blob: new Blob([bytes], { type: sniffed }),
+      blob,
       fileName: withExtension(file.name, extensionOf(sniffed)),
       type: sniffed,
       width,

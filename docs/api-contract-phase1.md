@@ -175,7 +175,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 头像说明（#51）：
 
-- **元数据剥离端到端**：客户端选图后始终用 canvas 重编码为 PNG ≤512px（NSH 0.10.1 的 `OffscreenCanvas.convertToBlob` 只支持编码 PNG，其他 MIME 也会回落到 PNG；PNG 无损且保留透明，代价是同尺寸体积通常大于 JPEG，仍受 2 MiB 上限约束），因此浏览器/客户端正常路径上传的都是无元数据的新图；无 canvas/解码失败的兜底路径（原生直传、无头测试环境）上传原字节时由服务端剥离上述元数据块兜底。服务端嗅探与剥离为纯 JS 实现（无新依赖），剥离失败（截断/畸形文件）返回 400 `invalid_image`。
+- **元数据剥离端到端**：Web 端客户端选图后用 canvas 重编码为 PNG ≤512px（NSH 0.10.1 的 `OffscreenCanvas.convertToBlob` 只支持编码 PNG，其他 MIME 也会回落到 PNG；PNG 无损且保留透明，代价是同尺寸体积通常大于 JPEG，仍受 2 MiB 上限约束），正常路径上传的是无元数据的新图；NSH 原生宿主（iOS/Android/桌面）的 canvas `drawImage` 异步加载图片，紧随其后的 `convertToBlob` 会产出全透明的空画布，因此原生端不走 canvas，直接上传 `Picker.pickImages` 的输出（原生 picker 已按 `maxDimension: 512, quality: 0.85, format: "compatible"` 缩放转码），无头测试环境的 canvas 不可用也同样回退原字节；这两条路径由服务端剥离上述元数据块兜底。服务端嗅探与剥离为纯 JS 实现（无新依赖），剥离失败（截断/畸形文件）返回 400 `invalid_image`。
 - **默认头像零回归**：`expandMediaUrl` 只展开合法的 `/v1/media/<key>` 相对路径（拒绝 `..`、空段、查询/片段）；现有 Doodles 默认头像 `/v1/avatars/{seed}.svg` 路径、外链 `avatar_url`、`null` 均原样返回。`GET /v1/avatars/...` 未改动。
 - **OAuth/登录不覆盖头像**：本服务未配置第三方 social provider，`accountLinking.updateUserInfoOnLink` 未开启；邮箱密码 sign-up/sign-in 与 OAuth 2.1 authorize/consent/token 流程均不写 `users.image`，已设自定义头像在再次登录后保持（有测试覆盖）。`GET /v1/auth/oauth2/userinfo` 的 `picture` 字段若返回相对路径，由 Web 入口同一响应包装按 origin 展开（与 `image`/`avatar_url` 一致）；当前阶段客户端不请求 `openid` scope，该端点仍返回 400 `invalid_scope`（§8）。
 - **已知权衡**：头像对象 URL 带不可变缓存（同 URL 同内容）；恢复默认头像后旧对象已从 R2 删除，但已在浏览器/客户端缓存期内的旧 URL 仍可能被本地缓存命中展示。新内容使用新哈希 URL，不会出现同 URL 旧内容。
