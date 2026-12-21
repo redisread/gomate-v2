@@ -10,6 +10,7 @@ import {
   APP_TITLE,
   HTML_LANG,
   WARM_BACKGROUND,
+  WARM_DARK_BACKGROUND,
   finalizeIndexHtml,
   finalizeManifest,
   verifyWebBuild,
@@ -73,12 +74,21 @@ test("apps/web/icon.png is a 1024 square opaque PNG", () => {
   assert.ok(bytes.length > 1024, "icon should contain image data");
 });
 
-test("finalizeIndexHtml sets zh-CN, warm theme-color and iOS standalone meta", () => {
+test("finalizeIndexHtml sets zh-CN, light/dark warm theme-colors and iOS standalone meta", () => {
   const html = finalizeIndexHtml(NSH_HTML);
   assert.match(html, new RegExp(`<html lang="${HTML_LANG}">`));
-  assert.match(html, /<meta name="color-scheme" content="light">/);
-  assert.equal(html.match(/<meta name="theme-color"/g)?.length, 1);
-  assert.ok(html.includes(`<meta name="theme-color" content="${WARM_BACKGROUND}">`));
+  assert.match(html, /<meta name="color-scheme" content="light dark">/);
+  assert.equal(html.match(/<meta name="theme-color"/g)?.length, 2);
+  assert.ok(
+    html.includes(
+      `<meta name="theme-color" content="${WARM_BACKGROUND}" media="(prefers-color-scheme: light)">`,
+    ),
+  );
+  assert.ok(
+    html.includes(
+      `<meta name="theme-color" content="${WARM_DARK_BACKGROUND}" media="(prefers-color-scheme: dark)">`,
+    ),
+  );
   assert.ok(!html.includes("#ffffff"));
   assert.ok(!html.includes("#000000"));
   assert.ok(html.includes('<meta name="apple-mobile-web-app-capable" content="yes">'));
@@ -92,6 +102,11 @@ test("finalizeIndexHtml sets zh-CN, warm theme-color and iOS standalone meta", (
     html.includes('<link rel="icon" type="image/png" sizes="32x32" href="/icons/32.aaa.png">'),
   );
   assert.equal(finalizeIndexHtml(html), html, "post-processing is idempotent");
+
+  // Input without a color-scheme meta still gets light dark.
+  const bare = NSH_HTML.replace(/<meta name="color-scheme"[^>]*>\n/, "");
+  assert.match(finalizeIndexHtml(bare), /<meta name="color-scheme" content="light dark">/);
+  assert.equal(finalizeIndexHtml(finalizeIndexHtml(bare)), finalizeIndexHtml(bare));
 });
 
 test("finalizeManifest keeps icons and sets warm colors", () => {

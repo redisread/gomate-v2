@@ -17,6 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const WARM_BACKGROUND = "#FBF4E5";
+export const WARM_DARK_BACKGROUND = "#1A1612";
 export const HTML_LANG = "zh-CN";
 export const APP_TITLE = "GoMate";
 
@@ -40,9 +41,16 @@ export function finalizeIndexHtml(html) {
   }
   let out = html.replace(/<html\b([^>]*)\blang="[^"]*"/, `<html$1lang="${HTML_LANG}"`);
 
-  // A single warm theme color for every browser mode; replace NSH's default
-  // light/dark pair (or any earlier value) with one deterministic tag. The
-  // iOS standalone metas are re-inserted so running this twice stays stable.
+  // Two warm theme colors keyed by the system appearance (the app follows the
+  // system by default and applies the user's own palette after hydration);
+  // replace NSH's default light/dark pair (or any earlier value) with a
+  // deterministic pair. The iOS standalone metas are re-inserted so running
+  // this twice stays stable.
+  // The app supports light and dark appearances; advertise both so the
+  // browser's own controls and canvas follow the system appearance. All head
+  // metas this script owns are stripped and re-inserted as one block so
+  // running it twice is stable.
+  out = out.replace(/\n?<meta name="color-scheme"[^>]*>/g, "");
   out = out.replace(/\n?<meta name="theme-color"[^>]*>/g, "");
   out = out.replace(
     /\n?<meta name="(?:mobile-web-app-capable|apple-mobile-web-app-capable|apple-mobile-web-app-status-bar-style|apple-mobile-web-app-title)"[^>]*>/g,
@@ -50,16 +58,11 @@ export function finalizeIndexHtml(html) {
   );
   out = out.replace(
     /<\/head>/,
-    `<meta name="theme-color" content="${WARM_BACKGROUND}">\n${IOS_HEAD_META}\n</head>`,
+    `<meta name="color-scheme" content="light dark">\n` +
+      `<meta name="theme-color" content="${WARM_BACKGROUND}" media="(prefers-color-scheme: light)">\n` +
+      `<meta name="theme-color" content="${WARM_DARK_BACKGROUND}" media="(prefers-color-scheme: dark)">\n` +
+      `${IOS_HEAD_META}\n</head>`,
   );
-  // The warm design is light-only: keep the page's color scheme light even if
-  // the runtime would otherwise advertise a dark one.
-  if (out.includes('<meta name="color-scheme"')) {
-    out = out.replace(
-      /<meta name="color-scheme" content="[^"]*">/,
-      '<meta name="color-scheme" content="light">',
-    );
-  }
   return out;
 }
 
@@ -117,8 +120,19 @@ export function verifyWebBuild(distDir) {
   const problems = [];
   if (!html.includes(`<html lang="${HTML_LANG}"`)) problems.push(`html lang is not ${HTML_LANG}`);
   if (!html.includes('<link rel="manifest" href=')) problems.push("missing manifest link");
-  if (!html.includes(`<meta name="theme-color" content="${WARM_BACKGROUND}">`)) {
-    problems.push("theme-color is not the warm background");
+  if (!html.includes('<meta name="color-scheme" content="light dark">')) {
+    problems.push("color-scheme is not light dark");
+  }
+  const lightMeta = `<meta name="theme-color" content="${WARM_BACKGROUND}" media="(prefers-color-scheme: light)">`;
+  const darkMeta = `<meta name="theme-color" content="${WARM_DARK_BACKGROUND}" media="(prefers-color-scheme: dark)">`;
+  if (!html.includes(lightMeta)) {
+    problems.push("light theme-color is not the warm background");
+  }
+  if (!html.includes(darkMeta)) {
+    problems.push("dark theme-color is not the warm dark background");
+  }
+  if ((html.match(/<meta name="theme-color"/g) ?? []).length !== 2) {
+    problems.push("expected exactly two theme-color metas");
   }
   if (/<meta name="theme-color"[^>]*content="#(?:fff|ffffff|000|000000)"/i.test(html)) {
     problems.push("theme-color still uses default white/black");

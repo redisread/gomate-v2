@@ -164,7 +164,7 @@ export interface ResolveAppearanceInput {
 export interface ResolvedAppearance {
   /** Theme whose tokens are applied (festive skin or the user's own theme). */
   themeId: ThemeId;
-  /** Stored light/dark preference; phase 1 always renders light. */
+  /** Stored light/dark preference (raw `system` | `light` | `dark`). */
   mode: AppearanceMode;
   /** Campaign in effect at `now`, whether or not decorations are enabled. */
   campaign: AppearanceCampaign | null;
@@ -214,11 +214,24 @@ export function appearanceTimerDelay(
 }
 
 /**
- * Applies the complete token table for `themeId` (falling back to the manifest
- * theme when the framework rejects it). Phase 1 keeps the light appearance so
- * the new dark token tables never flip a device in system dark mode.
+ * The light/dark appearance actually shown: a fixed preference wins, `system`
+ * follows NSH's reactive `colorScheme()`. Used for inline palettes that NSH's
+ * token classes do not reach (guest home, startup screen).
  */
-export function applyAppearanceTheme(themeId: ThemeId): void {
+export function resolveColorScheme(
+  mode: AppearanceMode,
+  systemScheme: "light" | "dark",
+): "light" | "dark" {
+  return mode === "system" ? systemScheme : mode;
+}
+
+/**
+ * Applies the complete token table for `themeId` and the user's raw `mode`
+ * (`setColorScheme` receives the preference itself so `system` keeps
+ * following the device). Falls back to the manifest theme when the framework
+ * rejects a table.
+ */
+export function applyAppearanceTheme(themeId: ThemeId, mode: AppearanceMode = "system"): void {
   try {
     setTheme(themeTokens(themeId));
   } catch {
@@ -229,10 +242,73 @@ export function applyAppearanceTheme(themeId: ThemeId): void {
     }
   }
   try {
-    setColorScheme("light");
+    setColorScheme(mode);
   } catch {
     // The host may not expose an appearance switch; the colours still apply.
   }
+  syncWebThemeColorMeta(themeId);
+}
+
+interface ThemeColorMeta {
+  setAttribute(name: string, value: string): void;
+}
+
+interface ThemeColorDocument {
+  querySelectorAll(selector: string): ArrayLike<ThemeColorMeta>;
+}
+
+/**
+ * Web only: keeps the two `prefers-color-scheme` theme-color metas in step
+ * with the active theme's light/dark backgrounds. No-op without a document.
+ */
+export function syncWebThemeColorMeta(
+  themeId: ThemeId,
+  doc: ThemeColorDocument | null = defaultDocument(),
+): void {
+  if (doc === null) return;
+  try {
+    const tokens = themeTokens(themeId).cssVars;
+    const light = tokens.light["background"];
+    const dark = tokens.dark["background"];
+    if (light !== undefined) {
+      for (const meta of Array.from(
+        doc.querySelectorAll('meta[name="theme-color"][media="(prefers-color-scheme: light)"]'),
+      )) {
+        meta.setAttribute("content", light);
+      }
+    }
+    if (dark !== undefined) {
+      for (const meta of Array.from(
+        doc.querySelectorAll('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]'),
+      )) {
+        meta.setAttribute("content", dark);
+      }
+    }
+  } catch {
+    // Browser DOM quirks must never break theming.
+  }
+}
+
+function defaultDocument(): ThemeColorDocument | null {
+  try {
+    const scope = globalThis as unknown as { document?: ThemeColorDocument };
+    const doc = scope.document;
+    if (!doc || typeof doc.querySelectorAll !== "function") return null;
+    return doc;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Web cold-start: applies the synchronously cached preference before the first
+ * frame so a saved dark (or non-warm) theme does not flash warm paper while the
+ * runtime effects run. No-op storage returns the defaults (warm + system).
+ */
+export function bootstrapAppearance(now: number = Date.now()): void {
+  const preference = readCachedAppearance();
+  const resolved = resolveAppearance({ now, preference });
+  applyAppearanceTheme(resolved.themeId, preference.mode);
 }
 
 /** Restores the manifest theme (used when the app unmounts in tests/embeds). */
@@ -271,15 +347,20 @@ const GUEST_TOKEN_MAP = {
 export type GuestColorPalette = { -readonly [K in keyof typeof GUEST_TOKEN_MAP]: string };
 
 /**
- * The guest home's inline palette for a theme: the same mapping its tests
- * assert against the warm light tokens, derived from the theme's light table.
+ * The guest home's inline palette for a theme and resolved appearance
+ * (`"light"` or `"dark"`): the same mapping its tests assert against the
+ * warm light tokens, derived from the theme's table for that scheme.
  */
-export function guestColorsForTheme(themeId: ThemeId): GuestColorPalette {
-  const light = themeTokens(themeId).cssVars.light;
+export function guestColorsForTheme(
+  themeId: ThemeId,
+  scheme: "light" | "dark" = "light",
+): GuestColorPalette {
+  const table = themeTokens(themeId).cssVars[scheme] ?? themeTokens(themeId).cssVars.light;
+  const fallback = themeTokens("warm").cssVars.light;
   const out = {} as GuestColorPalette;
   for (const key of Object.keys(GUEST_TOKEN_MAP) as Array<keyof typeof GUEST_TOKEN_MAP>) {
     const token = GUEST_TOKEN_MAP[key];
-    out[key] = light[token] ?? themeTokens("warm").cssVars.light[token] ?? "";
+    out[key] = table[token] ?? fallback[token] ?? "";
   }
   return out;
 }

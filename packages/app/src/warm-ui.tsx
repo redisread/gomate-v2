@@ -5,26 +5,31 @@
  * app. Extracted from GuestHome so both surfaces render identically.
  */
 
-import { Text, View, type ViewStyle } from "nsh";
+import { Text, token, View, type ViewStyle } from "nsh";
 import { Avatar, type AvatarStatus } from "nsh/base";
 import { apiOrigin } from "./api";
 import { avatarSrc } from "./avatar";
 import { SantaHat } from "./festive";
-import { GUEST_COLORS, coverInitial, coverPalette, placeCoverSrc } from "./guest-home";
-
-const C = GUEST_COLORS;
+import { coverInitial, coverPalette, placeCoverSrc } from "./guest-home";
 
 export const WARM_SHADOW_PRIMARY = "0 8px 18px -8px rgba(214,156,42,0.55)";
 export const WARM_SHADOW_CARD = "0 16px 26px -20px rgba(90,66,20,0.5)";
 export const WARM_SHADOW_PLACE = "0 18px 30px -22px rgba(90,66,20,0.45)";
 export const WARM_SHADOW_ACTIVITY_WIDE = "0 12px 22px -20px rgba(90,66,20,0.45)";
 
-export const WARM_FOCUS_RING: ViewStyle = {
-  outlineWidth: 2,
-  outlineColor: C.amberInk,
-  outlineStyle: "solid",
-  outlineOffset: 2,
-};
+/**
+ * Focus ring in the active theme (`amber-ink` keeps ≥3:1 on paper, card and
+ * soft fills in every palette and both schemes). Built at render time so the
+ * token follows theme/scheme switches.
+ */
+export function warmFocusRing(): ViewStyle {
+  return {
+    outlineWidth: 2,
+    outlineColor: token("amber-ink"),
+    outlineStyle: "solid",
+    outlineOffset: 2,
+  };
+}
 
 export const WARM_PRESSABLE: ViewStyle = {
   cursor: "pointer",
@@ -33,8 +38,14 @@ export const WARM_PRESSABLE: ViewStyle = {
   transitionTimingFunction: "ease-out",
 };
 
-export const WARM_HOVER_PRIMARY: ViewStyle = { backgroundColor: "#E3AB3E" };
-export const WARM_ACTIVE_PRIMARY: ViewStyle = { backgroundColor: "#D9A034", opacity: 0.9 };
+/** Primary-button hover/active tints derived from the active `primary` token. */
+export function warmHoverPrimary(): ViewStyle {
+  return { backgroundColor: token("primary"), opacity: 0.92 };
+}
+
+export function warmActivePrimary(): ViewStyle {
+  return { backgroundColor: token("primary"), opacity: 0.85 * 0.9 };
+}
 
 /** A rounded line segment between two points in an icon's coordinate box. */
 export function IconBar(props: {
@@ -67,27 +78,48 @@ export function IconBar(props: {
   );
 }
 
-export function BrandMark(props: { size: number; hat?: boolean }) {
+export function BrandMark(props: { size: number; hat?: boolean; testID?: string }) {
   const scale = Math.min(1.9, Math.max(0.8, props.size / 34));
   const hatSize = Math.max(20, props.size * 0.72);
   return (
-    <View style={{ width: props.size, height: props.size, flexShrink: 0 }}>
-      <View
-        style={{
-          width: props.size,
-          height: props.size,
-          borderRadius: props.size / 2,
-          backgroundColor: C.amber,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <View style={{ width: 20, height: 18, position: "relative", transform: `scale(${scale})` }}>
-          <IconBar color={C.ink} x1={2} y1={15} x2={7} y2={4} thickness={2.4} />
-          <IconBar color={C.ink} x1={7} y1={4} x2={10} y2={10} thickness={2.4} />
-          <IconBar color={C.ink} x1={10} y1={10} x2={13} y2={4} thickness={2.4} />
-          <IconBar color={C.ink} x1={13} y1={4} x2={18} y2={15} thickness={2.4} />
-        </View>
+    <View
+      testID={props.testID}
+      style={{
+        width: props.size,
+        height: props.size,
+        flexShrink: 0,
+        borderRadius: props.size / 2,
+        backgroundColor: token("primary"),
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View style={{ width: 20, height: 18, position: "relative", transform: `scale(${scale})` }}>
+        <IconBar color={token("primary-foreground")} x1={2} y1={15} x2={7} y2={4} thickness={2.4} />
+        <IconBar
+          color={token("primary-foreground")}
+          x1={7}
+          y1={4}
+          x2={10}
+          y2={10}
+          thickness={2.4}
+        />
+        <IconBar
+          color={token("primary-foreground")}
+          x1={10}
+          y1={10}
+          x2={13}
+          y2={4}
+          thickness={2.4}
+        />
+        <IconBar
+          color={token("primary-foreground")}
+          x1={13}
+          y1={4}
+          x2={18}
+          y2={15}
+          thickness={2.4}
+        />
       </View>
       <If when={props.hat === true}>
         <SantaHat

@@ -4,15 +4,29 @@
  * NSH `setTheme()`.
  *
  * - `warm` light matches `packages/app/theme.json` term for term (default).
- * - `forest` / `sea` / `sakura` are the phase-2 user themes (not selectable yet).
+ * - `forest` / `sea` / `sakura` are the selectable user themes (light + dark).
  * - `christmas` is the festive skin: snow-paper light palette; red and green
  *   live only in decorations, status colours keep the warm hues.
- * - `christmas` dark reuses the warm dark table for now; the app stays light
- *   in phase 1.
+ * - `christmas` dark reuses the verified warm dark table, so a user who picked
+ *   dark keeps a dark surface during the campaign.
  */
 
 export type AppearanceThemeId = "warm" | "forest" | "sea" | "sakura";
 export type ThemeId = AppearanceThemeId | "christmas";
+
+export interface AppearanceThemeOption {
+  id: AppearanceThemeId;
+  label: string;
+  tagline: string;
+}
+
+/** UI metadata for the appearance page's palette picker (order = display). */
+export const APPEARANCE_THEME_OPTIONS: readonly AppearanceThemeOption[] = [
+  { id: "warm", label: "暖阳", tagline: "琥珀金" },
+  { id: "forest", label: "森林", tagline: "松绿" },
+  { id: "sea", label: "海盐", tagline: "青蓝" },
+  { id: "sakura", label: "樱花", tagline: "绯粉" },
+];
 
 export interface ThemeTokens {
   cssVars: {

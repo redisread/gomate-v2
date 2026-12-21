@@ -5,31 +5,29 @@
  */
 
 import type { ActivityPublic, LocationPublic, Paged } from "./types";
+import { guestColorsForTheme, type GuestColorPalette } from "./appearance";
 
-/** Palette from the design's "周末号外" visual spec (§6), kept in one place. */
-export const GUEST_COLORS = {
-  bg: "#FBF4E5",
-  bgSoft: "#FDF8EE",
-  card: "#FFFDF8",
-  ink: "#211B13",
-  ink2: "#4A4033",
-  muted: "#6F6455",
-  line: "#E9DDC7",
-  line2: "#F0E6D2",
-  amber: "#EAB54B",
-  amberText: "#241A06",
-  amberDeep: "#D69C2A",
-  amberSoft: "#F8EBCF",
-  amberBorder: "#EFD9A8",
-  amberInk: "#5C4210",
-  pink: "#F6CFC4",
-  pinkInk: "#8A2B1E",
-  green: "#2F6B4F",
-  greenSoft: "#DCEADF",
-  deckBack1: "#EFE1C4",
-  deckBack2: "#E9D9B6",
-  focus: "#D69C2A",
-} as const;
+/**
+ * Palette from the design's "周末号外" visual spec (§6), derived from the
+ * warm light theme table (no second hard-coded colour list).
+ */
+export const GUEST_COLORS: GuestColorPalette = guestColorsForTheme("warm", "light");
+
+/**
+ * Blends a `#RRGGBB` colour with an alpha into `rgba(...)` (for translucent
+ * chips and focus rings derived from the active palette). Non-hex input is
+ * returned unchanged.
+ */
+export function hexToRgba(hex: string, alpha: number): string {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(hex.trim());
+  if (match === null) return hex;
+  const raw = match[1]!;
+  const r = Number.parseInt(raw.slice(0, 2), 16);
+  const g = Number.parseInt(raw.slice(2, 4), 16);
+  const b = Number.parseInt(raw.slice(4, 6), 16);
+  const a = Math.min(1, Math.max(0, alpha));
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
 
 export const GUEST_RECENT_KEY = "gm:guest-recent-places";
 export const GUEST_RECENT_MAX = 10;
