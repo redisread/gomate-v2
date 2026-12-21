@@ -175,7 +175,9 @@ test("guest sign-in opens the in-app login page, posts credentials to the native
     ...apiRoutes(),
     [`POST ${API}/v1/auth/native/sign-in`]: (request: StubRequest) => {
       signInBodies.push(jsonBody(request.body));
-      return { ...tokens("at-m1", "rt-m1"), delay: 200 };
+      // Long enough that the in-flight 登录中… state is still on screen
+      // when waitFor looks, even on a loaded CI runner.
+      return { ...tokens("at-m1", "rt-m1"), delay: 1500 };
     },
     [`POST ${AUTH}/v1/auth/oauth2/revoke`]: { status: 200, body: {} },
   });
