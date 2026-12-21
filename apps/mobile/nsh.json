@@ -24,9 +24,16 @@
         "cos.gomate.live",
         "images.unsplash.com"
       ]
-    }
+    },
+    "clipboard": true,
+    "share": true,
+    "fs": { "read": ["${dataDir}/exports"], "write": ["${dataDir}/exports"] }
   },
   "dependencies": {
-    "gomate-native": { "path": "../../ext/gomate-native" }
+    "gomate-native": { "path": "../../ext/gomate-native" },
+    "nsh-extra": { "version": "0.10.1", "features": ["share"] }
+  },
+  "ios": {
+    "infoPlist": { "NSPhotoLibraryAddUsageDescription": "用于把活动或地点海报保存到相册" }
   }
 }

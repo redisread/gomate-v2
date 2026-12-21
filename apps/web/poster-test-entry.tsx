@@ -1,6 +1,8 @@
 import { host, Image, mount, signal, Text, View } from "nsh";
 import type { ActivityDetail, LocationPublic } from "@gomate/app/types";
+import type { PosterArtifact } from "@gomate/app/poster";
 import { buildActivityPoster, buildPlacePoster, renderPoster } from "@gomate/app/poster";
+import { previewSrcFor, releasePreviewSrc } from "../../packages/app/src/poster-dialog";
 
 /**
  * Test-only entry: renders one poster model through the real OffscreenCanvas
@@ -65,8 +67,152 @@ function hexSignature(bytes: Uint8Array): string {
   return out.join("");
 }
 
+interface PreviewUrlApi {
+  createObjectURL?: (blob: Blob) => string;
+  revokeObjectURL?: (url: string) => void;
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function defineUrlMethod(url: PreviewUrlApi, name: keyof PreviewUrlApi, value: unknown): boolean {
+  try {
+    Object.defineProperty(url, name, { value, configurable: true, writable: true });
+    return true;
+  } catch {
+    try {
+      (url as unknown as Record<string, unknown>)[name] = value;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function probeArtifact(bytes: number[]): PosterArtifact {
+  return {
+    dataUrl: "data:image/png;base64,AAECAw==",
+    bytes: Uint8Array.from(bytes),
+    fileName: "probe.png",
+  };
+}
+
+/** Test-only probe of `previewSrcFor` / `releasePreviewSrc` URL handling (#64). */
+function previewProbe() {
+  const output = signal("pending");
+  void (async () => {
+    const result: Record<string, unknown> = {};
+    const g = globalThis as unknown as { URL?: PreviewUrlApi };
+    const url = g.URL;
+    result.hasURL = typeof url === "object" && url !== null;
+    result.hasCreate = typeof url?.createObjectURL === "function";
+    result.hasRevoke = typeof url?.revokeObjectURL === "function";
+    if (url === undefined || url === null) {
+      output.set(JSON.stringify(result));
+      return;
+    }
+    const originalCreate = url.createObjectURL;
+    const originalRevoke = url.revokeObjectURL;
+    const restore = () => {
+      defineUrlMethod(url, "createObjectURL", originalCreate);
+      defineUrlMethod(url, "revokeObjectURL", originalRevoke);
+    };
+    try {
+      let createCalls = 0;
+      let lastType = "";
+      let lastSize = 0;
+      const revoked: string[] = [];
+      const assigned =
+        defineUrlMethod(url, "createObjectURL", (blob: Blob) => {
+          createCalls += 1;
+          lastType = blob.type;
+          lastSize = blob.size;
+          return "blob:gomate-preview-probe";
+        }) &&
+        defineUrlMethod(url, "revokeObjectURL", (value: string) => {
+          revoked.push(value);
+        });
+      const artifact = probeArtifact([0, 1, 2, 3]);
+      const first = previewSrcFor(artifact);
+      const second = previewSrcFor(artifact);
+      releasePreviewSrc(artifact);
+      result.ok = {
+        assigned,
+        startsBlob: first.startsWith("blob:"),
+        cached: first === second,
+        createCalls,
+        lastType,
+        lastSize,
+        revoked,
+      };
+    } catch (error) {
+      result.okError = describeError(error);
+    } finally {
+      restore();
+    }
+    try {
+      let revokeCalls = 0;
+      const assigned =
+        defineUrlMethod(url, "createObjectURL", () => {
+          throw new Error("probe-fail");
+        }) &&
+        defineUrlMethod(url, "revokeObjectURL", () => {
+          revokeCalls += 1;
+        });
+      const artifact = probeArtifact([9, 8, 7, 6]);
+      const source = previewSrcFor(artifact);
+      releasePreviewSrc(artifact);
+      result.fallback = {
+        assigned,
+        equalsDataUrl: source === artifact.dataUrl,
+        revokeCalls,
+      };
+    } catch (error) {
+      result.fallbackError = describeError(error);
+    } finally {
+      restore();
+    }
+    try {
+      if (typeof originalCreate === "function") {
+        const created: string[] = [];
+        const revoked: string[] = [];
+        const assigned =
+          defineUrlMethod(url, "createObjectURL", (blob: Blob) => {
+            const value = originalCreate.call(url, blob);
+            created.push(value);
+            return value;
+          }) &&
+          defineUrlMethod(url, "revokeObjectURL", (value: string) => {
+            revoked.push(value);
+            if (typeof originalRevoke === "function") originalRevoke.call(url, value);
+          });
+        const artifact = probeArtifact([4, 5, 6, 7]);
+        const source = previewSrcFor(artifact);
+        releasePreviewSrc(artifact);
+        result.real = {
+          assigned,
+          isBlob: source.startsWith("blob:"),
+          created,
+          revoked,
+          revokeMatches: created.length === 1 && revoked[0] === created[0],
+        };
+      } else {
+        result.real = { skipped: true };
+      }
+    } catch (error) {
+      result.realError = describeError(error);
+    } finally {
+      restore();
+    }
+    output.set(JSON.stringify(result));
+  })();
+  return <Text testID="preview-probe-result">{output()}</Text>;
+}
+
 function testEntry() {
   const params = host.params as Record<string, unknown> | undefined;
+  if (params?.probe === "preview") return previewProbe();
   const kind = params?.kind === "place" ? "place" : "activity";
   const variant = typeof params?.variant === "string" ? params.variant : "normal";
   const url =
