@@ -25,6 +25,7 @@ import type {
   ActivityDetail,
   ActivityMember,
   ActivityPublic,
+  Appearance,
   AskHostResult,
   City,
   Conversation,
@@ -461,6 +462,7 @@ export interface PatchMeInput {
   nickname?: string;
   bio?: string | null;
   gender?: Gender | null;
+  appearance?: Appearance;
 }
 
 export async function patchMe(input: PatchMeInput): Promise<Me> {

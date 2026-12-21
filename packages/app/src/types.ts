@@ -13,6 +13,7 @@ export type {
   ActivityPublic,
   ActivityViewer,
   AskHostResult,
+  Appearance,
   City,
   Conversation,
   ConversationActivitySummary,

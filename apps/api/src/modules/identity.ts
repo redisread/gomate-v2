@@ -3,6 +3,49 @@ import type { Env } from "../env";
 import { ApiError } from "../http/problem";
 import { iso } from "./activities";
 
+export const APPEARANCE_THEMES = ["warm", "forest", "sea", "sakura"] as const;
+export const APPEARANCE_MODES = ["system", "light", "dark"] as const;
+export type AppearanceTheme = (typeof APPEARANCE_THEMES)[number];
+export type AppearanceMode = (typeof APPEARANCE_MODES)[number];
+
+/** User appearance preference stored under `users.extra.appearance`. */
+export interface Appearance {
+  theme: AppearanceTheme;
+  mode: AppearanceMode;
+  festive_decorations: boolean;
+}
+
+export const DEFAULT_APPEARANCE: Appearance = {
+  theme: "warm",
+  mode: "system",
+  festive_decorations: true,
+};
+
+/**
+ * Reads `users.extra.appearance` field by field, falling back to defaults for
+ * missing or invalid values (dirty legacy rows never fail the request).
+ */
+export function appearanceFromExtra(extra: Record<string, unknown>): Appearance {
+  const raw = extra["appearance"];
+  const record =
+    raw !== null && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const theme = APPEARANCE_THEMES.includes(record["theme"] as AppearanceTheme)
+    ? (record["theme"] as AppearanceTheme)
+    : DEFAULT_APPEARANCE.theme;
+  const mode = APPEARANCE_MODES.includes(record["mode"] as AppearanceMode)
+    ? (record["mode"] as AppearanceMode)
+    : DEFAULT_APPEARANCE.mode;
+  const festive = record["festive_decorations"];
+  return {
+    theme,
+    mode,
+    festive_decorations:
+      typeof festive === "boolean" ? festive : DEFAULT_APPEARANCE.festive_decorations,
+  };
+}
+
 export function meDto(user: SessionUser) {
   return {
     user_id: user.id,
@@ -15,6 +58,7 @@ export function meDto(user: SessionUser) {
     gender: (user.gender as "male" | "female" | "other" | null) ?? null,
     role: user.role,
     status: user.status,
+    appearance: appearanceFromExtra(user.extra),
     created_at: iso(user.createdAt)!,
   };
 }
@@ -26,6 +70,7 @@ export async function patchMe(
     nickname?: string | undefined;
     bio?: string | null | undefined;
     gender?: "male" | "female" | "other" | null | undefined;
+    appearance?: Appearance | undefined;
   },
 ): Promise<SessionUser> {
   const nickname = input.nickname === undefined ? user.nickname : input.nickname.trim();
@@ -43,12 +88,26 @@ export async function patchMe(
     });
   }
   const gender = input.gender === undefined ? user.gender : input.gender;
+  const next = { ...user, nickname: nickname ?? null, bio: bio ?? null, gender: gender ?? null };
+  if (input.appearance === undefined) {
+    await env.DB.prepare(
+      "UPDATE users SET nickname = ?, bio = ?, gender = ?, updated_at = ? WHERE id = ?",
+    )
+      .bind(next.nickname, next.bio, next.gender, Date.now(), user.id)
+      .run();
+    return next;
+  }
+  // Whole-object replacement of `extra.appearance`; `json_set` keeps every
+  // other key in `users.extra` untouched and merges atomically in one statement.
+  const appearance = appearanceFromExtra({ appearance: input.appearance });
   await env.DB.prepare(
-    "UPDATE users SET nickname = ?, bio = ?, gender = ?, updated_at = ? WHERE id = ?",
+    `UPDATE users SET nickname = ?, bio = ?, gender = ?,
+            extra = json_set(extra, '$.appearance', json(?)), updated_at = ?
+      WHERE id = ?`,
   )
-    .bind(nickname ?? null, bio ?? null, gender ?? null, Date.now(), user.id)
+    .bind(next.nickname, next.bio, next.gender, JSON.stringify(appearance), Date.now(), user.id)
     .run();
-  return { ...user, nickname: nickname ?? null, bio: bio ?? null, gender: gender ?? null };
+  return { ...next, extra: { ...user.extra, appearance } };
 }
 
 export async function getUnread(env: Env, userId: string) {
