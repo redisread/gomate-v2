@@ -86,8 +86,10 @@ test("three app manifests share the same theme path and Tailwind shadows", () =>
   expect(mobile.tailwind?.shadow).toEqual(web.tailwind?.shadow);
 });
 
-test("web manifest stays light-only and ships the GoMate icon", () => {
+test("web manifest follows the system appearance and ships the GoMate icon", () => {
   const web = webConfig as NshConfig;
   expect(web.icon).toBe("icon.png");
-  expect(web.appearance).toBe("light");
+  // No forced `appearance`: the first frame follows the system scheme, then
+  // the runtime applies the user's saved light/dark preference (#60).
+  expect(web.appearance).toBeUndefined();
 });

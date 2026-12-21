@@ -12,6 +12,7 @@
         "avatar-test-entry.tsx",
         "place-cover-test-entry.tsx",
         "gestures-test-entry.tsx",
+        "theme-probe-test-entry.tsx",
         "*.test.{ts,tsx}",
         "worker/*.ts",
         "scripts/*.mjs"

@@ -10,6 +10,7 @@
 
 import {
   Clipboard,
+  colorScheme,
   computed,
   createAnimatedValue,
   Easing,
@@ -24,6 +25,7 @@ import {
   Scroll,
   signal,
   Text,
+  token,
   untracked,
   UrlScheme,
   View,
@@ -167,8 +169,11 @@ import {
   readCachedAppearance,
   resetAppearanceTheme,
   resolveAppearance,
+  resolveColorScheme,
   sameAppearance,
+  type AppearanceMode,
   type AppearancePreference,
+  type AppearanceThemeId,
 } from "./appearance";
 import type { FestiveDecoration } from "./appearance-campaigns";
 import { ChristmasTree, SantaLineArt, SnowLayer } from "./festive";
@@ -183,14 +188,7 @@ import { setAppRuntime, type AppRuntime } from "./runtime";
 import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
-import {
-  GUEST_COLORS,
-  GUEST_PAGE_LIMIT,
-  drawPlace,
-  fetchAllPages,
-  readRecent,
-  writeRecent,
-} from "./guest-home";
+import { GUEST_PAGE_LIMIT, drawPlace, fetchAllPages, readRecent, writeRecent } from "./guest-home";
 import { DEFAULT_ROUTE, parseRoute, routeToPath, type Route } from "./routes";
 import type {
   ActivityDetail,
@@ -498,6 +496,10 @@ export function GoMateApp(
   );
   const hasDecoration = (decoration: FestiveDecoration): boolean =>
     appearanceResolved().decorations.includes(decoration);
+  // Light/dark actually shown: fixed preference wins, `system` follows the
+  // device through NSH's reactive `colorScheme()`. Inline palettes read this.
+  const effectiveScheme = (): "light" | "dark" =>
+    resolveColorScheme(appearancePref().mode, colorScheme());
 
   // Session and shell data.
   const session = signal<WebSession["user"] | null>(null);
@@ -2086,9 +2088,10 @@ export function GoMateApp(
     }
   }
 
-  function setFestiveDecorations(enabled: boolean): void {
+  function setAppearancePatch(patch: Partial<AppearancePreference>): void {
     const current = appearancePref();
-    const next: AppearancePreference = { ...current, festive_decorations: enabled };
+    const next = normalizeAppearance({ ...current, ...patch });
+    if (sameAppearance(current, next)) return;
     appearanceLocalTouched = true;
     appearancePref.set(next);
     persistCachedAppearance(next);
@@ -2110,6 +2113,18 @@ export function GoMateApp(
         appearanceSyncError.set(errorText(error));
       }
     })();
+  }
+
+  function setFestiveDecorations(enabled: boolean): void {
+    setAppearancePatch({ festive_decorations: enabled });
+  }
+
+  function setThemePreference(theme: AppearanceThemeId): void {
+    setAppearancePatch({ theme });
+  }
+
+  function setModePreference(mode: AppearanceMode): void {
+    setAppearancePatch({ mode });
   }
 
   function applyMe(profile: Me): void {
@@ -4535,8 +4550,9 @@ export function GoMateApp(
   // unmount effect below restores the manifest theme. Theme writes are
   // deferred out of the effect run so the reactive graph is not re-entered.
   effect(() => {
-    const themeId = appearanceResolved().themeId;
-    queueMicrotask(() => applyAppearanceTheme(themeId));
+    const resolved = appearanceResolved();
+    const mode = resolved.mode;
+    queueMicrotask(() => applyAppearanceTheme(resolved.themeId, mode));
   });
   effect(() => {
     return () => {
@@ -4677,7 +4693,7 @@ export function GoMateApp(
             images:
               item.primary_location.cover_image === null ? [] : [item.primary_location.cover_image],
           }}
-          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: GUEST_COLORS.line }}
+          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: token("border") }}
           monogramSize={64}
           decorSize={104}
           radius={12}
@@ -5250,7 +5266,7 @@ export function GoMateApp(
       >
         <PlaceCover
           place={item}
-          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: GUEST_COLORS.line }}
+          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: token("border") }}
           monogramSize={64}
           decorSize={104}
           radius={12}
@@ -5379,7 +5395,7 @@ export function GoMateApp(
           <PlaceCover
             testID="place-detail-cover"
             place={place ?? { id: "", name: "" }}
-            style={{ width: "100%", height: 136, borderWidth: 1, borderColor: GUEST_COLORS.line }}
+            style={{ width: "100%", height: 136, borderWidth: 1, borderColor: token("border") }}
             monogramSize={72}
             decorSize={116}
             radius={12}
@@ -9338,9 +9354,13 @@ export function GoMateApp(
           <AppearancePage
             campaign={appearanceResolved().campaign}
             festiveOn={appearancePref().festive_decorations}
+            theme={appearancePref().theme}
+            mode={appearancePref().mode}
             syncError={appearanceSyncError()}
             onBack={() => goBack({ name: "me" })}
             onToggleFestive={setFestiveDecorations}
+            onSelectTheme={setThemePreference}
+            onSelectMode={setModePreference}
           />
         </Scroll>
       );
@@ -10218,7 +10238,7 @@ export function GoMateApp(
         accessibilityLabel="加载中…"
         style={{
           flex: 1,
-          backgroundColor: guestColorsForTheme(appearanceResolved().themeId).bg,
+          backgroundColor: guestColorsForTheme(appearanceResolved().themeId, effectiveScheme()).bg,
           alignItems: "center",
           justifyContent: "center",
           gap: 14,
@@ -10228,7 +10248,7 @@ export function GoMateApp(
         <Text
           style={{
             fontSize: 14,
-            color: guestColorsForTheme(appearanceResolved().themeId).muted,
+            color: guestColorsForTheme(appearanceResolved().themeId, effectiveScheme()).muted,
           }}
         >
           加载中…
@@ -10269,7 +10289,7 @@ export function GoMateApp(
           onTogglePlaces={() => guestExpandedPlaces.set(!guestExpandedPlaces())}
           onOpenPlace={(id) => navigate({ name: "place", id })}
           onOpenActivity={(id) => navigate({ name: "activity", id })}
-          colors={() => guestColorsForTheme(appearanceResolved().themeId)}
+          colors={() => guestColorsForTheme(appearanceResolved().themeId, effectiveScheme())}
           decorations={() => appearanceResolved().decorations}
           festiveCampaign={() => appearanceResolved().campaign !== null}
           festiveOn={() => appearancePref().festive_decorations}

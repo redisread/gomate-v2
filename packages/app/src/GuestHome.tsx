@@ -24,6 +24,7 @@ import { activityListTime } from "./format";
 import { activityTypeLabel, hostCredit, spotsLabel } from "./messages";
 import {
   GUEST_COLORS,
+  hexToRgba,
   hotActivities as pickHotActivities,
   hotPlaces as pickHotPlaces,
 } from "./guest-home";
@@ -31,9 +32,9 @@ import {
   BrandMark,
   IconBar,
   PlaceCover,
-  WARM_ACTIVE_PRIMARY as ACTIVE_PRIMARY,
-  WARM_FOCUS_RING as FOCUS_RING,
-  WARM_HOVER_PRIMARY as HOVER_PRIMARY,
+  warmActivePrimary as ACTIVE_PRIMARY,
+  warmFocusRing as FOCUS_RING,
+  warmHoverPrimary as HOVER_PRIMARY,
   WARM_PRESSABLE as PRESSABLE,
   WARM_SHADOW_ACTIVITY_WIDE as SHADOW_ACTIVITY_WIDE,
   WARM_SHADOW_CARD as SHADOW_CARD,
@@ -307,7 +308,7 @@ export function GuestHome(props: GuestHomeProps) {
         style={wide ? wideStyle : narrowStyle}
         hoverStyle={{ backgroundColor: C().amberSoft }}
         activeStyle={{ opacity: 0.75 }}
-        focusVisibleStyle={FOCUS_RING}
+        focusVisibleStyle={FOCUS_RING()}
       >
         <Text
           testID="city-name"
@@ -364,9 +365,9 @@ export function GuestHome(props: GuestHomeProps) {
                 justifyContent: "center",
                 boxShadow: SHADOW_PRIMARY,
               }}
-              hoverStyle={HOVER_PRIMARY}
-              activeStyle={ACTIVE_PRIMARY}
-              focusVisibleStyle={FOCUS_RING}
+              hoverStyle={HOVER_PRIMARY()}
+              activeStyle={ACTIVE_PRIMARY()}
+              focusVisibleStyle={FOCUS_RING()}
             >
               <Text style={{ fontSize: 14, fontWeight: 700, color: C().amberText }}>登录</Text>
             </View>
@@ -422,7 +423,7 @@ export function GuestHome(props: GuestHomeProps) {
               }}
               hoverStyle={{ backgroundColor: C().amberSoft }}
               activeStyle={{ opacity: 0.75 }}
-              focusVisibleStyle={FOCUS_RING}
+              focusVisibleStyle={FOCUS_RING()}
             >
               <Text style={{ fontSize: 15, fontWeight: 700, color: C().ink }}>登录</Text>
             </View>
@@ -440,9 +441,9 @@ export function GuestHome(props: GuestHomeProps) {
                 justifyContent: "center",
                 boxShadow: SHADOW_PRIMARY,
               }}
-              hoverStyle={HOVER_PRIMARY}
-              activeStyle={ACTIVE_PRIMARY}
-              focusVisibleStyle={FOCUS_RING}
+              hoverStyle={HOVER_PRIMARY()}
+              activeStyle={ACTIVE_PRIMARY()}
+              focusVisibleStyle={FOCUS_RING()}
             >
               <Text style={{ fontSize: 15, fontWeight: 700, color: C().amberText }}>注册</Text>
             </View>
@@ -503,7 +504,7 @@ export function GuestHome(props: GuestHomeProps) {
               height: 7,
               borderRadius: 4,
               backgroundColor: C().amberDeep,
-              boxShadow: "0 0 0 4px rgba(234,181,75,0.25)",
+              boxShadow: `0 0 0 4px ${hexToRgba(C().amber, 0.25)}`,
             }}
           />
           <Text style={{ fontSize: 13, fontWeight: 700, color: C().amberInk }}>
@@ -558,9 +559,9 @@ export function GuestHome(props: GuestHomeProps) {
                 gap: 8,
                 boxShadow: SHADOW_PRIMARY,
               }}
-              hoverStyle={HOVER_PRIMARY}
-              activeStyle={ACTIVE_PRIMARY}
-              focusVisibleStyle={FOCUS_RING}
+              hoverStyle={HOVER_PRIMARY()}
+              activeStyle={ACTIVE_PRIMARY()}
+              focusVisibleStyle={FOCUS_RING()}
               disabledStyle={{ opacity: 0.55, boxShadow: "none" }}
             >
               <ShuffleIcon color={C().amberText} />
@@ -582,7 +583,7 @@ export function GuestHome(props: GuestHomeProps) {
               }}
               hoverStyle={{ backgroundColor: C().amberSoft }}
               activeStyle={{ opacity: 0.7 }}
-              focusVisibleStyle={FOCUS_RING}
+              focusVisibleStyle={FOCUS_RING()}
             >
               <Text
                 style={{
@@ -772,9 +773,9 @@ export function GuestHome(props: GuestHomeProps) {
               gap: 8,
               boxShadow: SHADOW_PRIMARY,
             }}
-            hoverStyle={HOVER_PRIMARY}
-            activeStyle={ACTIVE_PRIMARY}
-            focusVisibleStyle={FOCUS_RING}
+            hoverStyle={HOVER_PRIMARY()}
+            activeStyle={ACTIVE_PRIMARY()}
+            focusVisibleStyle={FOCUS_RING()}
             disabledStyle={{ opacity: 0.55, boxShadow: "none" }}
           >
             <ShuffleIcon color={props.placesLoading() ? C().ink2 : C().amberText} />
@@ -856,7 +857,7 @@ export function GuestHome(props: GuestHomeProps) {
                         paddingHorizontal: 11,
                         paddingVertical: 5,
                         borderRadius: 999,
-                        backgroundColor: "rgba(255,253,248,0.92)",
+                        backgroundColor: hexToRgba(C().card, 0.92),
                       }}
                     >
                       <PinDot colors={C()} />
@@ -928,7 +929,7 @@ export function GuestHome(props: GuestHomeProps) {
                         }}
                         hoverStyle={{ opacity: 0.78 }}
                         activeStyle={{ opacity: 0.65 }}
-                        focusVisibleStyle={FOCUS_RING}
+                        focusVisibleStyle={FOCUS_RING()}
                       >
                         <Text
                           style={{
@@ -974,9 +975,9 @@ export function GuestHome(props: GuestHomeProps) {
                           gap: 6,
                           boxShadow: SHADOW_PRIMARY,
                         }}
-                        hoverStyle={HOVER_PRIMARY}
-                        activeStyle={ACTIVE_PRIMARY}
-                        focusVisibleStyle={FOCUS_RING}
+                        hoverStyle={HOVER_PRIMARY()}
+                        activeStyle={ACTIVE_PRIMARY()}
+                        focusVisibleStyle={FOCUS_RING()}
                       >
                         <Text
                           style={{
@@ -1014,7 +1015,7 @@ export function GuestHome(props: GuestHomeProps) {
                         }}
                         hoverStyle={{ backgroundColor: C().amberSoft }}
                         activeStyle={{ opacity: 0.72 }}
-                        focusVisibleStyle={FOCUS_RING}
+                        focusVisibleStyle={FOCUS_RING()}
                         disabledStyle={{ opacity: 0.5 }}
                       >
                         <ShuffleIcon color={C().ink2} />
@@ -1073,7 +1074,7 @@ export function GuestHome(props: GuestHomeProps) {
         }}
         hoverStyle={{ backgroundColor: C().amberSoft }}
         activeStyle={{ opacity: 0.72 }}
-        focusVisibleStyle={FOCUS_RING}
+        focusVisibleStyle={FOCUS_RING()}
       >
         <Text style={{ fontSize: 13, fontWeight: 700, color: C().ink }}>重试</Text>
       </View>
@@ -1217,7 +1218,7 @@ export function GuestHome(props: GuestHomeProps) {
             : { backgroundColor: C().amberSoft, borderRadius: 14 }
         }
         activeStyle={{ opacity: 0.82 }}
-        focusVisibleStyle={FOCUS_RING}
+        focusVisibleStyle={FOCUS_RING()}
       >
         <View style={{ width: wide ? 84 : 76, flexShrink: 0, paddingTop: wide ? 0 : 2 }}>
           <Text style={{ fontSize: wide ? 16 : 15, fontWeight: 800, color: C().ink }}>{day}</Text>
@@ -1322,7 +1323,7 @@ export function GuestHome(props: GuestHomeProps) {
               }}
               hoverStyle={{ opacity: 0.7 }}
               activeStyle={{ opacity: 0.55 }}
-              focusVisibleStyle={FOCUS_RING}
+              focusVisibleStyle={FOCUS_RING()}
             >
               <Text
                 style={{
@@ -1452,7 +1453,7 @@ export function GuestHome(props: GuestHomeProps) {
             : { backgroundColor: C().amberSoft, borderRadius: 14 }
         }
         activeStyle={{ opacity: 0.82 }}
-        focusVisibleStyle={FOCUS_RING}
+        focusVisibleStyle={FOCUS_RING()}
       >
         <View style={{ flexShrink: 0 }}>
           {coverArt(item, {
@@ -1568,7 +1569,7 @@ export function GuestHome(props: GuestHomeProps) {
               }}
               hoverStyle={{ opacity: 0.7 }}
               activeStyle={{ opacity: 0.55 }}
-              focusVisibleStyle={FOCUS_RING}
+              focusVisibleStyle={FOCUS_RING()}
             >
               <Text
                 style={{
@@ -1769,9 +1770,9 @@ export function GuestHome(props: GuestHomeProps) {
                     boxShadow: SHADOW_PRIMARY,
                   }
             }
-            hoverStyle={HOVER_PRIMARY}
-            activeStyle={ACTIVE_PRIMARY}
-            focusVisibleStyle={FOCUS_RING}
+            hoverStyle={HOVER_PRIMARY()}
+            activeStyle={ACTIVE_PRIMARY()}
+            focusVisibleStyle={FOCUS_RING()}
           >
             <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C().amberText }}>
               登录
@@ -1808,7 +1809,7 @@ export function GuestHome(props: GuestHomeProps) {
             }
             hoverStyle={{ backgroundColor: C().amberSoft }}
             activeStyle={{ opacity: 0.72 }}
-            focusVisibleStyle={FOCUS_RING}
+            focusVisibleStyle={FOCUS_RING()}
           >
             <Text style={{ fontSize: buttonFont, fontWeight: 700, color: C().ink }}>
               注册新账号
@@ -1853,7 +1854,7 @@ export function GuestHome(props: GuestHomeProps) {
             }}
             hoverStyle={{ backgroundColor: C().amberSoft }}
             activeStyle={{ opacity: 0.7 }}
-            focusVisibleStyle={FOCUS_RING}
+            focusVisibleStyle={FOCUS_RING()}
           >
             <Text
               style={{
