@@ -1,5 +1,11 @@
 import { expect, test } from "nsh/test";
-import { avatarSrc, defaultAvatarUrl, randomAvatarSeed } from "@gomate/app/avatar";
+import {
+  accountAvatarUrl,
+  avatarSrc,
+  defaultAvatarUrl,
+  randomAvatarSeed,
+  sessionFromProfile,
+} from "@gomate/app/avatar";
 
 const ORIGIN = "https://gomate.test";
 // Better Auth's default user id: 32 random [A-Za-z0-9] characters.
@@ -41,4 +47,50 @@ test("random avatar seeds are 32 lowercase alphanumeric characters and unique pe
   expect(avatarSrc(ORIGIN, USER_ID, defaultAvatarUrl(ORIGIN, seed))).toBe(
     `${ORIGIN}/v1/avatars/${seed}.svg`,
   );
+});
+
+test("loaded profile avatar_url null wins over a stale session image", () => {
+  const staleRandom = defaultAvatarUrl(ORIGIN, "a".repeat(32));
+  const stalePhoto = `${ORIGIN}/v1/media/avatars/${USER_ID}/0123456789abcdef.png`;
+  for (const stale of [staleRandom, stalePhoto]) {
+    // The API says default, so neither the me page nor the account card may
+    // fall back to an older session snapshot of a random or photo avatar.
+    expect(accountAvatarUrl({ avatar_url: null }, stale)).toBeNull();
+    expect(avatarSrc(ORIGIN, USER_ID, accountAvatarUrl({ avatar_url: null }, stale))).toBe(
+      defaultAvatarUrl(ORIGIN, USER_ID),
+    );
+    // Before the profile loads, the session snapshot is still the fallback.
+    expect(accountAvatarUrl(null, stale)).toBe(stale);
+    expect(accountAvatarUrl(undefined, stale)).toBe(stale);
+  }
+  const savedPhoto = `${ORIGIN}/v1/media/avatars/${USER_ID}/saved.png`;
+  expect(accountAvatarUrl({ avatar_url: savedPhoto }, staleRandom)).toBe(savedPhoto);
+});
+
+test("session fields mirror a profile's avatar_url into image", () => {
+  const savedRandom = defaultAvatarUrl(ORIGIN, "b".repeat(32));
+  expect(
+    sessionFromProfile({
+      user_id: USER_ID,
+      email: "linmo@example.com",
+      name: "linmo",
+      nickname: "林默",
+      avatar_url: savedRandom,
+    }),
+  ).toEqual({
+    id: USER_ID,
+    email: "linmo@example.com",
+    name: "linmo",
+    nickname: "林默",
+    image: savedRandom,
+  });
+  expect(
+    sessionFromProfile({
+      user_id: USER_ID,
+      email: "linmo@example.com",
+      name: "linmo",
+      nickname: "林默",
+      avatar_url: null,
+    }).image,
+  ).toBeNull();
 });

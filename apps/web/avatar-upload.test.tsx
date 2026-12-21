@@ -607,3 +607,51 @@ test("wide edit dialog edits the avatar and the discard copy covers avatar + tex
   expect(uploads.length).toBe(1);
   expect(app.texts()).toContain("资料已保存");
 });
+
+for (const scenario of [
+  {
+    name: "random",
+    avatarUrl: `${ORIGIN}/v1/avatars/${"c".repeat(32)}.svg`,
+  },
+  {
+    name: "photo",
+    avatarUrl: AVATAR_URL,
+  },
+] as const) {
+  test(`restoring a saved ${scenario.name} avatar works when session.image is stale (reopened Web)`, async () => {
+    let current = profile({ avatar_url: scenario.avatarUrl });
+    const deletes: Req[] = [];
+    const network = shell({
+      "GET */v1/auth/get-session": {
+        status: 200,
+        body: { user: { ...SESSION.user, image: scenario.avatarUrl } },
+      },
+      "GET */v1/me": () => ({ status: 200, body: current }),
+      "DELETE */v1/me/avatar": (request: Req) => {
+        deletes.push(request);
+        current = profile();
+        return { status: 200, body: current };
+      },
+    });
+    const app = await launch(network, { width: 1280, height: 900 });
+    await app.waitFor("id:me-account-card");
+    expect(app.shows("id:account-profile")).toBe(true);
+    await app.press("id:me-edit-profile");
+    await app.waitFor("id:profile-edit-dialog");
+    expect(app.shows("id:profile-avatar-reset")).toBe(true);
+
+    await app.press("id:profile-avatar-reset");
+    await app.press("id:profile-edit-save");
+    await app.waitUntil(
+      () => !app.shows("id:profile-edit-dialog") && app.shows("id:profile-notice"),
+    );
+    expect(deletes.length).toBe(1);
+    expect(new URL(deletes[0]!.url).pathname).toBe("/v1/me/avatar");
+    expect(app.shows("id:me-account-card")).toBe(true);
+    expect(app.shows("id:account-profile")).toBe(true);
+
+    await app.press("id:me-edit-profile");
+    await app.waitFor("id:profile-edit-dialog");
+    expect(app.shows("id:profile-avatar-reset")).toBe(false);
+  });
+}
