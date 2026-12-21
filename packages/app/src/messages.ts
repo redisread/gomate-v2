@@ -350,6 +350,8 @@ export const ME_COPY = {
   avatarChange: "更换头像",
   avatarPicking: "处理中…",
   avatarReset: "恢复默认头像",
+  avatarRandom: "随机生成头像",
+  avatarReroll: "换一个",
   avatarHint: "支持 JPG、PNG、WebP，最大 2MB",
   avatarUnsupported: "暂不支持 GIF 等格式，请选择 JPG、PNG 或 WebP 格式的图片",
   avatarDecodeFailed: "无法读取这张图片，请选择 JPG、PNG 或 WebP 格式的图片",

@@ -342,6 +342,231 @@ test("avatar upload failures stay in the edit page, keep the preview, and map 41
   expect(app.shows("id:profile-edit-page")).toBe(true);
 });
 
+test("random avatar previews and rerolls locally, then saves the generated seed without uploading", async () => {
+  let current = profile();
+  const generated: Req[] = [];
+  const uploads: Req[] = [];
+  const deletes: Req[] = [];
+  const network = shell({
+    "GET */v1/me": () => ({ status: 200, body: current }),
+    "POST */v1/me/avatar/generated": (request: Req) => {
+      generated.push(request);
+      const body = JSON.parse(request.body ?? "{}") as { seed: string };
+      current = profile({ avatar_url: `${ORIGIN}/v1/avatars/${body.seed}.svg` });
+      return { status: 200, body: current };
+    },
+    "POST */v1/me/avatar": (request: Req) => {
+      uploads.push(request);
+      return { status: 500, body: { code: "internal_error", status: 500 } };
+    },
+    "DELETE */v1/me/avatar": (request: Req) => {
+      deletes.push(request);
+      current = profile({ avatar_url: null });
+      return { status: 200, body: current };
+    },
+  });
+  const app = await launch(network);
+  await app.waitFor("id:me-account-card");
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+
+  // Default avatar: no reset action; random generation is offered.
+  expect(app.shows("id:profile-avatar-random")).toBe(true);
+  expect(app.texts()).toContain("随机生成头像");
+  expect(app.texts()).not.toContain("换一个");
+  expect(app.shows("id:profile-avatar-reset")).toBe(false);
+  expect(app.enabled("id:profile-edit-save")).toBe(false);
+
+  // Generating and rerolling are client-local drafts: no API request yet.
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  expect(app.shows("id:profile-avatar-reset")).toBe(true);
+  expect(app.enabled("id:profile-edit-save")).toBe(true);
+  expect(generated.length).toBe(0);
+  expect(uploads.length).toBe(0);
+
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.enabled("id:profile-edit-save"));
+  expect(app.texts()).toContain("换一个");
+  expect(generated.length).toBe(0);
+  // Unsaved random avatar triggers the discard prompt, like a picked photo.
+  await app.press("id:profile-edit-cancel");
+  await app.waitFor("id:confirm-title");
+  expect(app.texts()).toContain("你更换的头像还没有保存。");
+  await app.press("id:confirm-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-title"));
+
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(generated.length).toBe(1);
+  expect(generated[0]?.method).toBe("POST");
+  expect(new URL(generated[0]!.url).pathname).toBe("/v1/me/avatar/generated");
+  expect(generated[0]?.headers?.["content-type"]).toContain("application/json");
+  const seed = (JSON.parse(generated[0]!.body ?? "{}") as { seed: string }).seed;
+  expect(seed).toMatch(/^[a-z0-9]{32}$/);
+  expect(uploads.length).toBe(0);
+  expect(deletes.length).toBe(0);
+  expect(app.texts()).toContain("资料已保存");
+
+  // Reopening shows the saved generated avatar as non-default: the reset
+  // action stays available, while the random button is back to 随机生成头像.
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  expect(app.texts()).toContain("随机生成头像");
+  expect(app.texts()).not.toContain("换一个");
+  expect(app.shows("id:profile-avatar-reset")).toBe(true);
+  expect(app.enabled("id:profile-edit-save")).toBe(false);
+
+  // A new random draft then 恢复默认头像 falls back to the default avatar and
+  // saves with DELETE (the saved random avatar is non-default).
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  await app.press("id:profile-avatar-reset");
+  await app.waitUntil(() => !app.shows("id:profile-avatar-reset"));
+  expect(app.texts()).toContain("随机生成头像");
+  expect(app.enabled("id:profile-edit-save")).toBe(true);
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(deletes.length).toBe(1);
+  expect(new URL(deletes[0]!.url).pathname).toBe("/v1/me/avatar");
+  expect(generated.length).toBe(1);
+});
+
+test("random draft over a default saved avatar never sends DELETE when reset or discarded", async () => {
+  let current = profile();
+  const generated: Req[] = [];
+  const deletes: Req[] = [];
+  const network = shell({
+    "GET */v1/me": () => ({ status: 200, body: current }),
+    "POST */v1/me/avatar/generated": (request: Req) => {
+      generated.push(request);
+      const body = JSON.parse(request.body ?? "{}") as { seed: string };
+      current = profile({ avatar_url: `${ORIGIN}/v1/avatars/${body.seed}.svg` });
+      return { status: 200, body: current };
+    },
+    "DELETE */v1/me/avatar": (request: Req) => {
+      deletes.push(request);
+      return { status: 200, body: profile() };
+    },
+  });
+  const app = await launch(network);
+  await app.waitFor("id:me-account-card");
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+
+  // Draft a random avatar, then return to the (already default) avatar: the
+  // form is clean again and Cancel closes without a prompt or DELETE.
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  await app.press("id:profile-avatar-reset");
+  await app.waitUntil(() => !app.shows("id:profile-avatar-reset"));
+  expect(app.enabled("id:profile-edit-save")).toBe(false);
+  await app.press("id:profile-edit-cancel");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page"));
+  expect(app.shows("id:confirm-title")).toBe(false);
+  expect(generated.length).toBe(0);
+  expect(deletes.length).toBe(0);
+
+  // Reset then draft again: the draft replaces the pending removal; saving
+  // sends only the generated seed, never DELETE.
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  await app.press("id:profile-avatar-reset");
+  await app.waitUntil(() => !app.shows("id:profile-avatar-reset"));
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(generated.length).toBe(1);
+  expect(deletes.length).toBe(0);
+});
+
+test("photo and random drafts replace each other and photo wins when both were touched", async () => {
+  let current = profile();
+  const generated: Req[] = [];
+  const uploads: Req[] = [];
+  const network = shell({
+    "GET */v1/me": () => ({ status: 200, body: current }),
+    "POST */v1/me/avatar/generated": (request: Req) => {
+      generated.push(request);
+      const body = JSON.parse(request.body ?? "{}") as { seed: string };
+      current = profile({ avatar_url: `${ORIGIN}/v1/avatars/${body.seed}.svg` });
+      return { status: 200, body: current };
+    },
+    "POST */v1/me/avatar": (request: Req) => {
+      uploads.push(request);
+      current = profile({ avatar_url: AVATAR_URL });
+      return { status: 200, body: current };
+    },
+  });
+  const app = await launch(network);
+  await app.waitFor("id:me-account-card");
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+
+  // Random draft, then a picked photo replaces it (button label returns to 随机生成头像).
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  app.onPick(() => [{ name: "me.png", type: "image/png", data: tinyPng() }]);
+  await app.press("id:profile-avatar-change");
+  await app.waitUntil(() => app.texts().includes("随机生成头像"));
+  expect(app.texts()).not.toContain("换一个");
+  expect(app.shows("id:profile-avatar-reset")).toBe(true);
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(uploads.length).toBe(1);
+  expect(generated.length).toBe(0);
+
+  // Photo draft, then 换一个 replaces it: saving sends only the seed.
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  app.onPick(() => [{ name: "me.png", type: "image/png", data: tinyPng() }]);
+  await app.press("id:profile-avatar-change");
+  await app.waitUntil(() => app.shows("id:profile-avatar-reset"));
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(generated.length).toBe(1);
+  expect(uploads.length).toBe(1);
+});
+
+test("generated avatar 429 keeps the draft in the edit page and can be retried", async () => {
+  let current = profile();
+  let attempts = 0;
+  const network = shell({
+    "GET */v1/me": () => ({ status: 200, body: current }),
+    "POST */v1/me/avatar/generated": (request: Req) => {
+      attempts += 1;
+      if (attempts === 1) return problem(429, "rate_limited");
+      const body = JSON.parse(request.body ?? "{}") as { seed: string };
+      current = profile({ avatar_url: `${ORIGIN}/v1/avatars/${body.seed}.svg` });
+      return { status: 200, body: current };
+    },
+  });
+  const app = await launch(network);
+  await app.waitFor("id:me-account-card");
+  await app.press("id:me-edit-profile");
+  await app.waitFor("id:profile-edit-page");
+  await app.press("id:profile-avatar-random");
+  await app.waitUntil(() => app.texts().includes("换一个"));
+  await app.press("id:profile-edit-save");
+  await app.waitFor("id:profile-error");
+  expect(app.texts()).toContain("操作太频繁，请稍后再试");
+  expect(app.shows("id:profile-edit-page")).toBe(true);
+  // The draft survives the failed save and stays retryable.
+  expect(app.texts()).toContain("换一个");
+  expect(app.shows("id:profile-avatar-reset")).toBe(true);
+  expect(app.enabled("id:profile-edit-save")).toBe(true);
+
+  await app.press("id:profile-edit-save");
+  await app.waitUntil(() => !app.shows("id:profile-edit-page") && app.shows("id:profile-notice"));
+  expect(attempts).toBe(2);
+  expect(app.texts()).toContain("资料已保存");
+});
+
 test("wide edit dialog edits the avatar and the discard copy covers avatar + text changes", async () => {
   let current = profile();
   const uploads: Req[] = [];

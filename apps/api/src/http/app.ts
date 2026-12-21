@@ -24,6 +24,7 @@ import {
   MULTIPART_OVERHEAD_BYTES,
   deleteAvatarMediaPath,
   expandMediaJson,
+  generatedAvatarPath,
   getAvatarMedia,
   normalizeAvatarImageType,
   putAvatarMedia,
@@ -66,6 +67,7 @@ import {
   CreateBlockBodySchema,
   EmptyBodySchema,
   ErrorResponseSchema,
+  GenerateAvatarBodySchema,
   IdParamsSchema,
   ListActivitiesQuerySchema,
   LocationPublicSchema,
@@ -282,8 +284,9 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
     if (isApi && !headers.has("Cache-Control")) {
       headers.set("Cache-Control", "no-store");
     }
-    // Response boundary for uploaded media: D1 stores relative `/v1/media/...`
-    // paths (users.image); JSON DTOs and auth responses return absolute URLs
+    // Response boundary for stored avatar URLs: D1 stores relative
+    // `/v1/media/...` (uploaded) and `/v1/avatars/<seed>.svg` (generated)
+    // paths in `users.image`; JSON DTOs and auth responses return absolute URLs
     // on the request origin. Bodies without such fields pass through verbatim.
     let body: BodyInit | null = c.res.body;
     const contentType = (headers.get("Content-Type") ?? "").toLowerCase();
@@ -639,6 +642,52 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
         await deleteAvatarMediaPath(c.env, actor.image);
       }
       return c.json(meDto({ ...actor, image: stored.path }), 200);
+    },
+  );
+
+  // Contract: POST /v1/me/avatar/generated (JSON `{ seed }`). Stores a
+  // client-generated Doodles seed as the avatar (`users.image` holds the
+  // relative `/v1/avatars/<seed>.svg`, expanded at the response boundary).
+  // Invalid bodies fail before the throttle bucket is counted; a previous
+  // uploaded R2 object is removed best-effort, generated paths are not R2.
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/me/avatar/generated",
+      middleware: [requireAuth(mode)],
+      request: {
+        body: {
+          required: true,
+          content: { "application/json": { schema: GenerateAvatarBodySchema } },
+        },
+      },
+      responses: {
+        200: jsonResponse(MeSchema, "Updated current user with the generated Doodles avatar"),
+        400: problemResponse("Validation failed (invalid seed or body)"),
+        401: problemResponse("Unauthenticated"),
+        403: problemResponse("Account is not active"),
+        429: problemResponse("Rate limited"),
+      },
+    }),
+    async (c) => {
+      const actor = actorOf(c);
+      const { seed } = c.req.valid("json");
+      const throttle = await consumeThrottle(c.env, THROTTLE_POLICIES.avatarGenerate, {
+        user: actor.id,
+      });
+      if (!throttle.allowed) {
+        throw new ApiError("rate_limited", {
+          headers: { "Retry-After": String(throttle.retryAfterSeconds) },
+        });
+      }
+      const path = generatedAvatarPath(seed);
+      await c.env.DB.prepare("UPDATE users SET image = ?, updated_at = ? WHERE id = ?")
+        .bind(path, Date.now(), actor.id)
+        .run();
+      if (actor.image !== null && actor.image !== path) {
+        await deleteAvatarMediaPath(c.env, actor.image);
+      }
+      return c.json(meDto({ ...actor, image: path }), 200);
     },
   );
 

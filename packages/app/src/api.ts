@@ -489,6 +489,16 @@ export async function deleteMyAvatar(): Promise<Me> {
   return data;
 }
 
+/** Saves a client-generated Doodles avatar seed and returns the updated `Me`. */
+export async function saveGeneratedAvatar(seed: string): Promise<Me> {
+  const { data } = await apiRequest<Me>("/v1/me/avatar/generated", {
+    origin: apiOrigin(),
+    method: "POST",
+    body: { seed },
+  });
+  return data;
+}
+
 /** Phase 2 §4–§5: messaging and formal notices. */
 
 export async function getUnread(): Promise<Unread> {

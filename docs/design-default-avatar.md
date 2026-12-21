@@ -41,6 +41,7 @@
 
 - 动效、点击互动、用户自选/上传头像、hosted API、DB 写入（`users.image` 保持 `null`）。
 - Phase 2 上传头像后写 `users.image`（经 `Me.avatar_url` 暴露）；由于 `avatar_url` 优先，前端无需改动即可切到自定义头像。
+- #54 随机生成头像复用同一 `GET /v1/avatars/{seed}.svg` 渲染：保存时 `users.image` 存 `/v1/avatars/<随机 seed>.svg`（响应边界展开为绝对 URL），`avatar_url` 优先展示该随机头像；恢复默认后回到 `avatar_url: null`，客户端按 `user_id` 回落到默认头像。
 
 ## 6. 风险与约定
 
