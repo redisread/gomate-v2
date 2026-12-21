@@ -867,7 +867,7 @@ test("wide me page uses two columns and its edit dialog shares the dirty discard
   const app = await launch("/me", network, { width: 1280, height: 900 });
   await app.waitFor("id:me-account-card");
   expect(app.texts()).toContain("周末散步");
-  expect(app.shows("id:sidebar-account")).toBe(true);
+  expect(app.shows("id:topbar-account")).toBe(true);
   const identity = app.layout("id:me-identity-card");
   const account = app.layout("id:me-account-card");
   expect(identity).not.toBe(null);
