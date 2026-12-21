@@ -1,0 +1,175 @@
+import { host, Image, mount, signal, Text, View } from "nsh";
+import type { ActivityDetail, LocationPublic } from "@gomate/app/types";
+import { buildActivityPoster, buildPlacePoster, renderPoster } from "@gomate/app/poster";
+
+/**
+ * Test-only entry: renders one poster model through the real OffscreenCanvas
+ * pipeline (`renderPoster`) and shows the PNG at 1:1 so `nsh test --target web`
+ * can save it with `app.screenshot()`. Status facts live in an opacity-0 overlay
+ * so they never cover the poster in screenshots.
+ */
+
+const PREVIEW_ORIGIN = "https://gomate-v2-web-preview.wujiahong2013.workers.dev";
+const UUID = "5f0c1e9a-3b7d-4c2e-9a10-8d6f4b2c7e11";
+
+function activity(): ActivityDetail {
+  return {
+    id: UUID,
+    title: "大鹏年末短途游 · 去山海之间收个尾",
+    description: "从杨梅坑出发沿海岸线走到鹿嘴山庄，约 6 公里，路上看海、拍照、聊聊天。",
+    type: "citywalk",
+    tags: [],
+    primary_location: {
+      id: "loc-dyd",
+      name: "大雁顶",
+      address: "深圳市大鹏新区南澳街道杨梅坑",
+      cover_image: null,
+    },
+    is_multi_stop: false,
+    starts_at: "2026-12-26T08:30:00.000Z",
+    ends_at: "2026-12-26T11:00:00.000Z",
+    timezone: "Asia/Shanghai",
+    capacity: 6,
+    going_count: 3,
+    spots_left: 3,
+    recruitment_open: true,
+    lifecycle: "pending_confirmation",
+    plan_revision: 1,
+    confirmed_at: null,
+    cancelled_at: null,
+    host: { nickname: "阿晴", avatar_url: null },
+    created_at: "2026-12-19T08:00:00.000Z",
+    updated_at: "2026-12-19T08:00:00.000Z",
+    viewer: null,
+  };
+}
+
+function place(): LocationPublic {
+  return {
+    id: UUID,
+    region_id: "region-sz",
+    name: "南头古城",
+    description: "街巷里是城墙遗迹、老屋和小店，适合慢慢走一下午，顺便喝杯咖啡。",
+    address: "深圳市南山区南头街道",
+    suitable_activity_types: ["citywalk", "food_and_drink"],
+    images: [],
+    open_activity_count: 3,
+  };
+}
+
+function hexSignature(bytes: Uint8Array): string {
+  const out: string[] = [];
+  for (let i = 0; i < 8 && i < bytes.length; i += 1) {
+    out.push(bytes[i]!.toString(16).padStart(2, "0"));
+  }
+  return out.join("");
+}
+
+function testEntry() {
+  const params = host.params as Record<string, unknown> | undefined;
+  const kind = params?.kind === "place" ? "place" : "activity";
+  const variant = typeof params?.variant === "string" ? params.variant : "normal";
+  const url =
+    variant === "toolong"
+      ? `${PREVIEW_ORIGIN}/activities/${UUID}?pad=1234567`
+      : kind === "place"
+        ? `${PREVIEW_ORIGIN}/places/${UUID}`
+        : `${PREVIEW_ORIGIN}/activities/${UUID}`;
+
+  let model =
+    kind === "place"
+      ? buildPlacePoster(place(), { cityName: "深圳市", url })
+      : buildActivityPoster(activity(), { cityName: "深圳市", url });
+  if (variant === "long") {
+    const longText = "周末一起去南头古城散步看老房子喝咖啡逛小店拍照片聊聊天认识新朋友一起";
+    model = {
+      ...model,
+      title: longText + longText,
+      description: longText + longText,
+      info: model.info.map((item) =>
+        item.kind === "host"
+          ? { kind: "host" as const, text: `发起人 ${"昵称很长的发起人".repeat(6)}` }
+          : item.optional
+            ? {
+                ...item,
+                text: `地址 · ${"深圳市南山区南头街道某条特别长的巷子里面一栋老房子的详细地址说明".repeat(2)}`,
+              }
+            : item,
+      ),
+    };
+  }
+
+  const state = signal("loading");
+  const code = signal("");
+  const message = signal("");
+  const signature = signal("");
+  const byteLength = signal("");
+  const dataUrlLength = signal("");
+  const dimensions = signal("");
+  const deterministic = signal("");
+  const qrInfo = signal("");
+  const urlText = signal("");
+  const titleLines = signal("");
+  const urlLines = signal("");
+  const dataUrl = signal<string | null>(null);
+  const displaySrc = signal<string>("");
+
+  void (async () => {
+    const first = await renderPoster(model);
+    if (!first.ok) {
+      code.set(`code:${first.code}`);
+      message.set(`message:${first.message}`);
+      state.set("state:error");
+      return;
+    }
+    const second = await renderPoster(model);
+    deterministic.set(
+      `det:${second.ok && second.artifact.dataUrl === first.artifact.dataUrl ? "true" : "false"}`,
+    );
+    const bytes = first.artifact.bytes;
+    signature.set(`sig:${hexSignature(bytes)}`);
+    byteLength.set(`bytes:${bytes.length}`);
+    dataUrlLength.set(`datalen:${first.artifact.dataUrl.length}`);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    dimensions.set(`size:${view.getUint32(16)}x${view.getUint32(20)}`);
+    qrInfo.set(
+      `qr:${first.layout.qr.level}:${first.layout.qr.moduleCount}:${first.layout.qr.box}:${first.layout.qr.drawnSize}:${first.layout.qr.offset}:${first.layout.qr.darkX}:${first.layout.qr.darkY}`,
+    );
+    urlText.set(`url:${first.layout.model.url}`);
+    titleLines.set(`title:${first.layout.titleLines.join("|")}`);
+    urlLines.set(`urltext:${first.layout.urlLines.join("|")}`);
+    dataUrl.set(first.artifact.dataUrl);
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    displaySrc.set(blobUrl);
+    state.set("state:ready");
+  })();
+
+  return (
+    <View style={{ width: 1080, height: 1440 }}>
+      <View style={{ position: "absolute", left: 0, top: 0, opacity: 0 }}>
+        <Text testID="poster-render-state">{state()}</Text>
+        <Text testID="poster-render-code">{code()}</Text>
+        <Text testID="poster-render-message">{message()}</Text>
+        <Text testID="poster-render-signature">{signature()}</Text>
+        <Text testID="poster-render-bytes">{byteLength()}</Text>
+        <Text testID="poster-render-data-url-length">{dataUrlLength()}</Text>
+        <Text testID="poster-render-dimensions">{dimensions()}</Text>
+        <Text testID="poster-render-deterministic">{deterministic()}</Text>
+        <Text testID="poster-render-qr">{qrInfo()}</Text>
+        <Text testID="poster-render-url">{urlText()}</Text>
+        <Text testID="poster-render-title-lines">{titleLines()}</Text>
+        <Text testID="poster-render-url-lines">{urlLines()}</Text>
+      </View>
+      <If when={state() === "state:ready"}>
+        <Image
+          testID="poster-sheet"
+          src={displaySrc()}
+          accessibilityLabel={model.title}
+          style={{ width: 1080, height: 1440 }}
+        />
+      </If>
+    </View>
+  );
+}
+
+mount(testEntry);

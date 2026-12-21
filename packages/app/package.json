@@ -20,9 +20,11 @@
     "./themes": "./src/themes.ts",
     "./appearance-campaigns": "./src/appearance-campaigns.ts",
     "./appearance": "./src/appearance.ts",
-    "./warm-ui": "./src/warm-ui.tsx"
+    "./warm-ui": "./src/warm-ui.tsx",
+    "./poster": "./src/poster.ts"
   },
   "dependencies": {
-    "@gomate/api-client": "workspace:*"
+    "@gomate/api-client": "workspace:*",
+    "qrcode-generator": "2.0.4"
   }
 }
