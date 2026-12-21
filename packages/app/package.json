@@ -7,6 +7,7 @@
     ".": "./src/App.tsx",
     "./routes": "./src/routes.ts",
     "./avatar": "./src/avatar.ts",
+    "./avatar-image": "./src/avatar-image.ts",
     "./guest-home": "./src/guest-home.ts",
     "./messages": "./src/messages.ts",
     "./format": "./src/format.ts",
