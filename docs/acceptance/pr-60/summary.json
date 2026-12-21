@@ -1,0 +1,218 @@
+{
+  "base": "http://127.0.0.1:8792",
+  "startedAt": "2026-12-21T06:07:05.736Z",
+  "shots": [
+    "01-narrow-me-default",
+    "02-narrow-edit-default",
+    "03-narrow-edit-random-preview",
+    "04-narrow-edit-reroll",
+    "05-narrow-me-saved-random",
+    "06-narrow-edit-reset-draft",
+    "07-narrow-me-restored-default",
+    "08-wide-edit-dialog-random",
+    "09-wide-me-saved-random"
+  ],
+  "checks": [
+    {
+      "name": "narrow me shows default Doodles avatar",
+      "ok": true,
+      "detail": [
+        {
+          "src": "http://127.0.0.1:8792/v1/avatars/u-me.svg",
+          "complete": true,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "name": "edit shows 更换头像 and 随机生成头像, no 换一个",
+      "ok": true,
+      "detail": "取消 编辑资料 保存 头像 更换头像 随机生成头像 支持 JPG、PNG、WebP，最大 2MB 昵称 2/30 简介 20/200 昵称会显示在你的行程和消息里；简介会显示在这个页面。"
+    },
+    {
+      "name": "edit does not show 恢复默认头像 for default avatar",
+      "ok": true
+    },
+    {
+      "name": "random preview loads /v1/avatars/<32 alnum>.svg",
+      "ok": true,
+      "detail": "tsaao48un8sqwl2kvol6bfmsz0u9q08r"
+    },
+    {
+      "name": "random draft shows 换一个 and 恢复默认头像",
+      "ok": true
+    },
+    {
+      "name": "random preview makes save enabled",
+      "ok": true
+    },
+    {
+      "name": "generating did not call API yet",
+      "ok": true,
+      "detail": {
+        "me": {
+          "user_id": "u-me",
+          "name": "linmo",
+          "nickname": "林默",
+          "email": "linmo@example.com",
+          "email_verified": true,
+          "avatar_url": null,
+          "bio": "喜欢周末在老城区散步，也喜欢拍照和速写。",
+          "gender": "female",
+          "role": "user",
+          "status": "active",
+          "created_at": "2026-12-01T00:00:00.000Z"
+        },
+        "generated": [],
+        "deleted": 0
+      }
+    },
+    {
+      "name": "换一个 changes preview seed locally",
+      "ok": true,
+      "detail": {
+        "seed1": "tsaao48un8sqwl2kvol6bfmsz0u9q08r",
+        "seed2": "bkhzq32a98dmyx8foa6eni5loo5mifrf"
+      }
+    },
+    {
+      "name": "reroll still did not call API",
+      "ok": true,
+      "detail": {
+        "me": {
+          "user_id": "u-me",
+          "name": "linmo",
+          "nickname": "林默",
+          "email": "linmo@example.com",
+          "email_verified": true,
+          "avatar_url": null,
+          "bio": "喜欢周末在老城区散步，也喜欢拍照和速写。",
+          "gender": "female",
+          "role": "user",
+          "status": "active",
+          "created_at": "2026-12-01T00:00:00.000Z"
+        },
+        "generated": [],
+        "deleted": 0
+      }
+    },
+    {
+      "name": "save sent exactly one generated request with the previewed seed",
+      "ok": true,
+      "detail": [
+        {
+          "seed": "bkhzq32a98dmyx8foa6eni5loo5mifrf",
+          "at": "2026-12-21T06:07:10.652Z"
+        }
+      ]
+    },
+    {
+      "name": "saved avatar_url is the generated seed URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:8792/v1/avatars/bkhzq32a98dmyx8foa6eni5loo5mifrf.svg"
+    },
+    {
+      "name": "saved random avatar renders in me page",
+      "ok": true,
+      "detail": [
+        {
+          "src": "http://127.0.0.1:8792/v1/avatars/bkhzq32a98dmyx8foa6eni5loo5mifrf.svg",
+          "complete": true,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "name": "reopened saved random avatar offers 恢复默认头像 and 随机生成头像 (not 换一个)",
+      "ok": true,
+      "detail": "取消 编辑资料 保存 头像 更换头像 随机生成头像 恢复默认头像 支持 JPG、PNG、WebP，最大 2MB 昵称 2/30 简介 20/200 昵称会显示在你的行程和消息里；简介会显示在这个页面。"
+    },
+    {
+      "name": "reset clears draft and returns to 随机生成头像",
+      "ok": true
+    },
+    {
+      "name": "restoring default over saved random sends DELETE once",
+      "ok": true,
+      "detail": {
+        "me": {
+          "user_id": "u-me",
+          "name": "linmo",
+          "nickname": "林默",
+          "email": "linmo@example.com",
+          "email_verified": true,
+          "avatar_url": null,
+          "bio": "喜欢周末在老城区散步，也喜欢拍照和速写。",
+          "gender": "female",
+          "role": "user",
+          "status": "active",
+          "created_at": "2026-12-01T00:00:00.000Z"
+        },
+        "generated": [
+          {
+            "seed": "bkhzq32a98dmyx8foa6eni5loo5mifrf",
+            "at": "2026-12-21T06:07:10.652Z"
+          }
+        ],
+        "deleted": 1
+      }
+    },
+    {
+      "name": "restored default avatar is /v1/avatars/u-me.svg and renders",
+      "ok": true,
+      "detail": [
+        {
+          "src": "http://127.0.0.1:8792/v1/avatars/u-me.svg",
+          "complete": true,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "name": "wide save applied the generated seed",
+      "ok": true,
+      "detail": [
+        {
+          "seed": "bkhzq32a98dmyx8foa6eni5loo5mifrf",
+          "at": "2026-12-21T06:07:10.652Z"
+        },
+        {
+          "seed": "89kq85ses0arckp9nhcs6jy2bozb8c3j",
+          "at": "2026-12-21T06:07:18.800Z"
+        }
+      ]
+    },
+    {
+      "name": "wide sidebar and card both render the saved random Doodles",
+      "ok": true,
+      "detail": [
+        {
+          "src": "http://127.0.0.1:8792/v1/avatars/89kq85ses0arckp9nhcs6jy2bozb8c3j.svg",
+          "complete": true,
+          "w": 64
+        },
+        {
+          "src": "http://127.0.0.1:8792/v1/avatars/89kq85ses0arckp9nhcs6jy2bozb8c3j.svg",
+          "complete": true,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "name": "no CSP violations",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "wide page has no horizontal overflow",
+      "ok": true,
+      "detail": 0
+    }
+  ],
+  "seeds": {
+    "first": "tsaao48un8sqwl2kvol6bfmsz0u9q08r",
+    "second": "bkhzq32a98dmyx8foa6eni5loo5mifrf",
+    "wide": "89kq85ses0arckp9nhcs6jy2bozb8c3j"
+  },
+  "ok": true
+}
