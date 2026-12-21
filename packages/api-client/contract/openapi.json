@@ -333,6 +333,37 @@
           "null"
         ]
       },
+      "Appearance": {
+        "additionalProperties": false,
+        "properties": {
+          "festive_decorations": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "type": "string"
+          },
+          "theme": {
+            "enum": [
+              "warm",
+              "forest",
+              "sea",
+              "sakura"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme",
+          "mode",
+          "festive_decorations"
+        ],
+        "type": "object"
+      },
       "AskHostResult": {
         "properties": {
           "conversation_id": {
@@ -715,6 +746,9 @@
       },
       "Me": {
         "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/Appearance"
+          },
           "avatar_url": {
             "type": [
               "string",
@@ -788,6 +822,7 @@
           "gender",
           "role",
           "status",
+          "appearance",
           "created_at"
         ],
         "type": "object"
@@ -3842,6 +3877,9 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "appearance": {
+                    "$ref": "#/components/schemas/Appearance"
+                  },
                   "bio": {
                     "maxLength": 200,
                     "type": [

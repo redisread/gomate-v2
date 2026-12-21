@@ -159,7 +159,24 @@ export interface SessionUser {
   gender: string | null;
   role: "user" | "admin";
   status: "active" | "suspended" | "banned" | "deleted";
+  /** Parsed `users.extra` JSON object (`{}` when missing or unreadable). */
+  extra: Record<string, unknown>;
   createdAt: number;
+}
+
+/** Parses the `users.extra` JSON TEXT column defensively; non-objects become `{}`. */
+function parseExtraColumn(value: unknown): Record<string, unknown> {
+  let parsed: unknown = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value) as unknown;
+    } catch {
+      return {};
+    }
+  }
+  return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
 }
 
 export interface AuthLookupResult {
@@ -179,7 +196,7 @@ export async function verifyOpaqueAccessToken(env: Env, token: string): Promise<
   const hash = base64Url(new Uint8Array(digest));
   const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.nickname, u.email, u.email_verified, u.image, u.bio, u.gender, u.role, u.status, u.created_at,
+    `SELECT u.id, u.name, u.nickname, u.email, u.email_verified, u.image, u.bio, u.gender, u.role, u.status, u.extra, u.created_at,
             t.expires_at AS token_expires_at, t.revoked AS token_revoked,
             c.disabled AS client_disabled,
             s.id AS session_id, s.expires_at AS session_expires_at
@@ -201,6 +218,7 @@ export async function verifyOpaqueAccessToken(env: Env, token: string): Promise<
       gender: string | null;
       role: string;
       status: string;
+      extra: unknown;
       created_at: number;
       token_expires_at: number | null;
       token_revoked: number | null;
@@ -229,6 +247,7 @@ export async function verifyOpaqueAccessToken(env: Env, token: string): Promise<
       gender: row.gender,
       role: row.role === "admin" ? "admin" : "user",
       status: row.status as SessionUser["status"],
+      extra: parseExtraColumn(row.extra),
       createdAt: row.created_at,
     },
   };
@@ -237,7 +256,7 @@ export async function verifyOpaqueAccessToken(env: Env, token: string): Promise<
 /** Reads a session user from the current D1 user row by id (cookie sessions). */
 export async function loadSessionUser(env: Env, userId: string): Promise<AuthLookupResult> {
   const row = await env.DB.prepare(
-    `SELECT id, name, nickname, email, email_verified, image, bio, gender, role, status, created_at, deleted_at
+    `SELECT id, name, nickname, email, email_verified, image, bio, gender, role, status, extra, created_at, deleted_at
        FROM users WHERE id = ?`,
   )
     .bind(userId)
@@ -252,6 +271,7 @@ export async function loadSessionUser(env: Env, userId: string): Promise<AuthLoo
       gender: string | null;
       role: string;
       status: string;
+      extra: unknown;
       created_at: number;
       deleted_at: number | null;
     }>();
@@ -269,6 +289,7 @@ export async function loadSessionUser(env: Env, userId: string): Promise<AuthLoo
       gender: row.gender,
       role: row.role === "admin" ? "admin" : "user",
       status: row.status as SessionUser["status"],
+      extra: parseExtraColumn(row.extra),
       createdAt: row.created_at,
     },
   };

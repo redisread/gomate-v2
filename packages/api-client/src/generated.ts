@@ -2391,6 +2391,7 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
+                        appearance?: components["schemas"]["Appearance"];
                         bio?: string | null;
                         /** @enum {string|null} */
                         gender?: "male" | "female" | "other" | null;
@@ -3398,6 +3399,13 @@ export interface components {
             /** @enum {string} */
             role: "host" | "member" | "none" | "former_member";
         } | null;
+        Appearance: {
+            festive_decorations: boolean;
+            /** @enum {string} */
+            mode: "system" | "light" | "dark";
+            /** @enum {string} */
+            theme: "warm" | "forest" | "sea" | "sakura";
+        };
         AskHostResult: {
             conversation_id: string;
             message: components["schemas"]["Message"];
@@ -3485,6 +3493,7 @@ export interface components {
             suitable_activity_types: ("travel" | "citywalk" | "hiking" | "food_and_drink")[];
         };
         Me: {
+            appearance: components["schemas"]["Appearance"];
             avatar_url: string | null;
             bio: string | null;
             created_at: string;

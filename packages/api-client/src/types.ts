@@ -16,6 +16,7 @@ export type ActivityViewer = Schemas["ActivityViewer"];
 export type ActivityDetail = Schemas["ActivityDetail"];
 export type ActivityMember = Schemas["ActivityMember"];
 export type Me = Schemas["Me"];
+export type Appearance = Schemas["Appearance"];
 export type Unread = Schemas["UnreadTotals"];
 export type AskHostResult = Schemas["AskHostResult"];
 export type Conversation = Schemas["Conversation"];

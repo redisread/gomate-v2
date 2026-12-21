@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { AVATAR_SEED_SOURCE } from "../modules/avatar-media";
+import { APPEARANCE_MODES, APPEARANCE_THEMES } from "../modules/identity";
 
 export const ErrorResponseSchema = z
   .object({
@@ -13,6 +14,15 @@ export const ErrorResponseSchema = z
   .passthrough()
   .openapi("Problem");
 
+export const AppearanceSchema = z
+  .object({
+    theme: z.enum(APPEARANCE_THEMES),
+    mode: z.enum(APPEARANCE_MODES),
+    festive_decorations: z.boolean(),
+  })
+  .strict()
+  .openapi("Appearance");
+
 export const MeSchema = z
   .object({
     user_id: z.string(),
@@ -25,6 +35,7 @@ export const MeSchema = z
     gender: z.enum(["male", "female", "other"]).nullable(),
     role: z.enum(["user", "admin"]),
     status: z.enum(["active", "suspended", "banned", "deleted"]),
+    appearance: AppearanceSchema,
     created_at: z.string(),
   })
   .openapi("Me");
@@ -34,6 +45,7 @@ export const PatchMeBodySchema = z
     nickname: z.string().min(1).max(30).optional(),
     bio: z.string().max(200).nullable().optional(),
     gender: z.enum(["male", "female", "other"]).nullable().optional(),
+    appearance: AppearanceSchema.optional(),
   })
   .strict();
 
