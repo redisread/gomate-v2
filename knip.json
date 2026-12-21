@@ -22,7 +22,7 @@
     },
     "apps/desktop": {
       "entry": ["App.tsx", "*.test.tsx"],
-      "ignoreDependencies": ["gomate-native"]
+      "ignoreDependencies": ["gomate-native", "nsh-extra"]
     },
     "apps/mobile": {
       "entry": [
@@ -32,7 +32,7 @@
         "test/fixtures/*.tsx",
         "scripts/*.mjs"
       ],
-      "ignoreDependencies": ["gomate-native"]
+      "ignoreDependencies": ["gomate-native", "nsh-extra"]
     },
     "packages/api-client": {
       "ignore": ["src/generated.ts"]
