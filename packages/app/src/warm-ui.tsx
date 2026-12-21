@@ -9,6 +9,7 @@ import { Text, View, type ViewStyle } from "nsh";
 import { Avatar, type AvatarStatus } from "nsh/base";
 import { apiOrigin } from "./api";
 import { avatarSrc } from "./avatar";
+import { SantaHat } from "./festive";
 import { GUEST_COLORS, coverInitial, coverPalette, placeCoverSrc } from "./guest-home";
 
 const C = GUEST_COLORS;
@@ -66,26 +67,35 @@ export function IconBar(props: {
   );
 }
 
-export function BrandMark(props: { size: number }) {
+export function BrandMark(props: { size: number; hat?: boolean }) {
   const scale = Math.min(1.9, Math.max(0.8, props.size / 34));
+  const hatSize = Math.max(20, props.size * 0.72);
   return (
-    <View
-      style={{
-        width: props.size,
-        height: props.size,
-        borderRadius: props.size / 2,
-        backgroundColor: C.amber,
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-      }}
-    >
-      <View style={{ width: 20, height: 18, position: "relative", transform: `scale(${scale})` }}>
-        <IconBar color={C.ink} x1={2} y1={15} x2={7} y2={4} thickness={2.4} />
-        <IconBar color={C.ink} x1={7} y1={4} x2={10} y2={10} thickness={2.4} />
-        <IconBar color={C.ink} x1={10} y1={10} x2={13} y2={4} thickness={2.4} />
-        <IconBar color={C.ink} x1={13} y1={4} x2={18} y2={15} thickness={2.4} />
+    <View style={{ width: props.size, height: props.size, flexShrink: 0 }}>
+      <View
+        style={{
+          width: props.size,
+          height: props.size,
+          borderRadius: props.size / 2,
+          backgroundColor: C.amber,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <View style={{ width: 20, height: 18, position: "relative", transform: `scale(${scale})` }}>
+          <IconBar color={C.ink} x1={2} y1={15} x2={7} y2={4} thickness={2.4} />
+          <IconBar color={C.ink} x1={7} y1={4} x2={10} y2={10} thickness={2.4} />
+          <IconBar color={C.ink} x1={10} y1={10} x2={13} y2={4} thickness={2.4} />
+          <IconBar color={C.ink} x1={13} y1={4} x2={18} y2={15} thickness={2.4} />
+        </View>
       </View>
+      <If when={props.hat === true}>
+        <SantaHat
+          testID="festive-hat-logo"
+          size={hatSize}
+          style={{ top: -hatSize * 0.46, right: -hatSize * 0.34 }}
+        />
+      </If>
     </View>
   );
 }
@@ -108,6 +118,10 @@ export interface UserAvatarProps {
   /** Reports the image loading state; tests use it to observe load/failure. */
   onStatusChange?: (event: { status: AvatarStatus }) => void;
   testID?: string;
+  /** Renders a festive Santa hat tilted on the avatar (campaign decorations). */
+  hat?: boolean;
+  /** Point size of the avatar circle, used to scale the hat when `hat` is on. */
+  hatSize?: number;
 }
 
 /**
@@ -117,7 +131,8 @@ export interface UserAvatarProps {
  */
 export function UserAvatar(props: UserAvatarProps) {
   const self = props.tone === "self";
-  return (
+  const hatSize = props.hatSize ?? 22;
+  const avatar = (
     <Avatar
       testID={props.testID}
       // Inline (not a local `const`): NSH evaluates JSX props lazily, so the
@@ -130,6 +145,18 @@ export function UserAvatar(props: UserAvatarProps) {
       fallback={<Text class={props.textClass}>{props.initial}</Text>}
       onStatusChange={props.onStatusChange}
     />
+  );
+  return (
+    <View style={{ position: "relative", flexShrink: 0 }}>
+      {avatar}
+      <If when={props.hat === true}>
+        <SantaHat
+          testID="festive-hat-avatar"
+          size={hatSize}
+          style={{ top: -hatSize * 0.4, right: -hatSize * 0.28 }}
+        />
+      </If>
+    </View>
   );
 }
 

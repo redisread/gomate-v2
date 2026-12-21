@@ -10,6 +10,7 @@
 
 import {
   Clipboard,
+  computed,
   createAnimatedValue,
   Easing,
   effect,
@@ -155,6 +156,22 @@ import {
   type ConsentFailure,
 } from "./oauth";
 import { GuestHome } from "./GuestHome";
+import { AppearancePage } from "./AppearancePage";
+import {
+  appearanceTimerDelay,
+  applyAppearanceTheme,
+  guestColorsForTheme,
+  normalizeAppearance,
+  loadStoredAppearance,
+  persistCachedAppearance,
+  readCachedAppearance,
+  resetAppearanceTheme,
+  resolveAppearance,
+  sameAppearance,
+  type AppearancePreference,
+} from "./appearance";
+import type { FestiveDecoration } from "./appearance-campaigns";
+import { ChristmasTree, SantaLineArt, SnowLayer } from "./festive";
 import {
   decideNarrowSwipe,
   GESTURE_TAB_ORDER,
@@ -442,7 +459,9 @@ function closeThisPage(): void {
   }
 }
 
-export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } = {}) {
+export function GoMateApp(
+  props: { initialRoute?: Route; runtime?: AppRuntime; now?: () => number } = {},
+) {
   const runtime = props.runtime ?? null;
   setAppRuntime(runtime);
   const initial = props.initialRoute ?? initialRoute();
@@ -457,6 +476,28 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
   const narrow = (): boolean => windowSize().width < WIDE_BREAKPOINT;
   // Narrow mobile gestures (#50): the follow offset of the swipe surface.
   const dragX = createAnimatedValue(0);
+
+  // Appearance (task #58): cached preference, wall clock and resolved state.
+  // A pure in-memory clock drives campaign boundaries (zero network); the
+  // account copy from GET/PATCH /v1/me is authoritative when signed in.
+  const clockNow = props.now ?? (() => Date.now());
+  const appearancePref = signal<AppearancePreference>(readCachedAppearance());
+  const appearanceNow = signal(clockNow());
+  const appearanceSyncError = signal<string | null>(null);
+  let appearancePatchSeq = 0;
+  // Hydration from persistent storage must not overwrite a newer local toggle
+  // or the account copy loaded from /v1/me.
+  let appearanceLocalTouched = false;
+  let appearanceAccountSeen = false;
+  const appearanceResolved = computed(() =>
+    resolveAppearance({
+      now: appearanceNow(),
+      preference: appearancePref(),
+      reduceMotion: reduceMotion(),
+    }),
+  );
+  const hasDecoration = (decoration: FestiveDecoration): boolean =>
+    appearanceResolved().decorations.includes(decoration);
 
   // Session and shell data.
   const session = signal<WebSession["user"] | null>(null);
@@ -2019,8 +2060,61 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
 
   // ---- Me / profile (S06/S07, contract §1) ------------------------------
 
+  function meAppearance(profile: Me): AppearancePreference | null {
+    const raw = profile.appearance as unknown;
+    if (raw === undefined || raw === null) return null;
+    return normalizeAppearance(raw);
+  }
+
+  /** Account wins: adopt the server appearance into memory and the cache. */
+  function adoptServerAppearance(profile: Me): void {
+    const next = meAppearance(profile);
+    if (next === null) return;
+    appearanceAccountSeen = true;
+    if (!sameAppearance(appearancePref(), next)) appearancePref.set(next);
+    persistCachedAppearance(next);
+  }
+
+  async function syncAccountAppearance(userId: string): Promise<void> {
+    if (session()?.id !== userId) return;
+    try {
+      const profile = await getMe();
+      if (session()?.id !== userId) return;
+      adoptServerAppearance(profile);
+    } catch {
+      // Offline or failed: keep the cached preference silently.
+    }
+  }
+
+  function setFestiveDecorations(enabled: boolean): void {
+    const current = appearancePref();
+    const next: AppearancePreference = { ...current, festive_decorations: enabled };
+    appearanceLocalTouched = true;
+    appearancePref.set(next);
+    persistCachedAppearance(next);
+    appearanceSyncError.set(null);
+    const userId = session()?.id ?? null;
+    if (userId === null) return;
+    const seq = ++appearancePatchSeq;
+    void (async () => {
+      try {
+        const profile = await patchMe({ appearance: next });
+        if (seq !== appearancePatchSeq || session()?.id !== userId) return;
+        const adopted = meAppearance(profile) ?? next;
+        appearanceAccountSeen = true;
+        if (!sameAppearance(appearancePref(), adopted)) appearancePref.set(adopted);
+        persistCachedAppearance(adopted);
+        appearanceSyncError.set(null);
+      } catch (error) {
+        if (seq !== appearancePatchSeq || session()?.id !== userId) return;
+        appearanceSyncError.set(errorText(error));
+      }
+    })();
+  }
+
   function applyMe(profile: Me): void {
     me.set(profile);
+    adoptServerAppearance(profile);
     const current = session();
     const next = sessionFromProfile(profile);
     if (
@@ -2107,6 +2201,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     clearProfileAvatarDraft();
     profileError.set(null);
     profileNotice.set(null);
+    appearanceSyncError.set(null);
     profileEditing.set(true);
   }
 
@@ -4032,6 +4127,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       return () => goBack({ name: "messages" });
     }
     if (cur.name === "notice") return () => goBack({ name: "notices" });
+    if (cur.name === "appearance") return () => goBack({ name: "me" });
     if (cur.name === "ask_host") {
       const activityId = cur.activityId;
       return () => goBack({ name: "activity", id: activityId });
@@ -4390,6 +4486,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
     if (previous !== null || id === null) clearPrivateState();
     if (id !== null) {
       void refreshUnread();
+      void syncAccountAppearance(id);
       // A deep link opened before the session restored skipped its loader.
       const cur = route();
       if (cur.name === "messages" && !conversationsLoading()) {
@@ -4418,6 +4515,63 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       void pollForeground();
     }, FOREGROUND_POLL_MS);
     return () => clearInterval(timer);
+  });
+
+  // Hydrate the cached preference from device storage (`nsh/storage`) once at
+  // launch; a local toggle or the account copy loaded meanwhile wins.
+  effect(() => {
+    let cancelled = false;
+    void loadStoredAppearance().then((stored) => {
+      if (cancelled || stored === null) return;
+      if (appearanceLocalTouched || appearanceAccountSeen) return;
+      if (!sameAppearance(appearancePref(), stored)) appearancePref.set(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  // Appearance theme: apply the resolved token table to every surface; the
+  // unmount effect below restores the manifest theme. Theme writes are
+  // deferred out of the effect run so the reactive graph is not re-entered.
+  effect(() => {
+    const themeId = appearanceResolved().themeId;
+    queueMicrotask(() => applyAppearanceTheme(themeId));
+  });
+  effect(() => {
+    return () => {
+      queueMicrotask(() => resetAppearanceTheme());
+    };
+  });
+
+  // Campaign boundary timer: wakes at the next start/end (capped at 30 min
+  // per segment so clock jumps and sleep are re-checked), pauses while the
+  // app is in the background and refreshes immediately on foreground.
+  effect(() => {
+    const state = lifecycle();
+    if (state !== "active") return;
+    const stored = appearanceNow();
+    const current = clockNow();
+    const delay = current > stored ? 0 : appearanceTimerDelay(current);
+    if (delay === null) return;
+    const timer = setTimeout(() => {
+      appearanceNow.set(clockNow());
+    }, delay);
+    return () => clearTimeout(timer);
+  });
+
+  // Account appearance sync when returning from the background (all hosts).
+  let appearanceBackgrounded = false;
+  effect(() => {
+    const state = lifecycle();
+    if (state !== "active") {
+      appearanceBackgrounded = true;
+      return;
+    }
+    if (!appearanceBackgrounded) return;
+    appearanceBackgrounded = false;
+    const id = session()?.id ?? null;
+    if (id !== null) void syncAccountAppearance(id);
   });
 
   // The saved toast stays for 2–3 seconds, then clears itself.
@@ -5005,6 +5159,16 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             testID="discover-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
+            <If when={hasDecoration("tree") || hasDecoration("santa")}>
+              <View class="flex-row items-center gap-2">
+                <If when={hasDecoration("tree")}>
+                  <ChristmasTree testID="festive-tree" size={30} />
+                </If>
+                <If when={hasDecoration("santa")}>
+                  <SantaLineArt testID="festive-santa" size={34} />
+                </If>
+              </View>
+            </If>
             <Text class="text-base font-bold text-foreground">
               {ACTION_COPY.discoverEmptyTitle}
             </Text>
@@ -5139,6 +5303,9 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             testID="places-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
+            <If when={hasDecoration("tree")}>
+              <ChristmasTree testID="festive-tree" size={30} />
+            </If>
             <Text class="text-base font-bold text-foreground">这座城市还没有开放的地点</Text>
             <Text class="text-sm text-muted-foreground">等有新的地点开放后再来看看。</Text>
           </View>
@@ -6749,6 +6916,9 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             testID="messages-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
+            <If when={hasDecoration("tree")}>
+              <ChristmasTree testID="festive-tree" size={30} />
+            </If>
             <Text class="text-base font-bold text-foreground">
               {PHASE2_COPY.conversationsEmptyTitle}
             </Text>
@@ -7703,7 +7873,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       <View testID="verify-page" class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
         <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
           <View class="flex-row items-center gap-2">
-            <BrandMark size={28} />
+            <BrandMark size={28} hat={hasDecoration("santa_hat")} />
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
           </View>
           <If when={phase === "loading"}>
@@ -7874,7 +8044,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       <View testID="reset-page" class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
         <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
           <View class="flex-row items-center gap-2">
-            <BrandMark size={28} />
+            <BrandMark size={28} hat={hasDecoration("santa_hat")} />
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
           </View>
           <If when={phase === "missing"}>
@@ -8232,6 +8402,9 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             testID="trips-empty"
             class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
           >
+            <If when={hasDecoration("tree")}>
+              <ChristmasTree testID="festive-tree" size={30} />
+            </If>
             <Text class="text-base font-bold text-foreground">
               {past ? TRIPS_COPY.emptyPastTitle : TRIPS_COPY.emptyTitle}
             </Text>
@@ -8368,6 +8541,8 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
               sizeClass="h-[72px] w-[72px]"
               textClass="text-2xl font-bold text-primary-foreground"
               tone="self"
+              hat={hasDecoration("santa_hat")}
+              hatSize={34}
             />
             <Text
               testID="me-nickname"
@@ -8399,6 +8574,8 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
             sizeClass="h-14 w-14"
             textClass="text-xl font-bold text-primary-foreground"
             tone="self"
+            hat={hasDecoration("santa_hat")}
+            hatSize={28}
           />
           <Text
             testID="me-nickname"
@@ -8487,6 +8664,15 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           <Text testID="me-city-value" class="text-[15px] text-(--ink-2)">
             {`${cityName()} ▾`}
           </Text>
+        </View>
+        <View
+          testID="me-settings-row"
+          role="button"
+          onPress={() => navigate({ name: "appearance" })}
+          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
+        >
+          <Text class="text-[15px] text-foreground">设置</Text>
+          <Text class="text-base text-muted-foreground">›</Text>
         </View>
         <View
           testID="sign-out"
@@ -9139,6 +9325,26 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         </Scroll>
       );
     }
+    if (cur.name === "appearance") {
+      if (session() === null) {
+        return (
+          <Scroll testID="appearance-scroll" class="flex-1" contentClass="p-5">
+            <View class="w-full max-w-[560px] self-center gap-4">{protectedContent("me")}</View>
+          </Scroll>
+        );
+      }
+      return (
+        <Scroll testID="appearance-scroll" class="flex-1" contentClass="p-5">
+          <AppearancePage
+            campaign={appearanceResolved().campaign}
+            festiveOn={appearancePref().festive_decorations}
+            syncError={appearanceSyncError()}
+            onBack={() => goBack({ name: "me" })}
+            onToggleFestive={setFestiveDecorations}
+          />
+        </Scroll>
+      );
+    }
     if (cur.name === "me") {
       if (session() === null) {
         return (
@@ -9174,8 +9380,12 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
       <View testID="login-page" class="w-full max-w-[420px] self-center flex-1 gap-4 p-5">
         <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
           <View class="flex-row items-center gap-2">
-            <BrandMark size={28} />
+            <BrandMark size={28} hat={hasDecoration("santa_hat")} />
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+            <If when={hasDecoration("tree")}>
+              <View class="flex-1" />
+              <ChristmasTree testID="festive-tree" size={32} />
+            </If>
           </View>
 
           <If when={isOAuth}>
@@ -9858,10 +10068,13 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                     class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
                   >
                     <View class="flex-row items-center gap-2">
-                      <BrandMark size={24} />
+                      <BrandMark size={24} hat={hasDecoration("santa_hat")} />
                       <Text class="text-base font-extrabold tracking-tight text-foreground">
                         GoMate
                       </Text>
+                      <If when={hasDecoration("tree")}>
+                        <ChristmasTree testID="festive-tree" size={24} />
+                      </If>
                     </View>
                     <If when={showNarrowCitySwitch()}>
                       <View
@@ -9896,8 +10109,11 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
               class="min-h-[60px] flex-row items-center gap-3 border-b border-border bg-(--bg-soft) px-4 py-2"
             >
               <View class="flex-row items-center gap-2">
-                <BrandMark size={24} />
+                <BrandMark size={24} hat={hasDecoration("santa_hat")} />
                 <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+                <If when={hasDecoration("tree")}>
+                  <ChristmasTree testID="festive-tree" size={24} />
+                </If>
               </View>
               <View
                 testID="city-switch"
@@ -9946,6 +10162,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
                       sizeClass="h-8 w-8"
                       textClass="text-sm font-bold text-primary-foreground"
                       tone="self"
+                      hat={hasDecoration("santa_hat")}
                     />
                     <Text
                       testID="account-nickname"
@@ -10001,14 +10218,21 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         accessibilityLabel="加载中…"
         style={{
           flex: 1,
-          backgroundColor: GUEST_COLORS.bg,
+          backgroundColor: guestColorsForTheme(appearanceResolved().themeId).bg,
           alignItems: "center",
           justifyContent: "center",
           gap: 14,
         }}
       >
-        <BrandMark size={56} />
-        <Text style={{ fontSize: 14, color: GUEST_COLORS.muted }}>加载中…</Text>
+        <BrandMark size={56} hat={hasDecoration("santa_hat")} />
+        <Text
+          style={{
+            fontSize: 14,
+            color: guestColorsForTheme(appearanceResolved().themeId).muted,
+          }}
+        >
+          加载中…
+        </Text>
       </View>
     );
   }
@@ -10045,6 +10269,13 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
           onTogglePlaces={() => guestExpandedPlaces.set(!guestExpandedPlaces())}
           onOpenPlace={(id) => navigate({ name: "place", id })}
           onOpenActivity={(id) => navigate({ name: "activity", id })}
+          colors={() => guestColorsForTheme(appearanceResolved().themeId)}
+          decorations={() => appearanceResolved().decorations}
+          festiveCampaign={() => appearanceResolved().campaign !== null}
+          festiveOn={() => appearancePref().festive_decorations}
+          onToggleFestive={() => {
+            setFestiveDecorations(!appearancePref().festive_decorations);
+          }}
         />
         {renderDialogs()}
       </View>
@@ -10057,7 +10288,7 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         <View class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
           <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
             <View class="flex-row items-center gap-2">
-              <BrandMark size={28} />
+              <BrandMark size={28} hat={hasDecoration("santa_hat")} />
               <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
             </View>
 
@@ -10294,6 +10525,9 @@ export function GoMateApp(props: { initialRoute?: Route; runtime?: AppRuntime } 
         }
       >
         {renderShell()}
+      </If>
+      <If when={appearanceResolved().showSnow}>
+        <SnowLayer density={appearanceResolved().campaign?.config.params?.snow ?? "light"} />
       </If>
     </View>
   );

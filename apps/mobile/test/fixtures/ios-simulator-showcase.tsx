@@ -20,6 +20,7 @@ const ME = {
   email: "linmo@example.com",
   name: "林默",
   nickname: "林默",
+  appearance: { theme: "warm", mode: "system", festive_decorations: true },
 };
 
 const ACCESS_TOKEN = "fixture-access-token";
@@ -27,6 +28,9 @@ const ACCESS_TOKEN = "fixture-access-token";
 function showcase() {
   const params = host.params as Record<string, unknown> | undefined;
   const mode = typeof params?.mode === "string" ? params.mode : "signedIn";
+  // Fixed wall clock for festive screenshots (real devices cannot use the
+  // headless manual clock); omitted means the device clock.
+  const fixedNow = typeof params?.now === "number" ? params.now : null;
   let signedIn = mode !== "guest";
 
   const runtime = {
@@ -58,7 +62,7 @@ function showcase() {
         paddingRight: safeArea().right,
       }}
     >
-      <GoMateApp runtime={runtime} />
+      <GoMateApp runtime={runtime} now={fixedNow === null ? undefined : () => fixedNow} />
     </View>
   );
 }

@@ -16,7 +16,10 @@
     "./types": "./src/types.ts",
     "./oauth": "./src/oauth.ts",
     "./narrow-gestures": "./src/narrow-gestures.ts",
-    "./native": "./src/native.tsx"
+    "./native": "./src/native.tsx",
+    "./themes": "./src/themes.ts",
+    "./appearance-campaigns": "./src/appearance-campaigns.ts",
+    "./appearance": "./src/appearance.ts"
   },
   "dependencies": {
     "@gomate/api-client": "workspace:*"

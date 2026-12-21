@@ -6,7 +6,13 @@ import { parseRoute } from "@gomate/app/routes";
 function testEntry() {
   const params = host.params as Record<string, unknown> | undefined;
   const start = typeof params?.start === "string" ? params.start : "/";
-  return <GoMateApp initialRoute={parseRoute(start) ?? undefined} />;
+  const now = typeof params?.now === "number" ? params.now : undefined;
+  return (
+    <GoMateApp
+      initialRoute={parseRoute(start) ?? undefined}
+      now={now === undefined ? undefined : () => now}
+    />
+  );
 }
 
 mount(testEntry);
