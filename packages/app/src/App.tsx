@@ -209,6 +209,16 @@ import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
 import { GUEST_PAGE_LIMIT, drawPlace, fetchAllPages, readRecent, writeRecent } from "./guest-home";
+import { clearUserPreferences, getPreference, PREFERENCE_KEYS, setPreference } from "./preferences";
+import {
+  CITIES_CACHE_KEY,
+  decodeCityCacheItem,
+  decodeTagCacheItem,
+  readLocalCache,
+  refreshLocalCache,
+  TAGS_CACHE_KEY,
+  writeLocalCache,
+} from "./local-cache";
 import {
   DEFAULT_ROUTE,
   normalizeRoute,
@@ -280,29 +290,14 @@ type ConsentView =
 
 const FOREGROUND_POLL_MS = 20000;
 const PROFILE_NOTICE_MS = 2500;
-const CITY_PREF_KEY = "gm:city-id";
+const CITY_PREF_KEY = PREFERENCE_KEYS.cityId;
 
 function readCityPreference(): string | null {
-  try {
-    const scope = globalThis as unknown as {
-      localStorage?: { getItem?: (key: string) => string | null };
-    };
-    const value = scope.localStorage?.getItem?.(CITY_PREF_KEY) ?? null;
-    return typeof value === "string" && value.length > 0 ? value : null;
-  } catch {
-    return null;
-  }
+  return getPreference(CITY_PREF_KEY);
 }
 
 function writeCityPreference(cityId: string): void {
-  try {
-    const scope = globalThis as unknown as {
-      localStorage?: { setItem?: (key: string, value: string) => void };
-    };
-    scope.localStorage?.setItem?.(CITY_PREF_KEY, cityId);
-  } catch {
-    // Device storage is best effort (private mode, quota, headless tests).
-  }
+  setPreference(CITY_PREF_KEY, cityId);
 }
 
 type VerifyPhase = "loading" | "success" | "expired" | "invalid" | "missing" | "network";
@@ -560,13 +555,25 @@ export function GoMateApp(
   // Session and shell data.
   const session = signal<WebSession["user"] | null>(null);
   const sessionReady = signal(false);
-  const cities = signal<City[]>([]);
-  const citiesLoaded = signal(false);
+  // Cities/tags hydrate synchronously from the local SWR cache so the first
+  // frame can render offline; a background refresh runs once per page entry.
+  const cachedCities = readLocalCache<City>(CITIES_CACHE_KEY, decodeCityCacheItem, {
+    now: clockNow(),
+  });
+  const cities = signal<City[]>(cachedCities?.data ?? []);
+  const citiesLoaded = signal(cachedCities !== null);
   const citiesError = signal<string | null>(null);
   let citiesPromise: Promise<City[]> | null = null;
-  const tags = signal<Tag[]>([]);
-  const tagsLoaded = signal(false);
+  let citiesFromCache = cachedCities !== null;
+  let citiesRefreshPromise: Promise<boolean> | null = null;
+  const cachedTags = readLocalCache<Tag>(TAGS_CACHE_KEY, decodeTagCacheItem, {
+    now: clockNow(),
+  });
+  const tags = signal<Tag[]>(cachedTags?.data ?? []);
+  const tagsLoaded = signal(cachedTags !== null);
   let tagsPromise: Promise<void> | null = null;
+  let tagsFromCache = cachedTags !== null;
+  let tagsRefreshPromise: Promise<boolean> | null = null;
 
   // Discover (D01/D01W).
   const discoverItems = signal<ActivityPublic[]>([]);
@@ -854,14 +861,67 @@ export function GoMateApp(
     return cityDisplayName(found?.name ?? list[0]?.name ?? "深圳");
   }
 
+  function revalidateCitiesFromCache(): void {
+    if (!citiesFromCache || citiesRefreshPromise !== null) return;
+    citiesRefreshPromise = refreshLocalCache<City>({
+      key: CITIES_CACHE_KEY,
+      fetchItems: getCities,
+      onRefresh: (items) => {
+        cities.set(items);
+        citiesLoaded.set(true);
+        citiesError.set(null);
+        citiesFromCache = false;
+      },
+      now: clockNow(),
+    })
+      .catch(() => false)
+      .finally(() => {
+        citiesRefreshPromise = null;
+      });
+  }
+
+  function revalidateTagsFromCache(): void {
+    if (!tagsFromCache || tagsRefreshPromise !== null) return;
+    tagsRefreshPromise = refreshLocalCache<Tag>({
+      key: TAGS_CACHE_KEY,
+      fetchItems: getTags,
+      onRefresh: (items) => {
+        tags.set(items);
+        tagsLoaded.set(true);
+        tagsFromCache = false;
+      },
+      now: clockNow(),
+    })
+      .catch(() => false)
+      .finally(() => {
+        tagsRefreshPromise = null;
+      });
+  }
+
+  function revalidateCatalogFromCache(): void {
+    revalidateCitiesFromCache();
+    revalidateTagsFromCache();
+  }
+
   async function ensureCities(): Promise<City[]> {
     if (citiesLoaded()) return cities();
     if (citiesPromise === null) {
       citiesError.set(null);
+      const cached = readLocalCache<City>(CITIES_CACHE_KEY, decodeCityCacheItem, {
+        now: clockNow(),
+      });
+      if (cached !== null) {
+        cities.set(cached.data);
+        citiesLoaded.set(true);
+        citiesFromCache = true;
+        return cities();
+      }
       citiesPromise = getCities()
         .then((items) => {
           cities.set(items);
           citiesLoaded.set(true);
+          citiesFromCache = false;
+          writeLocalCache(CITIES_CACHE_KEY, items, { now: clockNow() });
           return items;
         })
         .catch((error: unknown) => {
@@ -878,10 +938,21 @@ export function GoMateApp(
   async function ensureTags(): Promise<void> {
     if (tagsLoaded()) return;
     if (tagsPromise === null) {
+      const cached = readLocalCache<Tag>(TAGS_CACHE_KEY, decodeTagCacheItem, {
+        now: clockNow(),
+      });
+      if (cached !== null) {
+        tags.set(cached.data);
+        tagsLoaded.set(true);
+        tagsFromCache = true;
+        return;
+      }
       tagsPromise = getTags()
         .then((items) => {
           tags.set(items);
           tagsLoaded.set(true);
+          tagsFromCache = false;
+          writeLocalCache(TAGS_CACHE_KEY, items, { now: clockNow() });
         })
         .catch(() => {
           // Tags are optional decoration for the filters.
@@ -2882,6 +2953,8 @@ export function GoMateApp(
       else await signOutWeb();
       session.set(null);
       clearPrivateState();
+      clearUserPreferences();
+      preferredCityId.set(null);
       me.set(null);
       profileEditing.set(false);
       resetProfileDraft();
@@ -4138,6 +4211,8 @@ export function GoMateApp(
       await signOutWeb();
       session.set(null);
       clearPrivateState();
+      clearUserPreferences();
+      preferredCityId.set(null);
       navigate({ name: "login", next: "/", oauthQuery: view.oauthQuery, mode: "sign-in" });
     } catch {
       consentBusy.set(false);
@@ -4200,7 +4275,14 @@ export function GoMateApp(
     }
   }
 
+  let lastCatalogPage: "discover" | "places" | null = null;
+
   function enterRoute(next: Route): void {
+    // Show the local cities/tags cache first and refresh it at most once per
+    // page entry; a failed refresh keeps the cache and is not retried here.
+    const catalogPage = next.name === "discover" || next.name === "places" ? next.name : null;
+    if (catalogPage !== null && catalogPage !== lastCatalogPage) revalidateCatalogFromCache();
+    lastCatalogPage = catalogPage;
     if (next.name === "activity") void loadActivity(next.id);
     else if (next.name === "activity_edit") void loadEdit(next.id);
     else if (next.name === "publish") startPublish();
