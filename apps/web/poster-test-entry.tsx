@@ -60,6 +60,42 @@ function place(): LocationPublic {
   };
 }
 
+/** Browser `btoa` reference over the whole buffer (independent of `bytesToBase64`'s chunking). */
+function referenceBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const step = 0x4000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(bytes.length, i + step)));
+  }
+  return btoa(binary);
+}
+
+interface DataUrlCheck {
+  ref: boolean;
+  strict: boolean;
+  pad: boolean;
+}
+
+/** Strict round-trip of the artifact data URL's payload back to the exact PNG bytes (#66). */
+function dataUrlCheck(dataUrl: string, bytes: Uint8Array): DataUrlCheck {
+  const prefix = "data:image/png;base64,";
+  if (!dataUrl.startsWith(prefix)) return { ref: false, strict: false, pad: false };
+  const payload = dataUrl.slice(prefix.length);
+  const eq = payload.indexOf("=");
+  const pad = payload.length % 4 === 0 && (eq === -1 || eq >= payload.length - 2);
+  let strict = false;
+  try {
+    const binary = atob(payload);
+    strict = binary.length === bytes.length;
+    for (let i = 0; strict && i < bytes.length; i += 1) {
+      if (binary.charCodeAt(i) !== bytes[i]) strict = false;
+    }
+  } catch {
+    strict = false;
+  }
+  return { ref: payload === referenceBase64(bytes), strict, pad };
+}
+
 function hexSignature(bytes: Uint8Array): string {
   const out: string[] = [];
   for (let i = 0; i < 8 && i < bytes.length; i += 1) {
@@ -252,6 +288,9 @@ function testEntry() {
   const signature = signal("");
   const byteLength = signal("");
   const dataUrlLength = signal("");
+  const dataUrlRef = signal("");
+  const dataUrlStrict = signal("");
+  const dataUrlPad = signal("");
   const dimensions = signal("");
   const deterministic = signal("");
   const qrInfo = signal("");
@@ -277,6 +316,10 @@ function testEntry() {
     signature.set(`sig:${hexSignature(bytes)}`);
     byteLength.set(`bytes:${bytes.length}`);
     dataUrlLength.set(`datalen:${first.artifact.dataUrl.length}`);
+    const check = dataUrlCheck(first.artifact.dataUrl, bytes);
+    dataUrlRef.set(`dref:${check.ref ? "true" : "false"}`);
+    dataUrlStrict.set(`dstrict:${check.strict ? "true" : "false"}`);
+    dataUrlPad.set(`dpad:${check.pad ? "true" : "false"}`);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     dimensions.set(`size:${view.getUint32(16)}x${view.getUint32(20)}`);
     qrInfo.set(
@@ -300,6 +343,9 @@ function testEntry() {
         <Text testID="poster-render-signature">{signature()}</Text>
         <Text testID="poster-render-bytes">{byteLength()}</Text>
         <Text testID="poster-render-data-url-length">{dataUrlLength()}</Text>
+        <Text testID="poster-render-data-url-ref">{dataUrlRef()}</Text>
+        <Text testID="poster-render-data-url-strict">{dataUrlStrict()}</Text>
+        <Text testID="poster-render-data-url-padding">{dataUrlPad()}</Text>
         <Text testID="poster-render-dimensions">{dimensions()}</Text>
         <Text testID="poster-render-deterministic">{deterministic()}</Text>
         <Text testID="poster-render-qr">{qrInfo()}</Text>

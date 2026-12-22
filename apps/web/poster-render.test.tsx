@@ -67,6 +67,12 @@ async function expectRendered(app: App, shotName: string, expectedUrl: string): 
   const dataLenText = textWith(app, "datalen:");
   const dataUrlLength = Number((dataLenText ?? "datalen:0").slice("datalen:".length));
   expect(dataUrlLength).toBeGreaterThan(byteLength);
+  // The 400–450KB PNG encodes to > 500KB of base64: the artifact data URL must
+  // match a whole-buffer `btoa` reference, strict-decode back to the exact
+  // bytes, and carry padding only at the end (#66).
+  expect(textWith(app, "dref:")).toBe("dref:true");
+  expect(textWith(app, "dstrict:")).toBe("dstrict:true");
+  expect(textWith(app, "dpad:")).toBe("dpad:true");
 
   const titleText = textWith(app, "title:") ?? "";
   const titleLines = titleText.slice("title:".length).split("|");
