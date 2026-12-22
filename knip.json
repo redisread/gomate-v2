@@ -16,6 +16,7 @@
         "theme-probe-test-entry.tsx",
         "poster-test-entry.tsx",
         "poster-app-test-entry.tsx",
+        "appearance-timer-test-entry.tsx",
         "*.test.{ts,tsx}",
         "worker/*.ts",
         "scripts/*.mjs"
