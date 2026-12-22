@@ -26,6 +26,18 @@ pnpm run deploy:preview   # wrangler deploy --env preview → gomate-v2-web-prev
 
 `wrangler.jsonc` 的顶层绑定 `gomate-v2-api`（`entrypoint: "WebEntry"`）；`env.preview` 绑定 `gomate-v2-api-preview`（`entrypoint: "WebEntry"`），Worker 名为 `gomate-v2-web-preview`，与 API preview 的 `APP_URL` 一致。自定义域：preview 为 `web-preview.gomate.live`（`env.preview.routes`，部署时自动挂为 Workers Custom Domain）；正式域 `app.gomate.live` 只写在顶层 `routes` 里，prod 未部署。旧 `gomate-v2-web-preview.wujiahong2013.workers.dev` 入口仍可访问，但切换 `APP_URL` 后在旧域的写操作/登录会被 Origin 校验拒绝，请使用 `https://web-preview.gomate.live`。
 
+## 部署（CI 自动化）
+
+- **Preview 自动部署**：合并到 `main` 的 push 触发 `.github/workflows/ci.yml` 的 `deploy-preview` job（`needs: [changes, workspace]`，不等待 `native`；PR 触发不运行该 job，也不注入 Cloudflare 凭据）。顺序为构建 Web（`pnpm --filter @gomate/web run build`）→ 部署 preview API → 部署 preview Web（均 `--env preview --config wrangler.jsonc`）。部署后自检 `https://api-preview.gomate.live/healthz`（200 且 JSON `ok=true`、`environment=preview`）、`https://web-preview.gomate.live/`（200 且为 GoMate HTML）及两个旧 `workers.dev` 回退入口（均 200），最多重试 90 秒，任一失败则 job 失败；run 的 Step Summary 记录 commit、run 链接与 wrangler Version ID。`main` 上的 run 不会被后续 push 取消，按顺序串行执行。
+- **Preview 手动回退**：CI 不可用时仍可按相同顺序手动执行（先 API 后 Web）：
+  ```bash
+  pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.jsonc
+  pnpm --filter @gomate/web exec wrangler deploy --env preview --config wrangler.jsonc
+  ```
+  Web 也可在 `apps/web` 下执行 `pnpm run deploy:preview`（等价于 `wrangler deploy --env preview`）。
+- **Production 手动审批**：`.github/workflows/deploy-prod.yml` 仅由 `workflow_dispatch` 手动触发，绑定 GitHub Environment `production`（需在仓库 Settings → Environments 为 `production` 配置 required reviewers 才会等待审批）；按 API → Web 部署 default 配置（不带 `--env`，目标正式域 `api.gomate.live` / `app.gomate.live`）。合并 `main` 不会触发生产部署。
+- **所需 GitHub Secrets**：`CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，只在部署步骤注入。当前 token（`gomate-v2-ci-preview`，无过期时间）权限范围：Account · Workers Scripts · Edit；Zone `gomate.live` · Workers Routes · Edit、DNS · Edit（Custom Domain 绑定）。
+
 ## Phase 0 (#7) 实测结论（2026-12-19，wrangler 4.176.0 本地 + 预览 API Worker）
 
 - `.wasm`：`content-type: application/wasm`；带 `Accept-Encoding: br/gzip` 时 Workers Static Assets 自动返回预压缩的 `.br`/`.gz` 并带 `content-encoding`（identity 返回 4.2 MB，br 1.3 MB，gzip 1.4 MB）。
