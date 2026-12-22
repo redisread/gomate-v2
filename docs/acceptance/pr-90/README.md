@@ -17,17 +17,10 @@
 
 ## 截图（宽 1280 + 窄 390，开启/关闭对比）
 
-- 访客首页开启：`01-christmas-guest-390.png`、`01-christmas-guest-1280.png`
-- 访客首页关闭：`05-christmas-off-guest-390.png`、`05-christmas-off-guest-1280.png`
-- 登录页开启：`09-christmas-login-390.png`、`09-christmas-login-1280.png`
-- 登录后发现页开启：`02-christmas-discover-390.png`、`02-christmas-discover-1280.png`
-- 登录后发现页关闭：`10-christmas-off-discover-390.png`、`10-christmas-off-discover-1280.png`
-- 登录后消息页开启：`08-christmas-messages-390.png`、`08-christmas-messages-1280.png`
-- 登录后我的页开启：`03-christmas-me-390.png`、`03-christmas-me-1280.png`
-- 外观设置开启：`04-christmas-appearance-390.png`、`04-christmas-appearance-1280.png`
-- 外观设置关闭：`06-christmas-off-appearance-390.png`、`06-christmas-off-appearance-1280.png`
+按 #86 验收截图策略，仓库内只保留 2 张关键截图：`01-christmas-guest-1280.png`（访客首页宽屏雪檐/卡片雪帽/雪堆）与 `04-christmas-appearance-390.png`（外观设置主题卡雪檐/底缘雪堆 + 窄屏底部导航雪堆）。完整 18 张宽窄开启/关闭对比截图由 `apps/web/appearance-screenshots.test.tsx` 经 `nsh test --target web` 在 `apps/web` 目录下本地生成到 `apps/web/.nsh/web-screenshots/`（gitignored），文件名：
 
-截图由 `apps/web/appearance-screenshots.test.tsx` 经 `nsh test --target web` 生成（在 `apps/web` 目录下运行）。
+- 开启：`01-christmas-guest-390/1280.png`、`02-christmas-discover-390/1280.png`、`03-christmas-me-390/1280.png`、`04-christmas-appearance-390/1280.png`、`08-christmas-messages-390/1280.png`、`09-christmas-login-390/1280.png`
+- 关闭：`05-christmas-off-guest-390/1280.png`、`06-christmas-off-appearance-390/1280.png`、`10-christmas-off-discover-390/1280.png`
 
 ## 自动化验证
 
