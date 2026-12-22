@@ -96,7 +96,6 @@ import {
   validateActivityDraft,
   type ActivityDraft,
   type DraftError,
-  type ValidDraft,
 } from "./activity-form";
 import {
   isPlaceFilterType,
@@ -104,20 +103,10 @@ import {
   toggleDiscoverTagId,
   type PlaceFilterState,
 } from "./place-filters";
-import {
-  activityDateLine,
-  activityListTime,
-  activityTimeRange,
-  cityDisplayName,
-  tripDateLabel,
-} from "./format";
+import { activityDateLine, activityListTime, activityTimeRange, cityDisplayName } from "./format";
 import {
   ACTION_COPY,
-  ACTIVITY_TYPES,
   actionCopy,
-  activityTypeLabel,
-  activityStateCopy,
-  cannotJoinReason,
   CONSENT_COPY,
   consentDescription,
   consentTitle,
@@ -126,8 +115,6 @@ import {
   EDIT_COPY,
   errorMessage,
   groupAnnouncementLabel,
-  lifecycleDescription,
-  lifecycleLabel,
   ME_COPY,
   noticeDetailBody,
   noticeDetailLead,
@@ -138,8 +125,6 @@ import {
   PHASE2_COPY,
   POSTER_COPY,
   PUBLISH_COPY,
-  spotsLabel,
-  TRIPS_COPY,
 } from "./messages";
 import {
   classifyConsentError,
@@ -154,6 +139,9 @@ import { GuestHome } from "./GuestHome";
 import { AppearancePage } from "./AppearancePage";
 import { DiscoverList, DiscoverTagSheet } from "./screens/DiscoverScreen";
 import { CloseIcon, PencilIcon } from "./screens/icons";
+import { ActivityDetailContent } from "./screens/ActivityDetailScreen";
+import { EditScreen, PublishScreen, type DraftAccessors } from "./screens/PublishEditScreen";
+import { TripsScreen } from "./screens/TripsScreen";
 import { PlaceDetail, PlacesList, PlacesTagSheet } from "./screens/PlacesScreen";
 import {
   buildActivityPoster,
@@ -218,6 +206,7 @@ import {
   type ConversationLocalView,
   type NoticesLocalView,
 } from "./local-lifecycle";
+import { displayNickname } from "./people";
 import { BrandMark, UserAvatar } from "./warm-ui";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
@@ -362,16 +351,6 @@ async function deliverCallback(url: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Real accounts have no nickname until the profile is edited; render a role fallback. */
-function displayNickname(nickname: string | null | undefined, fallback: string): string {
-  const trimmed = (nickname ?? "").trim();
-  return trimmed.length > 0 ? trimmed : fallback;
-}
-
-function memberNickname(member: ActivityMember): string {
-  return displayNickname(member.nickname, member.role === "host" ? "发起人" : "同行者");
 }
 
 function errorText(error: unknown): string {
@@ -2409,21 +2388,6 @@ export function GoMateApp(
     if (tripsRole() === role) return;
     tripsRole.set(role);
     void loadTrips(true);
-  }
-
-  function tripStatusText(item: ActivityDetail): string {
-    const role = item.viewer?.role ?? "none";
-    const lifecycle = item.lifecycle;
-    if (role === "host") {
-      if (lifecycle === "pending_confirmation") return TRIPS_COPY.roleHostPending;
-      return `${TRIPS_COPY.roleHostPrefix}${lifecycleLabel(lifecycle)}`;
-    }
-    if (role === "member") {
-      if (lifecycle === "pending_confirmation") return TRIPS_COPY.statusJoined;
-      return `${TRIPS_COPY.statusJoinedPrefix}${lifecycleLabel(lifecycle)}`;
-    }
-    if (role === "former_member") return TRIPS_COPY.formerMember;
-    return lifecycleLabel(lifecycle);
   }
 
   // ---- Me / profile (S06/S07, contract §1) ------------------------------
@@ -5368,1341 +5332,6 @@ export function GoMateApp(
     );
   }
 
-  function joinedStatusText(current: ActivityDetail): string {
-    if (current.viewer?.role === "host") return "你是发起人";
-    if (current.lifecycle === "pending_confirmation") return ACTION_COPY.memberPending;
-    if (current.lifecycle === "confirmed") return "已加入，活动已成行";
-    if (current.lifecycle === "in_progress") return "已加入，活动进行中";
-    if (current.lifecycle === "ended") return "已加入，活动已结束";
-    if (current.lifecycle === "cancelled") return "已加入，活动已取消";
-    return "已加入";
-  }
-
-  function lifecycleTone(lifecycle: string): "pink" | "green" | "muted" {
-    if (lifecycle === "pending_confirmation") return "pink";
-    if (lifecycle === "confirmed" || lifecycle === "in_progress") return "green";
-    return "muted";
-  }
-
-  function detailSpotsText(current: ActivityDetail): string {
-    if (current.lifecycle === "pending_confirmation" && current.spots_left <= 0) {
-      return `已满员 · ${current.going_count}/${current.capacity} 人`;
-    }
-    return spotsLabel(current.going_count, current.capacity, Math.max(0, current.spots_left));
-  }
-
-  function activityDetailContent() {
-    const current = detail();
-    const viewer = current?.viewer ?? null;
-    const lifecycle = current?.lifecycle ?? "";
-    const timezone = current?.timezone ?? "Asia/Shanghai";
-    const publicCanJoin =
-      current !== null &&
-      current.lifecycle === "pending_confirmation" &&
-      current.recruitment_open &&
-      current.spots_left > 0;
-    const stateCopy = current ? activityStateCopy(current.lifecycle, current.spots_left) : null;
-    const tipId = memberTipId();
-    const hasRemovableMembers =
-      viewer?.can_remove_members === true && members().some((entry) => entry.role === "member");
-    return (
-      <View class="gap-5">
-        <If when={route().name === "activity"}>
-          <View
-            testID="activity-back"
-            role="button"
-            onPress={() => goBack(discoverRouteForBack())}
-            class="min-h-11 self-start flex-row items-center rounded-(--radius-chip) px-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">{ACTION_COPY.back}</Text>
-          </View>
-        </If>
-        <If when={loading()}>
-          <Text testID="loading" class="text-base text-muted-foreground">
-            加载中…
-          </Text>
-        </If>
-
-        <If when={!loading() && loadError() !== null}>
-          <Text testID="load-error" class="text-base text-destructive">
-            {loadError() ?? ""}
-          </Text>
-          <View
-            testID="activity-retry"
-            role="button"
-            onPress={() => {
-              const id = currentActivityId();
-              if (id !== null) void loadActivity(id);
-            }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
-          </View>
-        </If>
-
-        <If when={!loading() && loadError() === null && current !== null}>
-          <View class="gap-2">
-            <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-              {`活动详情 / ${activityTypeLabel(current?.type ?? "")}`}
-            </Text>
-            <Text
-              testID="activity-title"
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {current?.title ?? ""}
-            </Text>
-            <View class="flex-row flex-wrap items-center gap-2 pt-1">
-              <View
-                class={
-                  lifecycleTone(lifecycle) === "pink"
-                    ? "rounded-(--radius-chip) bg-(--pink) px-3 py-1"
-                    : lifecycleTone(lifecycle) === "green"
-                      ? "rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
-                      : "rounded-(--radius-chip) bg-muted px-3 py-1"
-                }
-              >
-                <Text
-                  testID="activity-lifecycle"
-                  class={
-                    lifecycleTone(lifecycle) === "pink"
-                      ? "text-xs font-semibold text-(--pink-ink)"
-                      : lifecycleTone(lifecycle) === "green"
-                        ? "text-xs font-semibold text-(--green)"
-                        : "text-xs font-semibold text-muted-foreground"
-                  }
-                >
-                  {lifecycleLabel(lifecycle)}
-                </Text>
-              </View>
-              <View
-                testID={
-                  lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
-                    ? "activity-full-badge"
-                    : undefined
-                }
-                class={
-                  lifecycle === "pending_confirmation" &&
-                  (current?.spots_left ?? 0) > 0 &&
-                  current?.recruitment_open === true
-                    ? "rounded-(--radius-chip) bg-(--pink) px-3 py-1"
-                    : lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
-                      ? "rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1"
-                      : "rounded-(--radius-chip) bg-muted px-3 py-1"
-                }
-              >
-                <Text
-                  testID="activity-spots"
-                  class={
-                    lifecycle === "pending_confirmation" &&
-                    (current?.spots_left ?? 0) > 0 &&
-                    current?.recruitment_open === true
-                      ? "text-xs font-semibold text-(--pink-ink)"
-                      : lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
-                        ? "text-xs font-semibold text-(--amber-ink)"
-                        : "text-xs font-semibold text-muted-foreground"
-                  }
-                >
-                  {current ? detailSpotsText(current) : ""}
-                </Text>
-              </View>
-            </View>
-            <If when={lifecycleDescription(lifecycle).length > 0}>
-              <Text testID="activity-lifecycle-note" class="text-sm text-muted-foreground">
-                {lifecycleDescription(lifecycle)}
-              </Text>
-            </If>
-          </View>
-
-          <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
-            <View class="flex-row items-center justify-between gap-2">
-              <Text
-                testID="activity-date"
-                class="flex-1 text-xs font-semibold tracking-wide text-(--amber-ink)"
-              >
-                {activityDateLine(current?.starts_at ?? "", timezone)}
-              </Text>
-              <View class="rounded-(--radius-chip) bg-muted px-2.5 py-1">
-                <Text testID="activity-going" class="text-xs font-medium text-(--ink-2)">
-                  {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人同行`}
-                </Text>
-              </View>
-            </View>
-            <Text
-              testID="activity-time"
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {activityTimeRange(current?.starts_at ?? "", current?.ends_at ?? "", timezone)}
-            </Text>
-            <View class="h-px w-full bg-(--line-2)" />
-            <View class="gap-0.5">
-              <View class="flex-row items-center gap-2">
-                <Text class="text-xs font-semibold text-muted-foreground">主地点</Text>
-                <Text
-                  testID="activity-location"
-                  class="flex-1 text-base font-semibold text-foreground"
-                >
-                  {current?.primary_location.name ?? ""}
-                </Text>
-              </View>
-              <If when={(current?.primary_location.address ?? "").length > 0}>
-                <Text testID="activity-address" class="text-xs text-muted-foreground">
-                  {current?.primary_location.address ?? ""}
-                </Text>
-              </If>
-            </View>
-          </View>
-
-          <View class="gap-2">
-            <Text class="text-base font-bold text-foreground">路线与说明</Text>
-            <Text testID="activity-description" class="text-base leading-relaxed text-(--ink-2)">
-              {current && current.description.length > 0
-                ? current.description
-                : "发起人还没有补充说明。"}
-            </Text>
-            <If when={(current?.tags ?? []).length > 0}>
-              <View class="flex-row flex-wrap gap-2 pt-1">
-                <Each of={current?.tags ?? []} key={(entry) => entry.id}>
-                  {(entry) => (
-                    <View class="rounded-(--radius-chip) border border-border bg-card px-3 py-1">
-                      <Text class="text-xs text-(--ink-2)">{entry().name}</Text>
-                    </View>
-                  )}
-                </Each>
-              </View>
-            </If>
-          </View>
-
-          <View class="flex-row items-center justify-between gap-2 rounded-(--radius-card) border border-border bg-card px-4 shadow-card">
-            <Text testID="activity-host" class="text-sm text-(--ink-2)">
-              {(() => {
-                const name = displayNickname(current?.host.nickname, "");
-                return name.length > 0 ? `发起人　${name}` : "发起人";
-              })()}
-            </Text>
-            <View
-              testID="share-activity"
-              role="button"
-              onPress={openShare}
-              class="min-h-11 flex-row items-center rounded-(--radius-chip) px-3 py-1 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-                分享活动 ↗
-              </Text>
-            </View>
-          </View>
-
-          <If when={viewer?.can_view_members === true}>
-            <View class="gap-4">
-              <View class="flex-row items-center justify-between gap-2">
-                <Text class="text-base font-bold text-foreground">{ACTION_COPY.membersTitle}</Text>
-                <If when={members().length > 0}>
-                  <Text class="text-xs text-muted-foreground">{`${members().length} 人`}</Text>
-                </If>
-              </View>
-              <If when={membersLoading() && members().length === 0}>
-                <Text testID="members-loading" class="text-sm text-muted-foreground">
-                  加载中…
-                </Text>
-              </If>
-              <If when={membersError() !== null}>
-                <Text testID="members-error" class="text-sm text-destructive">
-                  {membersError() ?? ""}
-                </Text>
-                <View
-                  testID="members-retry"
-                  role="button"
-                  onPress={() => {
-                    const id = current?.id;
-                    if (id) void loadMembers(id);
-                  }}
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-sm font-semibold text-(--ink-2)">重试</Text>
-                </View>
-              </If>
-              <If when={members().length > 0}>
-                <View
-                  role="list"
-                  class="flex-row flex-wrap items-center gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-                >
-                  <Each of={members()} key={(entry) => entry.user_id}>
-                    {(entry) => {
-                      const member = entry();
-                      const name = memberNickname(member);
-                      const label =
-                        member.role === "host" ? `${name} · ${ACTION_COPY.hostRole}` : name;
-                      const removable =
-                        viewer?.can_remove_members === true && member.role === "member";
-                      const tipOpen = tipId === member.user_id;
-                      return (
-                        <View style={{ position: "relative" }}>
-                          <If when={tipOpen}>
-                            <View
-                              style={{
-                                position: "absolute",
-                                top: -32,
-                                left: -56,
-                                right: -56,
-                                alignItems: "center",
-                                pointerEvents: "none",
-                                zIndex: 30,
-                              }}
-                            >
-                              <View
-                                testID={`member-tip-${member.user_id}`}
-                                class="rounded-(--radius-chip) bg-foreground px-2.5 py-1 shadow-card"
-                              >
-                                <Text class="text-xs font-semibold text-background">{label}</Text>
-                              </View>
-                            </View>
-                          </If>
-                          <View
-                            testID={`member-${member.user_id}`}
-                            role={removable ? "button" : undefined}
-                            accessibilityLabel={label}
-                            onPress={() => {
-                              if (removable) {
-                                memberTipId.set(null);
-                                openConfirm({
-                                  kind: "remove",
-                                  userId: member.user_id,
-                                  nickname: name,
-                                });
-                              } else {
-                                memberTipId.set(
-                                  memberTipId() === member.user_id ? null : member.user_id,
-                                );
-                              }
-                            }}
-                            onMouseEnter={() => memberTipId.set(member.user_id)}
-                            onMouseLeave={() => {
-                              if (memberTipId() === member.user_id) memberTipId.set(null);
-                            }}
-                            onPressUp={() => {
-                              if (memberTipId() === member.user_id) memberTipId.set(null);
-                            }}
-                            onLongPress={() => memberTipId.set(member.user_id)}
-                            onFocusIn={() => memberTipId.set(member.user_id)}
-                            onFocusOut={() => {
-                              if (memberTipId() === member.user_id) memberTipId.set(null);
-                            }}
-                            class={
-                              member.role === "host"
-                                ? "rounded-full border-2 border-(--amber-line) bg-card p-[3px] active:opacity-80"
-                                : "rounded-full border-2 border-border bg-card p-[3px] active:opacity-80"
-                            }
-                          >
-                            <UserAvatar
-                              userId={member.user_id}
-                              avatarUrl={member.avatar_url}
-                              name={name}
-                              initial={name.slice(0, 1)}
-                              sizeClass="h-9 w-9"
-                              textClass="text-sm font-semibold text-foreground"
-                            />
-                          </View>
-                        </View>
-                      );
-                    }}
-                  </Each>
-                </View>
-                <If when={hasRemovableMembers}>
-                  <Text class="text-xs text-muted-foreground">
-                    悬停或按住头像看名字 · 点按成员头像可移除
-                  </Text>
-                </If>
-              </If>
-            </View>
-          </If>
-
-          <If when={notice() !== null}>
-            <View class="rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft) px-3 py-2">
-              <Text testID="notice" class="text-sm font-medium text-(--amber-ink)">
-                {notice() ?? ""}
-              </Text>
-            </View>
-          </If>
-          <If when={actionError() !== null}>
-            <View class="rounded-(--radius-field) border border-(--pink) bg-(--pink) px-3 py-2">
-              <Text testID="action-error" class="text-sm font-medium text-(--pink-ink)">
-                {actionError() ?? ""}
-              </Text>
-            </View>
-          </If>
-
-          <If when={viewer === null}>
-            <View class="gap-2">
-              <If when={publicCanJoin}>
-                <Text class="text-sm text-muted-foreground">{ACTION_COPY.anonymousHint}</Text>
-                <View
-                  testID="login-to-join"
-                  role="button"
-                  onPress={() => {
-                    const id = current?.id;
-                    if (id) {
-                      navigate({
-                        name: "login",
-                        next: `/activities/${encodeURIComponent(id)}`,
-                        oauthQuery: null,
-                        mode: "sign-in",
-                      });
-                    }
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-base font-bold text-primary-foreground">加入活动</Text>
-                </View>
-              </If>
-              <If when={!publicCanJoin}>
-                <Text testID="activity-state" class="text-base text-muted-foreground">
-                  {stateCopy ?? "当前无法加入"}
-                </Text>
-                <View
-                  testID="see-other-activities"
-                  role="button"
-                  onPress={() =>
-                    navigate({
-                      name: "discover",
-                      cityId: currentCityId(),
-                      type: null,
-                      tagIds: [],
-                    })
-                  }
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-sm font-semibold text-(--ink-2)">看看其他活动</Text>
-                </View>
-              </If>
-            </View>
-          </If>
-
-          <If when={viewer !== null && viewer.joined !== true}>
-            <View class="gap-2">
-              <If when={viewer?.can_join === true}>
-                <Text class="text-sm text-muted-foreground">
-                  {actionCopy(ACTION_COPY.signInReturnHint, {
-                    spots: current?.spots_left ?? 0,
-                  })}
-                </Text>
-                <View
-                  testID="join"
-                  role="button"
-                  accessibilityState={{ disabled: busy() }}
-                  onPress={() => {
-                    if (!busy()) void join();
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-base font-bold text-primary-foreground">
-                    {busy() && pendingKind() === "join" ? "加入中…" : "加入活动"}
-                  </Text>
-                </View>
-                <Text class="text-xs text-muted-foreground">{ACTION_COPY.joinNote}</Text>
-              </If>
-              <If when={viewer?.can_join !== true}>
-                <Text testID="cannot-join" class="text-base text-muted-foreground">
-                  {current
-                    ? cannotJoinReason({
-                        spots_left: current.spots_left,
-                        recruitment_open: current.recruitment_open,
-                        lifecycle: current.lifecycle,
-                        viewer: current.viewer,
-                      })
-                    : ""}
-                </Text>
-                <If when={stateCopy !== null && lifecycle !== "pending_confirmation"}>
-                  <Text testID="activity-state" class="text-sm text-muted-foreground">
-                    {stateCopy ?? ""}
-                  </Text>
-                </If>
-                <If
-                  when={
-                    lifecycle === "pending_confirmation" ||
-                    lifecycle === "confirmed" ||
-                    lifecycle === "cancelled" ||
-                    lifecycle === "ended" ||
-                    lifecycle === "unformed" ||
-                    lifecycle === "in_progress"
-                  }
-                >
-                  <View
-                    testID="see-other-activities"
-                    role="button"
-                    onPress={() =>
-                      navigate({
-                        name: "discover",
-                        cityId: currentCityId(),
-                        type: null,
-                        tagIds: [],
-                      })
-                    }
-                    class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-                  >
-                    <Text class="text-sm font-semibold text-(--ink-2)">看看其他活动</Text>
-                  </View>
-                </If>
-              </If>
-            </View>
-          </If>
-
-          <If when={viewer?.can_ask_host === true && viewer?.joined !== true}>
-            <View
-              testID="ask-host"
-              role="button"
-              onPress={() => {
-                const id = current?.id;
-                if (id) navigate({ name: "ask_host", activityId: id });
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">问发起人</Text>
-            </View>
-          </If>
-
-          <If
-            when={
-              viewer !== null &&
-              viewer.joined === true &&
-              viewer.role !== "host" &&
-              current !== null
-            }
-          >
-            <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
-              <View class="gap-1">
-                <Text testID="joined-status" class="text-base font-bold text-foreground">
-                  {current ? joinedStatusText(current) : ""}
-                </Text>
-                <Text class="text-sm text-muted-foreground">
-                  {lifecycle === "pending_confirmation"
-                    ? ACTION_COPY.memberNote
-                    : lifecycleDescription(lifecycle)}
-                </Text>
-              </View>
-              <If when={viewer?.can_read_group === true && viewer?.conversation_id !== null}>
-                <View
-                  testID="enter-group"
-                  role="button"
-                  onPress={() => {
-                    const conversationId = viewer?.conversation_id;
-                    if (conversationId) {
-                      navigate({ name: "conversation", id: conversationId });
-                    }
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-base font-bold text-primary-foreground">
-                    {ACTION_COPY.enterGroup}
-                  </Text>
-                </View>
-              </If>
-              <If when={viewer?.can_leave === true}>
-                <View
-                  testID="leave"
-                  role="button"
-                  accessibilityState={{ disabled: busy() }}
-                  onPress={() => openConfirm({ kind: "leave" })}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
-                >
-                  <Text class="text-base font-semibold text-destructive">{ACTION_COPY.leave}</Text>
-                </View>
-              </If>
-            </View>
-          </If>
-
-          <If when={viewer?.role === "host"}>
-            <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
-              <View class="gap-1">
-                <View class="flex-row items-center justify-between gap-2">
-                  <Text class="text-base font-bold text-foreground">
-                    {ACTION_COPY.hostManageTitle}
-                  </Text>
-                  <Text
-                    testID="joined-status"
-                    class="rounded-(--radius-chip) bg-(--amber-soft) px-2.5 py-1 text-xs font-semibold text-(--amber-ink)"
-                  >
-                    {current ? joinedStatusText(current) : ""}
-                  </Text>
-                </View>
-                <Text class="text-xs text-muted-foreground">
-                  {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人 · 仅发起人可管理`}
-                </Text>
-              </View>
-              <If when={viewer?.can_confirm === true}>
-                <View
-                  testID="confirm"
-                  role="button"
-                  accessibilityState={{ disabled: busy() }}
-                  onPress={() => openConfirm({ kind: "confirm" })}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-base font-bold text-primary-foreground">
-                    {busy() && pendingKind() === "confirm" ? "处理中…" : ACTION_COPY.confirm}
-                  </Text>
-                </View>
-              </If>
-              <If when={lifecycle === "pending_confirmation" && viewer?.can_confirm === true}>
-                <Text class="text-xs text-muted-foreground">
-                  确认成行后立即停止招募，不再接受加入。
-                </Text>
-              </If>
-              <If when={stateCopy !== null && viewer?.can_confirm !== true}>
-                <Text testID="activity-state" class="text-sm text-muted-foreground">
-                  {stateCopy ?? ""}
-                </Text>
-              </If>
-              <View class="flex-row gap-2">
-                <If when={viewer?.can_edit === true}>
-                  <View
-                    testID="edit-activity"
-                    role="button"
-                    onPress={() => {
-                      const id = current?.id;
-                      if (id) navigate({ name: "activity_edit", id });
-                    }}
-                    class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-3 active:bg-(--amber-soft)"
-                  >
-                    <Text class="text-base font-semibold text-(--ink-2)">
-                      {ACTION_COPY.editActivity}
-                    </Text>
-                  </View>
-                </If>
-                <If when={viewer?.can_cancel === true}>
-                  <View
-                    testID="cancel-activity"
-                    role="button"
-                    accessibilityState={{ disabled: busy() }}
-                    onPress={() => openConfirm({ kind: "cancel" })}
-                    class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-4 py-3 active:bg-(--pink)"
-                  >
-                    <Text class="text-base font-semibold text-destructive">
-                      {busy() && pendingKind() === "cancel"
-                        ? "处理中…"
-                        : ACTION_COPY.cancelActivity}
-                    </Text>
-                  </View>
-                </If>
-              </View>
-            </View>
-          </If>
-        </If>
-      </View>
-    );
-  }
-
-  function loginGate(title: string, prompt: string, nextPath: string) {
-    return (
-      <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-5 shadow-card">
-        <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {title}
-        </Text>
-        <Text class="text-base text-muted-foreground">{prompt}</Text>
-        <View
-          testID="require-login"
-          role="button"
-          onPress={() =>
-            navigate({ name: "login", next: nextPath, oauthQuery: null, mode: "sign-in" })
-          }
-          class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-        >
-          <Text class="text-base font-bold text-primary-foreground">登录</Text>
-        </View>
-      </View>
-    );
-  }
-
-  function draftScheduleText(): string {
-    return `${draftStartDate()} ${draftStartTime()} — ${draftEndDate()} ${draftEndTime()}`;
-  }
-
-  function draftTagNames(ids: string[]): string {
-    const names = tags()
-      .filter((tag) => ids.includes(tag.id))
-      .map((tag) => tag.name);
-    return names.length > 0 ? names.join("、") : "未选标签";
-  }
-
-  function draftFields(prefix: "publish" | "edit", keyLocked: boolean) {
-    return (
-      <View class="gap-4">
-        <View class="gap-1">
-          <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.titleLabel}</Text>
-          <Input
-            testID={`${prefix}-title`}
-            value={draftTitle()}
-            onChange={(e) => draftTitle.set(e.value)}
-            placeholder={PUBLISH_COPY.titlePlaceholder}
-            class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-          />
-        </View>
-
-        <View class="gap-1">
-          <Text class="text-sm font-semibold text-(--ink-2)">
-            {keyLocked ? EDIT_COPY.lockedLocationLabel : PUBLISH_COPY.locationLabel}
-          </Text>
-          <If when={keyLocked}>
-            <View class="min-h-11 justify-center rounded-(--radius-field) border border-border bg-muted px-3 py-2">
-              <Text testID={`${prefix}-location`} class="text-base text-foreground">
-                {draftLocationLabel()}
-              </Text>
-            </View>
-          </If>
-          <If when={!keyLocked}>
-            <View
-              testID={`${prefix}-location`}
-              role="button"
-              onPress={openLocationPicker}
-              class="min-h-11 flex-row items-center justify-between rounded-(--radius-field) border border-(--input) bg-card px-3 py-2"
-            >
-              <Text class="text-base text-foreground">{draftLocationLabel()}</Text>
-              <Text class="text-sm text-muted-foreground">选择 ⌄</Text>
-            </View>
-          </If>
-          <If when={publishLocationsError() !== null}>
-            <Text testID={`${prefix}-locations-error`} class="text-xs text-destructive">
-              {publishLocationsError() ?? ""}
-            </Text>
-          </If>
-        </View>
-
-        <View class="gap-1">
-          <Text class="text-sm font-semibold text-(--ink-2)">
-            {keyLocked ? EDIT_COPY.lockedScheduleLabel : PUBLISH_COPY.scheduleLabel}
-          </Text>
-          <If when={keyLocked}>
-            <View class="min-h-11 justify-center rounded-(--radius-field) border border-border bg-muted px-3 py-2">
-              <Text testID={`${prefix}-schedule`} class="text-base text-foreground">
-                {draftScheduleText()}
-              </Text>
-            </View>
-          </If>
-          <If when={!keyLocked}>
-            <View class="flex-row gap-2">
-              <Input
-                testID={`${prefix}-start-date`}
-                value={draftStartDate()}
-                onChange={(e) => draftStartDate.set(e.value)}
-                placeholder={PUBLISH_COPY.startDatePlaceholder}
-                class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-              <Input
-                testID={`${prefix}-start-time`}
-                value={draftStartTime()}
-                onChange={(e) => draftStartTime.set(e.value)}
-                placeholder={PUBLISH_COPY.startTimePlaceholder}
-                class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-            </View>
-            <View class="flex-row gap-2">
-              <Input
-                testID={`${prefix}-end-date`}
-                value={draftEndDate()}
-                onChange={(e) => draftEndDate.set(e.value)}
-                placeholder={PUBLISH_COPY.endDatePlaceholder}
-                class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-              <Input
-                testID={`${prefix}-end-time`}
-                value={draftEndTime()}
-                onChange={(e) => draftEndTime.set(e.value)}
-                placeholder={PUBLISH_COPY.endTimePlaceholder}
-                class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-            </View>
-          </If>
-        </View>
-
-        <View class="gap-1">
-          <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.capacityLabel}</Text>
-          <Input
-            testID={`${prefix}-capacity`}
-            value={draftCapacity()}
-            onChange={(e) => draftCapacity.set(e.value)}
-            placeholder={PUBLISH_COPY.capacityPlaceholder}
-            keyboardType="number-pad"
-            class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-          />
-        </View>
-
-        <View class="gap-2">
-          <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.typeLabel}</Text>
-          <Text class="text-xs text-muted-foreground">{PUBLISH_COPY.typeSingle}</Text>
-          <View class="flex-row flex-wrap gap-2">
-            <Each of={ACTIVITY_TYPES} key={(entry) => entry.value}>
-              {(entry) => (
-                <View
-                  testID={`${prefix}-type-${entry().value}`}
-                  role="button"
-                  accessibilityState={{ selected: draftType() === entry().value }}
-                  onPress={() => draftType.set(entry().value)}
-                  class={
-                    draftType() === entry().value
-                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-                  }
-                >
-                  <Text
-                    class={
-                      draftType() === entry().value
-                        ? "text-sm font-semibold text-primary-foreground"
-                        : "text-sm text-(--ink-2)"
-                    }
-                  >
-                    {entry().label}
-                  </Text>
-                </View>
-              )}
-            </Each>
-          </View>
-          <Text class="text-xs text-muted-foreground">{PUBLISH_COPY.tagsMulti}</Text>
-          <If when={tags().length === 0}>
-            <Text testID={`${prefix}-tags-empty`} class="text-xs text-muted-foreground">
-              {PUBLISH_COPY.tagsEmpty}
-            </Text>
-          </If>
-          <View class="flex-row flex-wrap gap-2">
-            <Each of={tags()} key={(entry) => entry.id}>
-              {(entry) => (
-                <View
-                  testID={`${prefix}-tag-${entry().id}`}
-                  role="button"
-                  accessibilityState={{ selected: draftTagIds().includes(entry().id) }}
-                  onPress={() => toggleDraftTag(entry().id)}
-                  class={
-                    draftTagIds().includes(entry().id)
-                      ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                      : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-                  }
-                >
-                  <Text
-                    class={
-                      draftTagIds().includes(entry().id)
-                        ? "text-sm font-semibold text-primary-foreground"
-                        : "text-sm text-(--ink-2)"
-                    }
-                  >
-                    {entry().name}
-                  </Text>
-                </View>
-              )}
-            </Each>
-          </View>
-        </View>
-
-        <View class="gap-1">
-          <View
-            testID={`${prefix}-multi-stop`}
-            role="button"
-            accessibilityState={{ selected: draftMultiStop() }}
-            onPress={() => draftMultiStop.set(!draftMultiStop())}
-            class="min-h-11 flex-row items-center gap-2 self-start rounded-(--radius-chip) border border-border bg-card px-3 py-2"
-          >
-            <Text class="text-base text-foreground">{draftMultiStop() ? "☑" : "☐"}</Text>
-            <Text class="text-base text-foreground">{PUBLISH_COPY.multiStopLabel}</Text>
-          </View>
-          <Text class="text-xs text-muted-foreground">{PUBLISH_COPY.multiStopHint}</Text>
-        </View>
-
-        <View class="gap-1">
-          <Text class="text-sm font-semibold text-(--ink-2)">{PUBLISH_COPY.descriptionLabel}</Text>
-          <Input
-            testID={`${prefix}-description`}
-            value={draftDescription()}
-            onChange={(e) => draftDescription.set(e.value)}
-            placeholder={PUBLISH_COPY.descriptionPlaceholder}
-            multiline={true}
-            class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-          />
-        </View>
-      </View>
-    );
-  }
-
-  function draftSummaryCard(prefix: string, value: ValidDraft, timezone: string) {
-    return (
-      <View
-        testID={`${prefix}-summary`}
-        class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-      >
-        <Text testID={`${prefix}-summary-title`} class="text-lg font-bold text-foreground">
-          {value.title}
-        </Text>
-        <Text testID={`${prefix}-summary-description`} class="text-base text-foreground">
-          {value.description.length > 0 ? value.description : PUBLISH_COPY.noDescription}
-        </Text>
-        <Text testID={`${prefix}-summary-date`} class="text-sm text-muted-foreground">
-          {activityDateLine(value.starts_at, timezone)}
-        </Text>
-        <Text testID={`${prefix}-summary-time`} class="text-base font-bold text-foreground">
-          {activityTimeRange(value.starts_at, value.ends_at, timezone)}
-        </Text>
-        <Text testID={`${prefix}-summary-location`} class="text-sm text-foreground">
-          {`主地点　${draftLocationLabel()}`}
-        </Text>
-        <Text testID={`${prefix}-summary-type`} class="text-sm text-foreground">
-          {`主要玩法　${activityTypeLabel(value.type)}`}
-        </Text>
-        <Text testID={`${prefix}-summary-tags`} class="text-sm text-muted-foreground">
-          {`标签　${draftTagNames(value.tag_ids)}`}
-        </Text>
-        <Text testID={`${prefix}-summary-capacity`} class="text-sm text-foreground">
-          {`总容量 ${value.capacity} 人`}
-        </Text>
-        <If when={value.is_multi_stop}>
-          <Text testID={`${prefix}-summary-multi-stop`} class="text-sm text-muted-foreground">
-            {PUBLISH_COPY.multiStopLabel}
-          </Text>
-        </If>
-      </View>
-    );
-  }
-
-  function draftErrorBlock(prefix: string, error: DraftError | null, withReload: boolean) {
-    return (
-      <If when={error !== null}>
-        <View
-          testID={`${prefix}-error`}
-          class="gap-1 rounded-(--radius-field) border border-destructive bg-card p-3"
-        >
-          <Text class="text-base font-semibold text-destructive">{error?.title ?? ""}</Text>
-          <If when={(error?.hint ?? "").length > 0}>
-            <Text class="text-sm text-muted-foreground">{error?.hint ?? ""}</Text>
-          </If>
-          <If when={withReload && editErrorReload()}>
-            <View
-              testID={`${prefix}-reload`}
-              role="button"
-              onPress={() => {
-                void reloadEdit();
-              }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">{EDIT_COPY.reload}</Text>
-            </View>
-          </If>
-        </View>
-      </If>
-    );
-  }
-
-  function publishContent() {
-    if (session() === null) {
-      return loginGate(PUBLISH_COPY.loginTitle, PUBLISH_COPY.loginPrompt, "/activities/new");
-    }
-    if (publishStep() === "done") return publishSuccessContent();
-    if (publishStep() === "review") return publishReviewContent();
-    return publishFormContent();
-  }
-
-  function publishFormContent() {
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {PUBLISH_COPY.formEyebrow}
-        </Text>
-        <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {PUBLISH_COPY.formTitle}
-        </Text>
-        {draftFields("publish", false)}
-        {draftErrorBlock("publish", publishError(), false)}
-        <View class="gap-2">
-          <View
-            testID="publish-next"
-            role="button"
-            accessibilityState={{ disabled: publishBusy() }}
-            onPress={nextPublishStep}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">{PUBLISH_COPY.next}</Text>
-          </View>
-          <View
-            testID="publish-cancel"
-            role="button"
-            onPress={() => navigate({ name: "trips" })}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PUBLISH_COPY.cancel}</Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  function publishReviewContent() {
-    const checked = validateActivityDraft(currentDraft(), "Asia/Shanghai");
-    if (!checked.ok) return publishFormContent();
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {PUBLISH_COPY.reviewEyebrow}
-        </Text>
-        <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {PUBLISH_COPY.reviewTitle}
-        </Text>
-        {draftSummaryCard("publish", checked.value, "Asia/Shanghai")}
-        <Text testID="publish-review-note" class="text-sm text-muted-foreground">
-          {PUBLISH_COPY.reviewNote}
-        </Text>
-        <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.reviewPublishNote}</Text>
-        <Text testID="publish-unpublished" class="text-sm text-muted-foreground">
-          {PUBLISH_COPY.unpublished}
-        </Text>
-        {draftErrorBlock("publish", publishError(), false)}
-        <View class="gap-2">
-          <View
-            testID="publish-submit"
-            role="button"
-            accessibilityState={{ disabled: publishBusy() }}
-            onPress={() => {
-              void submitPublish();
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {publishBusy() ? PUBLISH_COPY.submitting : PUBLISH_COPY.submit}
-            </Text>
-          </View>
-          <View
-            testID="publish-back"
-            role="button"
-            onPress={() => {
-              publishError.set(null);
-              publishStep.set("form");
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PUBLISH_COPY.back}</Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  function publishSuccessContent() {
-    const created = publishResult();
-    const timezone = created?.timezone || "Asia/Shanghai";
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {PUBLISH_COPY.successEyebrow}
-        </Text>
-        <Text
-          testID="publish-success-title"
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {PUBLISH_COPY.successTitle}
-        </Text>
-        <Text testID="publish-success-body" class="text-base text-muted-foreground">
-          {PUBLISH_COPY.successBody}
-        </Text>
-        <View
-          testID="publish-success-summary"
-          class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-        >
-          <Text class="text-lg font-bold text-foreground">{created?.title ?? ""}</Text>
-          <Text class="text-sm text-muted-foreground">
-            {activityDateLine(created?.starts_at ?? "", timezone)}
-          </Text>
-          <Text class="text-base font-bold text-foreground">
-            {activityTimeRange(created?.starts_at ?? "", created?.ends_at ?? "", timezone)}
-          </Text>
-          <Text class="text-sm text-foreground">
-            {`主地点　${created?.primary_location.name ?? ""}`}
-          </Text>
-        </View>
-        <View class="gap-2">
-          <View
-            testID="publish-manage"
-            role="button"
-            onPress={() => {
-              const id = publishResult()?.id;
-              if (id) navigate({ name: "activity", id });
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">{PUBLISH_COPY.manage}</Text>
-          </View>
-          <View
-            testID="publish-view"
-            role="button"
-            onPress={() => {
-              const id = publishResult()?.id;
-              if (id) navigate({ name: "activity", id });
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PUBLISH_COPY.viewPublic}</Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  function editContent() {
-    const cur = route();
-    const id = editId() ?? (cur.name === "activity_edit" ? cur.id : null);
-    if (session() === null) {
-      return loginGate(
-        EDIT_COPY.loginTitle,
-        EDIT_COPY.loginPrompt,
-        id !== null ? `/activities/${encodeURIComponent(id)}/edit` : "/trips",
-      );
-    }
-    if (editLoading()) {
-      return (
-        <Text testID="edit-loading" class="text-base text-muted-foreground">
-          {EDIT_COPY.loading}
-        </Text>
-      );
-    }
-    if (editLoadError() !== null) {
-      return (
-        <View class="gap-3">
-          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-            {EDIT_COPY.eyebrow}
-          </Text>
-          <Text
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {EDIT_COPY.title}
-          </Text>
-          <Text testID="edit-load-error" class="text-base text-destructive">
-            {editLoadError() ?? ""}
-          </Text>
-          <View
-            testID="edit-back-activity"
-            role="button"
-            onPress={() => {
-              if (id !== null) navigate({ name: "activity", id });
-              else navigate({ name: "trips" });
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.backToActivity}</Text>
-          </View>
-        </View>
-      );
-    }
-    if (editStep() === "review") return editReviewContent();
-    const original = editOriginal();
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {EDIT_COPY.eyebrow}
-        </Text>
-        <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {EDIT_COPY.title}
-        </Text>
-        <If when={editKeyLocked()}>
-          <Text testID="edit-locked-note" class="text-sm text-muted-foreground">
-            {EDIT_COPY.lockedHint}
-          </Text>
-        </If>
-        {draftFields("edit", editKeyLocked())}
-        {draftErrorBlock("edit", editError(), true)}
-        <View class="gap-2">
-          <View
-            testID="edit-next"
-            role="button"
-            accessibilityState={{ disabled: editBusy() }}
-            onPress={nextEditStep}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">{EDIT_COPY.next}</Text>
-          </View>
-          <View
-            testID="edit-cancel"
-            role="button"
-            onPress={() => {
-              if (original !== null) navigate({ name: "activity", id: original.id });
-              else navigate({ name: "trips" });
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.cancel}</Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  function editReviewContent() {
-    const original = editOriginal();
-    if (original === null) {
-      return (
-        <Text testID="edit-loading" class="text-base text-muted-foreground">
-          {EDIT_COPY.loading}
-        </Text>
-      );
-    }
-    const timezone = original.timezone || "Asia/Shanghai";
-    const checked = validateActivityDraft(currentDraft(), timezone);
-    if (!checked.ok) {
-      return (
-        <View class="gap-4">
-          {draftErrorBlock("edit", checked.error, false)}
-          <View
-            testID="edit-back"
-            role="button"
-            onPress={() => editStep.set("form")}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.back}</Text>
-          </View>
-        </View>
-      );
-    }
-    const value = checked.value;
-    const labels = changedFieldLabels(original, value);
-    const descriptionChanged = value.description !== original.description;
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {EDIT_COPY.reviewEyebrow}
-        </Text>
-        <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {EDIT_COPY.reviewTitle}
-        </Text>
-        <View
-          testID="edit-diff"
-          class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-        >
-          <Text class="text-base font-bold text-foreground">
-            {`${EDIT_COPY.changedPrefix}${labels.join("、")}`}
-          </Text>
-          <Text class="text-xs text-muted-foreground">{EDIT_COPY.unchangedNote}</Text>
-        </View>
-        <If when={descriptionChanged}>
-          <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
-            <Text class="text-xs text-muted-foreground">{EDIT_COPY.originalDescription}</Text>
-            <Text testID="edit-old-description" class="text-base text-foreground">
-              {original.description.length > 0 ? original.description : PUBLISH_COPY.noDescription}
-            </Text>
-          </View>
-          <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
-            <Text class="text-xs text-muted-foreground">{EDIT_COPY.newDescription}</Text>
-            <Text testID="edit-new-description" class="text-base text-foreground">
-              {value.description.length > 0 ? value.description : PUBLISH_COPY.noDescription}
-            </Text>
-          </View>
-        </If>
-        <Text testID="edit-review-title" class="text-sm text-muted-foreground">
-          {`活动标题　${value.title}`}
-        </Text>
-        <Text class="text-sm text-muted-foreground">
-          {`${activityDateLine(value.starts_at, timezone)}　${activityTimeRange(value.starts_at, value.ends_at, timezone)}`}
-        </Text>
-        <Text class="text-sm text-muted-foreground">
-          {`总容量 ${value.capacity} 人　·　${draftLocationLabel()}`}
-        </Text>
-        {draftErrorBlock("edit", editError(), true)}
-        <View class="gap-2">
-          <View
-            testID="edit-save"
-            role="button"
-            accessibilityState={{ disabled: editBusy() }}
-            onPress={() => {
-              void submitEdit();
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {editBusy() ? EDIT_COPY.saving : EDIT_COPY.save}
-            </Text>
-          </View>
-          <View
-            testID="edit-back"
-            role="button"
-            onPress={() => {
-              editError.set(null);
-              editErrorReload.set(false);
-              editStep.set("form");
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.back}</Text>
-          </View>
-          <View
-            testID="edit-discard"
-            role="button"
-            onPress={() => navigate({ name: "activity", id: original.id })}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{EDIT_COPY.discard}</Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  function tripCard(item: ActivityDetail) {
-    const timezone = item.timezone || "Asia/Shanghai";
-    return (
-      <View
-        testID={`trip-item-${item.id}`}
-        role="button"
-        onPress={() => navigate({ name: "activity", id: item.id })}
-        class="gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-      >
-        <Text testID={`trip-date-${item.id}`} class="text-xs text-muted-foreground">
-          {tripDateLabel(item.starts_at, timezone)}
-        </Text>
-        <Text testID={`trip-title-${item.id}`} class="text-base font-bold text-foreground">
-          {item.title}
-        </Text>
-        <Text class="text-sm text-muted-foreground">
-          {`${activityTimeRange(item.starts_at, item.ends_at, timezone)} · ${item.primary_location.name}`}
-        </Text>
-        <View
-          class={
-            item.lifecycle === "confirmed" || item.lifecycle === "in_progress"
-              ? "self-start rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
-              : item.lifecycle === "pending_confirmation"
-                ? "self-start rounded-(--radius-chip) bg-(--pink) px-3 py-1"
-                : "self-start rounded-(--radius-chip) bg-muted px-3 py-1"
-          }
-        >
-          <Text
-            testID={`trip-status-${item.id}`}
-            class={
-              item.lifecycle === "confirmed" || item.lifecycle === "in_progress"
-                ? "text-xs font-semibold text-(--green)"
-                : item.lifecycle === "pending_confirmation"
-                  ? "text-xs font-semibold text-(--pink-ink)"
-                  : "text-xs font-semibold text-muted-foreground"
-            }
-          >
-            {tripStatusText(item)}
-          </Text>
-        </View>
-        <Text class="text-sm text-muted-foreground">{TRIPS_COPY.viewDetail}</Text>
-      </View>
-    );
-  }
-
   // ---- Phase 2 views ----------------------------------------------------
 
   function conversationTitle(conv: Conversation): string {
@@ -8263,255 +6892,6 @@ export function GoMateApp(
     );
   }
 
-  function tripsContent() {
-    const past = tripsWhen() === "past";
-    const items = tripsItems();
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {past ? TRIPS_COPY.eyebrowPast : TRIPS_COPY.eyebrowUpcoming}
-        </Text>
-        <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {TRIPS_COPY.title}
-        </Text>
-        <View class="flex-row gap-2">
-          <View
-            testID="trips-tab-upcoming"
-            role="tab"
-            accessibilityState={{ selected: !past }}
-            onPress={() => setTripsWhen("upcoming")}
-            class={
-              !past
-                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
-                : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-2"
-            }
-          >
-            <Text
-              class={
-                !past ? "text-sm font-semibold text-primary-foreground" : "text-sm text-(--ink-2)"
-              }
-            >
-              {TRIPS_COPY.tabUpcoming}
-            </Text>
-          </View>
-          <View
-            testID="trips-tab-past"
-            role="tab"
-            accessibilityState={{ selected: past }}
-            onPress={() => setTripsWhen("past")}
-            class={
-              past
-                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
-                : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-2"
-            }
-          >
-            <Text
-              class={
-                past ? "text-sm font-semibold text-primary-foreground" : "text-sm text-(--ink-2)"
-              }
-            >
-              {TRIPS_COPY.tabPast}
-            </Text>
-          </View>
-        </View>
-        <View class="flex-row flex-wrap gap-2">
-          <View
-            testID="trips-filter-all"
-            role="button"
-            accessibilityState={{ selected: tripsRole() === null }}
-            onPress={() => setTripsRole(null)}
-            class={
-              tripsRole() === null
-                ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-            }
-          >
-            <Text
-              class={
-                tripsRole() === null
-                  ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-(--ink-2)"
-              }
-            >
-              {TRIPS_COPY.roleAll}
-            </Text>
-          </View>
-          <View
-            testID="trips-filter-joined"
-            role="button"
-            accessibilityState={{ selected: tripsRole() === "joined" }}
-            onPress={() => setTripsRole("joined")}
-            class={
-              tripsRole() === "joined"
-                ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-            }
-          >
-            <Text
-              class={
-                tripsRole() === "joined"
-                  ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-(--ink-2)"
-              }
-            >
-              {TRIPS_COPY.roleFilterJoined}
-            </Text>
-          </View>
-          <View
-            testID="trips-filter-hosted"
-            role="button"
-            accessibilityState={{ selected: tripsRole() === "hosted" }}
-            onPress={() => setTripsRole("hosted")}
-            class={
-              tripsRole() === "hosted"
-                ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
-                : "min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 py-2"
-            }
-          >
-            <Text
-              class={
-                tripsRole() === "hosted"
-                  ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-(--ink-2)"
-              }
-            >
-              {TRIPS_COPY.roleFilterHosted}
-            </Text>
-          </View>
-        </View>
-
-        <View
-          testID="new-activity"
-          role="button"
-          onPress={() => navigate({ name: "publish" })}
-          class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-        >
-          <Text class="text-base font-bold text-primary-foreground">{TRIPS_COPY.newActivity}</Text>
-        </View>
-
-        <If when={tripsLoading() && items.length === 0}>
-          <Text testID="trips-loading" class="text-base text-muted-foreground">
-            {TRIPS_COPY.loading}
-          </Text>
-        </If>
-
-        <If when={tripsError() !== null && items.length === 0}>
-          <View
-            testID="trips-error"
-            class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-4"
-          >
-            <Text class="text-base text-destructive">{tripsError() ?? ""}</Text>
-            <View
-              testID="trips-retry"
-              role="button"
-              onPress={() => {
-                void loadTrips(true);
-              }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">{TRIPS_COPY.retry}</Text>
-            </View>
-          </View>
-        </If>
-
-        <If when={!tripsLoading() && tripsError() === null && items.length === 0}>
-          <View
-            testID="trips-empty"
-            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-          >
-            <If when={hasDecoration("tree")}>
-              <ChristmasTree testID="festive-tree" size={30} />
-            </If>
-            <Text class="text-base font-bold text-foreground">
-              {past ? TRIPS_COPY.emptyPastTitle : TRIPS_COPY.emptyTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">
-              {past ? TRIPS_COPY.emptyPastBody : TRIPS_COPY.emptyBody}
-            </Text>
-            <If when={!past}>
-              <View class="flex-row gap-2">
-                <View
-                  testID="trips-empty-discover"
-                  role="button"
-                  onPress={() =>
-                    navigate({
-                      name: "discover",
-                      cityId: currentCityId() ?? null,
-                      type: null,
-                      tagIds: [],
-                    })
-                  }
-                  class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-sm font-semibold text-(--ink-2)">
-                    {TRIPS_COPY.emptyDiscover}
-                  </Text>
-                </View>
-                <View
-                  testID="trips-empty-publish"
-                  role="button"
-                  onPress={() => navigate({ name: "publish" })}
-                  class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-sm font-bold text-primary-foreground">
-                    {TRIPS_COPY.emptyPublish}
-                  </Text>
-                </View>
-              </View>
-            </If>
-          </View>
-        </If>
-
-        <If when={items.length > 0}>
-          <View testID="trips-list" class="gap-3">
-            <Each of={items} key={(entry) => entry.id}>
-              {(entry) => tripCard(entry())}
-            </Each>
-          </View>
-          <If when={tripsError() !== null}>
-            <View class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-3">
-              <Text class="text-sm text-destructive">{tripsError() ?? ""}</Text>
-              <View
-                testID="trips-load-more-retry"
-                role="button"
-                onPress={() => {
-                  void loadTrips(false);
-                }}
-                class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-              >
-                <Text class="text-sm font-semibold text-(--ink-2)">{TRIPS_COPY.retry}</Text>
-              </View>
-            </View>
-          </If>
-          <If when={tripsCursor() !== null && tripsError() === null}>
-            <View
-              testID="trips-load-more"
-              role="button"
-              accessibilityState={{ disabled: tripsLoadingMore() }}
-              onPress={() => {
-                void loadTrips(false);
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {tripsLoadingMore() ? TRIPS_COPY.loadingMore : TRIPS_COPY.loadMore}
-              </Text>
-            </View>
-          </If>
-          <If when={tripsCursor() === null && tripsError() === null && !tripsLoadingMore()}>
-            <Text testID="trips-end" class="text-center text-xs text-muted-foreground">
-              {TRIPS_COPY.end}
-            </Text>
-          </If>
-        </If>
-      </View>
-    );
-  }
-
   function meIdentityCard() {
     const profile = me();
     const displayName =
@@ -9075,7 +7455,38 @@ export function GoMateApp(
       );
     }
     if (kind === "messages") return messagesListContent();
-    if (kind === "trips") return tripsContent();
+    if (kind === "trips") {
+      return (
+        <TripsScreen
+          when={tripsWhen}
+          items={tripsItems}
+          role={tripsRole}
+          loading={tripsLoading}
+          loadingMore={tripsLoadingMore}
+          cursor={tripsCursor}
+          error={tripsError}
+          decorations={() => appearanceResolved().decorations}
+          onSetWhen={setTripsWhen}
+          onSetRole={setTripsRole}
+          onRetry={() => {
+            void loadTrips(true);
+          }}
+          onLoadMore={() => {
+            void loadTrips(false);
+          }}
+          onNewActivity={() => navigate({ name: "publish" })}
+          onOpenDiscover={() =>
+            navigate({
+              name: "discover",
+              cityId: currentCityId() ?? null,
+              type: null,
+              tagIds: [],
+            })
+          }
+          onPressActivity={(id) => navigate({ name: "activity", id })}
+        />
+      );
+    }
     return meContent();
   }
 
@@ -9138,6 +7549,33 @@ export function GoMateApp(
     if ((cur.name === "notices" || cur.name === "notice") && session() !== null) return true;
     return false;
   }
+
+  const draftAccessors: DraftAccessors = {
+    title: draftTitle,
+    setTitle: (value) => draftTitle.set(value),
+    locationLabel: draftLocationLabel,
+    locationsError: publishLocationsError,
+    startDate: draftStartDate,
+    setStartDate: (value) => draftStartDate.set(value),
+    startTime: draftStartTime,
+    setStartTime: (value) => draftStartTime.set(value),
+    endDate: draftEndDate,
+    setEndDate: (value) => draftEndDate.set(value),
+    endTime: draftEndTime,
+    setEndTime: (value) => draftEndTime.set(value),
+    capacity: draftCapacity,
+    setCapacity: (value) => draftCapacity.set(value),
+    type: draftType,
+    setType: (value) => draftType.set(value),
+    tags,
+    tagIds: draftTagIds,
+    toggleTag: toggleDraftTag,
+    multiStop: draftMultiStop,
+    setMultiStop: (value) => draftMultiStop.set(value),
+    description: draftDescription,
+    setDescription: (value) => draftDescription.set(value),
+    onOpenLocationPicker: openLocationPicker,
+  };
 
   function pageContent() {
     const cur = route();
@@ -9215,6 +7653,43 @@ export function GoMateApp(
         }}
       />
     );
+
+    const activityDetailView = (
+      <ActivityDetailContent
+        showBack={() => route().name === "activity"}
+        detail={detail}
+        loading={loading}
+        loadError={loadError}
+        busy={busy}
+        pendingKind={pendingKind}
+        actionError={actionError}
+        notice={notice}
+        members={members}
+        membersLoading={membersLoading}
+        membersError={membersError}
+        memberTipId={memberTipId}
+        currentCityId={currentCityId}
+        navigate={navigate}
+        onBack={() => goBack(discoverRouteForBack())}
+        onRetry={() => {
+          const id = currentActivityId();
+          if (id !== null) void loadActivity(id);
+        }}
+        onRetryMembers={() => {
+          const id = detail()?.id;
+          if (id) void loadMembers(id);
+        }}
+        onShare={openShare}
+        onJoin={() => {
+          void join();
+        }}
+        onConfirmActivity={() => openConfirm({ kind: "confirm" })}
+        onCancelActivity={() => openConfirm({ kind: "cancel" })}
+        onLeave={() => openConfirm({ kind: "leave" })}
+        onRemoveMember={(userId, nickname) => openConfirm({ kind: "remove", userId, nickname })}
+        onSetMemberTip={(userId) => memberTipId.set(userId)}
+      />
+    );
     const placeDetailView = (
       <PlaceDetail
         showBack={() => route().name === "place"}
@@ -9290,7 +7765,7 @@ export function GoMateApp(
                     </View>
                   </If>
                   <If when={selectedActivityId() !== null}>
-                    <View class="gap-4">{activityDetailContent()}</View>
+                    <View class="gap-4">{activityDetailView}</View>
                   </If>
                 </View>
               </Scroll>
@@ -9360,22 +7835,63 @@ export function GoMateApp(
     if (cur.name === "activity") {
       return (
         <Scroll testID="activity-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{activityDetailContent()}</View>
+          <View class="w-full max-w-[560px] self-center gap-4">{activityDetailView}</View>
         </Scroll>
       );
     }
     if (cur.name === "publish") {
       return (
-        <Scroll testID="publish-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{publishContent()}</View>
-        </Scroll>
+        <PublishScreen
+          draft={draftAccessors}
+          signedIn={() => session() !== null}
+          navigate={navigate}
+          currentDraft={currentDraft}
+          step={publishStep}
+          busy={publishBusy}
+          error={publishError}
+          result={publishResult}
+          onNextStep={nextPublishStep}
+          onSubmit={() => {
+            void submitPublish();
+          }}
+          onBackToForm={() => {
+            publishError.set(null);
+            publishStep.set("form");
+          }}
+        />
       );
     }
     if (cur.name === "activity_edit") {
       return (
-        <Scroll testID="edit-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{editContent()}</View>
-        </Scroll>
+        <EditScreen
+          draft={draftAccessors}
+          signedIn={() => session() !== null}
+          navigate={navigate}
+          route={route}
+          editId={editId}
+          original={editOriginal}
+          loading={editLoading}
+          loadError={editLoadError}
+          step={editStep}
+          busy={editBusy}
+          error={editError}
+          errorReload={editErrorReload}
+          keyLocked={editKeyLocked}
+          currentDraft={currentDraft}
+          onNextStep={nextEditStep}
+          onSubmit={() => {
+            void submitEdit();
+          }}
+          onReload={() => {
+            void reloadEdit();
+          }}
+          onStepForm={() => editStep.set("form")}
+          onBackToForm={() => {
+            editError.set(null);
+            editErrorReload.set(false);
+            editStep.set("form");
+          }}
+        />
       );
     }
     if (cur.name === "messages" || cur.name === "conversation") {
