@@ -3,6 +3,7 @@ import {
   createWebLocalStoreHost,
   webLocalStoreDatabaseName,
   type WebLocalStoreBridge,
+  type WebLocalStoreDiagnostics,
 } from "@gomate/app/local-store";
 import { createFakeIdbHost, type FakeIdbHost } from "./idb-host-fake";
 
@@ -16,6 +17,36 @@ function bridgeOf(host: FakeIdbHost): WebLocalStoreBridge {
   };
 }
 
+function throwingBridge(message: string): WebLocalStoreBridge {
+  return {
+    async call() {
+      throw new Error(message);
+    },
+  };
+}
+
+function captureDiagnostics() {
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const marks: WebLocalStoreDiagnostics[] = [];
+  return {
+    warnings,
+    errors,
+    marks,
+    logger: {
+      warn: (message: string) => {
+        warnings.push(message);
+      },
+      error: (message: string) => {
+        errors.push(message);
+      },
+    },
+    mark: (info: WebLocalStoreDiagnostics) => {
+      marks.push(info);
+    },
+  };
+}
+
 test("Web bridge stores JSON values and scans through the page host protocol", async () => {
   const fake = createFakeIdbHost();
   const bridge = bridgeOf(fake);
@@ -24,6 +55,8 @@ test("Web bridge stores JSON values and scans through the page host protocol", a
   const store = handle.store;
   expect(fake.databaseNames()).toEqual(["gomate-local:u-1"]);
   expect(fake.calls[0]?.name).toBe("idb.open");
+  // The normal path marks the page through `localStore.mark` too.
+  expect(fake.marks).toEqual([{ state: "idb", reason: "idb" }]);
 
   await store.put("meta", "schema", { version: 1 });
   const schema = await store.get<{ version: number }>("meta", "schema");
@@ -95,33 +128,173 @@ test("Web bridge batch fails before calling the host when a value cannot be seri
   await handle.destroy();
 });
 
-test("Web local store host falls back to memory when the bridge is absent or cannot open IndexedDB", async () => {
-  const missing = createWebLocalStoreHost({ bridge: null });
-  const memoryHandle = await missing.open("u-memory");
-  await memoryHandle.store.put("meta", "schema", { version: 1 });
-  expect(await memoryHandle.store.get("meta", "schema")).toEqual({ version: 1 });
-  await memoryHandle.destroy();
-  expect(await memoryHandle.store.get("meta", "schema")).toBeNull();
+test("Web local store host marks idb mode once and logs no fallback", async () => {
+  const fake = createFakeIdbHost();
+  const diagnostics = captureDiagnostics();
+  const host = createWebLocalStoreHost({ bridge: bridgeOf(fake), logger: diagnostics.logger });
+  const first = await host.open("u-idb");
+  const second = await host.open("u-idb");
+  await first.store.put("meta", "k", { ok: true });
+  expect(await second.store.get("meta", "k")).toEqual({ ok: true });
+  await first.destroy();
+  await second.destroy();
+  expect(fake.calls.filter((call) => call.name === "idb.open")).toHaveLength(2);
+  expect(fake.marks).toEqual([{ state: "idb", reason: "idb" }]);
+  expect(diagnostics.marks).toEqual([]);
+  expect(diagnostics.warnings).toEqual([]);
+  expect(diagnostics.errors).toEqual([]);
+});
 
-  const failingFake = createFakeIdbHost({ failOpen: true });
-  const failing = createWebLocalStoreHost({ bridge: bridgeOf(failingFake) });
-  const fallback = await failing.open("u-fallback");
-  await fallback.store.put("meta", "schema", { version: 2 });
-  expect(await fallback.store.get("meta", "schema")).toEqual({ version: 2 });
-  expect(failingFake.databaseNames()).toEqual([]);
-  await fallback.destroy();
-  expect(await fallback.store.get("meta", "schema")).toBeNull();
-
-  const unavailable = createWebLocalStoreHost({
-    bridge: {
-      async call() {
-        throw new Error("this page has no host");
-      },
+test("Web local store host classifies expected fallbacks and reports them once", async () => {
+  const cases: Array<{
+    label: string;
+    bridge: WebLocalStoreBridge | null;
+    reason: string;
+    detail: string;
+  }> = [
+    {
+      label: "no bridge",
+      bridge: null,
+      reason: "no-bridge",
+      detail: "no host bridge",
     },
+    {
+      label: "embedding without a host",
+      bridge: throwingBridge('nsh/host: this platform has no host:"ERR_FEATURE_UNAVAILABLE"'),
+      reason: "no-bridge",
+      detail: 'nsh/host: this platform has no host:"ERR_FEATURE_UNAVAILABLE"',
+    },
+    {
+      label: "page host without idb functions",
+      bridge: throwingBridge("no host function idb.open"),
+      reason: "no-bridge",
+      detail: "no host function idb.open",
+    },
+    {
+      label: "browser without IndexedDB",
+      bridge: throwingBridge("gomate-local-store:unsupported: IndexedDB is unavailable"),
+      reason: "unsupported",
+      detail: "IndexedDB is unavailable",
+    },
+    {
+      label: "uncoded unsupported error from an older host",
+      bridge: throwingBridge("IndexedDB is unavailable"),
+      reason: "unsupported",
+      detail: "IndexedDB is unavailable",
+    },
+    {
+      label: "storage blocked by private mode",
+      bridge: throwingBridge(
+        "gomate-local-store:privacy-mode: indexedDB unavailable (SecurityError: denied)",
+      ),
+      reason: "privacy-mode",
+      detail: "indexedDB unavailable (SecurityError: denied)",
+    },
+  ];
+  for (const item of cases) {
+    const diagnostics = captureDiagnostics();
+    const host = createWebLocalStoreHost({
+      bridge: item.bridge,
+      logger: diagnostics.logger,
+      mark: diagnostics.mark,
+    });
+    const first = await host.open("u-expected");
+    await first.store.put("meta", "schema", { version: 1 });
+    expect(await first.store.get("meta", "schema")).toEqual({ version: 1 });
+    // A second open with the same outcome neither repeats the log nor the mark.
+    const second = await host.open("u-expected");
+    expect(await second.store.get("meta", "schema")).toBeNull();
+    await first.destroy();
+    expect(await first.store.get("meta", "schema")).toBeNull();
+    await second.destroy();
+
+    const expectedMark = { state: "memory-expected", reason: item.reason, message: item.detail };
+    expect(diagnostics.marks).toEqual([expectedMark]);
+    expect(diagnostics.errors).toEqual([]);
+    expect(diagnostics.warnings).toHaveLength(1);
+    expect(diagnostics.warnings[0]).toContain(
+      `[gomate-local-store] memory-expected (${item.reason})`,
+    );
+    expect(diagnostics.warnings[0]).toContain(item.detail);
+  }
+});
+
+test("Web local store host classifies unexpected failures, logs console.error and still works", async () => {
+  const cases: Array<{
+    label: string;
+    bridge: WebLocalStoreBridge;
+    reason: string;
+    detail: string;
+  }> = [
+    {
+      label: "idb.open failed",
+      bridge: bridgeOf(createFakeIdbHost({ failOpen: true })),
+      reason: "open-failed",
+      detail: "indexedDB open failed (fake)",
+    },
+    {
+      label: "idb.open blocked",
+      bridge: bridgeOf(
+        createFakeIdbHost({ failOpen: "gomate-local-store:blocked: indexedDB open blocked" }),
+      ),
+      reason: "blocked",
+      detail: "indexedDB open blocked",
+    },
+    {
+      label: "idb.open returned an invalid response",
+      bridge: bridgeOf(createFakeIdbHost({ openResult: { opened: false } })),
+      reason: "protocol-error",
+      detail: "idb.open returned an invalid response",
+    },
+    {
+      label: "uncoded failure from an older host",
+      bridge: throwingBridge("boom"),
+      reason: "open-failed",
+      detail: "boom",
+    },
+  ];
+  for (const item of cases) {
+    const diagnostics = captureDiagnostics();
+    const host = createWebLocalStoreHost({
+      bridge: item.bridge,
+      logger: diagnostics.logger,
+      mark: diagnostics.mark,
+    });
+    const first = await host.open("u-error");
+    await first.store.put("meta", "schema", { version: 2 });
+    expect(await first.store.get("meta", "schema")).toEqual({ version: 2 });
+    const second = await host.open("u-error");
+    await first.destroy();
+    await second.destroy();
+
+    const expectedMark = { state: "memory-error", reason: item.reason, message: item.detail };
+    expect(diagnostics.marks).toEqual([expectedMark]);
+    expect(diagnostics.warnings).toEqual([]);
+    expect(diagnostics.errors).toHaveLength(1);
+    expect(diagnostics.errors[0]).toContain(`[gomate-local-store] memory-error (${item.reason})`);
+    expect(diagnostics.errors[0]).toContain(item.detail);
+  }
+});
+
+test("Web local store host trims long failure messages for the page marker", async () => {
+  const diagnostics = captureDiagnostics();
+  const long = `boom ${"x".repeat(800)}`;
+  const host = createWebLocalStoreHost({
+    bridge: throwingBridge(long),
+    logger: diagnostics.logger,
+    mark: diagnostics.mark,
   });
-  const unavailableHandle = await unavailable.open("u-unavailable");
-  await unavailableHandle.store.put("meta", "schema", { version: 3 });
-  expect(await unavailableHandle.store.get("meta", "schema")).toEqual({ version: 3 });
-  await unavailableHandle.destroy();
-  expect(await unavailableHandle.store.get("meta", "schema")).toBeNull();
+  const handle = await host.open("u-long");
+  await handle.store.put("meta", "k", 1);
+  expect(await handle.store.get("meta", "k")).toBe(1);
+  await handle.destroy();
+  expect(diagnostics.marks).toHaveLength(1);
+  expect(diagnostics.marks[0]).toEqual({
+    state: "memory-error",
+    reason: "open-failed",
+    message: long.slice(0, 500),
+  });
+  expect(diagnostics.errors).toEqual([
+    `[gomate-local-store] memory-error (open-failed): ${long.slice(0, 500)}`,
+  ]);
 });

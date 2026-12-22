@@ -1,0 +1,1310 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "get/put/delete round-trips JSON values",
+      "steps": [
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "k",
+          "expect": null
+        },
+        {
+          "do": "delete",
+          "table": "meta",
+          "key": "missing"
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "k",
+          "value": {
+            "id": "c1",
+            "nested": {
+              "list": [1, 2, 3],
+              "flag": true
+            }
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "k",
+          "expect": {
+            "id": "c1",
+            "nested": {
+              "list": [1, 2, 3],
+              "flag": true
+            }
+          }
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "k",
+          "value": {
+            "id": "c1",
+            "replaced": true
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "k",
+          "expect": {
+            "id": "c1",
+            "replaced": true
+          }
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "empty",
+          "value": ""
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "empty",
+          "expect": ""
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "null",
+          "value": null
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "null",
+          "expect": null
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "false",
+          "value": false
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "false",
+          "expect": false
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "zero",
+          "value": 0
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "zero",
+          "expect": 0
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "array",
+          "value": [
+            1,
+            "two",
+            null,
+            {
+              "three": 3
+            }
+          ]
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "array",
+          "expect": [
+            1,
+            "two",
+            null,
+            {
+              "three": 3
+            }
+          ]
+        },
+        {
+          "do": "delete",
+          "table": "meta",
+          "key": "k"
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "k",
+          "expect": null
+        },
+        {
+          "do": "delete",
+          "table": "meta",
+          "key": "k"
+        }
+      ]
+    },
+    {
+      "name": "value encoding handles special characters, unicode and large objects",
+      "steps": [
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "special",
+          "value": "quote \" backslash \\ newline \n tab \t cr \r nul \u0000 slash / angle <tag> & '"
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "special",
+          "expect": "quote \" backslash \\ newline \n tab \t cr \r nul \u0000 slash / angle <tag> & '"
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "unicode",
+          "value": {
+            "text": "中文 é ß 日本語 😀 🚀",
+            "empty": "",
+            "nested": ["一", "二"]
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "unicode",
+          "expect": {
+            "text": "中文 é ß 日本語 😀 🚀",
+            "empty": "",
+            "nested": ["一", "二"]
+          }
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "large",
+          "value": {
+            "$contract": "large"
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "large",
+          "expect": {
+            "$contract": "large"
+          }
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "empty-containers",
+          "value": {
+            "object": {},
+            "array": [],
+            "string": "",
+            "number": 0
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "empty-containers",
+          "expect": {
+            "object": {},
+            "array": [],
+            "string": "",
+            "number": 0
+          }
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "键|一",
+          "value": {
+            "n": 1
+          }
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "键|二",
+          "value": {
+            "n": 2
+          }
+        },
+        {
+          "do": "scan",
+          "table": "meta",
+          "options": {
+            "prefix": "键|"
+          },
+          "expect": [
+            {
+              "key": "键|一",
+              "value": {
+                "n": 1
+              }
+            },
+            {
+              "key": "键|二",
+              "value": {
+                "n": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scan filters, orders, limits and pages",
+      "steps": [
+        {
+          "do": "batch",
+          "ops": [
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0001",
+              "value": {
+                "key": "c|0001"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0002",
+              "value": {
+                "key": "c|0002"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0003",
+              "value": {
+                "key": "c|0003"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0004",
+              "value": {
+                "key": "c|0004"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0005",
+              "value": {
+                "key": "c|0005"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0006",
+              "value": {
+                "key": "c|0006"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "d|0001",
+              "value": {
+                "key": "d|0001"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "k",
+              "value": {
+                "key": "k"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "k-long",
+              "value": {
+                "key": "k-long"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "k|1",
+              "value": {
+                "key": "k|1"
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "k|2",
+              "value": {
+                "key": "k|2"
+              }
+            }
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "expectKeys": [
+            "c|0001",
+            "c|0002",
+            "c|0003",
+            "c|0004",
+            "c|0005",
+            "c|0006",
+            "d|0001",
+            "k",
+            "k-long",
+            "k|1",
+            "k|2"
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|"
+          },
+          "expectKeys": ["c|0001", "c|0002", "c|0003", "c|0004", "c|0005", "c|0006"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true
+          },
+          "expectKeys": ["c|0006", "c|0005", "c|0004", "c|0003", "c|0002", "c|0001"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "limit": 2
+          },
+          "expectKeys": ["c|0001", "c|0002"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true,
+            "limit": 2
+          },
+          "expectKeys": ["c|0006", "c|0005"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "limit": 0
+          },
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "start": "c|0002",
+            "end": "c|0005"
+          },
+          "expectKeys": ["c|0002", "c|0003", "c|0004"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "start": "c|0002",
+            "end": "c|0005"
+          },
+          "expectKeys": ["c|0002", "c|0003", "c|0004"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "start": "c|0004"
+          },
+          "expectKeys": ["c|0004", "c|0005", "c|0006"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "start": "c|0004",
+            "end": "c|0003"
+          },
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "zz|"
+          },
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "k"
+          },
+          "expectKeys": ["k", "k-long", "k|1", "k|2"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "k",
+            "reverse": true
+          },
+          "expectKeys": ["k|2", "k|1", "k-long", "k"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "k"
+          },
+          "expect": [
+            {
+              "key": "k",
+              "value": {
+                "key": "k"
+              }
+            },
+            {
+              "key": "k-long",
+              "value": {
+                "key": "k-long"
+              }
+            },
+            {
+              "key": "k|1",
+              "value": {
+                "key": "k|1"
+              }
+            },
+            {
+              "key": "k|2",
+              "value": {
+                "key": "k|2"
+              }
+            }
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true,
+            "end": "c|0004"
+          },
+          "expectKeys": ["c|0003", "c|0002", "c|0001"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true,
+            "start": "c|0002",
+            "end": "c|0005"
+          },
+          "expectKeys": ["c|0004", "c|0003", "c|0002"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "start": "c|0001",
+            "end": "c|0002"
+          },
+          "expectKeys": ["c|0001"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "limit": 5
+          },
+          "expectKeys": ["c|0001", "c|0002", "c|0003", "c|0004", "c|0005"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "limit": 2
+          },
+          "expectKeys": ["c|0001", "c|0002"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "start": "c|0002\u0000",
+            "limit": 2
+          },
+          "expectKeys": ["c|0003", "c|0004"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "start": "c|0004\u0000",
+            "limit": 2
+          },
+          "expectKeys": ["c|0005", "c|0006"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "start": "c|0006\u0000",
+            "limit": 2
+          },
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true,
+            "limit": 2
+          },
+          "expectKeys": ["c|0006", "c|0005"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true,
+            "end": "c|0005",
+            "limit": 2
+          },
+          "expectKeys": ["c|0004", "c|0003"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true,
+            "end": "c|0003",
+            "limit": 2
+          },
+          "expectKeys": ["c|0002", "c|0001"]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true,
+            "end": "c|0001",
+            "limit": 2
+          },
+          "expectKeys": []
+        },
+        {
+          "do": "scanAll",
+          "table": "messages",
+          "options": {
+            "prefix": "c|"
+          },
+          "expectKeys": ["c|0001", "c|0002", "c|0003", "c|0004", "c|0005", "c|0006"]
+        },
+        {
+          "do": "scanAll",
+          "table": "messages",
+          "options": {
+            "prefix": "c|",
+            "reverse": true
+          },
+          "expectKeys": ["c|0006", "c|0005", "c|0004", "c|0003", "c|0002", "c|0001"]
+        },
+        {
+          "do": "scanAll",
+          "table": "messages",
+          "options": {
+            "prefix": "k"
+          },
+          "expectKeys": ["k", "k-long", "k|1", "k|2"]
+        },
+        {
+          "do": "scanAll",
+          "table": "messages",
+          "options": {
+            "start": "d|0001"
+          },
+          "expectKeys": ["d|0001", "k", "k-long", "k|1", "k|2"]
+        }
+      ]
+    },
+    {
+      "name": "fixed-width message keys keep numeric order",
+      "steps": [
+        {
+          "do": "put",
+          "table": "messages",
+          "key": "msg|9223372036854775807",
+          "value": {
+            "id": "9223372036854775807"
+          }
+        },
+        {
+          "do": "put",
+          "table": "messages",
+          "key": "msg|0000000000000001000",
+          "value": {
+            "id": "1000"
+          }
+        },
+        {
+          "do": "put",
+          "table": "messages",
+          "key": "msg|0000000000000000100",
+          "value": {
+            "id": "100"
+          }
+        },
+        {
+          "do": "put",
+          "table": "messages",
+          "key": "msg|0000000000000000010",
+          "value": {
+            "id": "10"
+          }
+        },
+        {
+          "do": "put",
+          "table": "messages",
+          "key": "msg|0000000000000000009",
+          "value": {
+            "id": "9"
+          }
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "options": {
+            "prefix": "msg|"
+          },
+          "expect": [
+            {
+              "key": "msg|0000000000000000009",
+              "value": {
+                "id": "9"
+              }
+            },
+            {
+              "key": "msg|0000000000000000010",
+              "value": {
+                "id": "10"
+              }
+            },
+            {
+              "key": "msg|0000000000000000100",
+              "value": {
+                "id": "100"
+              }
+            },
+            {
+              "key": "msg|0000000000000001000",
+              "value": {
+                "id": "1000"
+              }
+            },
+            {
+              "key": "msg|9223372036854775807",
+              "value": {
+                "id": "9223372036854775807"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "batch applies all writes or none",
+      "steps": [
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "k",
+          "value": {
+            "old": true
+          }
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "gone",
+          "value": {
+            "alive": true
+          }
+        },
+        {
+          "do": "batch",
+          "ops": [
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0001",
+              "value": {
+                "id": "1",
+                "nested": {
+                  "a": [1, 2]
+                }
+              }
+            },
+            {
+              "type": "put",
+              "table": "meta",
+              "key": "k",
+              "value": {
+                "old": false
+              }
+            },
+            {
+              "type": "delete",
+              "table": "meta",
+              "key": "gone"
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0002",
+              "value": {
+                "id": "2"
+              }
+            },
+            {
+              "type": "delete",
+              "table": "messages",
+              "key": "c|0002"
+            }
+          ]
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "c|0001",
+          "expect": {
+            "id": "1",
+            "nested": {
+              "a": [1, 2]
+            }
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "k",
+          "expect": {
+            "old": false
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "gone",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "c|0002",
+          "expect": null
+        },
+        {
+          "do": "batch",
+          "ops": []
+        },
+        {
+          "do": "batch",
+          "ops": [
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0003",
+              "value": {
+                "ok": true
+              }
+            },
+            {
+              "type": "put",
+              "table": "messages",
+              "key": "c|0004",
+              "value": {
+                "$contract": "unserializable"
+              }
+            }
+          ],
+          "expectError": true
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "c|0003",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "c|0004",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "c|0001",
+          "expect": {
+            "id": "1",
+            "nested": {
+              "a": [1, 2]
+            }
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "k",
+          "expect": {
+            "old": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "clear removes every table and keeps the store usable",
+      "steps": [
+        {
+          "do": "put",
+          "table": "conversations",
+          "key": "c1",
+          "value": {
+            "id": "c1"
+          }
+        },
+        {
+          "do": "put",
+          "table": "messages",
+          "key": "c1|0001",
+          "value": {
+            "id": "1"
+          }
+        },
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "schema",
+          "value": {
+            "version": 1
+          }
+        },
+        {
+          "do": "clear"
+        },
+        {
+          "do": "get",
+          "table": "conversations",
+          "key": "c1",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "c1|0001",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "schema",
+          "expect": null
+        },
+        {
+          "do": "scan",
+          "table": "conversations",
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "meta",
+          "expectKeys": []
+        },
+        {
+          "do": "put",
+          "table": "conversations",
+          "key": "c2",
+          "value": {
+            "id": "c2"
+          }
+        },
+        {
+          "do": "get",
+          "table": "conversations",
+          "key": "c2",
+          "expect": {
+            "id": "c2"
+          }
+        },
+        {
+          "do": "scan",
+          "table": "conversations",
+          "expectKeys": ["c2"]
+        }
+      ]
+    },
+    {
+      "name": "tables are isolated",
+      "steps": [
+        {
+          "do": "put",
+          "table": "meta",
+          "key": "same",
+          "value": {
+            "table": "meta"
+          }
+        },
+        {
+          "do": "put",
+          "table": "messages",
+          "key": "same",
+          "value": {
+            "table": "messages"
+          }
+        },
+        {
+          "do": "put",
+          "table": "conversations",
+          "key": "same",
+          "value": {
+            "table": "conversations"
+          }
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "same",
+          "expect": {
+            "table": "meta"
+          }
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "same",
+          "expect": {
+            "table": "messages"
+          }
+        },
+        {
+          "do": "get",
+          "table": "conversations",
+          "key": "same",
+          "expect": {
+            "table": "conversations"
+          }
+        },
+        {
+          "do": "scan",
+          "table": "meta",
+          "expect": [
+            {
+              "key": "same",
+              "value": {
+                "table": "meta"
+              }
+            }
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "expect": [
+            {
+              "key": "same",
+              "value": {
+                "table": "messages"
+              }
+            }
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "conversations",
+          "expect": [
+            {
+              "key": "same",
+              "value": {
+                "table": "conversations"
+              }
+            }
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "notices",
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "activities",
+          "expectKeys": []
+        },
+        {
+          "do": "delete",
+          "table": "messages",
+          "key": "same"
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "same",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "meta",
+          "key": "same",
+          "expect": {
+            "table": "meta"
+          }
+        },
+        {
+          "do": "get",
+          "table": "conversations",
+          "key": "same",
+          "expect": {
+            "table": "conversations"
+          }
+        },
+        {
+          "do": "delete",
+          "table": "meta",
+          "key": "same"
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "same",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "conversations",
+          "key": "same",
+          "expect": {
+            "table": "conversations"
+          }
+        },
+        {
+          "do": "put",
+          "table": "outbox",
+          "key": "same",
+          "value": {
+            "table": "outbox"
+          }
+        },
+        {
+          "do": "put",
+          "table": "my_activities",
+          "key": "same",
+          "value": {
+            "table": "my_activities"
+          }
+        },
+        {
+          "do": "put",
+          "table": "notices",
+          "key": "same",
+          "value": {
+            "table": "notices"
+          }
+        },
+        {
+          "do": "put",
+          "table": "activities",
+          "key": "same",
+          "value": {
+            "table": "activities"
+          }
+        },
+        {
+          "do": "scan",
+          "table": "outbox",
+          "expect": [
+            {
+              "key": "same",
+              "value": {
+                "table": "outbox"
+              }
+            }
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "my_activities",
+          "expect": [
+            {
+              "key": "same",
+              "value": {
+                "table": "my_activities"
+              }
+            }
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "notices",
+          "expect": [
+            {
+              "key": "same",
+              "value": {
+                "table": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "do": "scan",
+          "table": "activities",
+          "expect": [
+            {
+              "key": "same",
+              "value": {
+                "table": "activities"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "destroy deletes the partition and reopening starts empty",
+      "steps": [
+        {
+          "do": "put",
+          "table": "conversations",
+          "key": "c1",
+          "value": {
+            "id": "c1"
+          }
+        },
+        {
+          "do": "put",
+          "table": "messages",
+          "key": "c1|0001",
+          "value": {
+            "id": "1"
+          }
+        },
+        {
+          "do": "put",
+          "table": "outbox",
+          "key": "ob1",
+          "value": {
+            "op_key": "ob1"
+          }
+        },
+        {
+          "do": "destroy"
+        },
+        {
+          "do": "reopen"
+        },
+        {
+          "do": "get",
+          "table": "conversations",
+          "key": "c1",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "messages",
+          "key": "c1|0001",
+          "expect": null
+        },
+        {
+          "do": "get",
+          "table": "outbox",
+          "key": "ob1",
+          "expect": null
+        },
+        {
+          "do": "scan",
+          "table": "conversations",
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "messages",
+          "expectKeys": []
+        },
+        {
+          "do": "scan",
+          "table": "outbox",
+          "expectKeys": []
+        },
+        {
+          "do": "put",
+          "table": "conversations",
+          "key": "c2",
+          "value": {
+            "id": "c2"
+          }
+        },
+        {
+          "do": "get",
+          "table": "conversations",
+          "key": "c2",
+          "expect": {
+            "id": "c2"
+          }
+        },
+        {
+          "do": "scan",
+          "table": "conversations",
+          "expectKeys": ["c2"]
+        }
+      ]
+    }
+  ]
+}

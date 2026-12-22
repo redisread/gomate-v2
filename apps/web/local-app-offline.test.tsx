@@ -516,6 +516,8 @@ test("web local store host deletes the user database on logout", async () => {
   await app.waitFor("id:sign-out");
   const databaseName = "gomate-local:u-1";
   expect(fakeIdb.databaseNames()).toEqual([databaseName]);
+  // The app reports the healthy IndexedDB path through `localStore.mark`.
+  expect(fakeIdb.marks).toEqual([{ state: "idb", reason: "idb" }]);
   await app.press("id:sign-out");
   await app.waitFor("id:confirm-action");
   await app.press("id:confirm-action");

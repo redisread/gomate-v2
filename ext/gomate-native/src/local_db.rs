@@ -477,6 +477,7 @@ pub fn destroy() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     struct TempDir(PathBuf);
@@ -814,5 +815,298 @@ mod tests {
         // destroy on a closed store is a no-op.
         destroy().unwrap();
         assert!(get("meta", "k").is_err());
+    }
+
+    // --- Shared LocalStore contract suite (task #78) -----------------------
+    //
+    // The cases live in `packages/app/src/local-store/contract-cases.json`
+    // and run against every LocalStore backend: memory and the Web IndexedDB
+    // bridge in `apps/web/local-store-contract.test.ts`, the native SQLite
+    // store here. `{ "$contract": "large" }` expands to the same large value
+    // in both runners; `{ "$contract": "unserializable" }` marks a value the
+    // TS layer cannot serialize (the batch fails before reaching a backend):
+    // here the op is replaced with an unknown one so SQLite fails inside the
+    // transaction and the rollback path is exercised too.
+
+    const CONTRACT_CASES_JSON: &str =
+        include_str!("../../../packages/app/src/local-store/contract-cases.json");
+
+    fn contract_large_value() -> Value {
+        let items: Vec<Value> = (0..200u64)
+            .map(|i| {
+                json!({
+                    "id": format!("i-{i}"),
+                    "name": format!("项目-{i}"),
+                    "tags": ["a", "b", i],
+                    "nested": { "ok": i % 2 == 0, "index": i }
+                })
+            })
+            .collect();
+        json!({ "text": "x".repeat(49152), "items": items })
+    }
+
+    fn contract_expand(value: &Value) -> Value {
+        if let Some(marker) = value.get("$contract").and_then(Value::as_str) {
+            match marker {
+                "large" => return contract_large_value(),
+                other => panic!("unknown contract marker: {other}"),
+            }
+        }
+        value.clone()
+    }
+
+    fn contract_is_unserializable(value: &Value) -> bool {
+        value.get("$contract").and_then(Value::as_str) == Some("unserializable")
+    }
+
+    fn step_field<'a>(step: &'a Value, field: &str, label: &str) -> &'a str {
+        step.get(field)
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("{label}: missing string field {field}"))
+    }
+
+    fn contract_scan_options(step: &Value) -> ScanOptions {
+        let Some(options) = step.get("options") else {
+            return ScanOptions::default();
+        };
+        ScanOptions {
+            prefix: options
+                .get("prefix")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            start: options
+                .get("start")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            end: options
+                .get("end")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            reverse: options
+                .get("reverse")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            limit: options
+                .get("limit")
+                .and_then(Value::as_u64)
+                .map(|value| value as u32),
+        }
+    }
+
+    fn contract_scan_all(
+        store: &Store,
+        ns: &str,
+        mut options: ScanOptions,
+        label: &str,
+    ) -> Vec<ScanRecord> {
+        let mut records = Vec::new();
+        loop {
+            let page = store
+                .scan(ns, &options)
+                .unwrap_or_else(|err| panic!("{label}: scanAll failed: {err}"));
+            if page.is_empty() {
+                break;
+            }
+            let last = page.last().expect("non-empty page").key.clone();
+            records.extend(page);
+            if options.reverse {
+                options.end = Some(last);
+            } else {
+                options.start = Some(format!("{last}\0"));
+            }
+        }
+        records
+    }
+
+    fn contract_expect_scan(step: &Value, records: &[ScanRecord], label: &str) {
+        if let Some(keys) = step.get("expectKeys").and_then(Value::as_array) {
+            let actual: Vec<&str> = records.iter().map(|record| record.key.as_str()).collect();
+            let expected: Vec<&str> = keys
+                .iter()
+                .map(|key| {
+                    key.as_str()
+                        .unwrap_or_else(|| panic!("{label}: scan key must be a string"))
+                })
+                .collect();
+            assert_eq!(actual, expected, "{label}: scan keys");
+        }
+        if let Some(items) = step.get("expect").and_then(Value::as_array) {
+            assert_eq!(records.len(), items.len(), "{label}: scan item count");
+            for (index, (record, item)) in records.iter().zip(items).enumerate() {
+                let expected_key = item["key"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{label}: scan item {index} has no key"));
+                assert_eq!(record.key, expected_key, "{label}: scan item {index} key");
+                let actual: Value = serde_json::from_str(&record.value)
+                    .unwrap_or_else(|err| panic!("{label}: scan item {index} is not JSON: {err}"));
+                assert_eq!(
+                    actual,
+                    contract_expand(&item["value"]),
+                    "{label}: scan item {index} value"
+                );
+            }
+        }
+    }
+
+    fn contract_run_step(
+        store: &mut Option<Store>,
+        dir: &Path,
+        user: &str,
+        step: &Value,
+        label: &str,
+    ) {
+        let action = step_field(step, "do", label);
+        let table = step.get("table").and_then(Value::as_str).unwrap_or("");
+        let key = step.get("key").and_then(Value::as_str).unwrap_or("");
+        match action {
+            "put" => {
+                let value = serde_json::to_string(&contract_expand(&step["value"]))
+                    .unwrap_or_else(|err| panic!("{label}: put value is not serializable: {err}"));
+                store
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("{label}: no open store"))
+                    .put(table, key, &value)
+                    .unwrap_or_else(|err| panic!("{label}: put failed: {err}"));
+            }
+            "get" => {
+                let raw = store
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("{label}: no open store"))
+                    .get(table, key)
+                    .unwrap_or_else(|err| panic!("{label}: get failed: {err}"));
+                let actual: Option<Value> = raw
+                    .map(|text| {
+                        serde_json::from_str::<Value>(&text).unwrap_or_else(|err| {
+                            panic!("{label}: stored value is not JSON: {err}")
+                        })
+                    })
+                    .filter(|value| !value.is_null());
+                let expected_value = contract_expand(step.get("expect").unwrap_or(&Value::Null));
+                let expected = if expected_value.is_null() {
+                    None
+                } else {
+                    Some(expected_value)
+                };
+                assert_eq!(actual, expected, "{label}: get {table}/{key}");
+            }
+            "delete" => {
+                store
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("{label}: no open store"))
+                    .delete(table, key)
+                    .unwrap_or_else(|err| panic!("{label}: delete failed: {err}"));
+            }
+            "scan" | "scanAll" => {
+                let options = contract_scan_options(step);
+                let records = if action == "scanAll" {
+                    let store = store
+                        .as_ref()
+                        .unwrap_or_else(|| panic!("{label}: no open store"));
+                    contract_scan_all(store, table, options, label)
+                } else {
+                    store
+                        .as_ref()
+                        .unwrap_or_else(|| panic!("{label}: no open store"))
+                        .scan(table, &options)
+                        .unwrap_or_else(|err| panic!("{label}: scan failed: {err}"))
+                };
+                contract_expect_scan(step, &records, label);
+            }
+            "batch" => {
+                let ops = step["ops"]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("{label}: batch has no ops array"));
+                let expect_error = step
+                    .get("expectError")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let mut native_ops = Vec::with_capacity(ops.len());
+                for op in ops {
+                    let op_type = step_field(op, "type", label);
+                    let op_table = step_field(op, "table", label);
+                    let op_key = step_field(op, "key", label);
+                    match op_type {
+                        "put" => {
+                            let value = op.get("value").unwrap_or(&Value::Null);
+                            if contract_is_unserializable(value) {
+                                native_ops.push(
+                                    json!({ "op": "nope", "table": op_table, "key": op_key }),
+                                );
+                            } else {
+                                native_ops.push(json!({
+                                    "op": "put",
+                                    "table": op_table,
+                                    "key": op_key,
+                                    "value": contract_expand(value)
+                                }));
+                            }
+                        }
+                        "delete" => {
+                            native_ops
+                                .push(json!({ "op": "del", "table": op_table, "key": op_key }));
+                        }
+                        other => panic!("{label}: unknown batch op type {other}"),
+                    }
+                }
+                let result = store
+                    .as_mut()
+                    .unwrap_or_else(|| panic!("{label}: no open store"))
+                    .batch(&Value::Array(native_ops).to_string());
+                if expect_error {
+                    assert!(result.is_err(), "{label}: expected the batch to fail");
+                } else {
+                    result.unwrap_or_else(|err| panic!("{label}: batch failed: {err}"));
+                }
+            }
+            "clear" => {
+                store
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("{label}: no open store"))
+                    .clear()
+                    .unwrap_or_else(|err| panic!("{label}: clear failed: {err}"));
+            }
+            "destroy" => {
+                let current = store
+                    .take()
+                    .unwrap_or_else(|| panic!("{label}: no open store"));
+                let path = current.path().to_path_buf();
+                drop(current);
+                remove_database_files(&path)
+                    .unwrap_or_else(|err| panic!("{label}: destroy failed: {err}"));
+            }
+            "reopen" => {
+                assert!(store.is_none(), "{label}: store is still open");
+                *store = Some(
+                    Store::open(dir, user)
+                        .unwrap_or_else(|err| panic!("{label}: reopen failed: {err}")),
+                );
+            }
+            other => panic!("{label}: unknown step {other}"),
+        }
+    }
+
+    #[test]
+    fn shared_contract_suite() {
+        let spec: Value =
+            serde_json::from_str(CONTRACT_CASES_JSON).expect("contract cases must be JSON");
+        assert_eq!(spec["version"], Value::from(1));
+        let cases = spec["cases"].as_array().expect("contract cases array");
+        assert!(!cases.is_empty());
+        for (case_index, case) in cases.iter().enumerate() {
+            let name = case["name"].as_str().expect("contract case name");
+            let dir = TempDir::new(&format!("contract-{case_index}"));
+            let user = format!("contract-{case_index}");
+            let mut store = Some(Store::open(dir.path(), &user).unwrap());
+            let steps = case["steps"].as_array().expect("contract case steps");
+            for (step_index, step) in steps.iter().enumerate() {
+                let label = format!("{name} step {step_index}");
+                contract_run_step(&mut store, dir.path(), &user, step, &label);
+            }
+            if let Some(current) = store.take() {
+                let path = current.path().to_path_buf();
+                drop(current);
+                remove_database_files(&path).unwrap();
+            }
+        }
     }
 }

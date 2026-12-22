@@ -27,7 +27,8 @@
       "idb.scan",
       "idb.batch",
       "idb.clear",
-      "idb.destroy"
+      "idb.destroy",
+      "localStore.mark"
     ]
   },
   "web": {

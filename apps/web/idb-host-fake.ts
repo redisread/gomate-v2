@@ -8,6 +8,12 @@
 
 const DB_PREFIX = "gomate-local:";
 
+export interface FakeLocalStoreMark {
+  state: string;
+  reason: string;
+  message?: string;
+}
+
 type FakeRecord = { ns: string; k: string; v: string };
 type FakeWrite =
   | { type: "put"; table: string; key: string; v: string }
@@ -16,8 +22,20 @@ type FakeWrite =
 export interface FakeIdbHost {
   handlers: Record<string, (args: unknown) => unknown>;
   calls: { name: string; args: unknown }[];
+  marks: FakeLocalStoreMark[];
   databaseNames(): string[];
   storedKeys(name: string, table: string): string[];
+}
+
+export interface FakeIdbHostOptions {
+  /**
+   * Makes `idb.open` fail: `true` fails like an unexpected open error, a
+   * string fails with that exact message (a `gomate-local-store:<code>: …`
+   * message mirrors the page host's coded errors).
+   */
+  failOpen?: boolean | string;
+  /** Makes `idb.open` answer with this value instead of `{ opened: true }`. */
+  openResult?: unknown;
 }
 
 function objectOf(value: unknown): Record<string, unknown> {
@@ -53,10 +71,11 @@ function recordKey(record: FakeRecord): string {
   return JSON.stringify([record.ns, record.k]);
 }
 
-export function createFakeIdbHost(options: { failOpen?: boolean } = {}): FakeIdbHost {
+export function createFakeIdbHost(options: FakeIdbHostOptions = {}): FakeIdbHost {
   const databases = new Map<string, Map<string, FakeRecord>>();
   const opened = new Set<string>();
   const calls: { name: string; args: unknown }[] = [];
+  const marks: FakeLocalStoreMark[] = [];
 
   function openDatabase(name: string): Map<string, FakeRecord> {
     const database = databases.get(name);
@@ -110,10 +129,27 @@ export function createFakeIdbHost(options: { failOpen?: boolean } = {}): FakeIdb
 
   handle("idb.open", (args) => {
     const name = databaseName(args);
-    if (options.failOpen === true) throw new Error("IndexedDB is unavailable");
+    if (typeof options.failOpen === "string") throw new Error(options.failOpen);
+    if (options.failOpen === true) {
+      throw new Error("gomate-local-store:open-failed: indexedDB open failed (fake)");
+    }
+    if (options.openResult !== undefined) return options.openResult;
     if (!databases.has(name)) databases.set(name, new Map());
     opened.add(name);
     return { opened: true };
+  });
+
+  handle("localStore.mark", (args) => {
+    const info = objectOf(args);
+    if (typeof info.state !== "string" || typeof info.reason !== "string") {
+      throw new Error("invalid local store mark");
+    }
+    marks.push({
+      state: info.state,
+      reason: info.reason,
+      ...(typeof info.message === "string" ? { message: info.message } : {}),
+    });
+    return { marked: false };
   });
 
   handle("idb.get", (args) => {
@@ -191,6 +227,7 @@ export function createFakeIdbHost(options: { failOpen?: boolean } = {}): FakeIdb
   return {
     handlers,
     calls,
+    marks,
     databaseNames: () => [...databases.keys()],
     storedKeys(name: string, table: string): string[] {
       const database = databases.get(name);

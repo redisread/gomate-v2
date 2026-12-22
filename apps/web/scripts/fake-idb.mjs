@@ -189,6 +189,11 @@ export function createFakeIdb() {
 
   const factory = {
     open(name, version = 1) {
+      if (fake.throwNextOpen) {
+        const error = fake.throwNextOpen;
+        fake.throwNextOpen = null;
+        throw error;
+      }
       const request = {
         result: undefined,
         error: null,
@@ -198,6 +203,18 @@ export function createFakeIdb() {
         onblocked: null,
       };
       queueMicrotask(() => {
+        if (fake.blockNextOpen) {
+          fake.blockNextOpen = false;
+          request.onblocked?.();
+          return;
+        }
+        if (fake.nextOpenError) {
+          const error = fake.nextOpenError;
+          fake.nextOpenError = null;
+          request.error = error;
+          request.onerror?.();
+          return;
+        }
         if (fake.failNextOpen) {
           fake.failNextOpen = false;
           request.error = new Error("indexedDB unavailable");
@@ -293,6 +310,9 @@ export function createFakeIdb() {
     databaseNames: () => [...databases.keys()],
     databases,
     failNextOpen: false,
+    throwNextOpen: null,
+    blockNextOpen: false,
+    nextOpenError: null,
   };
   return fake;
 }

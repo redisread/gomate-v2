@@ -322,3 +322,124 @@ test("idb host stops using a connection closed by another tab deleting the datab
     await host.call("idb.destroy", { name });
   });
 });
+
+function withDocument(document, fn) {
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const originalDiagnostic = Object.getOwnPropertyDescriptor(globalThis, "__gomateLocalStore");
+  const setGlobal = (name, value) => {
+    if (value === undefined) Reflect.deleteProperty(globalThis, name);
+    else Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  };
+  setGlobal("document", document);
+  try {
+    return fn();
+  } finally {
+    if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+    else Reflect.deleteProperty(globalThis, "document");
+    if (originalDiagnostic) {
+      Object.defineProperty(globalThis, "__gomateLocalStore", originalDiagnostic);
+    } else Reflect.deleteProperty(globalThis, "__gomateLocalStore");
+  }
+}
+
+test("localStore.mark writes the root dataset marker and the diagnostic object", () => {
+  const dataset = {};
+  const document = { documentElement: { dataset } };
+  withDocument(document, () => {
+    const host = createHost();
+    assert.deepEqual(host.call("localStore.mark", { state: "idb", reason: "idb" }), {
+      marked: true,
+    });
+    assert.equal(dataset.gomateLocalStore, "idb");
+    assert.equal(dataset.gomateLocalStoreReason, "idb");
+    assert.equal("gomateLocalStoreMessage" in dataset, false);
+    assert.deepEqual(globalThis.__gomateLocalStore, { state: "idb", reason: "idb" });
+
+    host.call("localStore.mark", {
+      state: "memory-error",
+      reason: "open-failed",
+      message: "boom",
+    });
+    assert.equal(dataset.gomateLocalStore, "memory-error");
+    assert.equal(dataset.gomateLocalStoreReason, "open-failed");
+    assert.equal(dataset.gomateLocalStoreMessage, "boom");
+    assert.deepEqual(globalThis.__gomateLocalStore, {
+      state: "memory-error",
+      reason: "open-failed",
+      message: "boom",
+    });
+
+    // A later mark without a message clears the message attribute.
+    host.call("localStore.mark", { state: "memory-expected", reason: "no-bridge" });
+    assert.equal(dataset.gomateLocalStore, "memory-expected");
+    assert.equal("gomateLocalStoreMessage" in dataset, false);
+
+    // Without a document the diagnostic object is still updated.
+    withDocument(undefined, () => {
+      assert.deepEqual(
+        host.call("localStore.mark", { state: "memory-expected", reason: "unsupported" }),
+        { marked: false },
+      );
+      assert.deepEqual(globalThis.__gomateLocalStore, {
+        state: "memory-expected",
+        reason: "unsupported",
+      });
+    });
+  });
+});
+
+test("localStore.mark rejects invalid states, reasons and messages", () => {
+  const host = createHost();
+  for (const bad of [
+    null,
+    [],
+    { state: "memory", reason: "no-bridge" },
+    { state: "idb", reason: "Bad Reason" },
+    { state: "idb", reason: "" },
+    { state: "idb", reason: "idb", message: 1 },
+    { state: "idb", reason: "idb", message: "x".repeat(501) },
+  ]) {
+    assert.throws(
+      () => host.call("localStore.mark", bad),
+      /gomate-local-store:invalid-args: invalid local store/,
+    );
+  }
+});
+
+test("idb host tags unsupported, privacy, blocked and failed opens", async () => {
+  await withIdb(null, async () => {
+    await assert.rejects(
+      createHost().call("idb.open", { name: "gomate-local:u-1" }),
+      /gomate-local-store:unsupported: IndexedDB is unavailable/,
+    );
+  });
+  const fake = createFakeIdb();
+  await withIdb(fake, async () => {
+    const host = createHost();
+    const name = "gomate-local:u-1";
+    fake.nextOpenError = Object.assign(new Error("denied"), { name: "SecurityError" });
+    await assert.rejects(
+      host.call("idb.open", { name }),
+      /gomate-local-store:privacy-mode: indexedDB unavailable \(SecurityError: denied\)/,
+    );
+    fake.blockNextOpen = true;
+    await assert.rejects(
+      host.call("idb.open", { name }),
+      /gomate-local-store:blocked: indexedDB open blocked/,
+    );
+    fake.nextOpenError = Object.assign(new Error("disk is full"), { name: "UnknownError" });
+    await assert.rejects(
+      host.call("idb.open", { name }),
+      /gomate-local-store:open-failed: indexedDB open failed \(UnknownError: disk is full\)/,
+    );
+    fake.throwNextOpen = Object.assign(new Error("nope"), { name: "InvalidStateError" });
+    await assert.rejects(
+      host.call("idb.open", { name }),
+      /gomate-local-store:privacy-mode: indexedDB unavailable \(InvalidStateError: nope\)/,
+    );
+    await assert.rejects(
+      host.call("idb.open", { name: "other:u-1" }),
+      /gomate-local-store:invalid-args: invalid local store database name/,
+    );
+  });
+});
