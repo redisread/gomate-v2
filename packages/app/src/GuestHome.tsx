@@ -27,6 +27,7 @@ import {
   hexToRgba,
   hotActivities as pickHotActivities,
   hotPlaces as pickHotPlaces,
+  splitGuestDescription,
 } from "./guest-home";
 import {
   BrandMark,
@@ -129,6 +130,39 @@ function ArrowRightIcon(props: { color: string }) {
       <IconBar color={props.color} x1={3} y1={8} x2={12} y2={8} />
       <IconBar color={props.color} x1={8.5} y1={4.5} x2={12} y2={8} />
       <IconBar color={props.color} x1={8.5} y1={11.5} x2={12} y2={8} />
+    </View>
+  );
+}
+
+function RouteIcon(props: { color: string }) {
+  const stroke = 2.2;
+  return (
+    <View style={{ width: 13, height: 13, position: "relative", flexShrink: 0 }}>
+      <IconBar color={props.color} thickness={stroke} x1={3} y1={10} x2={5.4} y2={7.6} />
+      <IconBar color={props.color} thickness={stroke} x1={5.4} y1={7.6} x2={7.2} y2={6.2} />
+      <IconBar color={props.color} thickness={stroke} x1={7.2} y1={6.2} x2={9.6} y2={3.8} />
+      <View
+        style={{
+          position: "absolute",
+          left: 1.4,
+          top: 8.4,
+          width: 3.2,
+          height: 3.2,
+          borderRadius: 1.6,
+          backgroundColor: props.color,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: 8.4,
+          top: 1.4,
+          width: 3.2,
+          height: 3.2,
+          borderRadius: 1.6,
+          backgroundColor: props.color,
+        }}
+      />
     </View>
   );
 }
@@ -656,11 +690,13 @@ export function GuestHome(props: GuestHomeProps) {
       decorSize: number;
       radius: number;
       compact?: boolean;
+      testID?: string;
     },
   ) {
     return (
       <PlaceCover
         place={place}
+        testID={options.testID}
         style={options.style}
         monogramSize={options.monogramSize}
         decorSize={options.decorSize}
@@ -827,271 +863,335 @@ export function GuestHome(props: GuestHomeProps) {
     );
   }
 
-  function chipLineStyle(): ViewStyle {
-    return {
-      height: 28,
-      paddingHorizontal: 12,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: C().line,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "transparent",
-    };
+  function resultCardWidth(wide: boolean): number {
+    if (wide) return drawPanelInnerWidth();
+    const width = props.width();
+    const container = width >= 600 && width < 900 ? Math.min(width, 560) : width;
+    return container - 40 - 34;
+  }
+
+  function resultCoverHeight(wide: boolean): number {
+    return Math.round((resultCardWidth(wide) * 9) / 16);
   }
 
   function resultCard(wide: boolean) {
+    const coverHeight = resultCoverHeight(wide);
     return (
       <If when={props.drawn()}>
-        {(place) => (
-          <View>
-            <View style={[{ marginTop: 14 }, resultMotion.style]}>
-              <View style={{ position: "relative" }}>
-                <View
-                  style={{
-                    position: "absolute",
-                    top: -14,
-                    left: 16,
-                    right: 16,
-                    height: 28,
-                    borderTopLeftRadius: 16,
-                    borderTopRightRadius: 16,
-                    backgroundColor: C().deckBack1,
-                    zIndex: 0,
-                  }}
-                />
-                <View
-                  testID="guest-result-card"
-                  accessibilityLiveRegion="polite"
-                  style={{
-                    position: "relative",
-                    zIndex: 1,
-                    backgroundColor: C().card,
-                    borderWidth: 1,
-                    borderColor: C().line,
-                    borderRadius: wide ? 22 : 18,
-                    overflow: "hidden",
-                    boxShadow: SHADOW_PLACE,
-                    flexDirection: wide ? "row" : "column",
-                    alignItems: wide ? "stretch" : "stretch",
-                  }}
-                >
-                  <View style={{ position: "relative", flexShrink: 0 }}>
-                    {coverArt(place(), {
-                      style: wide
-                        ? { width: 208, alignSelf: "stretch", minHeight: 240 }
-                        : { width: "100%", height: 196 },
-                      monogramSize: wide ? 132 : 112,
-                      decorSize: wide ? 156 : 132,
-                      radius: 0,
-                    })}
-                    <View
-                      style={{
-                        position: "absolute",
-                        left: wide ? 14 : 12,
-                        top: wide ? 14 : 12,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 5,
-                        paddingHorizontal: 11,
-                        paddingVertical: 5,
-                        borderRadius: 999,
-                        backgroundColor: hexToRgba(C().card, 0.92),
-                      }}
-                    >
-                      <PinDot colors={C()} />
-                      <Text style={{ fontSize: 12, fontWeight: 700, color: C().ink2 }}>
-                        {props.cityName()}
-                      </Text>
-                    </View>
-                  </View>
+        {(place) => {
+          const parts = () => splitGuestDescription(place().description);
+          return (
+            <View>
+              <View style={[{ marginTop: 14 }, resultMotion.style]}>
+                <View style={{ position: "relative" }}>
                   <View
                     style={{
-                      flex: wide ? 1 : undefined,
-                      minWidth: wide ? 0 : undefined,
-                      paddingTop: wide ? 20 : 16,
-                      paddingBottom: wide ? 18 : 16,
-                      paddingHorizontal: wide ? 20 : 16,
+                      position: "absolute",
+                      top: -14,
+                      left: 16,
+                      right: 16,
+                      height: 28,
+                      borderTopLeftRadius: 16,
+                      borderTopRightRadius: 16,
+                      backgroundColor: C().deckBack1,
+                      zIndex: 0,
+                    }}
+                  />
+                  <View
+                    testID="guest-result-card"
+                    accessibilityLiveRegion="polite"
+                    style={{
+                      position: "relative",
+                      zIndex: 1,
                       backgroundColor: C().card,
+                      borderWidth: 1,
+                      borderColor: C().line,
+                      borderRadius: wide ? 22 : 18,
+                      overflow: "hidden",
+                      boxShadow: SHADOW_PLACE,
+                      flexDirection: "column",
+                      alignItems: "stretch",
                     }}
                   >
-                    <Text
-                      testID="guest-result-name"
-                      role="header"
-                      accessibilityLevel={2}
-                      style={{
-                        fontSize: wide ? 29 : 26,
-                        fontWeight: 800,
-                        letterSpacing: wide ? -0.435 : -0.26,
-                        lineHeight: wide ? 36 : 33,
-                        color: C().ink,
-                      }}
-                    >
-                      {place().name}
-                    </Text>
-                    <Text
-                      testID="guest-result-desc"
-                      style={{
-                        marginTop: wide ? 8 : 6,
-                        fontSize: wide ? 15 : 14,
-                        lineHeight: wide ? 25.5 : 23,
-                        color: C().ink2,
-                      }}
-                    >
-                      {place().description}
-                    </Text>
-                    <View
-                      style={{
-                        marginTop: 12,
-                        flexDirection: "row",
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                        gap: 8,
-                      }}
-                    >
+                    <View style={{ position: "relative", flexShrink: 0 }}>
+                      {coverArt(place(), {
+                        style: { width: "100%", height: coverHeight },
+                        monogramSize: Math.round(coverHeight * 0.5),
+                        decorSize: Math.round(coverHeight * 0.6),
+                        radius: 0,
+                        testID: "guest-result-cover",
+                      })}
                       <View
-                        testID="guest-result-count"
-                        role="button"
-                        hitSlop={8}
-                        onPress={() => props.onOpenPlace(place().id)}
                         style={{
-                          ...PRESSABLE,
-                          height: 28,
-                          paddingHorizontal: 12,
-                          borderRadius: 999,
+                          position: "absolute",
+                          left: 14,
+                          top: 14,
+                          flexDirection: "row",
                           alignItems: "center",
-                          justifyContent: "center",
-                          backgroundColor:
-                            place().open_activity_count > 0 ? C().amberSoft : "transparent",
-                          borderWidth: place().open_activity_count > 0 ? 0 : 1,
-                          borderColor: C().line,
+                          gap: 5,
+                          paddingHorizontal: 11,
+                          paddingVertical: 5,
+                          borderRadius: 999,
+                          backgroundColor: hexToRgba(C().card, 0.92),
                         }}
-                        hoverStyle={{ opacity: 0.78 }}
-                        activeStyle={{ opacity: 0.65 }}
-                        focusVisibleStyle={FOCUS_RING()}
                       >
-                        <Text
-                          style={{
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            color: place().open_activity_count > 0 ? C().amberInk : C().muted,
-                          }}
-                        >
-                          {placeCountText(place())}
+                        <PinDot colors={C()} />
+                        <Text style={{ fontSize: 12, fontWeight: 700, color: C().ink2 }}>
+                          {props.cityName()}
                         </Text>
                       </View>
-                      <Each of={placeTypeLabels(place())} key={(entry) => entry}>
-                        {(label) => (
-                          <View style={chipLineStyle()}>
-                            <Text style={{ fontSize: 12.5, fontWeight: 600, color: C().ink2 }}>
-                              {label()}
+                    </View>
+                    <View
+                      style={{
+                        paddingTop: wide ? 16 : 14,
+                        paddingBottom: 16,
+                        paddingHorizontal: wide ? 20 : 16,
+                        backgroundColor: C().card,
+                      }}
+                    >
+                      <Text
+                        testID="guest-result-name"
+                        role="header"
+                        accessibilityLevel={2}
+                        style={{
+                          fontSize: wide ? 28 : 24,
+                          fontWeight: 800,
+                          letterSpacing: wide ? -0.42 : -0.26,
+                          lineHeight: wide ? 34 : 30,
+                          color: C().ink,
+                        }}
+                      >
+                        {place().name}
+                      </Text>
+                      <If when={parts().tagline}>
+                        {(tagline) => (
+                          <Text
+                            testID="guest-result-tagline"
+                            style={{
+                              marginTop: wide ? 3 : 2,
+                              fontSize: wide ? 14 : 13.5,
+                              fontWeight: 600,
+                              lineHeight: wide ? 20 : 19,
+                              color: C().ink2,
+                            }}
+                          >
+                            {tagline()}
+                          </Text>
+                        )}
+                      </If>
+                      <Text
+                        testID="guest-result-desc"
+                        style={{
+                          marginTop: parts().tagline !== null ? 5 : 6,
+                          fontSize: wide ? 15 : 14,
+                          fontWeight: 400,
+                          lineHeight: wide ? 23 : 22.5,
+                          color: C().ink2,
+                          numberOfLines: 2,
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {parts().desc}
+                      </Text>
+                      <If when={parts().route}>
+                        {(route) => (
+                          <View
+                            testID="guest-result-route"
+                            style={{
+                              marginTop: 8,
+                              flexDirection: "row",
+                              alignItems: "flex-start",
+                              gap: 6,
+                              borderRadius: 10,
+                              paddingVertical: 6,
+                              paddingHorizontal: 10,
+                              backgroundColor: C().amberSoft,
+                            }}
+                          >
+                            <View style={{ marginTop: 2.5 }}>
+                              <RouteIcon color={C().amberInk} />
+                            </View>
+                            <Text
+                              style={{
+                                flex: 1,
+                                minWidth: 0,
+                                fontSize: wide ? 12.5 : 12,
+                                lineHeight: 18,
+                                fontWeight: 600,
+                                color: C().amberInk,
+                                numberOfLines: 2,
+                                textOverflow: "ellipsis",
+                              }}
+                            >
+                              {route()}
                             </Text>
                           </View>
                         )}
-                      </Each>
-                    </View>
-                    <View
-                      style={{
-                        marginTop: wide ? 20 : 16,
-                        flexDirection: "row",
-                        gap: 10,
-                      }}
-                    >
+                      </If>
                       <View
-                        testID="guest-result-view"
-                        role="button"
-                        onPress={() => props.onOpenPlace(place().id)}
                         style={{
-                          ...PRESSABLE,
-                          flex: wide ? 1.2 : 1.45,
-                          height: 44,
-                          paddingHorizontal: 8,
-                          borderRadius: 999,
-                          backgroundColor: C().amber,
+                          marginTop: 10,
                           flexDirection: "row",
+                          flexWrap: "wrap",
                           alignItems: "center",
-                          justifyContent: "center",
                           gap: 6,
-                          boxShadow: SHADOW_PRIMARY,
                         }}
-                        hoverStyle={HOVER_PRIMARY()}
-                        activeStyle={ACTIVE_PRIMARY()}
-                        focusVisibleStyle={FOCUS_RING()}
                       >
-                        <Text
+                        <View
+                          testID="guest-result-count"
+                          role="button"
+                          hitSlop={8}
+                          onPress={() => props.onOpenPlace(place().id)}
                           style={{
-                            fontSize: wide ? 13.5 : 14,
-                            fontWeight: 700,
-                            color: C().amberText,
+                            ...PRESSABLE,
+                            height: 26,
+                            paddingHorizontal: 10,
+                            borderRadius: 999,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            backgroundColor:
+                              place().open_activity_count > 0 ? C().amberSoft : "transparent",
+                            borderWidth: place().open_activity_count > 0 ? 0 : 1,
+                            borderColor: C().line,
                           }}
+                          hoverStyle={{ opacity: 0.78 }}
+                          activeStyle={{ opacity: 0.65 }}
+                          focusVisibleStyle={FOCUS_RING()}
                         >
-                          查看地点
-                        </Text>
-                        <ArrowRightIcon color={C().amberText} />
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 600,
+                              color: place().open_activity_count > 0 ? C().amberInk : C().muted,
+                            }}
+                          >
+                            {placeCountText(place())}
+                          </Text>
+                        </View>
+                        <Each of={placeTypeLabels(place())} key={(entry) => entry}>
+                          {(label) => (
+                            <View
+                              style={{
+                                height: 26,
+                                paddingHorizontal: 10,
+                                borderRadius: 999,
+                                borderWidth: 1,
+                                borderColor: C().line,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                backgroundColor: "transparent",
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: 600, color: C().ink2 }}>
+                                {label()}
+                              </Text>
+                            </View>
+                          )}
+                        </Each>
                       </View>
                       <View
-                        testID="guest-result-again"
-                        ref={(node) => {
-                          againRef = node;
-                        }}
-                        role="button"
-                        disabled={drawDisabled()}
-                        accessibilityState={{ disabled: drawDisabled() }}
-                        onPress={props.onDraw}
                         style={{
-                          ...PRESSABLE,
-                          flex: 1,
-                          height: 44,
-                          paddingHorizontal: 8,
-                          borderRadius: 999,
-                          borderWidth: 1.5,
-                          borderColor: C().line,
+                          marginTop: 12,
                           flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: 6,
-                          backgroundColor: "transparent",
+                          gap: 10,
                         }}
-                        hoverStyle={{ backgroundColor: C().amberSoft }}
-                        activeStyle={{ opacity: 0.72 }}
-                        focusVisibleStyle={FOCUS_RING()}
-                        disabledStyle={{ opacity: 0.5 }}
                       >
-                        <ShuffleIcon color={C().ink2} />
-                        <Text
+                        <View
+                          testID="guest-result-view"
+                          role="button"
+                          onPress={() => props.onOpenPlace(place().id)}
                           style={{
-                            fontSize: wide ? 13.5 : 14,
-                            fontWeight: 700,
-                            color: C().ink,
+                            ...PRESSABLE,
+                            flex: wide ? 1.2 : 1.45,
+                            height: 44,
+                            paddingHorizontal: 8,
+                            borderRadius: 999,
+                            backgroundColor: C().amber,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                            boxShadow: SHADOW_PRIMARY,
                           }}
+                          hoverStyle={HOVER_PRIMARY()}
+                          activeStyle={ACTIVE_PRIMARY()}
+                          focusVisibleStyle={FOCUS_RING()}
                         >
-                          再抽一个
-                        </Text>
+                          <Text
+                            style={{
+                              fontSize: wide ? 13.5 : 14,
+                              fontWeight: 700,
+                              color: C().amberText,
+                            }}
+                          >
+                            查看地点
+                          </Text>
+                          <ArrowRightIcon color={C().amberText} />
+                        </View>
+                        <View
+                          testID="guest-result-again"
+                          ref={(node) => {
+                            againRef = node;
+                          }}
+                          role="button"
+                          disabled={drawDisabled()}
+                          accessibilityState={{ disabled: drawDisabled() }}
+                          onPress={props.onDraw}
+                          style={{
+                            ...PRESSABLE,
+                            flex: 1,
+                            height: 44,
+                            paddingHorizontal: 8,
+                            borderRadius: 999,
+                            borderWidth: 1.5,
+                            borderColor: C().line,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                            backgroundColor: "transparent",
+                          }}
+                          hoverStyle={{ backgroundColor: C().amberSoft }}
+                          activeStyle={{ opacity: 0.72 }}
+                          focusVisibleStyle={FOCUS_RING()}
+                          disabledStyle={{ opacity: 0.5 }}
+                        >
+                          <ShuffleIcon color={C().ink2} />
+                          <Text
+                            style={{
+                              fontSize: wide ? 13.5 : 14,
+                              fontWeight: 700,
+                              color: C().ink,
+                            }}
+                          >
+                            再抽一个
+                          </Text>
+                        </View>
                       </View>
                     </View>
                   </View>
+                  <If when={hasDecoration("snow")}>
+                    <SnowCap testID="festive-snow-cap-result" thickness={10} mounds={3} />
+                  </If>
                 </View>
-                <If when={hasDecoration("snow")}>
-                  <SnowCap testID="festive-snow-cap-result" thickness={10} mounds={3} />
-                </If>
               </View>
+              <Text
+                testID="guest-fair"
+                style={{
+                  marginTop: wide ? 12 : 10,
+                  fontSize: wide ? 12.5 : 12,
+                  lineHeight: 19,
+                  color: C().muted,
+                  textAlign: "center",
+                }}
+              >
+                {props.drawnK() > 0
+                  ? `每个地点机会均等，不按热度排名 · 已避开最近 ${props.drawnK()} 个`
+                  : "每个地点机会均等，不按热度排名"}
+              </Text>
             </View>
-            <Text
-              testID="guest-fair"
-              style={{
-                marginTop: wide ? 12 : 10,
-                fontSize: wide ? 12.5 : 12,
-                lineHeight: 19,
-                color: C().muted,
-                textAlign: "center",
-              }}
-            >
-              {props.drawnK() > 0
-                ? `每个地点机会均等，不按热度排名 · 已避开最近 ${props.drawnK()} 个`
-                : "每个地点机会均等，不按热度排名"}
-            </Text>
-          </View>
-        )}
+          );
+        }}
       </If>
     );
   }
@@ -1125,9 +1225,6 @@ export function GuestHome(props: GuestHomeProps) {
 
   function drawPanel() {
     const wide = !props.narrow();
-    // The side-by-side result card needs room for the 208px cover plus
-    // readable text; in a narrower panel (900–~1145px) it stacks like narrow.
-    const rowCard = wide && drawPanelInnerWidth() >= 440;
     return (
       <View
         testID="guest-draw"
@@ -1184,7 +1281,7 @@ export function GuestHome(props: GuestHomeProps) {
         </If>
 
         <If when={props.placesError() === null}>
-          <If when={props.drawn() !== null}>{resultCard(rowCard)}</If>
+          <If when={props.drawn() !== null}>{resultCard(wide)}</If>
           <If when={props.drawn() === null}>
             <If when={props.placesLoading() || props.places().length > 0}>
               {emptyDeck()}
