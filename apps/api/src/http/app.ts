@@ -108,6 +108,37 @@ export type EntryMode = "public" | "web";
 type AppEnv = { Bindings: Env; Variables: AppVariables };
 type AppContext = Context<AppEnv>;
 
+/**
+ * Viewer-independent public reads that the PublicCache entrypoint may serve
+ * from Cloudflare's Workers Cache. The edge-only directive keeps browsers from
+ * caching lists (write-then-read stays fresh); every other /v1 response stays
+ * `no-store` (including error responses for these paths), and the entries set
+ * these headers only on 200 GET responses without Set-Cookie.
+ */
+const PUBLIC_READ_CACHE: Record<string, { edgeCacheControl: string; tag: string }> = {
+  "/v1/cities": {
+    edgeCacheControl: "public, max-age=300, stale-while-revalidate=300",
+    tag: "cities",
+  },
+  "/v1/tags": {
+    edgeCacheControl: "public, max-age=300, stale-while-revalidate=300",
+    tag: "tags",
+  },
+  "/v1/locations": {
+    edgeCacheControl: "public, max-age=60, stale-while-revalidate=60",
+    tag: "locations",
+  },
+  "/v1/activities": {
+    edgeCacheControl: "public, max-age=30, stale-while-revalidate=30",
+    tag: "activities",
+  },
+};
+
+/** True for the four public read paths routed to the cached PublicCache entrypoint. */
+export function isPublicCachePath(pathname: string): boolean {
+  return Object.hasOwn(PUBLIC_READ_CACHE, pathname);
+}
+
 const jsonResponse = (schema: z.ZodType, description: string) => ({
   content: { "application/json": { schema } },
   description,
@@ -284,8 +315,16 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
     const path = c.req.path;
     const isApi = path === "/v1" || path.startsWith("/v1/");
     // Default is no-store; routes that declare their own caching (immutable
-    // avatars) keep it.
-    if (isApi && !headers.has("Cache-Control")) {
+    // avatars) keep it. Only successful GETs of the four public read routes
+    // carry the edge-only cache policy: Cloudflare's cache honors
+    // Cloudflare-CDN-Cache-Control (and strips it before the client), while
+    // browsers always receive no-store so writes show up on the next read.
+    const publicCache = c.req.method === "GET" ? PUBLIC_READ_CACHE[path] : undefined;
+    if (publicCache && c.res.status === 200 && !headers.has("Set-Cookie")) {
+      headers.set("Cache-Control", "no-store");
+      headers.set("Cloudflare-CDN-Cache-Control", publicCache.edgeCacheControl);
+      headers.set("Cache-Tag", publicCache.tag);
+    } else if (isApi && !headers.has("Cache-Control")) {
       headers.set("Cache-Control", "no-store");
     }
     // Response boundary for stored avatar URLs: D1 stores relative

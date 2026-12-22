@@ -31,6 +31,21 @@ Production 只能由 `.github/workflows/deploy-prod.yml` 的 `workflow_dispatch`
 
 `env.preview` 的 `APP_URL` 指向 `https://web-preview.gomate.live`（Web 预览自定义域）；preview API 自身的自定义域为 `api-preview.gomate.live`（`env.preview.routes`，原生/桌面端直连），旧 `workers.dev` 域保留回退但写操作/登录会因 Origin 校验失效。正式域 `app.gomate.live` / `api.gomate.live` 只写在 default 配置里，prod 未部署。Web Worker 通过 Service Binding `entrypoint: "WebEntry"` 接入，并需 `redirect: "manual"` 原样转发 `Set-Cookie`。
 
+## 响应缓存与可观测性
+
+- `wrangler.jsonc` 顶层与 `env.preview` 均显式开启 `observability`（`enabled: true`）。Workers Cache 只开在专用入口 `PublicCache`（`exports.PublicCache.cache.enabled: true`）；混合入口 `default` 与 `WebEntry` 的 `cache.enabled: false` 作为纯网关，不承担缓存查找。
+- `default` 与 `WebEntry` 只把 4 条公开只读 `GET`（下列路径，任意入口）经 loopback `ctx.exports.PublicCache.fetch(request, { cf: { cacheKey } })` 转交给 `PublicCache`；其余请求直接走原有 Hono app。
+- 仅以下 `GET` 且返回 `200`、无 `Set-Cookie` 的响应下发边缘专用缓存头 `Cloudflare-CDN-Cache-Control`（只作用于 Cloudflare 边缘、不回传客户端）与服务端 `Cache-Tag`，同时给浏览器 `Cache-Control: no-store`（写完读取不到旧列表）：
+
+| 路径 | `Cloudflare-CDN-Cache-Control` | `Cache-Tag` |
+|---|---|---|
+| `/v1/cities` | `public, max-age=300, stale-while-revalidate=300` | `cities` |
+| `/v1/tags` | `public, max-age=300, stale-while-revalidate=300` | `tags` |
+| `/v1/locations`（列表） | `public, max-age=60, stale-while-revalidate=60` | `locations` |
+| `/v1/activities`（列表） | `public, max-age=30, stale-while-revalidate=30` | `activities` |
+
+- 其余 `/v1` 响应（含 `/v1/locations/{id}`、`/v1/activities/{id}` 详情、`/v1/me*`、`/v1/auth/*`、消息会话与所有 4xx/5xx）保持 `Cache-Control: no-store`，不会进入 Workers Cache；带 `Set-Cookie` 的响应即使路径命中也会走 `no-store`。缓存键由 `PublicCache` 入口、Worker 版本、路径与查询串组成，并显式包含请求 origin（`cf.cacheKey = origin + pathname + search`）：公开列表会按请求 origin 展开媒体 URL（`avatar_url` 等），不同入口域名的响应并非逐字节相同，因此按 origin 分区缓存。需要按数据变更主动失效时可用 `Cache-Tag` 配合缓存清除，目前未启用 `cross_version_cache`，每次部署会清空旧缓存。
+
 ## 种子数据与管理员初始化
 
 - `migrations/0002_seed_shenzhen.sql`：深圳种子（`中国 → 广东省 → 深圳市`，深圳市开放、时区 `Asia/Shanghai`、中心点 `22.5431, 114.0579`；4 个已发布地点：南头古城、深圳湾公园、大鹏所城、中心书城旧书摊（仅文字地址，无坐标）；3 个公共标签：看日落、适合初次参加、老城漫步，含 `location_tag`）。固定 ID + `INSERT OR IGNORE`，可重复执行。本地：`pnpm --filter @gomate/api exec wrangler d1 migrations apply DB --local --config wrangler.jsonc`；preview：把 `DB --local` 换成 `gomate-v2-db-preview --remote --env preview`。

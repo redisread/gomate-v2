@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "gomate-v2-web",
+  // Keep the workers.dev URL alongside custom domains (old preview/prod fallback).
+  "workers_dev": true,
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-19",
   "observability": {
@@ -13,7 +15,10 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "none",
-    "run_worker_first": true
+    // Static assets are served directly by the edge (no Worker invocation);
+    // only /v1/* and /.well-known/* enter the Worker first, plus unmatched
+    // paths that the Worker handles via SPA fallback / 404 Problem Details.
+    "run_worker_first": ["/v1/*", "/.well-known/*"]
   },
   "services": [
     {
@@ -30,6 +35,9 @@
       // Keep the workers.dev URL alongside custom domains (old preview/prod fallback).
       "workers_dev": true,
       "routes": [{ "pattern": "web-preview.gomate.live", "custom_domain": true }],
+      "observability": {
+        "enabled": true
+      },
       "services": [
         {
           "binding": "API",
