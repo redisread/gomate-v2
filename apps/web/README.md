@@ -24,7 +24,7 @@ pnpm exec wrangler dev --env preview -c wrangler.jsonc -c <api-wrangler-config> 
 pnpm run deploy:preview   # wrangler deploy --env preview → gomate-v2-web-preview（需 gomate-v2-api-preview 已部署）
 ```
 
-`wrangler.jsonc` 的顶层绑定 `gomate-v2-api`（`entrypoint: "WebEntry"`）；`env.preview` 绑定 `gomate-v2-api-preview`（`entrypoint: "WebEntry"`），Worker 名为 `gomate-v2-web-preview`，与 API preview 的 `APP_URL` 一致。
+`wrangler.jsonc` 的顶层绑定 `gomate-v2-api`（`entrypoint: "WebEntry"`）；`env.preview` 绑定 `gomate-v2-api-preview`（`entrypoint: "WebEntry"`），Worker 名为 `gomate-v2-web-preview`，与 API preview 的 `APP_URL` 一致。自定义域：preview 为 `web-preview.gomate.live`（`env.preview.routes`，部署时自动挂为 Workers Custom Domain）；正式域 `app.gomate.live` 只写在顶层 `routes` 里，prod 未部署。旧 `gomate-v2-web-preview.wujiahong2013.workers.dev` 入口仍可访问，但切换 `APP_URL` 后在旧域的写操作/登录会被 Origin 校验拒绝，请使用 `https://web-preview.gomate.live`。
 
 ## Phase 0 (#7) 实测结论（2026-12-19，wrangler 4.176.0 本地 + 预览 API Worker）
 

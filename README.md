@@ -56,4 +56,4 @@ pnpm build
 | R2 | `gomate-v2-media` |
 | KV | `gomate-v2-config` |
 
-预览与生产使用各自独立的绑定与密钥；首版先用 `workers.dev` 预览域。
+预览与生产使用各自独立的绑定与密钥。Web 预览地址为 `https://web-preview.gomate.live`（API 自定义域 `https://api-preview.gomate.live`，主要给原生/桌面端直连）；旧的 `gomate-v2-web-preview.wujiahong2013.workers.dev` / `gomate-v2-api-preview.wujiahong2013.workers.dev` 保留作回退，但切换自定义域后其写操作/登录会因 Origin 不匹配失效。正式域 `app.gomate.live` / `api.gomate.live` 只写在 `wrangler.jsonc` 的 default 配置里，尚未部署生产。

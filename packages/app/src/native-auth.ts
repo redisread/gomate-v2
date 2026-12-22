@@ -11,9 +11,9 @@ export const NATIVE_CLIENT_ID = "gomate-native";
 export const REFRESH_TOKEN_KEY = "refresh_token";
 
 /** The OAuth refresh/revoke endpoints live on the application domain (Web Worker; contract §8). */
-export const DEFAULT_AUTH_BASE = "https://gomate-v2-web-preview.wujiahong2013.workers.dev";
+export const DEFAULT_AUTH_BASE = "https://web-preview.gomate.live";
 /** Business requests and native credential sign-in go to the public API domain. */
-export const DEFAULT_API_BASE = "https://gomate-v2-api-preview.wujiahong2013.workers.dev";
+export const DEFAULT_API_BASE = "https://api-preview.gomate.live";
 
 export interface NativeConfig {
   authBase: string;

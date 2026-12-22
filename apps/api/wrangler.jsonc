@@ -6,9 +6,12 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": false },
   "triggers": { "crons": ["*/5 * * * *"] },
+  // Production custom domains are configured here but only attached by a prod
+  // deploy; preview never inherits them (routes are not inherited by envs).
+  "routes": [{ "pattern": "api.gomate.live", "custom_domain": true }],
   "vars": {
     "ENVIRONMENT": "production",
-    "APP_URL": "https://gomate-v2-web.wujiahong2013.workers.dev"
+    "APP_URL": "https://app.gomate.live"
   },
   "d1_databases": [
     {
@@ -22,9 +25,12 @@
   "env": {
     "preview": {
       "name": "gomate-v2-api-preview",
+      // Preview API is reached by native/desktop clients directly; Web calls
+      // it through the same-origin `/v1` Service Binding proxy.
+      "routes": [{ "pattern": "api-preview.gomate.live", "custom_domain": true }],
       "vars": {
         "ENVIRONMENT": "preview",
-        "APP_URL": "https://gomate-v2-web-preview.wujiahong2013.workers.dev"
+        "APP_URL": "https://web-preview.gomate.live"
       },
       "d1_databases": [
         {

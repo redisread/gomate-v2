@@ -6,6 +6,9 @@
   "observability": {
     "enabled": true
   },
+  // Production custom domain: written for a future prod deploy, not attached
+  // by preview (routes are not inherited by envs).
+  "routes": [{ "pattern": "app.gomate.live", "custom_domain": true }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -24,6 +27,7 @@
   "env": {
     "preview": {
       "name": "gomate-v2-web-preview",
+      "routes": [{ "pattern": "web-preview.gomate.live", "custom_domain": true }],
       "services": [
         {
           "binding": "API",

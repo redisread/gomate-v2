@@ -161,4 +161,9 @@ test("static/_headers keeps manifest revalidated and hashed icons immutable", ()
   const headers = readFileSync(join(webDir, "static", "_headers"), "utf8");
   assert.match(headers, /\/manifest\.webmanifest\n {2}Cache-Control: no-cache/);
   assert.match(headers, /\/icons\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(
+    headers,
+    /img-src 'self' blob: data: https:\/\/api-preview\.gomate\.live https:\/\/api\.gomate\.live /,
+  );
+  assert.match(headers, /connect-src 'self'/);
 });
