@@ -59,7 +59,7 @@
         {
           "binding": "DB",
           "database_name": "gomate-v2-db-preview",
-          "database_id": "da30241e-ef81-463d-9264-46847c04dc8a"
+          "database_id": "0b4108b5-8dd8-4eae-8404-8a3710c45c77"
         }
       ],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "gomate-v2-media-preview" }],

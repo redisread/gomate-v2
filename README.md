@@ -52,7 +52,7 @@ pnpm build
 | 资源 | 名称 |
 |---|---|
 | Worker | `gomate-v2-api`、`gomate-v2-web` |
-| D1 | `gomate-v2-db`（生产）、`gomate-v2-db-preview`（预览） |
+| D1 | `gomate-v2-db`（生产）、`gomate-v2-db-preview-apac`（预览，APAC；旧 `gomate-v2-db-preview` 只读保留） |
 | R2 | `gomate-v2-media` |
 | KV | `gomate-v2-config` |
 
