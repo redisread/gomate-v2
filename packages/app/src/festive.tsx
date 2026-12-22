@@ -15,7 +15,7 @@ import {
   type Motion,
   type ViewStyle,
 } from "nsh";
-import { SNOW_BORDER_WIDTH, SNOW_EDGE, SNOW_FLAKE, SNOW_GLOW } from "./appearance-snow";
+import { SNOW_BORDER_WIDTH, SNOW_EDGE, SNOW_FLAKE, SNOW_GLOW, SNOW_SHADE } from "./appearance-snow";
 import { IconBar } from "./warm-ui";
 
 /** Decoration-only colours (kept out of every theme token table). */
@@ -166,6 +166,252 @@ export function SnowLayer(props: { density?: "light" | "heavy" }) {
   );
 }
 
+interface SnowMound {
+  left: number;
+  width: number;
+  height: number;
+  drop: number;
+}
+
+/** Mound layouts for the piled-snow cap (percent of the cap width). */
+const SNOW_MOUNDS: Record<2 | 3 | 4, readonly SnowMound[]> = {
+  2: [
+    { left: 0, width: 54, height: 1.16, drop: 0.04 },
+    { left: 42, width: 58, height: 1.36, drop: 0 },
+  ],
+  3: [
+    { left: 0, width: 36, height: 1.16, drop: 0.04 },
+    { left: 28, width: 44, height: 1.38, drop: 0 },
+    { left: 65, width: 35, height: 1.1, drop: 0.06 },
+  ],
+  4: [
+    { left: 0, width: 28, height: 1.16, drop: 0.04 },
+    { left: 19, width: 32, height: 1.38, drop: 0 },
+    { left: 46, width: 30, height: 1.24, drop: 0.02 },
+    { left: 71, width: 29, height: 1.34, drop: 0 },
+  ],
+};
+
+export interface SnowCapProps {
+  testID?: string;
+  /** Eave thickness in points (8–16 on cards/nav; scaled down on icons). */
+  thickness?: number;
+  /** Number of rounded mounds along the cap (2–4). */
+  mounds?: 2 | 3 | 4;
+  /** "top" rests on the container's top edge; "bottom" is a roof eave. */
+  placement?: "top" | "bottom";
+  /** Explicit width in points; omitted fills the parent with a slight overhang. */
+  width?: number;
+  style?: ViewStyle;
+}
+
+/**
+ * Piled snow cap (task #80): thick white snow with an ice-blue underside and
+ * outline, built from rounded mounds and hanging snow tongues. Purely static
+ * and non-interactive (`pointerEvents: "none"`), absolutely positioned so it
+ * never changes the container's layout height.
+ *
+ * Mounds and drips are drawn behind/over the base with their top edges open so
+ * only the outer silhouette carries the outline; the white fill merges into
+ * one thick snow pile instead of showing outlined pill seams.
+ */
+export function SnowCap(props: SnowCapProps) {
+  const t = props.thickness ?? 12;
+  const count = props.mounds ?? 3;
+  const rows = SNOW_MOUNDS[count];
+  const outline = Math.max(1, Math.min(SNOW_BORDER_WIDTH, t * 0.22));
+  const drips =
+    count >= 3
+      ? [
+          { id: 0, left: 15, width: 0.62 },
+          { id: 1, left: 71, width: 0.5 },
+        ]
+      : [{ id: 0, left: 30, width: 0.58 }];
+  const baseTop = t * 0.68;
+  const baseHeight = t * 1.04;
+  const baseBottom = baseTop + baseHeight;
+  return (
+    <View
+      testID={props.testID}
+      style={[
+        {
+          position: "absolute",
+          height: t * 2,
+          pointerEvents: "none",
+          zIndex: 3,
+          ...(props.width === undefined ? { left: -6, right: -6 } : { width: props.width }),
+          ...(props.placement === "bottom" ? { bottom: -t * 0.72 } : { top: -t * 0.35 }),
+        },
+        props.style ?? {},
+      ]}
+    >
+      <Each of={rows} key={(mound) => mound.left}>
+        {(item) => {
+          const mound = item();
+          return (
+            <View
+              style={{
+                position: "absolute",
+                left: `${mound.left}%`,
+                width: `${mound.width}%`,
+                top: mound.drop * t,
+                height: mound.height * t,
+                borderTopLeftRadius: 999,
+                borderTopRightRadius: 999,
+                backgroundColor: SNOW_FLAKE,
+                borderWidth: outline,
+                borderBottomWidth: 0,
+                borderColor: SNOW_EDGE,
+              }}
+            />
+          );
+        }}
+      </Each>
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: baseTop,
+          height: baseHeight,
+          borderRadius: t * 0.5,
+          backgroundColor: SNOW_FLAKE,
+          borderWidth: outline,
+          borderTopWidth: 0,
+          borderColor: SNOW_EDGE,
+          boxShadow: "0 1.5px 3px rgba(187, 216, 238, 0.55)",
+          overflow: "hidden",
+        }}
+      >
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: t * 0.4,
+            backgroundColor: SNOW_SHADE,
+          }}
+        />
+      </View>
+      <Each of={drips} key={(drip) => drip.id}>
+        {(item) => {
+          const drip = item();
+          return (
+            <View
+              style={{
+                position: "absolute",
+                left: `${drip.left}%`,
+                top: baseBottom - t * 0.16,
+                width: t * drip.width,
+                height: t * 0.62,
+                borderBottomLeftRadius: 999,
+                borderBottomRightRadius: 999,
+                backgroundColor: SNOW_FLAKE,
+                borderWidth: outline,
+                borderTopWidth: 0,
+                borderColor: SNOW_EDGE,
+              }}
+            />
+          );
+        }}
+      </Each>
+    </View>
+  );
+}
+
+export interface SnowDriftProps {
+  testID?: string;
+  /** Height of the drift's base in points; mounds rise a bit above it. */
+  height?: number;
+  /** "bottom" rests on the container's bottom edge; "top" hangs from its top edge. */
+  placement?: "bottom" | "top";
+  /** Explicit width in points; omitted fills the parent. */
+  width?: number;
+  style?: ViewStyle;
+}
+
+/**
+ * A low snow drift (task #80) for page bottoms, tree bases and the top edge of
+ * the bottom navigation. Same palette as `SnowCap`; static and non-interactive.
+ */
+export function SnowDrift(props: SnowDriftProps) {
+  const h = props.height ?? 22;
+  const outline = Math.max(1, Math.min(SNOW_BORDER_WIDTH, h * 0.12));
+  const mounds = [
+    { id: 0, left: 0, width: 38, height: 0.82, drop: 0.05 },
+    { id: 1, left: 24, width: 42, height: 1.12, drop: 0 },
+    { id: 2, left: 58, width: 42, height: 0.92, drop: 0.04 },
+  ];
+  return (
+    <View
+      testID={props.testID}
+      style={[
+        {
+          position: "absolute",
+          height: h * 1.2,
+          pointerEvents: "none",
+          zIndex: 3,
+          ...(props.width === undefined ? { left: 0, right: 0 } : { width: props.width }),
+          ...(props.placement === "top" ? { top: -h * 0.78 } : { bottom: 0 }),
+        },
+        props.style ?? {},
+      ]}
+    >
+      <Each of={mounds} key={(mound) => mound.id}>
+        {(item) => {
+          const mound = item();
+          return (
+            <View
+              style={{
+                position: "absolute",
+                left: `${mound.left}%`,
+                width: `${mound.width}%`,
+                bottom: 0,
+                height: h * (mound.height - mound.drop),
+                borderTopLeftRadius: 999,
+                borderTopRightRadius: 999,
+                backgroundColor: SNOW_FLAKE,
+                borderWidth: outline,
+                borderBottomWidth: 0,
+                borderColor: SNOW_EDGE,
+              }}
+            />
+          );
+        }}
+      </Each>
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: h * 0.52,
+          borderTopLeftRadius: h * 0.3,
+          borderTopRightRadius: h * 0.3,
+          backgroundColor: SNOW_FLAKE,
+          borderWidth: outline,
+          borderTopWidth: 0,
+          borderColor: SNOW_EDGE,
+          boxShadow: "0 -1px 3px rgba(187, 216, 238, 0.45)",
+          overflow: "hidden",
+        }}
+      >
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: h * 0.2,
+            backgroundColor: SNOW_SHADE,
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
 /** A tilted Santa hat drawn with flat rounded shapes and ink outlines. */
 export function SantaHat(props: { size?: number; testID?: string; style?: ViewStyle }) {
   const size = props.size ?? 28;
@@ -225,6 +471,52 @@ export function SantaHat(props: { size?: number; testID?: string; style?: ViewSt
           borderColor: FESTIVE_INK,
         }}
       />
+      <View
+        testID="festive-snow-cap-hat-tip"
+        style={{
+          position: "absolute",
+          right: width * 0.02,
+          top: -height * 0.06,
+          width: width * 0.22,
+          height: Math.max(3, height * 0.14),
+          borderRadius: 999,
+          backgroundColor: SNOW_FLAKE,
+          borderWidth: 1,
+          borderColor: SNOW_EDGE,
+        }}
+      />
+      <View
+        testID="festive-snow-cap-hat"
+        style={{ position: "absolute", left: 0, top: 0, width, height, pointerEvents: "none" }}
+      >
+        <Each
+          of={[
+            { id: 0, left: 0.12, width: 0.26, drop: 0 },
+            { id: 1, left: 0.34, width: 0.32, drop: 0.04 },
+            { id: 2, left: 0.64, width: 0.24, drop: 0.02 },
+          ]}
+          key={(lump) => lump.id}
+        >
+          {(item) => {
+            const lump = item();
+            return (
+              <View
+                style={{
+                  position: "absolute",
+                  left: width * lump.left,
+                  top: height * (0.62 + lump.drop),
+                  width: width * lump.width,
+                  height: Math.max(3, height * 0.22),
+                  borderRadius: 999,
+                  backgroundColor: SNOW_FLAKE,
+                  borderWidth: 1,
+                  borderColor: SNOW_EDGE,
+                }}
+              />
+            );
+          }}
+        </Each>
+      </View>
     </View>
   );
 }
@@ -251,6 +543,16 @@ export function ChristmasTree(props: { size?: number; testID?: string; style?: V
     bars.push({ x1: cx, y1: ay, x2: left, y2: by, thickness: tier.thickness * size });
     bars.push({ x1: cx, y1: ay, x2: right, y2: by, thickness: tier.thickness * size });
   }
+  const snowCaps = tiers.map((tier, index) => {
+    const capWidth = size * tier.half * 1.1;
+    return {
+      id: index,
+      width: capWidth,
+      left: cx - capWidth / 2,
+      top: size * (tier.apex + (tier.base - tier.apex) * 0.3),
+      thickness: Math.max(3, size * 0.085),
+    };
+  });
   return (
     <View
       testID={props.testID}
@@ -297,6 +599,20 @@ export function ChristmasTree(props: { size?: number; testID?: string; style?: V
           );
         }}
       </Each>
+      <Each of={snowCaps} key={(cap) => cap.id}>
+        {(item) => {
+          const cap = item();
+          return (
+            <SnowCap
+              testID={`festive-snow-cap-tree-${cap.id}`}
+              width={cap.width}
+              thickness={cap.thickness}
+              mounds={2}
+              style={{ left: cap.left, top: cap.top }}
+            />
+          );
+        }}
+      </Each>
       <View
         style={{
           position: "absolute",
@@ -331,6 +647,12 @@ export function ChristmasTree(props: { size?: number; testID?: string; style?: V
           borderRadius: 999,
           backgroundColor: FESTIVE_RED,
         }}
+      />
+      <SnowDrift
+        testID="festive-snow-drift-tree"
+        width={size * 0.86}
+        height={Math.max(4, size * 0.16)}
+        style={{ left: size * 0.07, bottom: 0 }}
       />
     </View>
   );
@@ -496,6 +818,19 @@ export function SantaLineArt(props: { size?: number; testID?: string; style?: Vi
           borderWidth: ink,
           borderColor: FESTIVE_INK,
         }}
+      />
+      <SnowCap
+        testID="festive-snow-cap-santa-line"
+        width={size * 0.34}
+        thickness={Math.max(2.5, size * 0.06)}
+        mounds={2}
+        style={{ left: size * 0.32, top: size * 0.0 }}
+      />
+      <SnowDrift
+        testID="festive-snow-drift-santa"
+        width={size}
+        height={Math.max(4, size * 0.13)}
+        style={{ left: 0, bottom: 0 }}
       />
     </View>
   );

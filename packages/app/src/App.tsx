@@ -197,7 +197,7 @@ import {
   type AppearanceThemeId,
 } from "./appearance";
 import type { FestiveDecoration } from "./appearance-campaigns";
-import { ChristmasTree, SantaLineArt, SnowLayer } from "./festive";
+import { ChristmasTree, SantaLineArt, SnowCap, SnowDrift, SnowLayer } from "./festive";
 import {
   decideNarrowSwipe,
   GESTURE_TAB_ORDER,
@@ -583,6 +583,23 @@ export function GoMateApp(
   );
   const hasDecoration = (decoration: FestiveDecoration): boolean =>
     appearanceResolved().decorations.includes(decoration);
+
+  /** One shared top snow cap for every dialog; clear of the dialog's own padding. */
+  function dialogSnow() {
+    return (
+      <If when={hasDecoration("snow")}>
+        <SnowCap testID="festive-snow-cap-dialog" thickness={9} mounds={3} style={{ top: 0 }} />
+      </If>
+    );
+  }
+
+  function snowCap(testID: string, thickness = 9, mounds: 2 | 3 | 4 = 2) {
+    return (
+      <If when={hasDecoration("snow")}>
+        <SnowCap testID={testID} thickness={thickness} mounds={mounds} />
+      </If>
+    );
+  }
   // Light/dark actually shown: fixed preference wins, `system` follows the
   // device through NSH's reactive `colorScheme()`. Inline palettes read this.
   const effectiveScheme = (): "light" | "dark" =>
@@ -6404,6 +6421,7 @@ export function GoMateApp(
         backdropTestID="tag-sheet-backdrop"
         backdropClass="bg-(--overlay)"
       >
+        {dialogSnow()}
         <View class="flex-row items-start justify-between gap-3 px-5 pb-3 pt-4">
           <View class="flex-1 gap-1">
             <Text
@@ -6959,6 +6977,7 @@ export function GoMateApp(
         backdropTestID="places-tag-sheet-backdrop"
         backdropClass="bg-(--overlay)"
       >
+        {dialogSnow()}
         <View class="flex-row items-start justify-between gap-3 px-5 pb-3 pt-4">
           <View class="flex-1 gap-1">
             <Text
@@ -9919,7 +9938,11 @@ export function GoMateApp(
     const cur = route();
     return (
       <View testID="verify-page" class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
-        <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
+        <View
+          class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card"
+          style={{ position: "relative" }}
+        >
+          {snowCap("festive-snow-cap-verify", 11, 3)}
           <View class="flex-row items-center gap-2">
             <BrandMark size={28} hat={hasDecoration("santa_hat")} />
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
@@ -10579,7 +10602,9 @@ export function GoMateApp(
         <View
           testID="me-identity-card"
           class="gap-3.5 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
+          style={{ position: "relative" }}
         >
+          {snowCap("festive-snow-cap-me-header", 10, 3)}
           <View class="items-start gap-3">
             <UserAvatar
               userId={profile?.user_id ?? session()?.id ?? null}
@@ -10612,7 +10637,9 @@ export function GoMateApp(
       <View
         testID="me-identity-card"
         class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+        style={{ position: "relative" }}
       >
+        {snowCap("festive-snow-cap-me-header", 9, 3)}
         <View class="flex-row items-center gap-3">
           <UserAvatar
             userId={profile?.user_id ?? session()?.id ?? null}
@@ -11003,6 +11030,7 @@ export function GoMateApp(
         class="mx-auto my-auto w-full max-w-[440px] gap-[18px] rounded-(--radius-panel) bg-card p-6 shadow-panel"
         backdropClass="bg-(--overlay)"
       >
+        {dialogSnow()}
         <View class="flex-row items-center justify-between gap-3">
           <Text
             testID="profile-edit-title"
@@ -11152,18 +11180,33 @@ export function GoMateApp(
     );
   }
 
+  function wideSplitRoute(): boolean {
+    const cur = route();
+    if (narrow()) return false;
+    if (cur.name === "discover" || cur.name === "places") return true;
+    if ((cur.name === "messages" || cur.name === "conversation") && session() !== null) return true;
+    if ((cur.name === "notices" || cur.name === "notice") && session() !== null) return true;
+    return false;
+  }
+
   function pageContent() {
     const cur = route();
     if (cur.name === "discover") {
       if (!narrow()) {
         return (
           <View testID="discover-split" class="flex-1 flex-row">
-            <View testID="discover-list-pane" class="w-[380px] border-r border-border">
+            <View
+              testID="discover-list-pane"
+              class="w-[380px] border-r border-border"
+              style={{ position: "relative" }}
+            >
+              {snowCap("festive-snow-cap-discover-list", 8, 2)}
               <Scroll testID="discover-list-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full gap-4">{discoverListContent()}</View>
               </Scroll>
             </View>
-            <View testID="discover-detail-pane" class="flex-1">
+            <View testID="discover-detail-pane" class="flex-1" style={{ position: "relative" }}>
+              {snowCap("festive-snow-cap-discover-detail", 8, 2)}
               <Scroll testID="discover-detail-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full max-w-[560px] self-center gap-4">
                   <If when={selectedActivityId() === null}>
@@ -11198,12 +11241,18 @@ export function GoMateApp(
       if (!narrow()) {
         return (
           <View testID="places-split" class="flex-1 flex-row">
-            <View testID="places-list-pane" class="w-[380px] border-r border-border">
+            <View
+              testID="places-list-pane"
+              class="w-[380px] border-r border-border"
+              style={{ position: "relative" }}
+            >
+              {snowCap("festive-snow-cap-places-list", 8, 2)}
               <Scroll testID="places-list-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full gap-4">{placesListContent()}</View>
               </Scroll>
             </View>
-            <View testID="places-detail-pane" class="flex-1">
+            <View testID="places-detail-pane" class="flex-1" style={{ position: "relative" }}>
+              {snowCap("festive-snow-cap-places-detail", 8, 2)}
               <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full max-w-[560px] self-center gap-4">
                   <If when={selectedPlaceId() === null}>
@@ -11275,12 +11324,18 @@ export function GoMateApp(
       if (!narrow()) {
         return (
           <View testID="messages-split" class="flex-1 flex-row">
-            <View testID="messages-list-pane" class="w-[380px] border-r border-border">
+            <View
+              testID="messages-list-pane"
+              class="w-[380px] border-r border-border"
+              style={{ position: "relative" }}
+            >
+              {snowCap("festive-snow-cap-messages-list", 8, 2)}
               <Scroll testID="messages-list-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full gap-4">{messagesListContent()}</View>
               </Scroll>
             </View>
-            <View testID="messages-detail-pane" class="flex-1">
+            <View testID="messages-detail-pane" class="flex-1" style={{ position: "relative" }}>
+              {snowCap("festive-snow-cap-messages-detail", 8, 2)}
               <Scroll testID="conversation-wide-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full max-w-[560px] self-center gap-4">
                   <If when={cur.name !== "conversation"}>{messagesGuideContent()}</If>
@@ -11317,12 +11372,18 @@ export function GoMateApp(
       if (!narrow()) {
         return (
           <View testID="notices-split" class="flex-1 flex-row">
-            <View testID="messages-list-pane" class="w-[380px] border-r border-border">
+            <View
+              testID="messages-list-pane"
+              class="w-[380px] border-r border-border"
+              style={{ position: "relative" }}
+            >
+              {snowCap("festive-snow-cap-messages-list", 8, 2)}
               <Scroll testID="messages-list-scroll" class="flex-1" contentClass="p-5">
                 <View class="w-full gap-4">{messagesListContent()}</View>
               </Scroll>
             </View>
-            <View testID="notices-detail-pane" class="flex-1">
+            <View testID="notices-detail-pane" class="flex-1" style={{ position: "relative" }}>
+              {snowCap("festive-snow-cap-notices-detail", 8, 2)}
               <Scroll
                 testID={cur.name === "notice" ? "notice-wide-scroll" : "notices-wide-scroll"}
                 class="flex-1"
@@ -11430,7 +11491,11 @@ export function GoMateApp(
     const isOAuth = oauthQuery !== null;
     return (
       <View testID="login-page" class="w-full max-w-[420px] self-center flex-1 gap-4 p-5">
-        <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
+        <View
+          class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card"
+          style={{ position: "relative" }}
+        >
+          {snowCap("festive-snow-cap-login", 11, 3)}
           <View class="flex-row items-center gap-2">
             <BrandMark size={28} hat={hasDecoration("santa_hat")} />
             <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
@@ -11647,6 +11712,7 @@ export function GoMateApp(
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
+            {dialogSnow()}
             <Text class="text-xs text-muted-foreground">
               {PHASE2_COPY.announcementEditorEyebrow}
             </Text>
@@ -11732,6 +11798,7 @@ export function GoMateApp(
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
+            {dialogSnow()}
             <Text
               testID="withdraw-dialog-title"
               role="header"
@@ -11800,6 +11867,7 @@ export function GoMateApp(
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
+            {dialogSnow()}
             <Text
               testID="city-dialog-title"
               role="header"
@@ -11879,6 +11947,7 @@ export function GoMateApp(
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
+            {dialogSnow()}
             <Text
               testID="location-dialog-title"
               role="header"
@@ -11970,6 +12039,7 @@ export function GoMateApp(
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
+            {dialogSnow()}
             <Text
               testID="confirm-title"
               role="header"
@@ -12036,6 +12106,7 @@ export function GoMateApp(
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
+            {dialogSnow()}
             <Text
               testID="share-title"
               role="header"
@@ -12118,6 +12189,7 @@ export function GoMateApp(
             class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
             backdropClass="bg-(--overlay)"
           >
+            {dialogSnow()}
             <Text
               testID="place-share-title"
               role="header"
@@ -12239,6 +12311,7 @@ export function GoMateApp(
                   <View
                     testID="topbar-narrow"
                     class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
+                    style={{ position: "relative" }}
                   >
                     <View class="flex-row items-center gap-2">
                       <BrandMark size={24} hat={hasDecoration("santa_hat")} />
@@ -12261,15 +12334,32 @@ export function GoMateApp(
                         </Text>
                       </View>
                     </If>
+                    <If when={hasDecoration("snow")}>
+                      <SnowCap
+                        testID="festive-snow-cap-topbar-narrow"
+                        placement="bottom"
+                        thickness={11}
+                        mounds={4}
+                      />
+                    </If>
                   </View>
-                  <View class="flex-1">{pageContent()}</View>
+                  <View class="flex-1" style={{ position: "relative" }}>
+                    <If when={hasDecoration("snow")}>
+                      <SnowCap testID="festive-snow-cap-page-narrow" thickness={8} mounds={2} />
+                    </If>
+                    {pageContent()}
+                  </View>
                 </View>
               </View>
               <View
                 testID="bottom-nav"
                 role="tablist"
                 class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
+                style={{ position: "relative" }}
               >
+                <If when={hasDecoration("snow")}>
+                  <SnowDrift testID="festive-snow-drift-bottom-nav" placement="top" height={18} />
+                </If>
                 {renderTabItems(true)}
               </View>
             </View>
@@ -12280,6 +12370,7 @@ export function GoMateApp(
             <View
               testID="topbar-wide"
               class="min-h-[60px] flex-row items-center gap-3 border-b border-border bg-(--bg-soft) px-4 py-2"
+              style={{ position: "relative" }}
             >
               <View class="flex-row items-center gap-2">
                 <BrandMark size={24} hat={hasDecoration("santa_hat")} />
@@ -12346,8 +12437,19 @@ export function GoMateApp(
                   </View>
                 </If>
               </View>
+              <If when={hasDecoration("snow")}>
+                <SnowCap
+                  testID="festive-snow-cap-topbar-wide"
+                  placement="bottom"
+                  thickness={14}
+                  mounds={4}
+                />
+              </If>
             </View>
-            <View testID="shell-main" class="flex-1">
+            <View testID="shell-main" class="flex-1" style={{ position: "relative" }}>
+              <If when={hasDecoration("snow") && !wideSplitRoute()}>
+                <SnowCap testID="festive-snow-cap-page-main" thickness={9} mounds={3} />
+              </If>
               {pageContent()}
             </View>
           </View>

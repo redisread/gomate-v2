@@ -7,6 +7,7 @@
 
 import { Text, View, windowSize } from "nsh";
 import type { AppearanceMode } from "./appearance";
+import { SnowCap, SnowDrift } from "./festive";
 import type { AppearanceCampaign } from "./appearance-campaigns";
 import { campaignEndLabel } from "./appearance";
 import {
@@ -184,34 +185,40 @@ export function AppearancePage(props: AppearancePageProps) {
         </View>
       </If>
 
-      <View
-        testID="appearance-theme-card"
-        class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
-      >
-        <View class="gap-1 border-b border-(--line-2) px-4 pb-2 pt-4">
-          <Text class="text-[13px] font-bold text-(--ink-2)">主题配色</Text>
-        </View>
+      <View style={{ position: "relative" }}>
         <View
-          testID="appearance-theme-group"
-          role="radiogroup"
-          accessibilityLabel="主题配色"
-          class="flex-row flex-wrap gap-3 p-4"
+          testID="appearance-theme-card"
+          class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
         >
-          <Each of={APPEARANCE_THEME_OPTIONS} key={(option) => option.id}>
-            {(entry) => {
-              const option = entry();
-              return (
-                <View style={{ flexGrow: 1, flexBasis: twoColumns() ? "45%" : "100%" }}>
-                  <ThemeOption
-                    option={option}
-                    selected={props.theme === option.id}
-                    onSelect={props.onSelectTheme}
-                  />
-                </View>
-              );
-            }}
-          </Each>
+          <View class="gap-1 border-b border-(--line-2) px-4 pb-2 pt-4">
+            <Text class="text-[13px] font-bold text-(--ink-2)">主题配色</Text>
+          </View>
+          <View
+            testID="appearance-theme-group"
+            role="radiogroup"
+            accessibilityLabel="主题配色"
+            class="flex-row flex-wrap gap-3 p-4"
+          >
+            <Each of={APPEARANCE_THEME_OPTIONS} key={(option) => option.id}>
+              {(entry) => {
+                const option = entry();
+                return (
+                  <View style={{ flexGrow: 1, flexBasis: twoColumns() ? "45%" : "100%" }}>
+                    <ThemeOption
+                      option={option}
+                      selected={props.theme === option.id}
+                      onSelect={props.onSelectTheme}
+                    />
+                  </View>
+                );
+              }}
+            </Each>
+          </View>
         </View>
+        <If when={props.campaign !== null && props.festiveOn}>
+          <SnowCap testID="festive-snow-cap-appearance" thickness={10} mounds={3} />
+          <SnowDrift testID="festive-snow-drift-appearance" height={12} />
+        </If>
       </View>
 
       <View

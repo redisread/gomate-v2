@@ -209,20 +209,53 @@ test("christmas-screenshots: guest home at 390 and 1280, plus decorations off", 
     expect(app.shows("id:festive-tree")).toBe(true);
     expect(app.shows("id:festive-santa")).toBe(true);
     expect(app.shows("id:festive-hat-logo")).toBe(true);
+    expect(
+      app.shows(
+        width >= 900 ? "id:festive-snow-cap-topbar-wide" : "id:festive-snow-cap-topbar-narrow",
+      ),
+    ).toBe(true);
+    expect(app.shows("id:festive-snow-cap-draw")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-tree-0")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-hat")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-brand")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-hero")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-city")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-deck")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-places")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-join")).toBe(true);
+    expect(app.shows("id:festive-snow-drift-guest")).toBe(true);
+    expect(app.shows("id:festive-snow-drift-tree")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-santa-line")).toBe(true);
+    expect(app.shows("id:festive-snow-drift-santa")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-hat-tip")).toBe(true);
     await capture(app, `01-christmas-guest-${width}.png`);
   }
 
-  const off = await launch("/", 390, guestNetwork(), { now: FESTIVE_TIME });
-  await off.waitFor("id:guest-home");
-  await off.waitFor("id:guest-festive-toggle");
-  await off.press("id:guest-festive-toggle");
-  await off.waitUntil(() => !off.shows("id:appearance-snow"));
-  expect(off.shows("id:festive-tree")).toBe(false);
-  expect(off.texts()).toContain("开启节日装饰");
-  await capture(off, "05-christmas-off-guest-390.png");
+  for (const width of [390, 1280]) {
+    const off = await launch("/", width, guestNetwork(), { now: FESTIVE_TIME });
+    await off.waitFor("id:guest-home");
+    await off.waitFor("id:guest-festive-toggle");
+    await off.press("id:guest-festive-toggle");
+    await off.waitUntil(() => !off.shows("id:appearance-snow"));
+    expect(off.shows("id:festive-tree")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-topbar-wide")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-topbar-narrow")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-draw")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-tree-0")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-hat")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-brand")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-hero")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-city")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-deck")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-places")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-join")).toBe(false);
+    expect(off.shows("id:festive-snow-drift-guest")).toBe(false);
+    expect(off.texts()).toContain("开启节日装饰");
+    await capture(off, `05-christmas-off-guest-${width}.png`);
+  }
 }, 180_000);
 
-test("christmas-screenshots: signed-in discover, me and appearance page at 390 and 1280", async () => {
+test("christmas-screenshots: signed-in discover, messages, me and appearance page at 390 and 1280", async () => {
   for (const width of [390, 1280]) {
     const holder = { current: profile() };
     const app = await launch("/discover", width, signedInNetwork(holder), {
@@ -232,27 +265,65 @@ test("christmas-screenshots: signed-in discover, me and appearance page at 390 a
     await app.waitFor("id:activity-card-act-1");
     await app.waitFor("id:appearance-snow");
     expect(app.shows("id:festive-tree")).toBe(true);
+    expect(app.shows("id:festive-snow-cap-topbar-wide")).toBe(width >= 900);
+    expect(app.shows("id:festive-snow-cap-topbar-narrow")).toBe(width < 900);
+    expect(app.shows("id:festive-snow-cap-discover-list")).toBe(width >= 900);
+    expect(app.shows("id:festive-snow-cap-discover-detail")).toBe(width >= 900);
+    expect(app.shows("id:festive-snow-cap-page-narrow")).toBe(width < 900);
+    expect(app.shows("id:festive-snow-drift-bottom-nav")).toBe(width < 900);
     await capture(app, `02-christmas-discover-${width}.png`);
+
+    await app.press("id:nav-messages");
+    await app.waitFor(width >= 900 ? "id:messages-list-pane" : "id:messages-scroll");
+    expect(app.shows("id:festive-snow-cap-messages-list")).toBe(width >= 900);
+    expect(app.shows("id:festive-snow-cap-messages-detail")).toBe(width >= 900);
+    await capture(app, `08-christmas-messages-${width}.png`);
 
     await app.press("id:nav-me");
     await app.waitFor("id:me-account-card");
     await app.waitFor("id:festive-hat-avatar");
+    expect(app.shows("id:festive-snow-cap-me-header")).toBe(true);
     await capture(app, `03-christmas-me-${width}.png`);
 
     await app.press("id:me-settings-row");
     await app.waitFor("id:appearance-page");
     expect(app.texts()).toContain("当前：圣诞节限定 · 至 12-25 23:59");
+    expect(app.shows("id:festive-snow-cap-appearance")).toBe(true);
+    expect(app.shows("id:festive-snow-drift-appearance")).toBe(true);
     await capture(app, `04-christmas-appearance-${width}.png`);
   }
 
-  const holder = { current: profile() };
-  const off = await launch("/me/appearance", 390, signedInNetwork(holder), {
-    now: FESTIVE_TIME,
-  });
-  await off.waitFor("id:appearance-page");
-  await off.waitFor("id:appearance-snow");
-  await off.press("id:appearance-festive-toggle");
-  await off.waitUntil(() => !off.shows("id:appearance-snow"));
-  expect(off.texts()).toContain("已关闭");
-  await capture(off, "06-christmas-off-appearance-390.png");
-}, 240_000);
+  for (const width of [390, 1280]) {
+    const guest = await launch("/", width, guestNetwork(), { now: FESTIVE_TIME });
+    await guest.waitFor("id:guest-home");
+    await guest.press("id:guest-login");
+    await guest.waitFor("id:login-page");
+    expect(guest.shows("id:festive-snow-cap-login")).toBe(true);
+    await capture(guest, `09-christmas-login-${width}.png`);
+  }
+
+  for (const width of [390, 1280]) {
+    const holder = { current: profile() };
+    const off = await launch("/me/appearance", width, signedInNetwork(holder), {
+      now: FESTIVE_TIME,
+    });
+    await off.waitFor("id:appearance-page");
+    await off.waitFor("id:appearance-snow");
+    await off.press("id:appearance-festive-toggle");
+    await off.waitUntil(() => !off.shows("id:appearance-snow"));
+    expect(off.texts()).toContain("已关闭");
+    expect(off.shows("id:festive-snow-cap-appearance")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-topbar-wide")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-topbar-narrow")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-page-main")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-page-narrow")).toBe(false);
+    expect(off.shows("id:festive-snow-drift-bottom-nav")).toBe(false);
+    await capture(off, `06-christmas-off-appearance-${width}.png`);
+
+    await off.press("id:nav-discover");
+    await off.waitFor("id:app-shell");
+    expect(off.shows("id:festive-snow-cap-discover-list")).toBe(false);
+    expect(off.shows("id:festive-snow-cap-discover-detail")).toBe(false);
+    await capture(off, `10-christmas-off-discover-${width}.png`);
+  }
+}, 300_000);

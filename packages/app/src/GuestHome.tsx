@@ -19,7 +19,7 @@ import {
 import type { ActivityPublic, LocationPublic } from "./types";
 import type { GuestColorPalette } from "./appearance";
 import type { FestiveDecoration } from "./appearance-campaigns";
-import { ChristmasTree, SantaLineArt } from "./festive";
+import { ChristmasTree, SantaLineArt, SnowCap, SnowDrift } from "./festive";
 import { activityListTime } from "./format";
 import { activityTypeLabel, hostCredit, spotsLabel } from "./messages";
 import {
@@ -305,7 +305,7 @@ export function GuestHome(props: GuestHomeProps) {
         role="button"
         hitSlop={4}
         onPress={props.onOpenCity}
-        style={wide ? wideStyle : narrowStyle}
+        style={[{ position: "relative" }, wide ? wideStyle : narrowStyle]}
         hoverStyle={{ backgroundColor: C().amberSoft }}
         activeStyle={{ opacity: 0.75 }}
         focusVisibleStyle={FOCUS_RING()}
@@ -316,6 +316,14 @@ export function GuestHome(props: GuestHomeProps) {
         >
           {`${props.cityName()} ⌄`}
         </Text>
+        <If when={hasDecoration("snow")}>
+          <SnowCap
+            testID="festive-snow-cap-city"
+            thickness={5}
+            mounds={2}
+            style={{ left: 8, right: 8, top: -4 }}
+          />
+        </If>
       </View>
     );
   }
@@ -325,6 +333,7 @@ export function GuestHome(props: GuestHomeProps) {
       <View
         testID="guest-topbar-narrow"
         style={{
+          position: "relative",
           width: "100%",
           borderBottomWidth: 1,
           borderBottomColor: C().line,
@@ -373,6 +382,14 @@ export function GuestHome(props: GuestHomeProps) {
             </View>
           </View>
         </View>
+        <If when={hasDecoration("snow")}>
+          <SnowCap
+            testID="festive-snow-cap-topbar-narrow"
+            placement="bottom"
+            thickness={11}
+            mounds={4}
+          />
+        </If>
       </View>
     );
   }
@@ -382,6 +399,7 @@ export function GuestHome(props: GuestHomeProps) {
       <View
         testID="guest-topbar-wide"
         style={{
+          position: "relative",
           width: "100%",
           borderBottomWidth: 1,
           borderBottomColor: C().line,
@@ -449,6 +467,14 @@ export function GuestHome(props: GuestHomeProps) {
             </View>
           </View>
         </View>
+        <If when={hasDecoration("snow")}>
+          <SnowCap
+            testID="festive-snow-cap-topbar-wide"
+            placement="bottom"
+            thickness={14}
+            mounds={4}
+          />
+        </If>
       </View>
     );
   }
@@ -488,6 +514,7 @@ export function GuestHome(props: GuestHomeProps) {
       <View style={{ paddingTop: wide ? 0 : 24 }}>
         <View
           style={{
+            position: "relative",
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
@@ -510,6 +537,14 @@ export function GuestHome(props: GuestHomeProps) {
           <Text style={{ fontSize: 13, fontWeight: 700, color: C().amberInk }}>
             {`周末号外 · ${props.cityName()}`}
           </Text>
+          <If when={hasDecoration("snow")}>
+            <SnowCap
+              testID="festive-snow-cap-hero"
+              thickness={5}
+              mounds={2}
+              style={{ left: 4, right: 4, top: -5 }}
+            />
+          </If>
         </View>
         <Text
           testID="guest-hero-title"
@@ -694,6 +729,7 @@ export function GuestHome(props: GuestHomeProps) {
         <View
           testID="guest-deck"
           style={{
+            position: "relative",
             width,
             minHeight: 252,
             alignSelf: "center",
@@ -722,6 +758,9 @@ export function GuestHome(props: GuestHomeProps) {
               size={props.narrow() ? 42 : 48}
               style={{ position: "absolute", right: 8, top: 6 }}
             />
+          </If>
+          <If when={hasDecoration("snow")}>
+            <SnowCap testID="festive-snow-cap-deck" thickness={10} mounds={3} />
           </If>
           <CompassIllustration colors={C()} />
           <Text
@@ -1032,6 +1071,9 @@ export function GuestHome(props: GuestHomeProps) {
                     </View>
                   </View>
                 </View>
+                <If when={hasDecoration("snow")}>
+                  <SnowCap testID="festive-snow-cap-result" thickness={10} mounds={3} />
+                </If>
               </View>
             </View>
             <Text
@@ -1090,6 +1132,7 @@ export function GuestHome(props: GuestHomeProps) {
       <View
         testID="guest-draw"
         style={{
+          position: "relative",
           marginTop: wide ? 0 : 20,
           backgroundColor: C().bgSoft,
           borderWidth: 1,
@@ -1172,6 +1215,9 @@ export function GuestHome(props: GuestHomeProps) {
               </Text>
             </If>
           </If>
+        </If>
+        <If when={hasDecoration("snow")}>
+          <SnowCap testID="festive-snow-cap-draw" thickness={wide ? 12 : 10} mounds={3} />
         </If>
       </View>
     );
@@ -1638,6 +1684,7 @@ export function GuestHome(props: GuestHomeProps) {
             style={
               wide
                 ? {
+                    position: "relative",
                     marginTop: 16,
                     backgroundColor: C().card,
                     borderWidth: 1,
@@ -1647,9 +1694,17 @@ export function GuestHome(props: GuestHomeProps) {
                     paddingVertical: 4,
                     boxShadow: SHADOW_CARD,
                   }
-                : { marginTop: 14, borderTopWidth: 1, borderTopColor: C().line }
+                : {
+                    position: "relative",
+                    marginTop: 14,
+                    borderTopWidth: 1,
+                    borderTopColor: C().line,
+                  }
             }
           >
+            <If when={hasDecoration("snow")}>
+              <SnowCap testID="festive-snow-cap-places" thickness={9} mounds={3} />
+            </If>
             <Each of={placesForDisplay()} key={(entry) => entry.id}>
               {(entry, index) => {
                 const item = entry();
@@ -1672,7 +1727,8 @@ export function GuestHome(props: GuestHomeProps) {
     return (
       <View
         testID="guest-join"
-        style={
+        style={[
+          { position: "relative" },
           wide
             ? {
                 marginTop: 44,
@@ -1696,8 +1752,8 @@ export function GuestHome(props: GuestHomeProps) {
                 paddingTop: 22,
                 paddingBottom: 18,
                 paddingHorizontal: 18,
-              }
-        }
+              },
+        ]}
       >
         <View style={{ flexGrow: wide ? 1 : 0, flexShrink: 1, minWidth: 0 }}>
           <Text
@@ -1816,6 +1872,9 @@ export function GuestHome(props: GuestHomeProps) {
             </Text>
           </View>
         </View>
+        <If when={hasDecoration("snow")}>
+          <SnowCap testID="festive-snow-cap-join" thickness={11} mounds={3} />
+        </If>
       </View>
     );
   }
@@ -1875,7 +1934,7 @@ export function GuestHome(props: GuestHomeProps) {
   // ---- Page -------------------------------------------------------------
 
   return (
-    <View testID="guest-home" style={{ flex: 1, backgroundColor: C().bg }}>
+    <View testID="guest-home" style={{ position: "relative", flex: 1, backgroundColor: C().bg }}>
       <If when={props.narrow()}>
         <View testID="guest-home-narrow" style={{ flex: 1 }}>
           {topbarNarrow()}
@@ -1919,6 +1978,9 @@ export function GuestHome(props: GuestHomeProps) {
             </View>
           </Scroll>
         </View>
+      </If>
+      <If when={hasDecoration("snow")}>
+        <SnowDrift testID="festive-snow-drift-guest" height={26} />
       </If>
     </View>
   );
