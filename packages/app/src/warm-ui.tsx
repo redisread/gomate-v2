@@ -9,7 +9,7 @@ import { Text, token, View, type ViewStyle } from "nsh";
 import { Avatar, type AvatarStatus } from "nsh/base";
 import { apiOrigin } from "./api";
 import { avatarSrc } from "./avatar";
-import { SantaHat } from "./festive";
+import { SantaHat, SnowCap } from "./festive";
 import { coverInitial, coverPalette, placeCoverSrc } from "./guest-home";
 
 export const WARM_SHADOW_PRIMARY = "0 8px 18px -8px rgba(15,35,55,0.35)";
@@ -126,6 +126,13 @@ export function BrandMark(props: { size: number; hat?: boolean; testID?: string 
           testID="festive-hat-logo"
           size={hatSize}
           style={{ top: -hatSize * 0.46, right: -hatSize * 0.34 }}
+        />
+        <SnowCap
+          testID="festive-snow-cap-brand"
+          width={props.size * 0.72}
+          thickness={Math.max(4, props.size * 0.16)}
+          mounds={2}
+          style={{ left: props.size * 0.14, top: -props.size * 0.16 }}
         />
       </If>
     </View>

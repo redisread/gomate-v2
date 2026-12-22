@@ -6,6 +6,8 @@
  */
 export const SNOW_FLAKE = "#FFFFFF";
 export const SNOW_EDGE = "#BBD8EE";
+/** Ice-blue underside of piled snow caps (task #80). */
+export const SNOW_SHADE = "#DCE9F5";
 export const SNOW_GLOW = "rgba(187, 216, 238, 0.7)";
 export const SNOW_BORDER_WIDTH = 1.5;
 export const SNOW_MIN_DIAMETER = 3;
