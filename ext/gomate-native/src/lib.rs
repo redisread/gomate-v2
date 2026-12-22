@@ -12,7 +12,10 @@
 
 use nsh_core::prelude::*;
 
+use local_db::{ScanOptions, ScanRecord};
+
 mod album;
+mod local_db;
 
 /// Platform credential store used by GoMate's sign-in flow.
 #[module]
@@ -59,10 +62,77 @@ impl PosterAlbum {
     }
 }
 
+/// Per-user local cache database (SQLite) for the shared local-store layer.
+/// One file per signed-in user under an app-private directory; it stores
+/// ordered key/value records grouped by logical table (`namespace`) and keeps
+/// no credentials.
+#[module]
+pub struct LocalDb;
+
+#[module]
+impl LocalDb {
+    /// Opens `<dir>/<user_id>.sqlite`, creating it when needed and removing
+    /// other users' database files from `dir`. `dir` must be app-private.
+    pub async fn open(dir: String, user_id: String) -> Result<(), String> {
+        run(move || local_db::open(&dir, &user_id)).await
+    }
+
+    /// Closes the database connection; the file stays for the next launch.
+    pub async fn close() -> Result<(), String> {
+        run(local_db::close).await
+    }
+
+    /// Reads the JSON text stored under `key` in `namespace`; `null` when absent.
+    pub async fn get(namespace: String, key: String) -> Result<Option<String>, String> {
+        run(move || local_db::get(&namespace, &key)).await
+    }
+
+    /// Stores `value` (a JSON document) under `key` in `namespace`.
+    pub async fn put(namespace: String, key: String, value: String) -> Result<(), String> {
+        run(move || local_db::put(&namespace, &key, &value)).await
+    }
+
+    /// Deletes `key` from `namespace`; deleting a missing key succeeds.
+    pub async fn delete(namespace: String, key: String) -> Result<(), String> {
+        run(move || local_db::delete(&namespace, &key)).await
+    }
+
+    /// Returns one page of records of `namespace` ordered by key (ascending
+    /// unless `options.reverse`), filtered and limited by `options` (at most
+    /// 500 without an explicit `limit`, capped at 50000).
+    pub async fn scan(namespace: String, options: ScanOptions) -> Result<Vec<ScanRecord>, String> {
+        run(move || local_db::scan(&namespace, &options)).await
+    }
+
+    /// Applies a JSON array of put/delete operations in one transaction.
+    pub async fn batch(ops: String) -> Result<(), String> {
+        run(move || local_db::batch(&ops)).await
+    }
+
+    /// Deletes every record of the current user's partition.
+    pub async fn clear() -> Result<(), String> {
+        run(local_db::clear).await
+    }
+
+    /// Closes the connection and deletes the current user's database file.
+    pub async fn destroy() -> Result<(), String> {
+        run(local_db::destroy).await
+    }
+}
+
+async fn run<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    blocking(work)
+        .await
+        .map_err(|err| format!("LocalDb: task failed ({err})"))?
+}
+
 #[native_module("gomate-native")]
 fn native(registry: &mut Registry) {
     registry.module::<SecureStore>();
     registry.module::<PosterAlbum>();
+    registry.module::<LocalDb>();
 }
 
 /// Service name under which GoMate's secrets are grouped in the OS store.

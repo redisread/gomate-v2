@@ -522,14 +522,22 @@ export async function getUnread(): Promise<Unread> {
 export interface ConversationListParams {
   cursor?: string | null;
   limit?: number;
+  /** Only conversations with `updated_at >= updated_since` (#82). */
+  updated_since?: string | null;
+}
+
+export interface ConversationListPage extends Paged<Conversation> {
+  /** Server watermark of this query (pinned across its cursor pages). */
+  synced_at: string | null;
 }
 
 export async function listConversations(
   params: ConversationListParams = {},
-): Promise<Paged<Conversation>> {
+): Promise<ConversationListPage> {
   const path = withQuery("/v1/conversations", {
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
+    updated_since: params.updated_since ?? null,
   });
   const { data } = await apiRequest<ConversationList>(path, { origin: apiOrigin() });
   return {
@@ -538,6 +546,8 @@ export async function listConversations(
       typeof data?.next_cursor === "string" && data.next_cursor.length > 0
         ? data.next_cursor
         : null,
+    synced_at:
+      typeof data?.synced_at === "string" && data.synced_at.length > 0 ? data.synced_at : null,
   };
 }
 
