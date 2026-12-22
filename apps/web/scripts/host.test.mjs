@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHost } from "../host.js";
+import { createFakeIdb } from "./fake-idb.mjs";
 
 const CALLBACK = "gomate-auth://auth/callback?code=code-1&state=st-1";
 
@@ -81,4 +82,243 @@ test("unknown host functions and missing page locations reject", () => {
     () => withLocation(undefined, () => createHost().call("navigate.top", { url: CALLBACK })),
     /top-level navigation is unavailable/,
   );
+});
+
+async function withIdb(fake, fn) {
+  const originalFactory = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  const originalKeyRange = Object.getOwnPropertyDescriptor(globalThis, "IDBKeyRange");
+  const setGlobal = (name, value) => {
+    if (value === undefined) Reflect.deleteProperty(globalThis, name);
+    else Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  };
+  setGlobal("indexedDB", fake?.factory);
+  setGlobal("IDBKeyRange", fake?.keyRange);
+  try {
+    return await fn();
+  } finally {
+    if (originalFactory) Object.defineProperty(globalThis, "indexedDB", originalFactory);
+    else Reflect.deleteProperty(globalThis, "indexedDB");
+    if (originalKeyRange) Object.defineProperty(globalThis, "IDBKeyRange", originalKeyRange);
+    else Reflect.deleteProperty(globalThis, "IDBKeyRange");
+  }
+}
+
+test("idb host stores JSON values and scans with prefix, bounds, reverse and limit", async () => {
+  const fake = createFakeIdb();
+  await withIdb(fake, async () => {
+    const host = createHost();
+    const name = "gomate-local:u-1";
+    assert.deepEqual(await host.call("idb.open", { name }), { opened: true });
+    assert.deepEqual(fake.databaseNames(), [name]);
+
+    await host.call("idb.put", {
+      name,
+      table: "meta",
+      key: "schema",
+      v: JSON.stringify({ version: 1 }),
+    });
+    assert.deepEqual(await host.call("idb.get", { name, table: "meta", key: "schema" }), {
+      v: JSON.stringify({ version: 1 }),
+    });
+    assert.deepEqual(await host.call("idb.get", { name, table: "meta", key: "missing" }), {
+      v: null,
+    });
+
+    await host.call("idb.batch", {
+      name,
+      ops: [
+        {
+          type: "put",
+          table: "conversations",
+          key: "conv-a",
+          v: JSON.stringify({ id: "conv-a" }),
+        },
+        {
+          type: "put",
+          table: "conversations",
+          key: "conv-b",
+          v: JSON.stringify({ id: "conv-b" }),
+        },
+        {
+          type: "put",
+          table: "conversations",
+          key: "conv-b:2",
+          v: JSON.stringify({ id: "conv-b:2" }),
+        },
+        {
+          type: "put",
+          table: "messages",
+          key: "conv-a|1",
+          v: JSON.stringify({ body: "one" }),
+        },
+        { type: "put", table: "meta", key: "gone", v: JSON.stringify({ ok: true }) },
+        { type: "delete", table: "meta", key: "gone" },
+      ],
+    });
+    await host.call("idb.put", {
+      name,
+      table: "conversations",
+      key: "conv-c",
+      v: JSON.stringify({ id: "conv-c" }),
+    });
+    await host.call("idb.delete", { name, table: "conversations", key: "conv-c" });
+    assert.deepEqual(await host.call("idb.get", { name, table: "conversations", key: "conv-c" }), {
+      v: null,
+    });
+
+    const keys = async (options) => {
+      const args = { name, table: "conversations" };
+      if (options !== undefined) args.options = options;
+      const result = await host.call("idb.scan", args);
+      return result.items.map((item) => item.key);
+    };
+    assert.deepEqual(await keys(), ["conv-a", "conv-b", "conv-b:2"]);
+    const messages = await host.call("idb.scan", { name, table: "messages" });
+    assert.equal(messages.items.length, 1);
+    assert.deepEqual(await keys({ prefix: "conv-b" }), ["conv-b", "conv-b:2"]);
+    assert.deepEqual(await keys({ start: "conv-b", end: "conv-b:2" }), ["conv-b"]);
+    assert.deepEqual(await keys({ reverse: true, limit: 2 }), ["conv-b:2", "conv-b"]);
+    assert.deepEqual(await keys({ limit: 0 }), []);
+    assert.deepEqual(await keys({ start: "conv-b:2", end: "conv-b" }), []);
+
+    await host.call("idb.clear", { name });
+    assert.deepEqual(await keys(), []);
+    assert.deepEqual(await host.call("idb.get", { name, table: "meta", key: "schema" }), {
+      v: null,
+    });
+
+    await host.call("idb.destroy", { name });
+    assert.deepEqual(fake.databaseNames(), []);
+    await host.call("idb.open", { name });
+    assert.deepEqual(await host.call("idb.get", { name, table: "meta", key: "schema" }), {
+      v: null,
+    });
+    await host.call("idb.destroy", { name });
+    assert.deepEqual(fake.databaseNames(), []);
+  });
+});
+
+test("idb host batch validates every op before writing", async () => {
+  const fake = createFakeIdb();
+  await withIdb(fake, async () => {
+    const host = createHost();
+    const name = "gomate-local:u-1";
+    await host.call("idb.open", { name });
+    await assert.rejects(
+      host.call("idb.batch", {
+        name,
+        ops: [
+          { type: "put", table: "meta", key: "before", v: JSON.stringify({ ok: true }) },
+          { type: "put", table: "meta", key: "bad", v: 1 },
+        ],
+      }),
+      /invalid local store value/,
+    );
+    assert.deepEqual(await host.call("idb.get", { name, table: "meta", key: "before" }), {
+      v: null,
+    });
+    assert.equal(await host.call("idb.batch", { name, ops: [] }), null);
+  });
+});
+
+test("idb host rejects invalid args, unopened databases and missing IndexedDB", async () => {
+  const fake = createFakeIdb();
+  await withIdb(fake, async () => {
+    const host = createHost();
+    const name = "gomate-local:u-1";
+    await assert.rejects(
+      host.call("idb.open", { name: "other:u-1" }),
+      /invalid local store database name/,
+    );
+    await assert.rejects(
+      host.call("idb.open", { name: "gomate-local:" }),
+      /invalid local store database name/,
+    );
+    await assert.rejects(
+      host.call("idb.get", { name, table: "meta", key: "k" }),
+      /local store database is not open/,
+    );
+    await host.call("idb.open", { name });
+    await assert.rejects(
+      host.call("idb.put", { name, table: "bad", key: "k", v: "{}" }),
+      /invalid local store table/,
+    );
+    await assert.rejects(
+      host.call("idb.put", { name, table: "meta", key: "k", v: 1 }),
+      /invalid local store value/,
+    );
+    await assert.rejects(
+      host.call("idb.scan", { name, table: "meta", options: { limit: 1.5 } }),
+      /invalid local store scan limit/,
+    );
+    await host.call("idb.destroy", { name });
+  });
+  await withIdb(null, async () => {
+    const host = createHost();
+    await assert.rejects(
+      host.call("idb.open", { name: "gomate-local:u-1" }),
+      /IndexedDB is unavailable/,
+    );
+  });
+});
+
+test("idb host accepts the callable IDBKeyRange global browsers expose", async () => {
+  const fake = createFakeIdb();
+  const keyRange = Object.assign(function IDBKeyRange() {}, { bound: fake.keyRange.bound });
+  await withIdb({ factory: fake.factory, keyRange }, async () => {
+    const host = createHost();
+    const name = "gomate-local:u-callable";
+    await host.call("idb.open", { name });
+    await host.call("idb.put", {
+      name,
+      table: "meta",
+      key: "k",
+      v: JSON.stringify(1),
+    });
+    const rows = await host.call("idb.scan", { name, table: "meta" });
+    assert.deepEqual(rows.items, [{ key: "k", v: JSON.stringify(1) }]);
+    await host.call("idb.destroy", { name });
+  });
+});
+
+test("idb host open failure rejects and a later open retries", async () => {
+  const fake = createFakeIdb();
+  fake.failNextOpen = true;
+  await withIdb(fake, async () => {
+    const host = createHost();
+    const name = "gomate-local:u-1";
+    await assert.rejects(host.call("idb.open", { name }), /indexedDB unavailable/);
+    assert.deepEqual(await host.call("idb.open", { name }), { opened: true });
+    await host.call("idb.destroy", { name });
+    assert.deepEqual(fake.databaseNames(), []);
+  });
+});
+
+test("idb host stops using a connection closed by another tab deleting the database", async () => {
+  const fake = createFakeIdb();
+  await withIdb(fake, async () => {
+    const host = createHost();
+    const name = "gomate-local:u-2";
+    await host.call("idb.open", { name });
+    await host.call("idb.put", {
+      name,
+      table: "meta",
+      key: "k",
+      v: JSON.stringify(1),
+    });
+    await new Promise((resolve, reject) => {
+      const request = fake.factory.deleteDatabase(name);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+    assert.deepEqual(fake.databaseNames(), []);
+    await assert.rejects(
+      host.call("idb.get", { name, table: "meta", key: "k" }),
+      /local store database is not open/,
+    );
+    // Reopening is explicit, like a fresh session, and starts empty.
+    await host.call("idb.open", { name });
+    assert.deepEqual(await host.call("idb.get", { name, table: "meta", key: "k" }), { v: null });
+    await host.call("idb.destroy", { name });
+  });
 });
