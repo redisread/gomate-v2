@@ -130,19 +130,19 @@ export async function listNotices(
     filter += " AND (e.created_at < ? OR (e.created_at = ? AND e.id < ?))";
     params.push(cursor.createdAt, cursor.createdAt, cursor.id);
   }
-  const rows = await env.DB.prepare(
-    `${NOTICE_SELECT}${filter} ORDER BY e.created_at DESC, e.id DESC LIMIT ?`,
-  )
-    .bind(...params, input.limit + 1)
-    .all<NoticeRow>();
-  const all = rows.results ?? [];
+  const results = await env.DB.batch([
+    env.DB.prepare(`${NOTICE_SELECT}${filter} ORDER BY e.created_at DESC, e.id DESC LIMIT ?`).bind(
+      ...params,
+      input.limit + 1,
+    ),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM activity_notice WHERE user_id = ? AND read_at IS NULL",
+    ).bind(userId),
+  ]);
+  const all = (results[0]?.results ?? []) as NoticeRow[];
   const page = all.slice(0, input.limit);
   const last = page[page.length - 1];
-  const unread = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM activity_notice WHERE user_id = ? AND read_at IS NULL",
-  )
-    .bind(userId)
-    .first<{ n: number }>();
+  const unread = (results[1]?.results?.[0] ?? null) as { n: number } | null;
   return {
     items: page.map(toNoticeDto),
     next_cursor:

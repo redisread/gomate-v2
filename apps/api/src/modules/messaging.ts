@@ -464,6 +464,325 @@ function decodeConversationCursor(cursor: string): { sortAt: number; id: string 
   });
 }
 
+interface ConversationPageRow {
+  id: string;
+  kind: "activity_group" | "direct";
+  activity_id: string | null;
+  dm_low_user_id: string | null;
+  dm_high_user_id: string | null;
+  announcement_body: string | null;
+  announcement_revision: number;
+  created_at: number;
+  act_id: string | null;
+  act_host_user_id: string | null;
+  act_title: string | null;
+  act_starts_at: number | null;
+  act_ends_at: number | null;
+  act_timezone: string | null;
+  act_confirmed_at: number | null;
+  act_cancelled_at: number | null;
+  am_join_no: number | null;
+  am_left_at: number | null;
+  am_group_after_message_id: number | null;
+}
+
+function pageMarks(count: number): string {
+  return Array.from({ length: count }, () => "?").join(", ");
+}
+
+/**
+ * Loads everything listConversations needs for one page of conversation ids in
+ * a single D1 batch round trip: conversations + activity + membership, read
+ * cursors, per-conversation unread stats, last visible message, direct peers /
+ * block flags / dm requests / replies, and announcement timestamps. Access is
+ * re-checked from the loaded rows with the same rules as
+ * resolveConversationAccess (missing or exited viewers get not_found).
+ */
+async function loadConversationPage(
+  env: Env,
+  viewerId: string,
+  pageIds: readonly string[],
+  now: number,
+): Promise<Conversation[]> {
+  const marks = pageMarks(pageIds.length);
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT c.id, c.kind, c.activity_id, c.dm_low_user_id, c.dm_high_user_id,
+              c.announcement_body, c.announcement_revision, c.created_at,
+              a.id AS act_id, a.host_user_id AS act_host_user_id, a.title AS act_title,
+              a.starts_at AS act_starts_at, a.ends_at AS act_ends_at, a.timezone AS act_timezone,
+              a.confirmed_at AS act_confirmed_at, a.cancelled_at AS act_cancelled_at,
+              am.join_no AS am_join_no, am.left_at AS am_left_at,
+              am.group_after_message_id AS am_group_after_message_id
+         FROM conversation c
+         LEFT JOIN activity a ON a.id = c.activity_id AND c.kind = 'activity_group'
+         LEFT JOIN activity_member am ON am.activity_id = a.id AND am.user_id = ?
+        WHERE c.id IN (${marks})`,
+    ).bind(viewerId, ...pageIds),
+    env.DB.prepare(
+      `SELECT conversation_id, last_read_message_id FROM conversation_read
+        WHERE user_id = ? AND conversation_id IN (${marks})`,
+    ).bind(viewerId, ...pageIds),
+    env.DB.prepare(
+      `SELECT m.conversation_id AS conversation_id, COUNT(*) AS n, MIN(m.id) AS first
+         FROM message m
+         JOIN conversation c ON c.id = m.conversation_id
+         LEFT JOIN activity a ON a.id = c.activity_id AND c.kind = 'activity_group'
+         LEFT JOIN activity_member am ON am.activity_id = a.id AND am.user_id = ?
+         LEFT JOIN conversation_read r ON r.conversation_id = c.id AND r.user_id = ?
+        WHERE m.conversation_id IN (${marks})
+          AND (
+            (c.kind = 'direct' AND m.sender_user_id IS NOT NULL AND m.sender_user_id <> ?
+              AND m.id > COALESCE(r.last_read_message_id, 0))
+            OR (c.kind = 'activity_group'
+              AND m.id > CASE WHEN a.host_user_id = ? THEN 0 ELSE COALESCE(am.group_after_message_id, 0) END
+              AND m.id > COALESCE(r.last_read_message_id, 0)
+              AND (m.sender_user_id IS NULL OR m.sender_user_id <> ?))
+          )
+        GROUP BY m.conversation_id`,
+    ).bind(viewerId, viewerId, ...pageIds, viewerId, viewerId, viewerId),
+    env.DB.prepare(
+      `SELECT m.conversation_id, m.id, m.kind, m.body, m.hidden_at, m.created_at,
+              u.nickname AS sender_nickname
+         FROM message m
+         JOIN (
+           SELECT m2.conversation_id AS conversation_id, MAX(m2.id) AS max_id
+             FROM message m2
+             JOIN conversation c ON c.id = m2.conversation_id
+             LEFT JOIN activity a ON a.id = c.activity_id AND c.kind = 'activity_group'
+             LEFT JOIN activity_member am ON am.activity_id = a.id AND am.user_id = ?
+            WHERE m2.conversation_id IN (${marks})
+              AND (c.kind = 'direct'
+                OR m2.id > CASE WHEN a.host_user_id = ? THEN 0 ELSE COALESCE(am.group_after_message_id, 0) END)
+            GROUP BY m2.conversation_id
+         ) last ON last.conversation_id = m.conversation_id AND last.max_id = m.id
+         LEFT JOIN users u ON u.id = m.sender_user_id`,
+    ).bind(viewerId, ...pageIds, viewerId),
+    env.DB.prepare(
+      `SELECT c.id AS conversation_id, u.id, u.nickname, u.image, u.status, u.deleted_at
+         FROM conversation c
+         JOIN users u ON u.id = CASE WHEN c.dm_low_user_id = ? THEN c.dm_high_user_id ELSE c.dm_low_user_id END
+        WHERE c.kind = 'direct' AND c.id IN (${marks})`,
+    ).bind(viewerId, ...pageIds),
+    env.DB.prepare(
+      `SELECT c.id AS conversation_id,
+              EXISTS (SELECT 1 FROM user_block b
+                       WHERE b.blocker_user_id = ?
+                         AND b.blocked_user_id = CASE WHEN c.dm_low_user_id = ? THEN c.dm_high_user_id ELSE c.dm_low_user_id END) AS blocked_by_me,
+              EXISTS (SELECT 1 FROM user_block b
+                       WHERE b.blocker_user_id = CASE WHEN c.dm_low_user_id = ? THEN c.dm_high_user_id ELSE c.dm_low_user_id END
+                         AND b.blocked_user_id = ?) AS blocked_me
+         FROM conversation c
+        WHERE c.kind = 'direct' AND c.id IN (${marks})`,
+    ).bind(viewerId, viewerId, viewerId, viewerId, ...pageIds),
+    env.DB.prepare(
+      `SELECT m.conversation_id, m.id, m.sender_user_id
+         FROM message m
+        WHERE m.kind = 'dm_request' AND m.conversation_id IN (${marks})
+          AND m.id = (SELECT MIN(m2.id) FROM message m2
+                       WHERE m2.conversation_id = m.conversation_id AND m2.kind = 'dm_request')`,
+    ).bind(...pageIds),
+    env.DB.prepare(
+      `SELECT DISTINCT m.conversation_id
+         FROM message m
+         JOIN conversation c ON c.id = m.conversation_id AND c.kind = 'direct'
+        WHERE m.conversation_id IN (${marks}) AND m.kind = 'text'
+          AND m.sender_user_id IS NOT NULL AND m.sender_user_id <> ?`,
+    ).bind(...pageIds, viewerId),
+    env.DB.prepare(
+      `SELECT m.conversation_id, m.created_at
+         FROM message m
+         JOIN conversation c ON c.id = m.conversation_id
+        WHERE c.kind = 'activity_group' AND c.announcement_body IS NOT NULL
+          AND m.conversation_id IN (${marks})
+          AND m.kind = 'announcement_changed'
+          AND m.op_key = 'announcement:' || c.announcement_revision
+          AND m.id = (SELECT MAX(m2.id) FROM message m2
+                       WHERE m2.conversation_id = m.conversation_id AND m2.kind = 'announcement_changed'
+                         AND m2.op_key = 'announcement:' || c.announcement_revision)`,
+    ).bind(...pageIds),
+  ]);
+  const rows = <T>(index: number): T[] => (results[index]?.results ?? []) as T[];
+  const conversationById = new Map(rows<ConversationPageRow>(0).map((row) => [row.id, row]));
+  const lastReadById = new Map(
+    rows<{ conversation_id: string; last_read_message_id: number }>(1).map((row) => [
+      row.conversation_id,
+      row.last_read_message_id,
+    ]),
+  );
+  const unreadById = new Map(
+    rows<{ conversation_id: string; n: number; first: number | null }>(2).map((row) => [
+      row.conversation_id,
+      row,
+    ]),
+  );
+  const lastMessageById = new Map(
+    rows<{
+      conversation_id: string;
+      id: number;
+      kind: MessageKind;
+      body: string | null;
+      hidden_at: number | null;
+      created_at: number;
+      sender_nickname: string | null;
+    }>(3).map((row) => [row.conversation_id, row]),
+  );
+  const peerById = new Map(
+    rows<{
+      conversation_id: string;
+      nickname: string | null;
+      image: string | null;
+      status: string;
+      deleted_at: number | null;
+    }>(4).map((row) => [row.conversation_id, row]),
+  );
+  const blockById = new Map(
+    rows<{ conversation_id: string; blocked_by_me: number; blocked_me: number }>(5).map((row) => [
+      row.conversation_id,
+      row,
+    ]),
+  );
+  const dmRequestById = new Map(
+    rows<{ conversation_id: string; id: number; sender_user_id: string }>(6).map((row) => [
+      row.conversation_id,
+      row,
+    ]),
+  );
+  const repliedIds = new Set(
+    rows<{ conversation_id: string }>(7).map((row) => row.conversation_id),
+  );
+  const announcementAtById = new Map(
+    rows<{ conversation_id: string; created_at: number }>(8).map((row) => [
+      row.conversation_id,
+      row.created_at,
+    ]),
+  );
+
+  const items: Conversation[] = [];
+  for (const conversationId of pageIds) {
+    const row = conversationById.get(conversationId);
+    if (!row) throw new ApiError("not_found");
+    const lastRead = lastReadById.get(conversationId) ?? 0;
+    const stats = unreadById.get(conversationId) ?? { n: 0, first: null };
+    const lastMessage = lastMessageById.get(conversationId) ?? null;
+    const lastMessageDto = lastMessage
+      ? {
+          id: String(lastMessage.id),
+          kind: lastMessage.kind,
+          preview: lastMessage.hidden_at != null ? "" : (lastMessage.body ?? ""),
+          sender_nickname: lastMessage.sender_nickname,
+          created_at: iso(lastMessage.created_at)!,
+        }
+      : null;
+
+    if (row.kind === "direct") {
+      if (row.dm_low_user_id !== viewerId && row.dm_high_user_id !== viewerId) {
+        throw new ApiError("not_found");
+      }
+      const peerId = row.dm_low_user_id === viewerId ? row.dm_high_user_id : row.dm_low_user_id;
+      if (peerId == null) throw new ApiError("not_found");
+      const peer = peerById.get(conversationId);
+      const blocks = blockById.get(conversationId);
+      const blockedByMe = blocks?.blocked_by_me === 1;
+      const blockedMe = blocks?.blocked_me === 1;
+      const dmRequest = dmRequestById.get(conversationId);
+      const awaitingRequester =
+        dmRequest?.sender_user_id === viewerId && !repliedIds.has(conversationId);
+      const peerActive = peer?.status === "active" && peer?.deleted_at == null;
+      items.push({
+        id: row.id,
+        kind: "direct",
+        activity_id: null,
+        activity: null,
+        peer: {
+          user_id: peerId,
+          nickname: peer?.nickname ?? null,
+          avatar_url: peer?.image ?? null,
+        },
+        announcement: null,
+        membership: null,
+        last_read_message_id: String(lastRead),
+        first_unread_message_id: stats.first != null ? String(stats.first) : null,
+        unread_count: stats.n,
+        last_message: lastMessageDto,
+        can_send: !blockedByMe && !blockedMe && peerActive && !awaitingRequester,
+        can_change_announcement: false,
+        read_only: false,
+        blocked_by_me: blockedByMe,
+        blocked_me: blockedMe,
+        created_at: iso(row.created_at)!,
+      });
+      continue;
+    }
+
+    if (
+      !row.act_id ||
+      row.act_host_user_id == null ||
+      row.act_title == null ||
+      row.act_starts_at == null ||
+      row.act_timezone == null
+    ) {
+      throw new ApiError("not_found");
+    }
+    const isHost = row.act_host_user_id === viewerId;
+    if (!isHost && (row.am_join_no == null || row.am_left_at != null))
+      throw new ApiError("not_found");
+    const role = isHost ? "host" : "member";
+    const joinNo = isHost ? 1 : row.am_join_no!;
+    const lowerBound = isHost ? 0 : (row.am_group_after_message_id ?? 0);
+    const activity: ConversationActivityRow = {
+      id: row.act_id,
+      host_user_id: row.act_host_user_id,
+      title: row.act_title,
+      starts_at: row.act_starts_at,
+      ends_at: row.act_ends_at ?? row.act_starts_at,
+      timezone: row.act_timezone,
+      confirmed_at: row.act_confirmed_at,
+      cancelled_at: row.act_cancelled_at,
+    };
+    const lifecycle = computeLifecycle(activity, now);
+    const terminal = isTerminalLifecycle(lifecycle);
+    let announcement: Conversation["announcement"] = null;
+    if (row.announcement_body != null) {
+      announcement = {
+        body: row.announcement_body,
+        revision: row.announcement_revision,
+        updated_at: iso(announcementAtById.get(conversationId) ?? row.created_at)!,
+      };
+    }
+    items.push({
+      id: row.id,
+      kind: "activity_group",
+      activity_id: row.activity_id,
+      activity: {
+        id: activity.id,
+        title: activity.title,
+        lifecycle,
+        starts_at: iso(activity.starts_at)!,
+        timezone: activity.timezone,
+      },
+      peer: null,
+      announcement,
+      membership: {
+        join_no: joinNo,
+        after_message_id: String(lowerBound),
+        role,
+      },
+      last_read_message_id: String(lastRead),
+      first_unread_message_id: stats.first != null ? String(stats.first) : null,
+      unread_count: stats.n,
+      last_message: lastMessageDto,
+      can_send: !terminal,
+      can_change_announcement: role === "host" && !terminal,
+      read_only: terminal,
+      blocked_by_me: false,
+      blocked_me: false,
+      created_at: iso(row.created_at)!,
+    });
+  }
+  return items;
+}
+
 export async function listConversations(
   env: Env,
   viewerId: string,
@@ -507,11 +826,15 @@ export async function listConversations(
   const all = rows.results ?? [];
   const page = all.slice(0, input.limit);
   const now = Date.now();
-  const items: Conversation[] = [];
-  for (const row of page) {
-    const access = await resolveConversationAccess(env, row.id, viewerId);
-    items.push(await buildConversation(env, access, viewerId, now));
-  }
+  const items =
+    page.length > 0
+      ? await loadConversationPage(
+          env,
+          viewerId,
+          page.map((row) => row.id),
+          now,
+        )
+      : [];
   const last = page[page.length - 1];
   const nextCursor =
     all.length > input.limit && last ? encodeConversationCursor(last.sort_at, last.id) : null;

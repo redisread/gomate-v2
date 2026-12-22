@@ -1,6 +1,11 @@
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { createAuth, loadSessionUser, verifyOpaqueAccessToken, type SessionUser } from "../auth";
+import {
+  createAuth,
+  verifyCookieSession,
+  verifyOpaqueAccessToken,
+  type SessionUser,
+} from "../auth";
 import type { AppVariables, Env } from "../env";
 import type { MailAdapter } from "../mail";
 import {
@@ -132,13 +137,11 @@ async function authenticate(
     const result = await verifyOpaqueAccessToken(c.env, match[1]);
     return { user: result.user, sessionId: result.user ? "opaque" : null, reason: result.reason };
   }
-  const auth = createAuth(c.env);
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!session?.session || !session.user) {
-    return { user: null, sessionId: null, reason: "unauthenticated" };
+  const result = await verifyCookieSession(c.env, c.req.header("cookie"));
+  if (result.refreshCookie !== undefined) {
+    c.header("set-cookie", result.refreshCookie, { append: true });
   }
-  const result = await loadSessionUser(c.env, session.user.id);
-  return { user: result.user, sessionId: session.session.id, reason: result.reason };
+  return { user: result.user, sessionId: result.sessionId, reason: result.reason };
 }
 
 function requireAuth(mode: EntryMode) {
