@@ -1269,10 +1269,16 @@ export function drawPosterOps(ops: readonly PosterOp[], renderer: PosterRenderer
 
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/** Pure base64 encoder for PNG bytes (chunked; no call-stack limits). */
+/**
+ * Pure base64 encoder for PNG bytes (chunked; no call-stack limits).
+ *
+ * `chunkSize` must be a multiple of 3: each chunk is encoded independently and
+ * padded at its own end, so a non-aligned boundary would emit `=` mid-stream
+ * and shift every following quantum (#66).
+ */
 export function bytesToBase64(bytes: Uint8Array): string {
   let out = "";
-  const chunkSize = 0x8000;
+  const chunkSize = 0x7fe0; // 32736 = 3 × 10912
   for (let start = 0; start < bytes.length; start += chunkSize) {
     const end = Math.min(bytes.length, start + chunkSize);
     let chunk = "";

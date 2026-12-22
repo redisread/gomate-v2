@@ -282,6 +282,7 @@ export {
   type PosterPlatform,
 } from "./poster-export";
 export {
+  bytesToBase64,
   layoutPoster,
   normalizeCopy,
   POSTER_LAYOUT,
