@@ -1,12 +1,13 @@
 import { expect, open, test } from "nsh/test";
 import type { ActivityDetail, ActivityPublic, LocationPublic } from "@gomate/app/types";
 import {
-  SNOW_BORDER_WIDTH,
-  SNOW_EDGE,
   SNOW_FLAKE,
-  SNOW_GLOW,
+  SNOW_FLAKE_BORDER_WIDTH,
+  SNOW_FLAKE_SHADOW,
+  SNOW_MAX_DIAMETER,
   SNOW_MIN_DIAMETER,
 } from "@gomate/app/appearance-snow";
+import { SNOW_HEAVY_COUNT, SNOW_LIGHT_COUNT, snowParticlesFor } from "@gomate/app/festive";
 import { parseRoute, routeToPath } from "@gomate/app/routes";
 
 const ORIGIN = "https://gomate.test";
@@ -256,7 +257,7 @@ test("guest home in the Christmas window shows snow, tree, Santa and hat; toggle
   expect(storedAppearance(reopened)?.festive_decorations).toBe(true);
 });
 
-test("snowflakes stay visible on the snow-white ground and the campaign uses heavy snow", async () => {
+test("snowflakes are larger, pure white and the campaign uses heavy snow", async () => {
   const app = await launch("/", guestNetwork());
   await app.waitFor("id:appearance-snow");
   await app.clock!.runFor(2000);
@@ -274,15 +275,42 @@ test("snowflakes stay visible on the snow-white ground and the campaign uses hea
     }
   };
   walk(app.layoutTree() as unknown as TreeNode[]);
-  expect(flakes.length).toBe(18);
+  expect(flakes.length).toBe(SNOW_HEAVY_COUNT);
   for (const flake of flakes) {
     expect(flake.frame?.width ?? 0).toBeGreaterThanOrEqual(SNOW_MIN_DIAMETER);
+    expect(flake.frame?.width ?? 0).toBeLessThanOrEqual(SNOW_MAX_DIAMETER);
     expect(flake.frame?.height ?? 0).toBeGreaterThanOrEqual(SNOW_MIN_DIAMETER);
+    expect(flake.frame?.height ?? 0).toBeLessThanOrEqual(SNOW_MAX_DIAMETER);
   }
   expect(SNOW_FLAKE).toBe("#FFFFFF");
-  expect(SNOW_EDGE).toBe("#BBD8EE");
-  expect(SNOW_GLOW).toBe("rgba(187, 216, 238, 0.7)");
-  expect(SNOW_BORDER_WIDTH).toBeGreaterThanOrEqual(1);
+  expect(SNOW_FLAKE_BORDER_WIDTH).toBeLessThanOrEqual(0.5);
+  expect(SNOW_FLAKE_SHADOW).toContain("rgba(120, 150, 180, 0.28)");
+});
+
+test("heavy and light snow use deterministic particle counts, sizes and drift", () => {
+  const heavy = snowParticlesFor("heavy");
+  const light = snowParticlesFor("light");
+  expect(heavy.length).toBe(SNOW_HEAVY_COUNT);
+  expect(light.length).toBe(SNOW_LIGHT_COUNT);
+  expect([SNOW_HEAVY_COUNT, SNOW_LIGHT_COUNT]).toEqual([40, 24]);
+  for (const list of [heavy, light]) {
+    for (const particle of list) {
+      expect(particle.size).toBeGreaterThanOrEqual(SNOW_MIN_DIAMETER);
+      expect(particle.size).toBeLessThanOrEqual(SNOW_MAX_DIAMETER);
+      expect(particle.opacity).toBeGreaterThanOrEqual(0.85);
+      expect(particle.opacity).toBeLessThanOrEqual(1);
+      expect(Math.abs(particle.drift)).toBeGreaterThanOrEqual(20);
+      expect(Math.abs(particle.drift)).toBeLessThanOrEqual(40);
+      expect(particle.duration).toBeGreaterThanOrEqual(6000);
+      expect(particle.duration).toBeLessThanOrEqual(10000);
+    }
+    const xs = list.map((particle) => particle.x);
+    expect(Math.min(...xs)).toBeLessThan(0.1);
+    expect(Math.max(...xs)).toBeGreaterThan(0.9);
+  }
+  expect(heavy.filter((particle) => particle.size >= 18).length).toBe(4);
+  expect(heavy.filter((particle) => particle.size >= 10 && particle.size <= 14).length).toBe(16);
+  expect(heavy.filter((particle) => particle.size <= 9).length).toBe(20);
 });
 
 test("the campaign boundary timer switches decorations on at 16:00:00Z and off at the end + 1ms", async () => {

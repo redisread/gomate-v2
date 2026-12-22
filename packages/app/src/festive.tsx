@@ -15,7 +15,14 @@ import {
   type Motion,
   type ViewStyle,
 } from "nsh";
-import { SNOW_BORDER_WIDTH, SNOW_EDGE, SNOW_FLAKE, SNOW_GLOW, SNOW_SHADE } from "./appearance-snow";
+import {
+  SNOW_BORDER_WIDTH,
+  SNOW_EDGE,
+  SNOW_FLAKE,
+  SNOW_FLAKE_BORDER_WIDTH,
+  SNOW_FLAKE_SHADOW,
+  SNOW_SHADE,
+} from "./appearance-snow";
 import { IconBar } from "./warm-ui";
 
 /** Decoration-only colours (kept out of every theme token table). */
@@ -27,7 +34,7 @@ const FESTIVE_PINK = "#FBDDD7";
 const FESTIVE_SKIN = "#F7E3D2";
 const FESTIVE_STAR = "#EAB54B";
 
-interface SnowParticle {
+export interface SnowParticle {
   id: number;
   /** Horizontal position as a fraction of the window width. */
   x: number;
@@ -39,27 +46,60 @@ interface SnowParticle {
   opacity: number;
 }
 
-/** Deterministic snowfall: 18 flakes, light mode uses the first 16. */
-const SNOW_PARTICLES: readonly SnowParticle[] = [
-  { id: 0, x: 0.05, size: 5, drift: 14, duration: 7800, delay: 0, opacity: 0.85 },
-  { id: 1, x: 0.12, size: 3, drift: -10, duration: 9200, delay: 1400, opacity: 0.7 },
-  { id: 2, x: 0.19, size: 6, drift: 16, duration: 8600, delay: 600, opacity: 0.8 },
-  { id: 3, x: 0.27, size: 4, drift: -14, duration: 10400, delay: 2400, opacity: 0.72 },
-  { id: 4, x: 0.34, size: 5, drift: 12, duration: 8200, delay: 3200, opacity: 0.82 },
-  { id: 5, x: 0.41, size: 3, drift: -8, duration: 11200, delay: 800, opacity: 0.68 },
-  { id: 6, x: 0.48, size: 6, drift: 18, duration: 9000, delay: 2000, opacity: 0.78 },
-  { id: 7, x: 0.55, size: 4, drift: -12, duration: 9800, delay: 3600, opacity: 0.75 },
-  { id: 8, x: 0.62, size: 5, drift: 10, duration: 8000, delay: 1200, opacity: 0.84 },
-  { id: 9, x: 0.69, size: 3, drift: -16, duration: 10800, delay: 2800, opacity: 0.7 },
-  { id: 10, x: 0.76, size: 5, drift: 14, duration: 9400, delay: 400, opacity: 0.8 },
-  { id: 11, x: 0.83, size: 4, drift: -10, duration: 8800, delay: 1800, opacity: 0.74 },
-  { id: 12, x: 0.9, size: 6, drift: 12, duration: 10200, delay: 3000, opacity: 0.78 },
-  { id: 13, x: 0.96, size: 3, drift: -12, duration: 8400, delay: 1000, opacity: 0.68 },
-  { id: 14, x: 0.23, size: 4, drift: 10, duration: 11600, delay: 4200, opacity: 0.72 },
-  { id: 15, x: 0.72, size: 4, drift: -10, duration: 10600, delay: 4600, opacity: 0.74 },
-  { id: 16, x: 0.58, size: 3, drift: 12, duration: 9600, delay: 5200, opacity: 0.66 },
-  { id: 17, x: 0.37, size: 5, drift: -14, duration: 10000, delay: 5600, opacity: 0.76 },
+/**
+ * Deterministic heavy snowfall (task #87): 40 flakes mixing 10% large
+ * (18–22px), 40% medium (10–14px) and 50% small (6–9px). Light density uses
+ * the first 24 entries, which are also spread across the full width.
+ */
+export const SNOW_HEAVY_COUNT = 40;
+export const SNOW_LIGHT_COUNT = 24;
+export const SNOW_PARTICLES: readonly SnowParticle[] = [
+  { id: 0, x: 0.02, size: 7, drift: 24, duration: 7600, delay: 0, opacity: 0.88 },
+  { id: 1, x: 0.06, size: 11, drift: -30, duration: 8200, delay: 120, opacity: 0.92 },
+  { id: 2, x: 0.1, size: 6, drift: 20, duration: 6800, delay: 260, opacity: 0.85 },
+  { id: 3, x: 0.15, size: 20, drift: 36, duration: 9400, delay: 390, opacity: 0.98 },
+  { id: 4, x: 0.19, size: 8, drift: -22, duration: 7800, delay: 530, opacity: 0.9 },
+  { id: 5, x: 0.23, size: 12, drift: 28, duration: 8800, delay: 680, opacity: 0.94 },
+  { id: 6, x: 0.28, size: 9, drift: -34, duration: 6400, delay: 810, opacity: 0.86 },
+  { id: 7, x: 0.32, size: 10, drift: 22, duration: 9000, delay: 950, opacity: 0.93 },
+  { id: 8, x: 0.36, size: 7, drift: -26, duration: 7200, delay: 1090, opacity: 0.89 },
+  { id: 9, x: 0.41, size: 13, drift: 32, duration: 8600, delay: 1220, opacity: 0.95 },
+  { id: 10, x: 0.45, size: 8, drift: -20, duration: 7000, delay: 1360, opacity: 0.87 },
+  { id: 11, x: 0.49, size: 11, drift: 38, duration: 9200, delay: 1500, opacity: 0.92 },
+  { id: 12, x: 0.53, size: 6, drift: -24, duration: 6600, delay: 1630, opacity: 0.9 },
+  { id: 13, x: 0.57, size: 18, drift: 30, duration: 9800, delay: 1770, opacity: 0.96 },
+  { id: 14, x: 0.62, size: 9, drift: 20, duration: 8000, delay: 1910, opacity: 0.85 },
+  { id: 15, x: 0.66, size: 14, drift: -36, duration: 8400, delay: 2040, opacity: 0.94 },
+  { id: 16, x: 0.7, size: 7, drift: 26, duration: 7400, delay: 2180, opacity: 0.88 },
+  { id: 17, x: 0.75, size: 10, drift: -28, duration: 9600, delay: 2320, opacity: 0.93 },
+  { id: 18, x: 0.79, size: 8, drift: 34, duration: 6200, delay: 2450, opacity: 0.91 },
+  { id: 19, x: 0.83, size: 12, drift: -22, duration: 8900, delay: 2590, opacity: 0.95 },
+  { id: 20, x: 0.87, size: 6, drift: 28, duration: 7500, delay: 2730, opacity: 0.86 },
+  { id: 21, x: 0.91, size: 11, drift: -32, duration: 8100, delay: 2860, opacity: 0.92 },
+  { id: 22, x: 0.95, size: 9, drift: 20, duration: 6900, delay: 3000, opacity: 0.89 },
+  { id: 23, x: 0.99, size: 13, drift: -38, duration: 10000, delay: 3140, opacity: 0.94 },
+  { id: 24, x: 0.04, size: 7, drift: -26, duration: 7700, delay: 3270, opacity: 0.87 },
+  { id: 25, x: 0.08, size: 12, drift: 30, duration: 8300, delay: 3410, opacity: 0.94 },
+  { id: 26, x: 0.13, size: 8, drift: -20, duration: 6500, delay: 3550, opacity: 0.9 },
+  { id: 27, x: 0.17, size: 22, drift: 40, duration: 9500, delay: 3680, opacity: 1 },
+  { id: 28, x: 0.25, size: 6, drift: -28, duration: 7900, delay: 3820, opacity: 0.85 },
+  { id: 29, x: 0.3, size: 11, drift: 24, duration: 8700, delay: 3960, opacity: 0.92 },
+  { id: 30, x: 0.38, size: 9, drift: -36, duration: 7100, delay: 4090, opacity: 0.88 },
+  { id: 31, x: 0.43, size: 13, drift: 22, duration: 9300, delay: 4230, opacity: 0.95 },
+  { id: 32, x: 0.51, size: 7, drift: -30, duration: 7300, delay: 4370, opacity: 0.91 },
+  { id: 33, x: 0.59, size: 10, drift: 34, duration: 8500, delay: 4500, opacity: 0.93 },
+  { id: 34, x: 0.64, size: 8, drift: -24, duration: 6700, delay: 4640, opacity: 0.86 },
+  { id: 35, x: 0.72, size: 14, drift: 26, duration: 9700, delay: 4780, opacity: 0.94 },
+  { id: 36, x: 0.77, size: 6, drift: -40, duration: 7600, delay: 4910, opacity: 0.89 },
+  { id: 37, x: 0.85, size: 19, drift: 32, duration: 9900, delay: 5050, opacity: 0.97 },
+  { id: 38, x: 0.89, size: 9, drift: -22, duration: 6800, delay: 5180, opacity: 0.85 },
+  { id: 39, x: 0.93, size: 11, drift: 36, duration: 9100, delay: 5320, opacity: 0.92 },
 ];
+
+/** The deterministic particle list for a snow density (light is a full-width subset). */
+export function snowParticlesFor(density: "light" | "heavy" = "light"): readonly SnowParticle[] {
+  return density === "heavy" ? SNOW_PARTICLES : SNOW_PARTICLES.slice(0, SNOW_LIGHT_COUNT);
+}
 
 /**
  * Full-screen snowfall overlay. Renders above the page without intercepting
@@ -68,7 +108,7 @@ const SNOW_PARTICLES: readonly SnowParticle[] = [
  * caller does not render it (static decorations stay).
  */
 export function SnowLayer(props: { density?: "light" | "heavy" }) {
-  const particles = props.density === "heavy" ? SNOW_PARTICLES : SNOW_PARTICLES.slice(0, 16);
+  const particles = snowParticlesFor(props.density);
   const motions: Motion[] = particles.map(() => createMotion({ initial: { opacity: 0 } }));
 
   effect(() => {
@@ -96,17 +136,29 @@ export function SnowLayer(props: { density?: "light" | "heavy" }) {
             { opacity: 0, translateY: 0, translateX: 0, offset: 0 },
             {
               opacity: particle.opacity,
+              translateY: fall * 0.1,
+              translateX: particle.drift * 0.5,
+              offset: 0.1,
+            },
+            {
+              opacity: particle.opacity,
               translateY: fall * 0.45,
               translateX: particle.drift,
               offset: 0.45,
             },
             {
               opacity: particle.opacity,
-              translateY: fall * 0.88,
-              translateX: 0,
-              offset: 0.88,
+              translateY: fall * 0.7,
+              translateX: -particle.drift * 0.6,
+              offset: 0.7,
             },
-            { opacity: 0, translateY: fall, translateX: -particle.drift * 0.4, offset: 1 },
+            {
+              opacity: particle.opacity,
+              translateY: fall * 0.9,
+              translateX: -particle.drift * 0.15,
+              offset: 0.9,
+            },
+            { opacity: 0, translateY: fall, translateX: -particle.drift * 0.35, offset: 1 },
           ],
         });
       });
@@ -151,9 +203,8 @@ export function SnowLayer(props: { density?: "light" | "heavy" }) {
                   height: particle.size,
                   borderRadius: particle.size / 2,
                   backgroundColor: SNOW_FLAKE,
-                  borderWidth: SNOW_BORDER_WIDTH,
-                  borderColor: SNOW_EDGE,
-                  boxShadow: `0 0 4px ${SNOW_GLOW}`,
+                  borderWidth: SNOW_FLAKE_BORDER_WIDTH,
+                  boxShadow: SNOW_FLAKE_SHADOW,
                   pointerEvents: "none",
                 },
                 motion?.style ?? {},

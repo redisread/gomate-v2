@@ -21,6 +21,7 @@
     "./themes": "./src/themes.ts",
     "./appearance-campaigns": "./src/appearance-campaigns.ts",
     "./appearance-snow": "./src/appearance-snow.ts",
+    "./festive": "./src/festive.tsx",
     "./appearance": "./src/appearance.ts",
     "./warm-ui": "./src/warm-ui.tsx",
     "./preferences": "./src/preferences.ts",
