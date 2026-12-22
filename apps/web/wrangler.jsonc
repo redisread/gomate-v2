@@ -27,6 +27,8 @@
   "env": {
     "preview": {
       "name": "gomate-v2-web-preview",
+      // Keep the workers.dev URL alongside custom domains (old preview/prod fallback).
+      "workers_dev": true,
       "routes": [{ "pattern": "web-preview.gomate.live", "custom_domain": true }],
       "services": [
         {

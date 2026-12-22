@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "gomate-v2-api",
+  // Keep the workers.dev URL alongside custom domains (old preview/prod fallback).
+  "workers_dev": true,
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-19",
   "compatibility_flags": ["nodejs_compat"],
@@ -25,6 +27,8 @@
   "env": {
     "preview": {
       "name": "gomate-v2-api-preview",
+      // Preserve the old workers.dev preview URL as a fallback route.
+      "workers_dev": true,
       // Preview API is reached by native/desktop clients directly; Web calls
       // it through the same-origin `/v1` Service Binding proxy.
       "routes": [{ "pattern": "api-preview.gomate.live", "custom_domain": true }],
