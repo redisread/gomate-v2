@@ -23,4 +23,4 @@
 - `apps/web/web-local-store-screenshots.test.tsx`：Web host 截图用例（headless 断言通过，`--target web` 生成 PNG）。
 - 真实浏览器抽查：用 esbuild 打包 `idb-store.ts` 后在 headless Google Chrome（真实 `indexedDB` / `IDBKeyRange`）中执行 `put`、`batch`、`get`、`scan`（含 emoji 键、prefix、bound、reverse+limit）、`delete`、`clear`、`destroy` 后重开、`createWebLocalStoreHost`，结果：
   `{"ok":true,"dbName":"gomate-local:u-chrome-…","schema":{"version":1},"all":["conv-a","conv-b","conv-b:2","conv-😀"],"prefix":["conv-b","conv-b:2"],"bounded":["conv-b"],"reversed":["conv-😀","conv-b:2"],"deleted":null,"cleared":[],"afterDestroy":null,"hostValue":{"version":3}}`
-- 回归：`pnpm test` 全量 Web 406 passed / 0 failed（含 `App.test.tsx` 4 passed，生产入口注入 Web host 无回归）、API 184 passed；`pnpm fmt:check`、`pnpm knip`、`pnpm typecheck`、`turbo run lint`、`pnpm build`、`pnpm openapi:check`、desktop/mobile `nsh check` 通过；Web 产物 bundle 含 `gomate-local:` 与 `indexedDB`。
+- 回归：`pnpm test` 全量 Web 406 passed / 0 failed（含 `App.test.tsx` 4 passed，生产入口注入 Web host 无回归）、API 184 passed；`pnpm fmt:check`、`pnpm knip`、`pnpm typecheck`、`turbo run lint`、`pnpm build`、`turbo run openapi:check`、desktop/mobile `nsh check` 通过；Web 产物 bundle 含 `gomate-local:` 与 `indexedDB`。
