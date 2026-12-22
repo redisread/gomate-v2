@@ -15,18 +15,17 @@ import {
   type Motion,
   type ViewStyle,
 } from "nsh";
+import { SNOW_BORDER_WIDTH, SNOW_EDGE, SNOW_FLAKE, SNOW_GLOW } from "./appearance-snow";
 import { IconBar } from "./warm-ui";
 
 /** Decoration-only colours (kept out of every theme token table). */
 const FESTIVE_RED = "#C0392B";
-const FESTIVE_GREEN = "#2F6B4E";
-const FESTIVE_WHITE = "#FFFDF8";
-const FESTIVE_INK = "#211B13";
-const FESTIVE_PINK = "#F6CFC4";
+const FESTIVE_GREEN = "#2A7352";
+const FESTIVE_WHITE = "#FFFFFF";
+const FESTIVE_INK = "#17212B";
+const FESTIVE_PINK = "#FBDDD7";
 const FESTIVE_SKIN = "#F7E3D2";
 const FESTIVE_STAR = "#EAB54B";
-const SNOW_FLAKE = "#FFFFFF";
-const SNOW_EDGE = "#DCE5EC";
 
 interface SnowParticle {
   id: number;
@@ -142,6 +141,7 @@ export function SnowLayer(props: { density?: "light" | "heavy" }) {
           const motion = motions[index()];
           return (
             <View
+              testID={`snow-flake-${particle.id}`}
               style={[
                 {
                   position: "absolute",
@@ -151,8 +151,9 @@ export function SnowLayer(props: { density?: "light" | "heavy" }) {
                   height: particle.size,
                   borderRadius: particle.size / 2,
                   backgroundColor: SNOW_FLAKE,
-                  borderWidth: 1,
+                  borderWidth: SNOW_BORDER_WIDTH,
                   borderColor: SNOW_EDGE,
+                  boxShadow: `0 0 4px ${SNOW_GLOW}`,
                   pointerEvents: "none",
                 },
                 motion?.style ?? {},

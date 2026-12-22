@@ -44,7 +44,7 @@ export const APPEARANCE_CAMPAIGNS: readonly AppearanceCampaign[] = [
     config: {
       palette: true,
       decorations: ["snow", "santa_hat", "tree", "santa"],
-      params: { snow: "light" },
+      params: { snow: "heavy" },
     },
   },
 ];

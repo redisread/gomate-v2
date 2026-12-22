@@ -20,7 +20,7 @@ test("christmas-2026 window is Beijing 2026-12-22 00:00 through 2026-12-25 23:59
   expect(CHRISTMAS.endsAt).toBe("2026-12-25T15:59:59.000Z");
   expect(CHRISTMAS.config.palette).toBe(true);
   expect(CHRISTMAS.config.decorations).toEqual(["snow", "santa_hat", "tree", "santa"]);
-  expect(CHRISTMAS.config.params).toEqual({ snow: "light" });
+  expect(CHRISTMAS.config.params).toEqual({ snow: "heavy" });
   // UTC+8: 2026-12-22 00:00:00 and 2026-12-25 23:59:59.
   expect(new Date(START + 8 * 3600_000).toISOString().slice(0, 19)).toBe("2026-12-22T00:00:00");
   expect(new Date(END + 8 * 3600_000).toISOString().slice(0, 19)).toBe("2026-12-25T23:59:59");

@@ -6,10 +6,10 @@
   "theme": "../../packages/app/theme.json",
   "tailwind": {
     "shadow": {
-      "card": "0 16px 26px -20px rgba(90,66,20,0.5)",
-      "lift": "0 18px 30px -22px rgba(90,66,20,0.45)",
-      "amber": "0 8px 18px -8px rgba(214,156,42,0.55)",
-      "panel": "0 20px 36px -28px rgba(90,66,20,0.5)"
+      "card": "0 16px 26px -20px rgba(15,35,55,0.32)",
+      "lift": "0 18px 30px -22px rgba(15,35,55,0.30)",
+      "amber": "0 8px 18px -8px rgba(15,35,55,0.35)",
+      "panel": "0 20px 36px -28px rgba(15,35,55,0.32)"
     }
   },
   "schemes": ["gomate"],

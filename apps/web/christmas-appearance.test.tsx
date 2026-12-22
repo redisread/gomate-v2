@@ -1,5 +1,12 @@
 import { expect, open, test } from "nsh/test";
 import type { ActivityDetail, ActivityPublic, LocationPublic } from "@gomate/app/types";
+import {
+  SNOW_BORDER_WIDTH,
+  SNOW_EDGE,
+  SNOW_FLAKE,
+  SNOW_GLOW,
+  SNOW_MIN_DIAMETER,
+} from "@gomate/app/appearance-snow";
 import { parseRoute, routeToPath } from "@gomate/app/routes";
 
 const ORIGIN = "https://gomate.test";
@@ -182,7 +189,7 @@ test("guest home in the Christmas window shows snow, tree, Santa and hat; toggle
   await app.waitFor("id:guest-festive-toggle");
   expectChristmasDecorations(app, true);
   expect(app.texts()).toContain("关闭节日装饰");
-  expect(background(app, "guest-home")).toContain("#f6f4ef");
+  expect(background(app, "guest-home")).toContain("#f5f9fc");
 
   await app.press("id:guest-festive-toggle");
   await app.waitUntil(() => !app.shows("id:appearance-snow"));
@@ -209,6 +216,35 @@ test("guest home in the Christmas window shows snow, tree, Santa and hat; toggle
   expect(storedAppearance(reopened)?.festive_decorations).toBe(true);
 });
 
+test("snowflakes stay visible on the snow-white ground and the campaign uses heavy snow", async () => {
+  const app = await launch("/", guestNetwork());
+  await app.waitFor("id:appearance-snow");
+  await app.clock!.runFor(2000);
+
+  type TreeNode = {
+    testID?: string | null;
+    frame?: { width: number; height: number };
+    children?: TreeNode[];
+  };
+  const flakes: TreeNode[] = [];
+  const walk = (nodes: TreeNode[]): void => {
+    for (const node of nodes) {
+      if (node.testID?.startsWith("snow-flake-")) flakes.push(node);
+      if (Array.isArray(node.children)) walk(node.children);
+    }
+  };
+  walk(app.layoutTree() as unknown as TreeNode[]);
+  expect(flakes.length).toBe(18);
+  for (const flake of flakes) {
+    expect(flake.frame?.width ?? 0).toBeGreaterThanOrEqual(SNOW_MIN_DIAMETER);
+    expect(flake.frame?.height ?? 0).toBeGreaterThanOrEqual(SNOW_MIN_DIAMETER);
+  }
+  expect(SNOW_FLAKE).toBe("#FFFFFF");
+  expect(SNOW_EDGE).toBe("#BBD8EE");
+  expect(SNOW_GLOW).toBe("rgba(187, 216, 238, 0.7)");
+  expect(SNOW_BORDER_WIDTH).toBeGreaterThanOrEqual(1);
+});
+
 test("the campaign boundary timer switches decorations on at 16:00:00Z and off at the end + 1ms", async () => {
   const before = await launch("/", guestNetwork(), { time: WINDOW_START - 1000 });
   await before.waitFor("id:guest-home");
@@ -219,7 +255,7 @@ test("the campaign boundary timer switches decorations on at 16:00:00Z and off a
   await before.clock!.runFor(1000);
   await before.waitUntil(() => before.shows("id:appearance-snow"));
   expectChristmasDecorations(before, true);
-  expect(background(before, "guest-home")).toContain("#f6f4ef");
+  expect(background(before, "guest-home")).toContain("#f5f9fc");
 
   // Start just before the inclusive end (waitFor advances the manual clock a
   // frame or two); the exact endsAt/endsAt+1ms boundary is unit-tested in
