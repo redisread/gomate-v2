@@ -17,6 +17,7 @@ import {
   fetchOlderMessages as fetchOlderFromStore,
   NOTICE_SYNC_PAGE_LIMIT,
   syncConversationMessages,
+  syncConversationsFull as syncConversationsFullStore,
   syncConversationsIncremental,
   syncMyActivitiesFirstPage,
   syncNoticeDetail,
@@ -338,6 +339,11 @@ export class LocalStoreClient {
     return syncConversationsIncremental(this.repo, this.api);
   }
 
+  /** Complete snapshot refresh: prunes conversations missing from the server list. */
+  syncConversationsFull(): Promise<ConversationSyncResult> {
+    return syncConversationsFullStore(this.repo, this.api);
+  }
+
   syncMessages(conversationId: string): Promise<ConversationMessagesSyncResult> {
     return syncConversationMessages(this.repo, this.api, conversationId);
   }
@@ -419,5 +425,10 @@ export class LocalStoreClient {
 
   removeCachedConversation(conversationId: string): Promise<void> {
     return this.repo.removeConversation(conversationId);
+  }
+
+  /** Drops every cached conversation and messages of an activity the user left. */
+  removeCachedConversationsForActivity(activityId: string): Promise<string[]> {
+    return this.repo.removeConversationsForActivity(activityId);
   }
 }

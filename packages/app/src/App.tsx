@@ -1783,6 +1783,7 @@ export function GoMateApp(
       const updated = await leaveActivity(id);
       activityCache[id] = updated;
       if (activityShown(id)) detail.set(updated);
+      await removeActivityConversationsLocally(id);
       notice.set("已退出活动");
       if (updated.viewer?.can_view_members === true) void loadMembers(id);
       else {
@@ -3098,7 +3099,9 @@ export function GoMateApp(
         if (localClient !== client) return;
         outboxItems.set(items);
         const unsent = items.filter(
-          (item) => item.state === "pending" || item.state === "sending" || item.state === "failed",
+          (item) =>
+            (item.state === "pending" || item.state === "sending" || item.state === "failed") &&
+            item.error_code !== "conversation_gone",
         ).length;
         confirmDialog.set(
           unsent > 0 ? { kind: "signout_unsent", count: unsent } : { kind: "signout" },
@@ -3228,6 +3231,23 @@ export function GoMateApp(
     if (client === null) return Promise.resolve();
     client.pause();
     return client.destroy().catch(() => undefined);
+  }
+
+  async function removeActivityConversationsLocally(activityId: string): Promise<void> {
+    const client = await localClientForSession();
+    if (client === null) return;
+    try {
+      const removed = await client.removeCachedConversationsForActivity(activityId);
+      if (localClient !== client) return;
+      await refreshLocalOutbox(client);
+      if (localClient !== client || removed.length === 0) return;
+      const gone = new Set(removed);
+      conversations.set(conversations().filter((item) => !gone.has(item.id)));
+      const cur = route();
+      if (cur.name === "conversation" && gone.has(cur.id)) markConversationGone(cur.id);
+    } catch {
+      // Leaving the activity still succeeds if local cleanup fails.
+    }
   }
 
   async function refreshLocalOutbox(client: LocalStoreClient): Promise<void> {
@@ -3412,7 +3432,7 @@ export function GoMateApp(
           conversationsLoading.set(false);
         }
         try {
-          const result = await client.syncConversations();
+          const result = await client.syncConversationsFull();
           if (seq !== conversationsSeq) return;
           conversations.set(result.items);
           conversationsCursor.set(null);
@@ -3495,6 +3515,36 @@ export function GoMateApp(
       if (conversationsCursor() === null) conversationsCursor.set(page.next_cursor);
     } catch {
       // Foreground refresh keeps the last good list.
+    }
+  }
+
+  async function refreshConversationsFullQuiet(): Promise<void> {
+    if (session() === null) return;
+    const seq = conversationsSeq;
+    const client = await localClientForSession();
+    if (client === null || localClient !== client) return;
+    try {
+      const result = await client.syncConversationsFull();
+      if (seq !== conversationsSeq || localClient !== client) return;
+      const name = route().name;
+      if (
+        name === "messages" ||
+        name === "conversation" ||
+        name === "notices" ||
+        name === "notice"
+      ) {
+        conversations.set(result.items);
+        conversationsCursor.set(null);
+      }
+      if (!result.pruned) return;
+      await refreshLocalOutbox(client);
+      if (localClient !== client) return;
+      const cur = route();
+      if (cur.name === "conversation" && !result.items.some((item) => item.id === cur.id)) {
+        markConversationGone(cur.id);
+      }
+    } catch {
+      // Foreground full refresh keeps the last good list.
     }
   }
 
@@ -5851,6 +5901,23 @@ export function GoMateApp(
       void pollForeground();
     }, FOREGROUND_POLL_MS);
     return () => clearInterval(timer);
+  });
+
+  // Returning to the foreground refreshes conversations as a complete
+  // snapshot so conversations the server no longer exposes are pruned.
+  let conversationsBackgrounded = false;
+  effect(() => {
+    const state = lifecycle();
+    if (state !== "active") {
+      conversationsBackgrounded = true;
+      return;
+    }
+    if (!conversationsBackgrounded) return;
+    conversationsBackgrounded = false;
+    if (session() === null) return;
+    untracked(() => {
+      void refreshConversationsFullQuiet();
+    });
   });
 
   // Offline hint + automatic send-queue drain when the route returns: the

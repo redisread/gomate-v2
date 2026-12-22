@@ -13,8 +13,8 @@
 
 ## 自动断言
 
-- `local-app-offline.test.tsx`：5 passed — 离线缓存可读 + 离线横幅；断网入队显示「发送中…」且零发送，恢复网络后同一 `op_key` 仅发送一次、无重复气泡；永久失败气泡可重试（同一 `op_key` 重发成功）与丢弃（不发送、正文移除）；有未发送消息退出登录弹出「有未发送消息」确认。
-- `local-store-client.test.ts`：5 passed — 重连 flush 触发 `onSent` 一次、重复 flush 不重发；`pause()` 后停止调度、`destroy()` 等待并清理分区；发送响应丢失后重启用同一 `op_key` 重放（服务端只存一条消息）；同步中途失败保留已缓存行、重启后补同步无重复；native host 目录与 destroy 行为。
+- `local-app-offline.test.tsx`：7 passed — 离线缓存可读 + 离线横幅；断网入队显示「发送中…」且零发送，恢复网络后同一 `op_key` 仅发送一次、无重复气泡；永久失败气泡可重试（同一 `op_key` 重发成功）与丢弃（不发送、正文移除）；有未发送消息退出登录弹出「有未发送消息」确认；退出活动后本地会话缓存被清除、离线不可再读；显式刷新与回前台走全量快照并剪掉服务端已不可见的会话。
+- `local-store-client.test.ts`：7 passed — 重连 flush 触发 `onSent` 一次、重复 flush 不重发；`pause()` 后停止调度、`destroy()` 等待并清理分区；发送响应丢失后重启用同一 `op_key` 重放（服务端只存一条消息）；同步中途失败保留已缓存行、重启后补同步无重复；全量快照剪掉缺失会话并清消息、pending outbox 标 `failed(conversation_gone)`，随后增量轮询携带 `updated_since` 且不剪枝；按活动移除本地会话与消息、仅标记该活动 pending outbox；native host 目录与 destroy 行为。
 - 其余全量检查见 PR 描述。
 
 ## 同步失败 / 重启一致性说明
@@ -22,6 +22,8 @@
 - 本地写入按表/记录 batch 原子提交；一次多页同步中途失败不会破坏已提交的缓存行（例如 `getConversation` 已刷新而 `listMessages` 失败时，缓存会话与旧消息保留，下次同步按 `after=<最新本地 id>` 继续，不重复插入）。
 - 进程重启时 `Outbox.recover()` 把仍处于 `sending` 租约的行恢复为 `pending` 并立即到期；发送成功才在同一 batch 写消息、更新会话预览并删除 outbox 行，因此重放同一 `op_key` 由服务端幂等去重，客户端只会得到一条消息。
 - 退出登录 / 会话失效先 `pause()` 停止定时与新的 flush，再 `destroy()` 等待 in-flight flush 结束后删除分区，避免 401 被归类为瞬态后继续重试。
+- 退出活动成功后在本地删除该活动的会话与消息，pending outbox 行标记为 `failed(conversation_gone)`；退出确认不再把这类不可投递的行计入「有未发送消息」。
+- 登录首屏、显式刷新（`loadConversations(reset=true)`）与 App 回到前台执行全量快照剪枝；前台轮询与 outbox 成功后仍走增量合并，超过 10 页时保留「不剪枝、不推进水位」保护。
 
 ## 备份配置现状
 

@@ -15,6 +15,7 @@ import {
   createSyncApi,
   createSyncApiState,
   makeConversation,
+  makeGroupConversation,
   makeMessage,
   type SyncApiState,
 } from "./local-store-fixtures";
@@ -244,6 +245,102 @@ test("sync failure keeps cached rows and a restart completes the sync without du
   expect((await client2.listCachedMessages("conv-1")).map((item) => item.id)).toEqual(["1", "2"]);
   const listed = await client2.syncConversations();
   expect(listed.items.map((item) => item.id)).toEqual(["conv-1"]);
+});
+
+test("full snapshot prunes missing conversations while incremental polling merges only", async () => {
+  const state = createSyncApiState();
+  const kept = makeConversation({ id: "conv-1", updated_at: "2026-12-20T00:00:00.000Z" });
+  const gone = makeGroupConversation("conv-gone", {
+    activity_id: "act-gone",
+    updated_at: "2026-12-20T00:00:00.000Z",
+  });
+  state.conversations.push(kept, gone);
+  state.messages.set(kept.id, [makeMessage({ id: "1", conversation_id: kept.id, body: "kept" })]);
+  state.messages.set(gone.id, [makeMessage({ id: "2", conversation_id: gone.id, body: "gone" })]);
+  const fixture = createClientApi(state);
+  const host = createMemoryLocalStoreHost();
+  const client = await LocalStoreClient.create(await host.open("u-1"), fixture.api);
+  await client.syncMessages(kept.id);
+  await client.syncMessages(gone.id);
+  expect((await client.listCachedConversations()).map((item) => item.id).sort()).toEqual([
+    "conv-1",
+    "conv-gone",
+  ]);
+  client.setOnline(false);
+  const item = await client.enqueueMessage({
+    conversation_id: gone.id,
+    body: "queued before losing access",
+  });
+  await client.flush();
+  expect((await client.listOutbox())[0]?.state).toBe("pending");
+
+  // The server snapshot no longer contains conv-gone.
+  state.conversations = [kept];
+  const full = await client.syncConversationsFull();
+  expect(full.mode).toBe("full");
+  expect(full.pruned).toBe(true);
+  expect(full.items.map((conversation) => conversation.id)).toEqual(["conv-1"]);
+  expect((await client.listCachedConversations()).map((conversation) => conversation.id)).toEqual([
+    "conv-1",
+  ]);
+  expect(await client.listCachedMessages(gone.id)).toEqual([]);
+  const outbox = await client.listOutbox();
+  expect(outbox.length).toBe(1);
+  expect(outbox[0]?.op_key).toBe(item.op_key);
+  expect(outbox[0]?.state).toBe("failed");
+  expect(outbox[0]?.error_code).toBe("conversation_gone");
+
+  // Foreground polling stays incremental: it sends updated_since and never prunes.
+  await client.repo.applyConversation(
+    makeConversation({ id: "conv-local", updated_at: "2026-12-20T00:00:00.000Z" }),
+  );
+  const queriesBefore = fixture.sync.conversationQueries.length;
+  const incremental = await client.syncConversations();
+  expect(incremental.mode).toBe("incremental");
+  expect(incremental.pruned).toBe(false);
+  expect(fixture.sync.conversationQueries[queriesBefore]?.updated_since).toBe(state.syncedAt);
+  expect(
+    (await client.listCachedConversations()).map((conversation) => conversation.id).sort(),
+  ).toEqual(["conv-1", "conv-local"]);
+  await client.destroy();
+});
+
+test("removeCachedConversationsForActivity drops one activity's cache and fails its pending sends", async () => {
+  const state = createSyncApiState();
+  const left = makeGroupConversation("conv-left", { activity_id: "act-left" });
+  const other = makeGroupConversation("conv-other", { activity_id: "act-other" });
+  state.conversations.push(left, other);
+  state.messages.set(left.id, [makeMessage({ id: "1", conversation_id: left.id, body: "left" })]);
+  state.messages.set(other.id, [
+    makeMessage({ id: "2", conversation_id: other.id, body: "other" }),
+  ]);
+  const fixture = createClientApi(state);
+  const host = createMemoryLocalStoreHost();
+  const client = await LocalStoreClient.create(await host.open("u-1"), fixture.api);
+  await client.syncMessages(left.id);
+  await client.syncMessages(other.id);
+  client.setOnline(false);
+  await client.enqueueMessage({ conversation_id: left.id, body: "pending left" });
+  await client.enqueueMessage({ conversation_id: other.id, body: "pending other" });
+  await client.flush();
+
+  const removed = await client.removeCachedConversationsForActivity("act-left");
+  expect(removed).toEqual(["conv-left"]);
+  expect((await client.listCachedConversations()).map((item) => item.id)).toEqual(["conv-other"]);
+  expect(await client.listCachedMessages(left.id)).toEqual([]);
+  expect((await client.listCachedMessages(other.id)).map((message) => message.body)).toEqual([
+    "other",
+  ]);
+  const byConversation = new Map(
+    (await client.listOutbox()).map((item) => [
+      item.kind === "message" ? item.conversation_id : "",
+      item,
+    ]),
+  );
+  expect(byConversation.get("conv-left")?.state).toBe("failed");
+  expect(byConversation.get("conv-left")?.error_code).toBe("conversation_gone");
+  expect(byConversation.get("conv-other")?.state).toBe("pending");
+  await client.destroy();
 });
 
 test("native local store host opens under the data directory and destroys the database", async () => {
