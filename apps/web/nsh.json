@@ -18,7 +18,17 @@
     "openUrl": true,
     "clipboard": true,
     "picker": true,
-    "host": ["navigate.top"]
+    "host": [
+      "navigate.top",
+      "idb.open",
+      "idb.get",
+      "idb.put",
+      "idb.delete",
+      "idb.scan",
+      "idb.batch",
+      "idb.clear",
+      "idb.destroy"
+    ]
   },
   "web": {
     "base": "/",

@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import type { ActivityDetail, Conversation, Message } from "@gomate/app/types";
+import { createFakeIdbHost } from "./idb-host-fake";
 import { makeGroupConversation, makeMessage } from "./local-store-fixtures";
 
 const ORIGIN = "https://gomate.test";
@@ -131,7 +132,11 @@ function shell(routes: Record<string, unknown> = {}): Net {
 async function launch(
   start: string,
   network: Net,
-  options: { now?: number; store?: "memory" | "web" } = {},
+  options: {
+    now?: number;
+    store?: "memory" | "web";
+    handlers?: Record<string, unknown | ((data: unknown) => unknown)>;
+  } = {},
 ) {
   return open("./local-app-test-entry.tsx", {
     platform: "web",
@@ -144,6 +149,7 @@ async function launch(
         ...(options.now ? { now: options.now } : {}),
         ...(options.store === "web" ? { store: "web" } : {}),
       },
+      ...(options.handlers === undefined ? {} : { handlers: options.handlers }),
     },
     network,
   });
@@ -307,8 +313,16 @@ test("web local store host supports offline cache, queue and reconnect delivery"
       return { status: 201, body: serverMessage };
     },
   });
-  const app = await launch("/messages/conv-group", net, { store: "web" });
+  const fakeIdb = createFakeIdbHost();
+  const databaseName = `gomate-local:${userId}`;
+  const app = await launch("/messages/conv-group", net, {
+    store: "web",
+    handlers: fakeIdb.handlers,
+  });
   await app.waitFor("id:message-1");
+  expect(fakeIdb.databaseNames()).toEqual([databaseName]);
+  expect(fakeIdb.storedKeys(databaseName, "conversations")).toEqual(["conv-group"]);
+  expect(fakeIdb.calls[0]?.name).toBe("idb.open");
 
   online = false;
   await app.setNetworkState({ kind: "none" });
@@ -318,6 +332,7 @@ test("web local store host supports offline cache, queue and reconnect delivery"
   await app.waitFor("id:outbox-list");
   expect(app.texts()).toContain("发送中…");
   expect(attempts.length).toBe(0);
+  expect(fakeIdb.calls.some((call) => call.name === "idb.batch")).toBe(true);
 
   online = true;
   await app.setNetworkState({ kind: "wifi" });
@@ -325,6 +340,7 @@ test("web local store host supports offline cache, queue and reconnect delivery"
   await app.waitUntil(() => !app.shows("id:outbox-list"));
   expect(attempts.length).toBe(1);
   expect(app.texts().filter((text) => text === "web queued message").length).toBe(1);
+  expect(fakeIdb.databaseNames()).toEqual([databaseName]);
 });
 
 test("permanent send failure shows a failed bubble with retry and discard", async () => {
@@ -473,6 +489,39 @@ test("logout with unsent messages asks for confirmation", async () => {
   expect(app.texts()).toContain("还有 1 条消息尚未发送。退出登录会清除本机缓存和待发送消息。");
   await app.press("id:confirm-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+});
+
+test("web local store host deletes the user database on logout", async () => {
+  const fakeIdb = createFakeIdbHost();
+  const net = shell({
+    "GET */v1/me": {
+      status: 200,
+      body: {
+        user_id: "u-1",
+        name: "linmo",
+        nickname: "林默",
+        email: "linmo@example.com",
+        email_verified: false,
+        avatar_url: null,
+        bio: null,
+        gender: null,
+        role: "member",
+        status: "active",
+        created_at: "2026-12-19T08:00:00.000Z",
+      },
+    },
+    "POST */v1/auth/sign-out": { status: 200, body: {} },
+  });
+  const app = await launch("/me", net, { store: "web", handlers: fakeIdb.handlers });
+  await app.waitFor("id:sign-out");
+  const databaseName = "gomate-local:u-1";
+  expect(fakeIdb.databaseNames()).toEqual([databaseName]);
+  await app.press("id:sign-out");
+  await app.waitFor("id:confirm-action");
+  await app.press("id:confirm-action");
+  await app.waitFor("id:require-login");
+  await app.waitUntil(() => fakeIdb.databaseNames().length === 0);
+  expect(fakeIdb.calls.some((call) => call.name === "idb.destroy")).toBe(true);
 });
 
 test("leaving an activity drops its cached conversation and fails its pending outbox", async () => {

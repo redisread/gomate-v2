@@ -1,33 +1,17 @@
-/**
- * Small in-memory IndexedDB fake for the `IdbLocalStore` unit tests. It
- * implements only the subset the adapter uses: one object store, array keys,
- * `IDBKeyRange.bound` ranges, asc/desc cursors, read/write transactions and
- * database deletion.
- */
+// Small in-memory IndexedDB fake for the page-host tests (`host.test.mjs`).
+// Implements the subset `apps/web/host.js` uses: one object store with array
+// keys, `IDBKeyRange.bound` ranges, asc/desc cursors, read/write transactions
+// and database deletion.
 
-import type {
-  IdbCursorLike,
-  IdbDatabaseLike,
-  IdbFactoryLike,
-  IdbKeyRangeLike,
-  IdbObjectStoreLike,
-  IdbOpenRequestLike,
-  IdbRecord,
-  IdbRequestLike,
-  IdbTransactionLike,
-} from "@gomate/app/local-store";
-
-type Key = string | number | Key[];
-
-function comparePrimitive(a: string | number, b: string | number): number {
+function comparePrimitive(a, b) {
   if (typeof a === typeof b) {
-    if (typeof a === "number" && typeof b === "number") return a - b;
+    if (typeof a === "number") return a - b;
     return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
   }
   return typeof a === "number" ? -1 : 1;
 }
 
-function compareKeys(a: unknown, b: unknown): number {
+function compareKeys(a, b) {
   if (Array.isArray(a) && Array.isArray(b)) {
     const length = Math.min(a.length, b.length);
     for (let index = 0; index < length; index++) {
@@ -38,78 +22,51 @@ function compareKeys(a: unknown, b: unknown): number {
   }
   if (Array.isArray(a)) return 1;
   if (Array.isArray(b)) return -1;
-  return comparePrimitive(a as string | number, b as string | number);
+  return comparePrimitive(a, b);
 }
 
-function recordKey(record: IdbRecord): Key[] {
+function recordKey(record) {
   return [record.ns, record.k];
 }
 
-function cloneRecord(record: IdbRecord): IdbRecord {
+function cloneRecord(record) {
   return { ns: record.ns, k: record.k, v: record.v };
 }
 
-interface FakeRange {
-  lower: Key;
-  upper: Key;
-  lowerOpen: boolean;
-  upperOpen: boolean;
-  includes(key: Key): boolean;
-}
-
-function isFakeRange(value: unknown): value is FakeRange {
+function isFakeRange(value) {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as FakeRange).includes === "function" &&
+    typeof value.includes === "function" &&
     "lower" in value &&
     "upper" in value
   );
 }
 
-function makeRequest<T = unknown>(): IdbRequestLike<T> {
-  return { result: undefined as T, error: null, onsuccess: null, onerror: null };
+function makeRequest() {
+  return { result: undefined, error: null, onsuccess: null, onerror: null };
 }
 
-function createKeyRange(): IdbKeyRangeLike {
+function createKeyRange() {
   return {
-    bound(lower: unknown, upper: unknown, lowerOpen = false, upperOpen = false): unknown {
+    bound(lower, upper, lowerOpen = false, upperOpen = false) {
       if (compareKeys(lower, upper) > 0) throw new Error("DataError: lower bound > upper bound");
-      const range: FakeRange = {
-        lower: lower as Key,
-        upper: upper as Key,
+      return {
+        lower,
+        upper,
         lowerOpen,
         upperOpen,
-        includes(key: Key): boolean {
+        includes(key) {
           const low = compareKeys(key, this.lower);
           const high = compareKeys(key, this.upper);
           return (this.lowerOpen ? low > 0 : low >= 0) && (this.upperOpen ? high < 0 : high <= 0);
         },
       };
-      return range;
     },
   };
 }
 
-interface FakeStore {
-  records: Map<string, IdbRecord>;
-}
-
-interface FakeDatabase {
-  version: number;
-  stores: Map<string, FakeStore>;
-  connections: Set<IdbDatabaseLike>;
-}
-
-interface FakeTransactionState {
-  pending: number;
-  completed: boolean;
-  completionScheduled: boolean;
-  objectStores: Map<string, FakeStore>;
-  tx: IdbTransactionLike;
-}
-
-function finishOp(state: FakeTransactionState): void {
+function finishOp(state) {
   state.pending -= 1;
   if (state.pending === 0 && !state.completed && !state.completionScheduled) {
     state.completionScheduled = true;
@@ -122,8 +79,8 @@ function finishOp(state: FakeTransactionState): void {
   }
 }
 
-function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbObjectStoreLike {
-  const schedule = (run: () => void): void => {
+function createStoreHandle(store, state) {
+  const schedule = (run) => {
     state.pending += 1;
     queueMicrotask(() => {
       try {
@@ -139,8 +96,8 @@ function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbOb
   };
 
   return {
-    get(key: unknown): IdbRequestLike {
-      const request = makeRequest<IdbRecord | undefined>();
+    get(key) {
+      const request = makeRequest();
       schedule(() => {
         const found = store.records.get(JSON.stringify(key));
         request.result = found === undefined ? undefined : cloneRecord(found);
@@ -149,10 +106,10 @@ function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbOb
       return request;
     },
 
-    put(value: unknown, _key?: unknown): IdbRequestLike {
+    put(value) {
       const request = makeRequest();
       schedule(() => {
-        const record = value as IdbRecord;
+        const record = value;
         store.records.set(JSON.stringify(recordKey(record)), cloneRecord(record));
         request.result = recordKey(record);
         request.onsuccess?.();
@@ -160,7 +117,7 @@ function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbOb
       return request;
     },
 
-    delete(key: unknown): IdbRequestLike {
+    delete(key) {
       const request = makeRequest();
       schedule(() => {
         store.records.delete(JSON.stringify(key));
@@ -170,7 +127,7 @@ function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbOb
       return request;
     },
 
-    clear(): IdbRequestLike {
+    clear() {
       const request = makeRequest();
       schedule(() => {
         store.records.clear();
@@ -180,11 +137,8 @@ function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbOb
       return request;
     },
 
-    openCursor(
-      range?: unknown,
-      direction: "next" | "prev" = "next",
-    ): IdbRequestLike<IdbCursorLike | null> {
-      const request = makeRequest<IdbCursorLike | null>();
+    openCursor(range, direction = "next") {
+      const request = makeRequest();
       state.pending += 1;
       queueMicrotask(() => {
         const all = [...store.records.values()]
@@ -195,7 +149,7 @@ function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbOb
           .sort((a, b) => compareKeys(recordKey(a), recordKey(b)));
         if (direction === "prev") all.reverse();
         let index = 0;
-        const deliver = (): void => {
+        const deliver = () => {
           const record = all[index];
           if (record === undefined) {
             request.result = null;
@@ -204,10 +158,10 @@ function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbOb
             return;
           }
           let active = true;
-          const cursor: IdbCursorLike = {
+          const cursor = {
             key: recordKey(record),
             value: cloneRecord(record),
-            continue(): void {
+            continue() {
               if (!active) return;
               active = false;
               index += 1;
@@ -226,31 +180,23 @@ function createStoreHandle(store: FakeStore, state: FakeTransactionState): IdbOb
       });
       return request;
     },
-  } as IdbObjectStoreLike;
+  };
 }
 
-export interface FakeIdb {
-  factory: IdbFactoryLike;
-  keyRange: IdbKeyRangeLike;
-  databaseNames(): string[];
-  databases: Map<string, FakeDatabase>;
-  failNextOpen: boolean;
-}
-
-export function createFakeIdb(): FakeIdb {
-  const databases = new Map<string, FakeDatabase>();
+export function createFakeIdb() {
+  const databases = new Map();
   const keyRange = createKeyRange();
 
-  const factory: IdbFactoryLike = {
-    open(name: string, version = 1): IdbOpenRequestLike {
+  const factory = {
+    open(name, version = 1) {
       const request = {
-        result: undefined as unknown as IdbDatabaseLike,
-        error: null as unknown,
-        onsuccess: null as (() => void) | null,
-        onerror: null as (() => void) | null,
-        onupgradeneeded: null as (() => void) | null,
-        onblocked: null as (() => void) | null,
-      } as IdbOpenRequestLike;
+        result: undefined,
+        error: null,
+        onsuccess: null,
+        onerror: null,
+        onupgradeneeded: null,
+        onblocked: null,
+      };
       queueMicrotask(() => {
         if (fake.failNextOpen) {
           fake.failNextOpen = false;
@@ -265,26 +211,26 @@ export function createFakeIdb(): FakeIdb {
           databases.set(name, record);
         }
         const dbRecord = record;
-        const db: IdbDatabaseLike = {
+        const db = {
           objectStoreNames: {
-            contains(storeName: string): boolean {
+            contains(storeName) {
               return dbRecord.stores.has(storeName);
             },
           },
-          createObjectStore(storeName: string): unknown {
+          createObjectStore(storeName) {
             dbRecord.stores.set(storeName, { records: new Map() });
             return undefined;
           },
-          transaction(names: string | string[]): IdbTransactionLike {
+          transaction(names, mode = "readonly") {
             const wanted = Array.isArray(names) ? names : [names];
-            const objectStores = new Map<string, FakeStore>();
+            const objectStores = new Map();
             for (const storeName of wanted) {
               const found = dbRecord.stores.get(storeName);
               if (found === undefined) throw new Error(`NotFoundError: ${storeName}`);
               objectStores.set(storeName, found);
             }
-            const tx: IdbTransactionLike = {
-              objectStore(storeName: string): IdbObjectStoreLike {
+            const tx = {
+              objectStore(storeName) {
                 const found = objectStores.get(storeName);
                 if (found === undefined) throw new Error(`NotFoundError: ${storeName}`);
                 return createStoreHandle(found, state);
@@ -293,21 +239,22 @@ export function createFakeIdb(): FakeIdb {
               onerror: null,
               onabort: null,
               error: null,
-              abort(): void {
+              abort() {
                 state.completed = true;
                 tx.onabort?.();
               },
             };
-            const state: FakeTransactionState = {
+            const state = {
               pending: 0,
               completed: false,
               completionScheduled: false,
               objectStores,
               tx,
+              mode,
             };
             return tx;
           },
-          close(): void {
+          close() {
             dbRecord.connections.delete(db);
           },
           onversionchange: null,
@@ -324,7 +271,7 @@ export function createFakeIdb(): FakeIdb {
       return request;
     },
 
-    deleteDatabase(name: string): IdbRequestLike {
+    deleteDatabase(name) {
       const request = makeRequest();
       queueMicrotask(() => {
         const record = databases.get(name);
@@ -340,7 +287,7 @@ export function createFakeIdb(): FakeIdb {
     },
   };
 
-  const fake: FakeIdb = {
+  const fake = {
     factory,
     keyRange,
     databaseNames: () => [...databases.keys()],
