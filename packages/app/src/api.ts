@@ -160,6 +160,7 @@ export interface ActivityListParams {
   tagIds?: string[];
   cursor?: string | null;
   limit?: number;
+  signal?: AbortSignal;
 }
 
 export async function listActivities(params: ActivityListParams): Promise<Paged<ActivityPublic>> {
@@ -171,7 +172,10 @@ export async function listActivities(params: ActivityListParams): Promise<Paged<
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<ActivityList>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<ActivityList>(path, {
+    origin: apiOrigin(),
+    signal: params.signal,
+  });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -211,9 +215,13 @@ export async function listLocations(params: LocationListParams): Promise<Paged<L
   };
 }
 
-export async function getLocation(id: string): Promise<LocationPublic> {
+export async function getLocation(
+  id: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<LocationPublic> {
   const { data } = await apiRequest<LocationPublic>(`/v1/locations/${encodeURIComponent(id)}`, {
     origin: apiOrigin(),
+    signal: options.signal,
   });
   return data;
 }

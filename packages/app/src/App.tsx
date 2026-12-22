@@ -31,6 +31,7 @@ import {
   windowSize,
 } from "nsh";
 import type { GestureResponderEvent, PanActivation, TouchProps } from "nsh";
+import { QueryClientProvider, useInfiniteQuery, useQuery } from "tanstack-query-nsh";
 import { ApiError } from "@gomate/api-client";
 import {
   activityShareUrl,
@@ -43,7 +44,6 @@ import {
   getActivityMembers,
   getCities,
   getConversation,
-  getLocation,
   getMe,
   getNotice,
   getPublicOAuthClient,
@@ -222,6 +222,16 @@ import {
   type Route,
   type RouteInput,
 } from "./routes";
+import {
+  discoverQueryKey,
+  discoverQueryOptions,
+  placeActivitiesQueryKey,
+  placeActivitiesQueryOptions,
+  placeQueryKey,
+  placeQueryOptions,
+  queryClient,
+  uniquePageItems,
+} from "./queries";
 import type {
   ActivityDetail,
   ActivityMember,
@@ -365,17 +375,25 @@ function closeThisPage(): void {
   }
 }
 
-export function GoMateApp(
-  props: {
-    initialRoute?: Route;
-    runtime?: AppRuntime;
-    now?: () => number;
-    /** Platform local cache/send-queue storage; absent on Web until PR3. */
-    localStore?: LocalStoreHost | null;
-    /** Overrides platform connectivity for deterministic tests (defaults to `network().online`). */
-    networkOnline?: () => boolean;
-  } = {},
-) {
+type GoMateAppProps = {
+  initialRoute?: Route;
+  runtime?: AppRuntime;
+  now?: () => number;
+  /** Platform local cache/send-queue storage; absent on Web until PR3. */
+  localStore?: LocalStoreHost | null;
+  /** Overrides platform connectivity for deterministic tests (defaults to `network().online`). */
+  networkOnline?: () => boolean;
+};
+
+export function GoMateApp(props: GoMateAppProps = {}) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <GoMateAppView {...props} />
+    </QueryClientProvider>
+  );
+}
+
+function GoMateAppView(props: GoMateAppProps = {}) {
   const runtime = props.runtime ?? null;
   const localStoreHost = props.localStore ?? null;
   const networkOnline = props.networkOnline ?? (() => network().online);
@@ -462,16 +480,10 @@ export function GoMateApp(
   });
 
   // Discover (D01/D01W).
-  const discoverItems = signal<ActivityPublic[]>([]);
-  const discoverCursor = signal<string | null>(null);
-  const discoverLoading = signal(false);
-  const discoverLoadingMore = signal(false);
-  const discoverError = signal<string | null>(null);
   const selectedActivityId = signal<string | null>(null);
   const tagSheetOpen = signal(false);
   const tagSheetDraft = signal<string[]>([]);
   const typePulse = createAnimatedValue(1);
-  let discoverSeq = 0;
 
   // Activity detail (A02/A03, and the wide discover detail pane).
   const detail = signal<ActivityDetail | null>(null);
@@ -512,15 +524,6 @@ export function GoMateApp(
   const placesTagSheetOpen = signal(false);
   const placesTagSheetDraft = signal<string[]>([]);
   const selectedPlaceId = signal<string | null>(null);
-  const placeDetail = signal<LocationPublic | null>(null);
-  const placeLoading = signal(false);
-  const placeError = signal<string | null>(null);
-  const placeActivities = signal<ActivityPublic[]>([]);
-  const placeActivitiesCursor = signal<string | null>(null);
-  const placeActivitiesLoading = signal(false);
-  const placeActivitiesError = signal<string | null>(null);
-  let placeSeq = 0;
-  let placeActivitiesSeq = 0;
 
   // Guest home (G01/G01W): places pool, activities pool, draw state.
   const guestPlaces = signal<LocationPublic[]>([]);
@@ -615,6 +618,133 @@ export function GoMateApp(
   const emailFeedback = signal<"idle" | "sent" | "rate_limited" | "failed">("idle");
   let verificationSeq = 0;
   const preferredCityId = signal<string | null>(readCityPreference());
+
+  // Read-only public catalog queries (task #91): Discover list, place detail
+  // and the place's activity pages. User-scoped data stays in the existing
+  // local-first loaders.
+  const discoverQuery = useInfiniteQuery(() => {
+    const cur = route();
+    const active = sessionReady() && session() !== null && cur.name === "discover";
+    return discoverQueryOptions({
+      cityId: active ? discoverCityId() : null,
+      type: cur.name === "discover" ? cur.type : null,
+      tagIds: cur.name === "discover" ? cur.tagIds : [],
+      enabled: active,
+    });
+  });
+  const placeQuery = useQuery(() => placeQueryOptions({ id: currentPlaceId() }));
+  const placeActivitiesQuery = useInfiniteQuery(() => {
+    const id = currentPlaceId();
+    return placeActivitiesQueryOptions({
+      placeId: id,
+      enabled: id !== null && placeQuery.data()?.id === id && !placeQuery.isFetching(),
+    });
+  });
+
+  function discoverActive(): boolean {
+    const cur = route();
+    return sessionReady() && session() !== null && cur.name === "discover";
+  }
+
+  function discoverCityId(): string | null {
+    const cur = route();
+    if (cur.name !== "discover") return null;
+    if (cur.cityId !== null) return cur.cityId;
+    if (!citiesLoaded()) return null;
+    return currentCityId() ?? cities()[0]?.id ?? null;
+  }
+
+  function discoverLoading(): boolean {
+    if (!discoverActive()) return false;
+    const cityId = discoverCityId();
+    if (cityId === null) return !citiesLoaded() && citiesError() === null;
+    return (
+      discoverQuery.isPending() ||
+      (discoverQuery.isFetching() && !discoverQuery.isFetchingNextPage())
+    );
+  }
+
+  function discoverLoadingMore(): boolean {
+    return discoverActive() && discoverQuery.isFetchingNextPage();
+  }
+
+  function discoverError(): string | null {
+    if (!discoverActive()) return null;
+    const cityId = discoverCityId();
+    if (cityId === null) return citiesLoaded() ? "暂无可浏览的城市" : citiesError();
+    if (discoverLoading()) return null;
+    const error = discoverQuery.error();
+    return error === null ? null : errorText(error);
+  }
+
+  const discoverItems = computed<ActivityPublic[]>(() => {
+    if (discoverLoading()) return [];
+    return uniquePageItems(discoverQuery.data()?.pages);
+  });
+
+  function discoverCursor(): string | null {
+    if (discoverLoading()) return null;
+    const data = discoverQuery.data();
+    const last = data?.pages[data.pages.length - 1];
+    return last?.next_cursor ?? null;
+  }
+
+  function placeLoading(): boolean {
+    const id = currentPlaceId();
+    if (id === null) return false;
+    const data = placeQuery.data();
+    return (
+      placeQuery.isPending() ||
+      placeQuery.isFetching() ||
+      (data?.id !== id && placeQuery.error() === null)
+    );
+  }
+
+  function placeError(): string | null {
+    const id = currentPlaceId();
+    if (id === null || placeLoading()) return null;
+    const error = placeQuery.error();
+    if (error === null) return null;
+    return error instanceof ApiError && error.code === "not_found"
+      ? "地点不存在或已不可见"
+      : errorText(error);
+  }
+
+  function placeDetail(): LocationPublic | null {
+    const id = currentPlaceId();
+    if (id === null || placeLoading()) return null;
+    const data = placeQuery.data();
+    return data !== undefined && data.id === id ? data : null;
+  }
+
+  function placeActivitiesEnabled(): boolean {
+    const id = currentPlaceId();
+    return id !== null && placeDetail() !== null;
+  }
+
+  function placeActivitiesLoading(): boolean {
+    if (!placeActivitiesEnabled()) return false;
+    return placeActivitiesQuery.isPending() || placeActivitiesQuery.isFetching();
+  }
+
+  function placeActivitiesError(): string | null {
+    if (!placeActivitiesEnabled()) return null;
+    if (placeActivitiesLoading() && !placeActivitiesQuery.isFetchingNextPage()) return null;
+    const error = placeActivitiesQuery.error();
+    return error === null ? null : errorText(error);
+  }
+
+  const placeActivities = computed<ActivityPublic[]>(() => {
+    if (placeActivitiesLoading() && !placeActivitiesQuery.isFetchingNextPage()) return [];
+    return uniquePageItems(placeActivitiesQuery.data()?.pages);
+  });
+
+  function placeActivitiesCursor(): string | null {
+    if (placeActivitiesLoading() && !placeActivitiesQuery.isFetchingNextPage()) return null;
+    const data = placeActivitiesQuery.data();
+    const last = data?.pages[data.pages.length - 1];
+    return last?.next_cursor ?? null;
+  }
 
   // Phase 2 messaging and formal notices (product-ui 06/07, contract §4–§5).
   const unread = signal<Unread>({ total: 0, direct: 0, activity_group: 0, notices: 0 });
@@ -841,61 +971,29 @@ export function GoMateApp(
 
   // ---- Discover ---------------------------------------------------------
 
-  async function loadDiscover(reset: boolean, cityOverride?: string | null): Promise<void> {
+  async function loadDiscover(reset: boolean): Promise<void> {
+    if (!discoverActive()) return;
     const cur = route();
     if (cur.name !== "discover") return;
-    const seq = ++discoverSeq;
-    if (reset) {
-      discoverLoading.set(true);
-      discoverLoadingMore.set(false);
-      discoverError.set(null);
-      discoverItems.set([]);
-      discoverCursor.set(null);
-    } else {
-      discoverLoadingMore.set(true);
-      discoverError.set(null);
+    if (!reset) {
+      if (!discoverQuery.hasNextPage() || discoverQuery.isFetchingNextPage()) return;
+      try {
+        await discoverQuery.fetchNextPage({ cancelRefetch: false });
+      } catch {
+        // The query error state drives the existing error copy and retry button.
+      }
+      return;
     }
-    try {
-      let cityId = cityOverride !== undefined ? cityOverride : cur.cityId;
-      if (!cityId) {
-        const list = await catalog.ensureCities();
-        if (seq !== discoverSeq) return;
-        cityId = currentCityId() ?? list[0]?.id ?? null;
-      } else {
-        void catalog.ensureCities().catch(() => undefined);
-      }
-      if (!cityId) {
-        if (seq !== discoverSeq) return;
-        discoverError.set("暂无可浏览的城市");
-        return;
-      }
-      const page = await listActivities({
-        cityId,
-        type: cur.type,
-        tagIds: cur.tagIds,
-        cursor: reset ? null : discoverCursor(),
-        limit: PAGE_LIMIT,
-      });
-      if (seq !== discoverSeq) return;
-      const now = route();
-      if (now.name !== "discover") return;
-      if (reset) {
-        discoverItems.set(page.items);
-      } else {
-        const seen = new Set(discoverItems().map((item) => item.id));
-        discoverItems.set([...discoverItems(), ...page.items.filter((item) => !seen.has(item.id))]);
-      }
-      discoverCursor.set(page.next_cursor);
-      void catalog.ensureTags();
-    } catch (error) {
-      if (seq !== discoverSeq) return;
-      discoverError.set(errorText(error));
-    } finally {
-      if (seq === discoverSeq) {
-        discoverLoading.set(false);
-        discoverLoadingMore.set(false);
-      }
+    const cityId = discoverCityId();
+    if (cityId === null) {
+      if (citiesLoaded()) return;
+      await catalog.ensureCities().catch(() => undefined);
+      return;
     }
+    await queryClient.resetQueries({
+      queryKey: discoverQueryKey(cityId, { type: cur.type, tagIds: cur.tagIds }),
+      exact: true,
+    });
   }
 
   // ---- Guest home (G01/G01W) -------------------------------------------
@@ -1320,13 +1418,6 @@ export function GoMateApp(
     applyPlaceFilters({ tagIds: draft });
   }
 
-  function placeShown(id: string): boolean {
-    const cur = route();
-    if (cur.name === "place") return cur.id === id;
-    if (cur.name === "places") return selectedPlaceId() === id;
-    return false;
-  }
-
   function currentPlaceId(): string | null {
     const cur = route();
     if (cur.name === "place") return cur.id;
@@ -1334,75 +1425,46 @@ export function GoMateApp(
     return null;
   }
 
-  async function loadPlace(id: string): Promise<void> {
-    const seq = ++placeSeq;
-    placeLoading.set(true);
-    placeError.set(null);
-    placeDetail.set(null);
-    placeActivities.set([]);
-    placeActivitiesCursor.set(null);
-    placeActivitiesError.set(null);
-    placeActivitiesLoading.set(false);
-    try {
-      const location = await getLocation(id);
-      if (seq !== placeSeq || !placeShown(id)) return;
-      placeDetail.set(location);
-      void loadPlaceActivities(id, true);
-    } catch (error) {
-      if (seq !== placeSeq || !placeShown(id)) return;
-      const message =
-        error instanceof ApiError && error.code === "not_found"
-          ? "地点不存在或已不可见"
-          : errorText(error);
-      placeError.set(message);
-    } finally {
-      if (seq === placeSeq && placeShown(id)) placeLoading.set(false);
-    }
+  function resetPlaceQueries(id: string): Promise<void> {
+    return Promise.all([
+      queryClient.resetQueries({ queryKey: placeQueryKey(id), exact: true }),
+      queryClient.resetQueries({ queryKey: placeActivitiesQueryKey(id), exact: true }),
+    ]).then(() => undefined);
+  }
+
+  function loadPlace(id: string): Promise<void> {
+    return resetPlaceQueries(id);
   }
 
   async function loadPlaceActivities(id: string, reset: boolean): Promise<void> {
-    const seq = ++placeActivitiesSeq;
-    placeActivitiesLoading.set(true);
     if (reset) {
-      placeActivitiesError.set(null);
-      placeActivities.set([]);
-      placeActivitiesCursor.set(null);
-    } else {
-      placeActivitiesError.set(null);
+      await queryClient.resetQueries({ queryKey: placeActivitiesQueryKey(id), exact: true });
+      return;
+    }
+    if (
+      id !== currentPlaceId() ||
+      !placeActivitiesQuery.hasNextPage() ||
+      placeActivitiesQuery.isFetchingNextPage()
+    ) {
+      return;
     }
     try {
-      const page = await listActivities({
-        locationId: id,
-        cursor: reset ? null : placeActivitiesCursor(),
-        limit: PAGE_LIMIT,
-      });
-      if (seq !== placeActivitiesSeq || !placeShown(id)) return;
-      if (reset) {
-        placeActivities.set(page.items);
-      } else {
-        const seen = new Set(placeActivities().map((item) => item.id));
-        placeActivities.set([
-          ...placeActivities(),
-          ...page.items.filter((item) => !seen.has(item.id)),
-        ]);
-      }
-      placeActivitiesCursor.set(page.next_cursor);
-    } catch (error) {
-      if (seq !== placeActivitiesSeq || !placeShown(id)) return;
-      placeActivitiesError.set(errorText(error));
-    } finally {
-      if (seq === placeActivitiesSeq) placeActivitiesLoading.set(false);
+      await placeActivitiesQuery.fetchNextPage({ cancelRefetch: false });
+    } catch {
+      // The query error state drives the existing error copy and retry button.
     }
   }
 
   function selectPlace(id: string): void {
+    // Reset before selecting so a cached place still gets one fresh read like
+    // the previous selectPlace loader; a new key is cleared before it activates.
+    void resetPlaceQueries(id);
     selectedPlaceId.set(id);
     actionError.set(null);
     notice.set(null);
     placeShareOpen.set(false);
     placeShareError.set(null);
     closePoster();
-    void loadPlace(id);
   }
 
   // ---- Activity detail --------------------------------------------------
@@ -2825,6 +2887,7 @@ export function GoMateApp(
   // ---- Phase 2: messaging, notices, identity landing ---------------------
 
   function clearPrivateState(): void {
+    queryClient.clear();
     conversationsSeq++;
     conversationSeq++;
     messagesSeq++;
@@ -4303,8 +4366,9 @@ export function GoMateApp(
     else if (next.name === "places") {
       void loadPlaces(true);
       void catalog.ensureTags();
-    } else if (next.name === "place") void loadPlace(next.id);
-    else if (next.name === "trips") void loadTrips(true);
+    } else if (next.name === "place") {
+      // The place detail query follows the route id reactively.
+    } else if (next.name === "trips") void loadTrips(true);
     else if (next.name === "me") void loadMe();
     else if (next.name === "login") void loadLoginSummary(next);
     else if (next.name === "consent") void loadConsent(next.oauthQuery);
@@ -4417,21 +4481,7 @@ export function GoMateApp(
       membersLoading.set(false);
     }
 
-    if (next.name === "place") {
-      selectedPlaceId.set(null);
-      placeDetail.set(null);
-    } else if (next.name === "places") {
-      selectedPlaceId.set(null);
-      placeDetail.set(null);
-    } else {
-      selectedPlaceId.set(null);
-      placeDetail.set(null);
-      placeError.set(null);
-      placeLoading.set(false);
-      placeActivities.set([]);
-      placeActivitiesError.set(null);
-      placeActivitiesLoading.set(false);
-    }
+    selectedPlaceId.set(null);
 
     if (next.name === "login") {
       password.set("");
@@ -4982,9 +5032,22 @@ export function GoMateApp(
       });
     } else {
       untracked(() => {
-        void loadDiscover(true);
+        if (cur.cityId === null && !citiesLoaded()) {
+          void catalog.ensureCities().catch(() => undefined);
+        }
       });
     }
+  });
+
+  // Tags decorate the Discover filters; fill them once the list resolves, as
+  // the previous loadDiscover did after a successful page.
+  effect(() => {
+    const cur = route();
+    if (cur.name !== "discover" || sessionReady() === false || session() === null) return;
+    if (discoverLoading() || discoverError() !== null || discoverQuery.data() === undefined) return;
+    untracked(() => {
+      void catalog.ensureTags();
+    });
   });
 
   // Clear private views and caches whenever the signed-in user changes.

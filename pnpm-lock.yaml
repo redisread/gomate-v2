@@ -103,6 +103,9 @@ importers:
       qrcode-generator:
         specifier: 2.0.4
         version: 2.0.4
+      tanstack-query-nsh:
+        specifier: 0.1.2
+        version: 0.1.2
 
 packages:
 
@@ -1011,6 +1014,9 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
+  '@tanstack/query-core@5.108.9':
+    resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
+
   '@turbo/darwin-64@2.11.17':
     resolution: {integrity: sha512-MpAFeWLH3DSXtT/N47Ix8LceqMuFXiPc9PBkRSu7vcx+0rUcQwzWP0SOfhxeceKxcoyT15H4LTxKb8JCwtrE8Q==}
     cpu: [x64]
@@ -1858,6 +1864,14 @@ packages:
   supports-color@10.2.2:
     resolution: {integrity: sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g==}
     engines: {node: '>=18'}
+
+  tanstack-query-nsh@0.1.2:
+    resolution: {integrity: sha512-1XhcCaAXjrenFnMOECLG2tzK8ov7QfNfeLcriU4xM5KMSjBI0qODS7fm/ZoAXWmvPBSdqWNtzCxsMrh/iSGrzQ==}
+    peerDependencies:
+      nsh: '>=0.8.0'
+    peerDependenciesMeta:
+      nsh:
+        optional: true
 
   tinybench@6.2.5:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
@@ -2716,6 +2730,8 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
+  '@tanstack/query-core@5.108.9': {}
+
   '@turbo/darwin-64@2.11.17':
     optional: true
 
@@ -3506,6 +3522,10 @@ snapshots:
   strip-json-comments@5.0.3: {}
 
   supports-color@10.2.2: {}
+
+  tanstack-query-nsh@0.1.2:
+    dependencies:
+      '@tanstack/query-core': 5.108.9
 
   tinybench@6.2.5: {}
 

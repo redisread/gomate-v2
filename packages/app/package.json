@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@gomate/api-client": "workspace:*",
-    "qrcode-generator": "2.0.4"
+    "qrcode-generator": "2.0.4",
+    "tanstack-query-nsh": "0.1.2"
   }
 }
