@@ -26,7 +26,6 @@ import {
   Scroll,
   signal,
   Text,
-  token,
   untracked,
   UrlScheme,
   View,
@@ -100,21 +99,8 @@ import {
   type ValidDraft,
 } from "./activity-form";
 import {
-  discoverActiveFilterLabel,
-  discoverTagSheetConfirmLabel,
-  discoverTypeEmoji,
-  type DiscoverTagGroupId,
-} from "./discover-filters";
-import {
-  commonDiscoverTags,
-  discoverTagEmoji,
-  groupDiscoverTags,
-  hasPlaceFilters,
   isPlaceFilterType,
   normalizePlaceSearchQuery,
-  placeCardTags,
-  placeSuitableText,
-  selectedDiscoverTags,
   toggleDiscoverTagId,
   type PlaceFilterState,
 } from "./place-filters";
@@ -129,7 +115,6 @@ import {
   ACTION_COPY,
   ACTIVITY_TYPES,
   actionCopy,
-  activityCardStatus,
   activityTypeLabel,
   activityStateCopy,
   cannotJoinReason,
@@ -141,7 +126,6 @@ import {
   EDIT_COPY,
   errorMessage,
   groupAnnouncementLabel,
-  hostCredit,
   lifecycleDescription,
   lifecycleLabel,
   ME_COPY,
@@ -152,7 +136,6 @@ import {
   noticeRowSubtitle,
   noticeRowTitle,
   PHASE2_COPY,
-  PLACE_COPY,
   POSTER_COPY,
   PUBLISH_COPY,
   spotsLabel,
@@ -169,6 +152,9 @@ import {
 } from "./oauth";
 import { GuestHome } from "./GuestHome";
 import { AppearancePage } from "./AppearancePage";
+import { DiscoverList, DiscoverTagSheet } from "./screens/DiscoverScreen";
+import { CloseIcon, PencilIcon } from "./screens/icons";
+import { PlaceDetail, PlacesList, PlacesTagSheet } from "./screens/PlacesScreen";
 import {
   buildActivityPoster,
   buildPlacePoster,
@@ -196,7 +182,7 @@ import {
   type AppearanceThemeId,
 } from "./appearance";
 import type { FestiveDecoration } from "./appearance-campaigns";
-import { ChristmasTree, SantaLineArt, SnowCap, SnowDrift, SnowLayer } from "./festive";
+import { ChristmasTree, SnowCap, SnowDrift, SnowLayer } from "./festive";
 import {
   decideNarrowSwipe,
   GESTURE_TAB_ORDER,
@@ -232,7 +218,7 @@ import {
   type ConversationLocalView,
   type NoticesLocalView,
 } from "./local-lifecycle";
-import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
+import { BrandMark, UserAvatar } from "./warm-ui";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
 import { GUEST_PAGE_LIMIT, drawPlace, fetchAllPages, readRecent, writeRecent } from "./guest-home";
@@ -279,9 +265,6 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "messages", label: "消息" },
   { key: "me", label: "我的" },
 ];
-
-/** The place-applicable activity types, in the discover chip order. */
-const PLACE_TYPE_OPTIONS = ACTIVITY_TYPES.filter((entry) => isPlaceFilterType(entry.value));
 
 /** Debounce before a typed place search is sent (#65). */
 const PLACES_SEARCH_DEBOUNCE_MS = 300;
@@ -379,91 +362,6 @@ async function deliverCallback(url: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function PencilIcon() {
-  return (
-    <View style={{ width: 14, height: 14, position: "relative" }}>
-      <View
-        class="bg-(--ink-2)"
-        style={{
-          position: "absolute",
-          width: 11,
-          height: 1.8,
-          borderRadius: 1,
-          left: 1.5,
-          top: 6.1,
-          transform: "rotate(-45deg)",
-        }}
-      />
-      <View
-        class="bg-(--ink-2)"
-        style={{
-          position: "absolute",
-          width: 4,
-          height: 4,
-          borderRadius: 1,
-          left: 1.2,
-          top: 8.8,
-          transform: "rotate(-45deg)",
-        }}
-      />
-    </View>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <View style={{ width: 18, height: 18, position: "relative" }}>
-      <View
-        class="bg-(--muted-foreground)"
-        style={{
-          position: "absolute",
-          width: 16,
-          height: 2,
-          borderRadius: 1,
-          left: 1,
-          top: 8,
-          transform: "rotate(45deg)",
-        }}
-      />
-      <View
-        class="bg-(--muted-foreground)"
-        style={{
-          position: "absolute",
-          width: 16,
-          height: 2,
-          borderRadius: 1,
-          left: 1,
-          top: 8,
-          transform: "rotate(-45deg)",
-        }}
-      />
-    </View>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <View style={{ width: 16, height: 16, position: "relative" }}>
-      <View
-        class="border border-(--muted-foreground)"
-        style={{ position: "absolute", width: 11, height: 11, borderRadius: 6, left: 1, top: 1 }}
-      />
-      <View
-        class="bg-(--muted-foreground)"
-        style={{
-          position: "absolute",
-          width: 6,
-          height: 1.8,
-          borderRadius: 1,
-          left: 10,
-          top: 12,
-          transform: "rotate(45deg)",
-        }}
-      />
-    </View>
-  );
 }
 
 /** Real accounts have no nickname until the profile is edited; render a role fallback. */
@@ -5402,87 +5300,6 @@ export function GoMateApp(
 
   // ---- Render helpers ---------------------------------------------------
 
-  function activityStatusTone(item: ActivityPublic): "pink" | "amber" | "green" | "muted" {
-    if (item.lifecycle !== "pending_confirmation") {
-      return item.lifecycle === "confirmed" || item.lifecycle === "in_progress" ? "green" : "muted";
-    }
-    if (item.spots_left <= 0) return "amber";
-    if (!item.recruitment_open) return "muted";
-    return "pink";
-  }
-
-  function activityCard(item: ActivityPublic, source: "discover" | "place") {
-    const onPress = () => {
-      if (source === "discover" && !narrow()) {
-        selectActivity(item.id);
-      } else {
-        navigate({ name: "activity", id: item.id });
-      }
-    };
-    return (
-      <View
-        testID={`activity-card-${item.id}`}
-        role="button"
-        accessibilityState={{
-          selected: source === "discover" && selectedActivityId() === item.id,
-        }}
-        onPress={onPress}
-        class={
-          source === "discover" && selectedActivityId() === item.id
-            ? "gap-1 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-4 shadow-card"
-            : "gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-        }
-      >
-        <PlaceCover
-          testID={`activity-cover-${item.id}`}
-          place={{
-            id: item.primary_location.id,
-            name: item.primary_location.name,
-            images:
-              item.primary_location.cover_image === null ? [] : [item.primary_location.cover_image],
-          }}
-          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: token("border") }}
-          monogramSize={64}
-          decorSize={104}
-          radius={12}
-        />
-        <Text class="text-base font-bold text-foreground">{item.title}</Text>
-        <Text testID={`activity-card-time-${item.id}`} class="text-sm text-muted-foreground">
-          {activityListTime(item.starts_at, item.timezone)}
-        </Text>
-        <Text class="text-sm text-muted-foreground">
-          {`${item.primary_location.name} · ${hostCredit(item.host.nickname)}`}
-        </Text>
-        <View
-          class={
-            activityStatusTone(item) === "pink"
-              ? "self-start rounded-(--radius-chip) bg-(--pink) px-3 py-1"
-              : activityStatusTone(item) === "amber"
-                ? "self-start rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1"
-                : activityStatusTone(item) === "green"
-                  ? "self-start rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
-                  : "self-start rounded-(--radius-chip) bg-muted px-3 py-1"
-          }
-        >
-          <Text
-            testID={`activity-card-spots-${item.id}`}
-            class={
-              activityStatusTone(item) === "pink"
-                ? "text-xs font-semibold text-(--pink-ink)"
-                : activityStatusTone(item) === "amber"
-                  ? "text-xs font-semibold text-(--amber-ink)"
-                  : activityStatusTone(item) === "green"
-                    ? "text-xs font-semibold text-(--green)"
-                    : "text-xs font-semibold text-muted-foreground"
-            }
-          >
-            {activityCardStatus(item)}
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
   function discoverFilterState(): { type: string | null; tagIds: string[] } {
     const cur = route();
     return cur.name === "discover"
@@ -5548,1200 +5365,6 @@ export function GoMateApp(
     applyDiscoverFilters(
       current.type,
       current.tagIds.filter((value) => value !== id),
-    );
-  }
-
-  function discoverTagGroupTone(group: DiscoverTagGroupId): { chip: string; text: string } {
-    switch (group) {
-      case "outdoor":
-        return { chip: "border-(--green-soft) bg-(--green-soft)", text: "text-(--green)" };
-      case "city":
-        return {
-          chip: "border-(--amber-border) bg-(--amber-soft)",
-          text: "text-(--amber-ink)",
-        };
-      case "social":
-        return { chip: "border-(--pink) bg-(--pink)", text: "text-(--pink-ink)" };
-      default:
-        return { chip: "border-border bg-muted", text: "text-(--ink-2)" };
-    }
-  }
-
-  function discoverTypeRow() {
-    return (
-      <View class="flex-row items-center gap-2">
-        <Scroll
-          testID="discover-type-scroll"
-          horizontal={true}
-          scrollbar={false}
-          class="flex-1"
-          contentClass="flex-row items-center gap-2"
-        >
-          <Each of={ACTIVITY_TYPES} key={(entry) => entry.value}>
-            {(entry) => {
-              const option = entry();
-              return (
-                <View
-                  testID={`filter-type-${option.value}`}
-                  role="button"
-                  accessibilityLabel={`玩法：${option.label}`}
-                  accessibilityState={{ selected: discoverFilterState().type === option.value }}
-                  onPress={() => pressDiscoverType(option.value)}
-                  style={
-                    discoverFilterState().type === option.value
-                      ? { transform: [{ scale: typePulse }] }
-                      : undefined
-                  }
-                  class={
-                    discoverFilterState().type === option.value
-                      ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-                      : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
-                  }
-                >
-                  <Text class="text-sm">{discoverTypeEmoji(option.value)}</Text>
-                  <Text
-                    class={
-                      discoverFilterState().type === option.value
-                        ? "text-xs font-semibold text-primary-foreground"
-                        : "text-xs text-(--ink-2)"
-                    }
-                  >
-                    {option.label}
-                  </Text>
-                  <If when={discoverFilterState().type === option.value}>
-                    <Text class="text-xs font-bold text-primary-foreground">✓</Text>
-                  </If>
-                </View>
-              );
-            }}
-          </Each>
-        </Scroll>
-        <If when={hasDiscoverFilters()}>
-          <View
-            testID="filter-clear"
-            role="button"
-            accessibilityLabel="清除筛选"
-            onPress={() => applyDiscoverFilters(null, [])}
-            class="min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
-          >
-            <Text class="text-xs font-semibold text-(--amber-ink)">清除</Text>
-          </View>
-        </If>
-      </View>
-    );
-  }
-
-  function discoverTagRow() {
-    return (
-      <If when={tags().length > 0}>
-        <View class="flex-row items-center gap-2">
-          <Scroll
-            testID="discover-tag-scroll"
-            horizontal={true}
-            scrollbar={false}
-            class="flex-1"
-            contentClass="flex-row items-center gap-2"
-          >
-            <Each
-              of={selectedDiscoverTags(tags(), discoverFilterState().tagIds)}
-              key={(entry) => `selected-${entry.id}`}
-            >
-              {(entry) => {
-                const tag = entry();
-                return (
-                  <View
-                    testID={`filter-tag-${tag.id}`}
-                    role="button"
-                    accessibilityLabel={`已选标签：${tag.name}，点按取消`}
-                    accessibilityState={{ selected: true }}
-                    onPress={() => removeDiscoverTag(tag.id)}
-                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-                  >
-                    <Text class="text-xs font-semibold text-primary-foreground">
-                      {`${discoverTagEmoji(tag)} ${tag.name}`}
-                    </Text>
-                    <Text class="text-sm font-bold text-primary-foreground">×</Text>
-                  </View>
-                );
-              }}
-            </Each>
-            <Each
-              of={commonDiscoverTags(tags(), discoverFilterState().tagIds)}
-              key={(entry) => `common-${entry.id}`}
-            >
-              {(entry) => {
-                const tag = entry();
-                return (
-                  <View
-                    testID={`filter-common-tag-${tag.id}`}
-                    role="button"
-                    accessibilityLabel={`标签：${tag.name}`}
-                    accessibilityState={{ selected: false }}
-                    onPress={() => addDiscoverTag(tag.id)}
-                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5 active:bg-(--amber-soft)"
-                  >
-                    <Text class="text-xs text-(--ink-2)">
-                      {`${discoverTagEmoji(tag)} ${tag.name}`}
-                    </Text>
-                  </View>
-                );
-              }}
-            </Each>
-          </Scroll>
-          <View
-            testID="filter-tags-open"
-            role="button"
-            accessibilityLabel={
-              discoverFilterState().tagIds.length > 0
-                ? `选择标签，已选 ${discoverFilterState().tagIds.length} 个`
-                : "选择标签"
-            }
-            onPress={openTagSheet}
-            class={
-              discoverFilterState().tagIds.length > 0
-                ? "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-(--amber-line) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
-                : "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
-            }
-          >
-            <Text
-              class={
-                discoverFilterState().tagIds.length > 0
-                  ? "text-xs font-semibold text-(--amber-ink)"
-                  : "text-xs font-semibold text-(--ink-2)"
-              }
-            >
-              {discoverFilterState().tagIds.length > 0
-                ? `🏷 标签 · ${discoverFilterState().tagIds.length}`
-                : "🏷 标签"}
-            </Text>
-          </View>
-        </View>
-      </If>
-    );
-  }
-
-  function discoverFilters() {
-    return (
-      <View testID="discover-filters" class="gap-2">
-        {discoverTypeRow()}
-        {discoverTagRow()}
-      </View>
-    );
-  }
-
-  function tagSheetDialog() {
-    return (
-      <Dialog
-        testID="tag-sheet"
-        open={true}
-        role="dialog"
-        accessibilityLabel="选择标签"
-        onOpenChange={(event) => {
-          if (!event.open) closeTagSheet();
-        }}
-        class={
-          narrow()
-            ? "mt-auto w-full flex-col gap-0 overflow-hidden rounded-t-(--radius-panel) bg-card shadow-panel"
-            : "mx-auto my-auto w-full max-w-[480px] flex-col gap-0 overflow-hidden rounded-(--radius-panel) bg-card shadow-panel"
-        }
-        style={{ maxHeight: Math.round(windowSize().height * (narrow() ? 0.78 : 0.85)) }}
-        backdropTestID="tag-sheet-backdrop"
-        backdropClass="bg-(--overlay)"
-      >
-        {dialogSnow()}
-        <View class="flex-row items-start justify-between gap-3 px-5 pb-3 pt-4">
-          <View class="flex-1 gap-1">
-            <Text
-              testID="tag-sheet-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              今天想怎么出门？
-            </Text>
-            <Text class="text-sm text-muted-foreground">
-              挑几个今天想玩的，选中的标签都会满足。
-            </Text>
-          </View>
-          <View
-            testID="tag-sheet-close"
-            role="button"
-            accessibilityLabel="关闭标签选择"
-            onPress={closeTagSheet}
-            class="h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-(--amber-soft)"
-          >
-            <CloseIcon />
-          </View>
-        </View>
-        <Scroll
-          testID="tag-sheet-scroll"
-          style={{
-            maxHeight: Math.max(
-              200,
-              Math.round(windowSize().height * (narrow() ? 0.78 : 0.85)) - 180,
-            ),
-          }}
-          contentClass="gap-4 px-5 pb-4"
-        >
-          <If when={tags().length === 0}>
-            <Text class="text-sm text-muted-foreground">暂无标签</Text>
-          </If>
-          <Each of={groupDiscoverTags(tags())} key={(entry) => entry.id}>
-            {(entry) => {
-              const group = entry();
-              const tone = discoverTagGroupTone(group.id);
-              return (
-                <View class="gap-2">
-                  <Text class={`text-sm font-bold ${tone.text}`}>
-                    {`${group.emoji} ${group.title}`}
-                  </Text>
-                  <View class="flex-row flex-wrap gap-2">
-                    <Each of={group.tags} key={(tagEntry) => tagEntry.id}>
-                      {(tagEntry) => {
-                        const tag = tagEntry();
-                        return (
-                          <View
-                            testID={`tag-option-${tag.id}`}
-                            role="button"
-                            accessibilityLabel={`${discoverTagEmoji(tag)} ${tag.name}`}
-                            accessibilityState={{
-                              selected: tagSheetDraft().includes(tag.id),
-                            }}
-                            onPress={() => toggleTagSheetDraft(tag.id)}
-                            class={
-                              tagSheetDraft().includes(tag.id)
-                                ? "min-h-10 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-                                : `min-h-10 flex-row items-center gap-1 rounded-(--radius-chip) border px-3 py-1.5 ${tone.chip}`
-                            }
-                          >
-                            <Text
-                              class={
-                                tagSheetDraft().includes(tag.id)
-                                  ? "text-xs font-semibold text-primary-foreground"
-                                  : `text-xs ${tone.text}`
-                              }
-                            >
-                              {`${discoverTagEmoji(tag)} ${tag.name}`}
-                            </Text>
-                            <If when={tagSheetDraft().includes(tag.id)}>
-                              <Text class="text-xs font-bold text-primary-foreground">✓</Text>
-                            </If>
-                          </View>
-                        );
-                      }}
-                    </Each>
-                  </View>
-                </View>
-              );
-            }}
-          </Each>
-        </Scroll>
-        <View class="flex-row gap-2 border-t border-border bg-card px-5 pb-5 pt-3">
-          <View
-            testID="tag-sheet-reset"
-            role="button"
-            accessibilityState={{ disabled: tagSheetDraft().length === 0 }}
-            onPress={() => tagSheetDraft.set([])}
-            class="min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-4 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">重置</Text>
-          </View>
-          <View
-            testID="tag-sheet-confirm"
-            role="button"
-            onPress={confirmTagSheet}
-            class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-sm font-bold text-primary-foreground">
-              {discoverTagSheetConfirmLabel(
-                tagSheetDraft(),
-                discoverFilterState().tagIds,
-                discoverItems().length,
-              )}
-            </Text>
-          </View>
-        </View>
-      </Dialog>
-    );
-  }
-
-  function hasDiscoverFilters(): boolean {
-    const state = discoverFilterState();
-    return state.type !== null || state.tagIds.length > 0;
-  }
-
-  function discoverListContent() {
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          发现 / 找可加入的活动
-        </Text>
-        <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          想出门，和谁一起去？
-        </Text>
-        <Text testID="discover-summary" class="text-sm text-muted-foreground">
-          {`${cityName()} · ${discoverItems().length} 个活动可加入`}
-        </Text>
-        <If when={hasDiscoverFilters()}>
-          <Text testID="discover-active-filters" class="text-xs font-semibold text-(--amber-ink)">
-            {discoverActiveFilterLabel(
-              discoverFilterState().type,
-              discoverFilterState().tagIds,
-              tags(),
-            ) ?? ""}
-          </Text>
-        </If>
-        {discoverFilters()}
-
-        <If when={discoverLoading()}>
-          <Text testID="discover-loading" class="text-base text-muted-foreground">
-            加载中…
-          </Text>
-        </If>
-
-        <If when={!discoverLoading() && discoverError() !== null}>
-          <Text testID="discover-error" class="text-base text-destructive">
-            {discoverError() ?? ""}
-          </Text>
-          <View
-            testID="discover-retry"
-            role="button"
-            onPress={() => {
-              void loadDiscover(true);
-            }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
-          </View>
-        </If>
-
-        <If when={!discoverLoading() && discoverError() === null && discoverItems().length === 0}>
-          <View
-            testID="discover-empty"
-            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-          >
-            <If when={hasDecoration("tree") || hasDecoration("santa")}>
-              <View class="flex-row items-center gap-2">
-                <If when={hasDecoration("tree")}>
-                  <ChristmasTree testID="festive-tree" size={30} />
-                </If>
-                <If when={hasDecoration("santa")}>
-                  <SantaLineArt testID="festive-santa" size={34} />
-                </If>
-              </View>
-            </If>
-            <Text class="text-base font-bold text-foreground">
-              {ACTION_COPY.discoverEmptyTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{ACTION_COPY.discoverEmptyBody}</Text>
-            <If when={hasDiscoverFilters()}>
-              <View
-                testID="discover-clear-filters"
-                role="button"
-                onPress={() => {
-                  const base = route();
-                  if (base.name !== "discover") return;
-                  navigate({
-                    name: "discover",
-                    cityId: base.cityId ?? cities()[0]?.id ?? null,
-                    type: null,
-                    tagIds: [],
-                  });
-                }}
-                class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-              >
-                <Text class="text-sm font-semibold text-(--ink-2)">
-                  {ACTION_COPY.discoverClearFilters}
-                </Text>
-              </View>
-            </If>
-          </View>
-        </If>
-
-        <If when={!discoverLoading() && discoverError() === null && discoverItems().length > 0}>
-          <View role="list" class="gap-3">
-            <Each of={discoverItems()} key={(entry) => entry.id}>
-              {(entry) => activityCard(entry(), "discover")}
-            </Each>
-          </View>
-          <If when={discoverCursor() !== null}>
-            <View
-              testID="discover-load-more"
-              role="button"
-              accessibilityState={{ disabled: discoverLoadingMore() }}
-              onPress={() => {
-                if (!discoverLoadingMore()) void loadDiscover(false);
-              }}
-              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {discoverLoadingMore() ? "加载中…" : ACTION_COPY.discoverLoadMore}
-              </Text>
-            </View>
-          </If>
-          <If when={discoverCursor() === null}>
-            <Text testID="discover-end" class="text-center text-xs text-muted-foreground">
-              {ACTION_COPY.discoverEnd}
-            </Text>
-          </If>
-        </If>
-      </View>
-    );
-  }
-
-  function locationCard(item: LocationPublic) {
-    const onPress = () => {
-      if (route().name === "places" && !narrow()) {
-        selectPlace(item.id);
-      } else {
-        navigate({ name: "place", id: item.id });
-      }
-    };
-    const suitable = placeSuitableText(item.suitable_activity_types);
-    const cardTags = placeCardTags(item.tags);
-    return (
-      <View
-        testID={`location-card-${item.id}`}
-        role="button"
-        accessibilityState={{ selected: selectedPlaceId() === item.id }}
-        onPress={onPress}
-        class={
-          selectedPlaceId() === item.id
-            ? "gap-1 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-4 shadow-card"
-            : "gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-        }
-      >
-        <PlaceCover
-          place={item}
-          style={{ width: "100%", height: 132, borderWidth: 1, borderColor: token("border") }}
-          monogramSize={64}
-          decorSize={104}
-          radius={12}
-        />
-        <Text class="text-base font-bold text-foreground">{item.name}</Text>
-        <If when={suitable !== null}>
-          <Text
-            testID={`location-suitable-${item.id}`}
-            class="text-xs font-semibold text-(--amber-ink)"
-          >
-            {suitable ?? ""}
-          </Text>
-        </If>
-        <Text class="text-sm text-muted-foreground">{item.description}</Text>
-        <If when={cardTags.visible.length > 0}>
-          <View testID={`location-tags-${item.id}`} class="flex-row flex-wrap items-center gap-1.5">
-            <Each of={cardTags.visible} key={(tagEntry) => tagEntry.id}>
-              {(tagEntry) => {
-                const tag = tagEntry();
-                return (
-                  <View class="rounded-(--radius-chip) border border-border bg-muted px-2 py-0.5">
-                    <Text class="text-xs text-(--ink-2)">{`${discoverTagEmoji(tag)} ${tag.name}`}</Text>
-                  </View>
-                );
-              }}
-            </Each>
-            <If when={cardTags.extra > 0}>
-              <Text
-                testID={`location-tags-extra-${item.id}`}
-                class="text-xs font-semibold text-muted-foreground"
-              >
-                {`+${cardTags.extra}`}
-              </Text>
-            </If>
-          </View>
-        </If>
-        <Text testID={`location-count-${item.id}`} class="text-sm text-muted-foreground">
-          {item.open_activity_count > 0 ? `${item.open_activity_count} 个活动可加入` : "暂无活动"}
-        </Text>
-      </View>
-    );
-  }
-
-  function placesSearchRow() {
-    return (
-      <View
-        testID="places-search-row"
-        class={
-          placesSearchFocused()
-            ? "min-h-11 flex-row items-center gap-2 rounded-(--radius-field) border border-(--amber-line) bg-card px-3"
-            : "min-h-11 flex-row items-center gap-2 rounded-(--radius-field) border border-(--input) bg-card px-3"
-        }
-        onFocusIn={() => placesSearchFocused.set(true)}
-        onFocusOut={() => placesSearchFocused.set(false)}
-      >
-        <SearchIcon />
-        <Input
-          testID="places-search"
-          value={placesSearchInput()}
-          onChange={(event) => changePlacesSearch(event.value)}
-          onSubmit={() => commitPlacesSearch(placesSearchInput())}
-          placeholder={PLACE_COPY.searchPlaceholder}
-          returnKeyType="search"
-          autoCapitalize="none"
-          autoCorrect={false}
-          class="h-10 flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground"
-        />
-        <If when={placesSearchInput().length > 0}>
-          <View
-            testID="places-search-clear"
-            role="button"
-            accessibilityLabel={PLACE_COPY.clearSearch}
-            onPress={clearPlacesSearch}
-            class="h-9 w-8 shrink-0 items-center justify-center rounded-full active:bg-(--amber-soft)"
-          >
-            <CloseIcon />
-          </View>
-        </If>
-      </View>
-    );
-  }
-
-  function placesTypeRow() {
-    const state = placesFilterState();
-    return (
-      <View class="flex-row items-center gap-2">
-        <Scroll
-          testID="places-type-scroll"
-          horizontal={true}
-          scrollbar={false}
-          class="flex-1"
-          contentClass="flex-row items-center gap-2"
-        >
-          <Each of={PLACE_TYPE_OPTIONS} key={(entry) => entry.value}>
-            {(entry) => {
-              const option = entry();
-              const selected = state.type === option.value;
-              return (
-                <View
-                  testID={`places-type-${option.value}`}
-                  role="button"
-                  accessibilityLabel={`玩法：${option.label}`}
-                  accessibilityState={{ selected }}
-                  onPress={() => pressPlaceType(option.value)}
-                  style={selected ? { transform: [{ scale: typePulse }] } : undefined}
-                  class={
-                    selected
-                      ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-                      : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
-                  }
-                >
-                  <Text class="text-sm">{discoverTypeEmoji(option.value)}</Text>
-                  <Text
-                    class={
-                      selected
-                        ? "text-xs font-semibold text-primary-foreground"
-                        : "text-xs text-(--ink-2)"
-                    }
-                  >
-                    {option.label}
-                  </Text>
-                  <If when={selected}>
-                    <Text class="text-xs font-bold text-primary-foreground">✓</Text>
-                  </If>
-                </View>
-              );
-            }}
-          </Each>
-        </Scroll>
-        <View
-          testID="places-open-only"
-          role="button"
-          accessibilityLabel={PLACE_COPY.openOnly}
-          accessibilityState={{ selected: state.hasOpen }}
-          onPress={togglePlacesOpenOnly}
-          class={
-            state.hasOpen
-              ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-              : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
-          }
-        >
-          <Text
-            class={
-              state.hasOpen
-                ? "text-xs font-semibold text-primary-foreground"
-                : "text-xs text-(--ink-2)"
-            }
-          >
-            {PLACE_COPY.openOnly}
-          </Text>
-          <If when={state.hasOpen}>
-            <Text class="text-xs font-bold text-primary-foreground">✓</Text>
-          </If>
-        </View>
-        <If when={hasPlaceFilters(state)}>
-          <View
-            testID="places-clear"
-            role="button"
-            accessibilityLabel={PLACE_COPY.clearFilters}
-            onPress={clearPlaceFilters}
-            class="min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
-          >
-            <Text class="text-xs font-semibold text-(--amber-ink)">{PLACE_COPY.clearFilters}</Text>
-          </View>
-        </If>
-      </View>
-    );
-  }
-
-  function placesTagRow() {
-    const state = placesFilterState();
-    return (
-      <If when={tags().length > 0}>
-        <View class="flex-row items-center gap-2">
-          <Scroll
-            testID="places-tag-scroll"
-            horizontal={true}
-            scrollbar={false}
-            class="flex-1"
-            contentClass="flex-row items-center gap-2"
-          >
-            <Each
-              of={selectedDiscoverTags(tags(), state.tagIds)}
-              key={(entry) => `selected-${entry.id}`}
-            >
-              {(entry) => {
-                const tag = entry();
-                return (
-                  <View
-                    testID={`places-tag-${tag.id}`}
-                    role="button"
-                    accessibilityLabel={`已选标签：${tag.name}，点按取消`}
-                    accessibilityState={{ selected: true }}
-                    onPress={() => removePlaceTag(tag.id)}
-                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-                  >
-                    <Text class="text-xs font-semibold text-primary-foreground">
-                      {`${discoverTagEmoji(tag)} ${tag.name}`}
-                    </Text>
-                    <Text class="text-sm font-bold text-primary-foreground">×</Text>
-                  </View>
-                );
-              }}
-            </Each>
-            <Each
-              of={commonDiscoverTags(tags(), state.tagIds)}
-              key={(entry) => `common-${entry.id}`}
-            >
-              {(entry) => {
-                const tag = entry();
-                return (
-                  <View
-                    testID={`places-tag-common-${tag.id}`}
-                    role="button"
-                    accessibilityLabel={`标签：${tag.name}`}
-                    accessibilityState={{ selected: false }}
-                    onPress={() => addPlaceTag(tag.id)}
-                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5 active:bg-(--amber-soft)"
-                  >
-                    <Text class="text-xs text-(--ink-2)">
-                      {`${discoverTagEmoji(tag)} ${tag.name}`}
-                    </Text>
-                  </View>
-                );
-              }}
-            </Each>
-          </Scroll>
-          <View
-            testID="places-tags-open"
-            role="button"
-            accessibilityLabel={
-              state.tagIds.length > 0 ? `选择标签，已选 ${state.tagIds.length} 个` : "选择标签"
-            }
-            onPress={openPlaceTagSheet}
-            class={
-              state.tagIds.length > 0
-                ? "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-(--amber-line) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
-                : "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
-            }
-          >
-            <Text
-              class={
-                state.tagIds.length > 0
-                  ? "text-xs font-semibold text-(--amber-ink)"
-                  : "text-xs font-semibold text-(--ink-2)"
-              }
-            >
-              {state.tagIds.length > 0
-                ? `${PLACE_COPY.tagsOpen} · ${state.tagIds.length}`
-                : PLACE_COPY.tagsOpen}
-            </Text>
-          </View>
-        </View>
-      </If>
-    );
-  }
-
-  function placesFilters() {
-    return (
-      <View testID="places-filters" class="gap-2">
-        {placesTypeRow()}
-        {placesTagRow()}
-      </View>
-    );
-  }
-
-  function placesTagSheetDialog() {
-    const draft = placesTagSheetDraft();
-    return (
-      <Dialog
-        testID="places-tag-sheet"
-        open={true}
-        role="dialog"
-        accessibilityLabel={PLACE_COPY.tagSheetTitle}
-        onOpenChange={(event) => {
-          if (!event.open) closePlaceTagSheet();
-        }}
-        class={
-          narrow()
-            ? "mt-auto w-full flex-col gap-0 overflow-hidden rounded-t-(--radius-panel) bg-card shadow-panel"
-            : "mx-auto my-auto w-full max-w-[480px] flex-col gap-0 overflow-hidden rounded-(--radius-panel) bg-card shadow-panel"
-        }
-        style={{ maxHeight: Math.round(windowSize().height * (narrow() ? 0.78 : 0.85)) }}
-        backdropTestID="places-tag-sheet-backdrop"
-        backdropClass="bg-(--overlay)"
-      >
-        {dialogSnow()}
-        <View class="flex-row items-start justify-between gap-3 px-5 pb-3 pt-4">
-          <View class="flex-1 gap-1">
-            <Text
-              testID="places-tag-sheet-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {PLACE_COPY.tagSheetTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{PLACE_COPY.tagSheetSubtitle}</Text>
-          </View>
-          <View
-            testID="places-tag-sheet-close"
-            role="button"
-            accessibilityLabel={PLACE_COPY.tagSheetCancel}
-            onPress={closePlaceTagSheet}
-            class="h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-(--amber-soft)"
-          >
-            <CloseIcon />
-          </View>
-        </View>
-        <Scroll
-          testID="places-tag-sheet-scroll"
-          style={{
-            maxHeight: Math.max(
-              200,
-              Math.round(windowSize().height * (narrow() ? 0.78 : 0.85)) - 200,
-            ),
-          }}
-          contentClass="gap-4 px-5 pb-4"
-        >
-          <If when={tags().length === 0}>
-            <Text class="text-sm text-muted-foreground">暂无标签</Text>
-          </If>
-          <Each of={groupDiscoverTags(tags())} key={(entry) => entry.id}>
-            {(entry) => {
-              const group = entry();
-              const tone = discoverTagGroupTone(group.id);
-              return (
-                <View class="gap-2">
-                  <Text class={`text-sm font-bold ${tone.text}`}>
-                    {`${group.emoji} ${group.title}`}
-                  </Text>
-                  <View class="flex-row flex-wrap gap-2">
-                    <Each of={group.tags} key={(tagEntry) => tagEntry.id}>
-                      {(tagEntry) => {
-                        const tag = tagEntry();
-                        const selected = draft.includes(tag.id);
-                        return (
-                          <View
-                            testID={`places-tag-option-${tag.id}`}
-                            role="button"
-                            accessibilityLabel={`${discoverTagEmoji(tag)} ${tag.name}`}
-                            accessibilityState={{ selected }}
-                            onPress={() => togglePlaceTagSheetDraft(tag.id)}
-                            class={
-                              selected
-                                ? "min-h-10 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-                                : `min-h-10 flex-row items-center gap-1 rounded-(--radius-chip) border px-3 py-1.5 ${tone.chip}`
-                            }
-                          >
-                            <Text
-                              class={
-                                selected
-                                  ? "text-xs font-semibold text-primary-foreground"
-                                  : `text-xs ${tone.text}`
-                              }
-                            >
-                              {`${discoverTagEmoji(tag)} ${tag.name}`}
-                            </Text>
-                            <If when={selected}>
-                              <Text class="text-xs font-bold text-primary-foreground">✓</Text>
-                            </If>
-                          </View>
-                        );
-                      }}
-                    </Each>
-                  </View>
-                </View>
-              );
-            }}
-          </Each>
-        </Scroll>
-        <View class="flex-row gap-2 border-t border-border bg-card px-5 pb-5 pt-3">
-          <View
-            testID="places-tag-reset"
-            role="button"
-            accessibilityState={{ disabled: draft.length === 0 }}
-            onPress={() => placesTagSheetDraft.set([])}
-            class="min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">{PLACE_COPY.tagSheetReset}</Text>
-          </View>
-          <View
-            testID="places-tag-cancel"
-            role="button"
-            onPress={closePlaceTagSheet}
-            class="min-h-11 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">{PLACE_COPY.tagSheetCancel}</Text>
-          </View>
-          <View
-            testID="places-tag-apply"
-            role="button"
-            onPress={confirmPlaceTagSheet}
-            class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-4 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-sm font-bold text-primary-foreground">
-              {PLACE_COPY.tagSheetApply}
-            </Text>
-          </View>
-        </View>
-      </Dialog>
-    );
-  }
-
-  function placesListContent() {
-    return (
-      <View class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">地点 / 地点列表</Text>
-        <Text
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {`逛${cityName()}的地点`}
-        </Text>
-        {placesSearchRow()}
-        {placesFilters()}
-
-        <If when={placesLoading()}>
-          <Text testID="places-loading" class="text-base text-muted-foreground">
-            加载中…
-          </Text>
-        </If>
-
-        <If when={!placesLoading() && placesError() !== null}>
-          <Text testID="places-error" class="text-base text-destructive">
-            {placesError() ?? ""}
-          </Text>
-          <View
-            testID="places-retry"
-            role="button"
-            onPress={() => {
-              void loadPlaces(true);
-            }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
-          </View>
-        </If>
-
-        <If when={!placesLoading() && placesError() === null && placesItems().length === 0}>
-          <If when={hasPlaceFilters(placesFilterState())}>
-            <View
-              testID="places-empty-filtered"
-              class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-            >
-              <View class="gap-2">
-                <Text class="text-base font-bold text-foreground">
-                  {PLACE_COPY.filteredEmptyTitle}
-                </Text>
-                <Text class="text-sm text-muted-foreground">{PLACE_COPY.filteredEmptyBody}</Text>
-              </View>
-              <View
-                testID="places-empty-clear"
-                role="button"
-                onPress={clearPlaceFilters}
-                class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-              >
-                <Text class="text-sm font-semibold text-(--ink-2)">
-                  {PLACE_COPY.clearConditions}
-                </Text>
-              </View>
-            </View>
-          </If>
-          <If when={!hasPlaceFilters(placesFilterState())}>
-            <View
-              testID="places-empty"
-              class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-            >
-              <If when={hasDecoration("tree")}>
-                <ChristmasTree testID="festive-tree" size={30} />
-              </If>
-              <Text class="text-base font-bold text-foreground">这座城市还没有开放的地点</Text>
-              <Text class="text-sm text-muted-foreground">等有新的地点开放后再来看看。</Text>
-            </View>
-          </If>
-        </If>
-
-        <If when={!placesLoading() && placesError() === null && placesItems().length > 0}>
-          <View role="list" class="gap-3">
-            <Each of={placesItems()} key={(entry) => entry.id}>
-              {(entry) => locationCard(entry())}
-            </Each>
-          </View>
-          <If when={placesCursor() !== null}>
-            <View
-              testID="places-load-more"
-              role="button"
-              accessibilityState={{ disabled: placesLoadingMore() }}
-              onPress={() => {
-                if (!placesLoadingMore()) void loadPlaces(false);
-              }}
-              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {placesLoadingMore() ? "加载中…" : "加载更多地点"}
-              </Text>
-            </View>
-          </If>
-        </If>
-      </View>
-    );
-  }
-
-  function placeDetailContent() {
-    const place = placeDetail();
-    const activities = placeActivities();
-    const suitable = placeSuitableText(place?.suitable_activity_types);
-    const placeTags = place?.tags ?? [];
-    return (
-      <View class="gap-4">
-        <View class="flex-row items-center justify-between gap-2">
-          <If when={route().name === "place"}>
-            <View
-              testID="place-back"
-              role="button"
-              onPress={() => goBack(placesRouteForBack())}
-              class="min-h-11 justify-center px-1"
-            >
-              <Text class="text-sm text-muted-foreground">{ACTION_COPY.back}</Text>
-            </View>
-          </If>
-          <If when={!placeLoading() && placeError() === null && place !== null}>
-            <View
-              testID="place-share"
-              role="button"
-              onPress={openPlaceShare}
-              class="ml-auto min-h-11 flex-row items-center rounded-(--radius-chip) px-2 py-1"
-            >
-              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-                {POSTER_COPY.placeShare}
-              </Text>
-            </View>
-          </If>
-        </View>
-        <If when={notice() !== null}>
-          <Text testID="notice" class="text-base text-foreground">
-            {notice() ?? ""}
-          </Text>
-        </If>
-        <If when={placeLoading()}>
-          <Text testID="place-loading" class="text-base text-muted-foreground">
-            加载中…
-          </Text>
-        </If>
-
-        <If when={!placeLoading() && placeError() !== null}>
-          <Text testID="place-error" class="text-base text-destructive">
-            {placeError() ?? ""}
-          </Text>
-          <View
-            testID="place-retry"
-            role="button"
-            onPress={() => {
-              const id = currentPlaceId();
-              if (id !== null) void loadPlace(id);
-            }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
-          </View>
-        </If>
-
-        <If when={!placeLoading() && placeError() === null && place !== null}>
-          <PlaceCover
-            testID="place-detail-cover"
-            place={place ?? { id: "", name: "" }}
-            style={{ width: "100%", height: 136, borderWidth: 1, borderColor: token("border") }}
-            monogramSize={72}
-            decorSize={116}
-            radius={12}
-          />
-          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-            地点 / 地点介绍
-          </Text>
-          <Text
-            testID="place-name"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {place?.name ?? ""}
-          </Text>
-          <Text testID="place-description" class="text-base text-foreground">
-            {place && place.description.length > 0 ? place.description : "暂无介绍"}
-          </Text>
-          <If when={place !== null && place.address !== null && place.address.length > 0}>
-            <Text testID="place-address" class="text-sm text-muted-foreground">
-              {place?.address ?? ""}
-            </Text>
-          </If>
-          <If when={suitable !== null}>
-            <Text testID="place-suitable" class="text-sm font-semibold text-(--amber-ink)">
-              {suitable ?? ""}
-            </Text>
-          </If>
-          <If when={placeTags.length > 0}>
-            <View testID="place-tags" class="flex-row flex-wrap items-center gap-1.5">
-              <Each of={placeTags} key={(tagEntry) => tagEntry.id}>
-                {(tagEntry) => {
-                  const tag = tagEntry();
-                  return (
-                    <View class="rounded-(--radius-chip) border border-border bg-card px-3 py-1">
-                      <Text class="text-xs text-(--ink-2)">
-                        {`${discoverTagEmoji(tag)} ${tag.name}`}
-                      </Text>
-                    </View>
-                  );
-                }}
-              </Each>
-            </View>
-          </If>
-
-          <View class="gap-1">
-            <Text class="text-lg font-bold text-foreground">这里的活动</Text>
-            <Text testID="place-activity-count" class="text-sm text-muted-foreground">
-              {`${place?.open_activity_count ?? 0} 个活动`}
-            </Text>
-          </View>
-
-          <If when={placeActivitiesLoading() && activities.length === 0}>
-            <Text testID="place-activities-loading" class="text-base text-muted-foreground">
-              加载中…
-            </Text>
-          </If>
-
-          <If when={placeActivitiesError() !== null}>
-            <Text testID="place-activities-error" class="text-base text-destructive">
-              {placeActivitiesError() ?? ""}
-            </Text>
-            <View
-              testID="place-activities-retry"
-              role="button"
-              onPress={() => {
-                const id = currentPlaceId();
-                if (id !== null) void loadPlaceActivities(id, true);
-              }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">重试</Text>
-            </View>
-          </If>
-
-          <If
-            when={
-              !placeActivitiesLoading() &&
-              placeActivitiesError() === null &&
-              activities.length === 0
-            }
-          >
-            <View
-              testID="place-empty"
-              class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-            >
-              <Text class="text-base font-bold text-foreground">
-                {ACTION_COPY.placeActivitiesEmptyTitle}
-              </Text>
-              <Text class="text-sm text-muted-foreground">
-                {narrow()
-                  ? ACTION_COPY.placeActivitiesEmptyBody
-                  : ACTION_COPY.placeActivitiesEmptyBodyWide}
-              </Text>
-              <View class="flex-row flex-wrap gap-2">
-                <View
-                  testID="place-see-places"
-                  role="button"
-                  onPress={() => {
-                    selectedPlaceId.set(null);
-                    navigate({ name: "places", cityId: currentCityId() });
-                  }}
-                  class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-sm font-semibold text-(--ink-2)">
-                    {ACTION_COPY.placeSeeOtherPlaces}
-                  </Text>
-                </View>
-                <View
-                  testID="place-see-all"
-                  role="button"
-                  onPress={() =>
-                    navigate({
-                      name: "discover",
-                      cityId: currentCityId(),
-                      type: null,
-                      tagIds: [],
-                    })
-                  }
-                  class="min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-sm font-bold text-primary-foreground">
-                    {narrow() ? ACTION_COPY.placeSeeAll : ACTION_COPY.placeSeeAllWide}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </If>
-
-          <If when={placeActivitiesError() === null && activities.length > 0}>
-            <View role="list" class="gap-3">
-              <Each of={placeActivities()} key={(entry) => entry.id}>
-                {(entry) => activityCard(entry(), "place")}
-              </Each>
-            </View>
-            <If when={placeActivitiesCursor() !== null}>
-              <View
-                testID="place-load-more"
-                role="button"
-                accessibilityState={{ disabled: placeActivitiesLoading() }}
-                onPress={() => {
-                  const id = currentPlaceId();
-                  if (id !== null && !placeActivitiesLoading()) {
-                    void loadPlaceActivities(id, false);
-                  }
-                }}
-                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-sm font-semibold text-(--ink-2)">
-                  {placeActivitiesLoading() ? "加载中…" : "加载更多活动"}
-                </Text>
-              </View>
-            </If>
-          </If>
-        </If>
-      </View>
     );
   }
 
@@ -10518,6 +9141,123 @@ export function GoMateApp(
 
   function pageContent() {
     const cur = route();
+    const discoverListView = (
+      <DiscoverList
+        cityName={cityName}
+        items={discoverItems}
+        loading={discoverLoading}
+        error={discoverError}
+        cursor={discoverCursor}
+        loadingMore={discoverLoadingMore}
+        selectedId={selectedActivityId}
+        tags={tags}
+        filterState={discoverFilterState}
+        typePulse={typePulse}
+        decorations={() => appearanceResolved().decorations}
+        onRetry={() => {
+          void loadDiscover(true);
+        }}
+        onLoadMore={() => {
+          void loadDiscover(false);
+        }}
+        onPressActivity={(id) => {
+          if (narrow()) {
+            navigate({ name: "activity", id });
+          } else {
+            selectActivity(id);
+          }
+        }}
+        onClearFilters={() => applyDiscoverFilters(null, [])}
+        onPressType={pressDiscoverType}
+        onAddTag={addDiscoverTag}
+        onRemoveTag={removeDiscoverTag}
+        onOpenTagSheet={openTagSheet}
+      />
+    );
+    const placesListView = (
+      <PlacesList
+        cityName={cityName}
+        items={placesItems}
+        loading={placesLoading}
+        error={placesError}
+        cursor={placesCursor}
+        loadingMore={placesLoadingMore}
+        filterState={placesFilterState}
+        selectedId={selectedPlaceId}
+        tags={tags}
+        decorations={() => appearanceResolved().decorations}
+        searchFocused={placesSearchFocused}
+        searchInput={placesSearchInput}
+        typePulse={typePulse}
+        onSearchFocus={() => placesSearchFocused.set(true)}
+        onSearchBlur={() => placesSearchFocused.set(false)}
+        onChangeSearch={changePlacesSearch}
+        onSubmitSearch={() => commitPlacesSearch(placesSearchInput())}
+        onClearSearch={clearPlacesSearch}
+        onPressType={pressPlaceType}
+        onToggleOpenOnly={togglePlacesOpenOnly}
+        onClearFilters={clearPlaceFilters}
+        onAddTag={addPlaceTag}
+        onRemoveTag={removePlaceTag}
+        onOpenTagSheet={openPlaceTagSheet}
+        onRetry={() => {
+          void loadPlaces(true);
+        }}
+        onLoadMore={() => {
+          void loadPlaces(false);
+        }}
+        onPressPlace={(id) => {
+          if (route().name === "places" && !narrow()) {
+            selectPlace(id);
+          } else {
+            navigate({ name: "place", id });
+          }
+        }}
+      />
+    );
+    const placeDetailView = (
+      <PlaceDetail
+        showBack={() => route().name === "place"}
+        notice={notice}
+        loading={placeLoading}
+        error={placeError}
+        place={placeDetail}
+        activities={placeActivities}
+        activitiesCursor={placeActivitiesCursor}
+        activitiesLoading={placeActivitiesLoading}
+        activitiesError={placeActivitiesError}
+        narrow={narrow}
+        onBack={() => goBack(placesRouteForBack())}
+        onShare={openPlaceShare}
+        onRetryPlace={() => {
+          const id = currentPlaceId();
+          if (id !== null) void loadPlace(id);
+        }}
+        onRetryActivities={() => {
+          const id = currentPlaceId();
+          if (id !== null) void loadPlaceActivities(id, true);
+        }}
+        onSeePlaces={() => {
+          selectedPlaceId.set(null);
+          navigate({ name: "places", cityId: currentCityId() });
+        }}
+        onSeeAll={() =>
+          navigate({
+            name: "discover",
+            cityId: currentCityId(),
+            type: null,
+            tagIds: [],
+          })
+        }
+        onLoadMoreActivities={() => {
+          const id = currentPlaceId();
+          if (id !== null && !placeActivitiesLoading()) {
+            void loadPlaceActivities(id, false);
+          }
+        }}
+        onPressActivity={(id) => navigate({ name: "activity", id })}
+      />
+    );
     if (cur.name === "discover") {
       if (!narrow()) {
         return (
@@ -10529,7 +9269,7 @@ export function GoMateApp(
             >
               {snowCap("festive-snow-cap-discover-list", 8, 2)}
               <Scroll testID="discover-list-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full gap-4">{discoverListContent()}</View>
+                <View class="w-full gap-4">{discoverListView}</View>
               </Scroll>
             </View>
             <View testID="discover-detail-pane" class="flex-1" style={{ position: "relative" }}>
@@ -10560,7 +9300,7 @@ export function GoMateApp(
       }
       return (
         <Scroll testID="discover-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[640px] self-center gap-4">{discoverListContent()}</View>
+          <View class="w-full max-w-[640px] self-center gap-4">{discoverListView}</View>
         </Scroll>
       );
     }
@@ -10575,7 +9315,7 @@ export function GoMateApp(
             >
               {snowCap("festive-snow-cap-places-list", 8, 2)}
               <Scroll testID="places-list-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full gap-4">{placesListContent()}</View>
+                <View class="w-full gap-4">{placesListView}</View>
               </Scroll>
             </View>
             <View testID="places-detail-pane" class="flex-1" style={{ position: "relative" }}>
@@ -10596,7 +9336,7 @@ export function GoMateApp(
                     </View>
                   </If>
                   <If when={selectedPlaceId() !== null}>
-                    <View class="gap-4">{placeDetailContent()}</View>
+                    <View class="gap-4">{placeDetailView}</View>
                   </If>
                 </View>
               </Scroll>
@@ -10606,14 +9346,14 @@ export function GoMateApp(
       }
       return (
         <Scroll testID="places-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[640px] self-center gap-4">{placesListContent()}</View>
+          <View class="w-full max-w-[640px] self-center gap-4">{placesListView}</View>
         </Scroll>
       );
     }
     if (cur.name === "place") {
       return (
         <Scroll testID="place-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{placeDetailContent()}</View>
+          <View class="w-full max-w-[560px] self-center gap-4">{placeDetailView}</View>
         </Scroll>
       );
     }
@@ -11179,8 +9919,32 @@ export function GoMateApp(
   function renderDialogs() {
     return (
       <View>
-        <If when={tagSheetOpen()}>{tagSheetDialog()}</If>
-        <If when={placesTagSheetOpen()}>{placesTagSheetDialog()}</If>
+        <If when={tagSheetOpen()}>
+          <DiscoverTagSheet
+            narrow={narrow}
+            tags={tags}
+            draft={tagSheetDraft}
+            filterTagIds={() => discoverFilterState().tagIds}
+            resultCount={() => discoverItems().length}
+            decorations={() => appearanceResolved().decorations}
+            onClose={closeTagSheet}
+            onToggleDraft={toggleTagSheetDraft}
+            onResetDraft={() => tagSheetDraft.set([])}
+            onConfirm={confirmTagSheet}
+          />
+        </If>
+        <If when={placesTagSheetOpen()}>
+          <PlacesTagSheet
+            narrow={narrow}
+            tags={tags}
+            draft={placesTagSheetDraft}
+            decorations={() => appearanceResolved().decorations}
+            onClose={closePlaceTagSheet}
+            onToggleDraft={togglePlaceTagSheetDraft}
+            onResetDraft={() => placesTagSheetDraft.set([])}
+            onConfirm={confirmPlaceTagSheet}
+          />
+        </If>
         <If when={profileEditing() && !narrow()}>{profileEditDialog()}</If>
         <If when={cityDialogOpen()}>
           <Dialog
