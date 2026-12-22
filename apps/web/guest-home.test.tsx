@@ -1,6 +1,8 @@
 import { expect, open, test } from "nsh/test";
 import type { AccessibilityNode } from "nsh/test";
 import type { ActivityDetail, ActivityPublic, LocationPublic } from "@gomate/app/types";
+import { guestColorsForTheme } from "@gomate/app/appearance";
+import { GUEST_COLORS } from "@gomate/app/guest-home";
 import { activityTypeLabel } from "@gomate/app/messages";
 import {
   OFF_CAMPAIGN_NOW,
@@ -179,7 +181,13 @@ function baseNetwork(overrides: Record<string, unknown> = {}): Net {
 async function launch(
   start: string,
   network: Net,
-  options: { width?: number; height?: number; reducedMotion?: boolean } = {},
+  options: {
+    width?: number;
+    height?: number;
+    reducedMotion?: boolean;
+    storage?: Record<string, string>;
+    colorScheme?: "light" | "dark";
+  } = {},
 ) {
   return open("./oauth-test-entry.tsx", {
     platform: "web",
@@ -188,7 +196,84 @@ async function launch(
     host: { params: { api_base: ORIGIN, start, now: OFF_CAMPAIGN_NOW } },
     network,
     reducedMotion: options.reducedMotion ?? false,
+    colorScheme: options.colorScheme ?? "light",
+    ...(options.storage === undefined ? {} : { storage: options.storage }),
   });
+}
+
+const RICH_NAME = "梅沙尖";
+const RICH_TAGLINE = "360度观景平台";
+const RICH_DESC =
+  "梅沙尖海拔753米，是深圳第四高峰。山顶视野开阔，可360度俯瞰盐田港、大梅沙、梧桐山、七娘山等美景。山上常年云雾缭绕，如同仙境，是深圳不可多得的观景胜地。";
+const RICH_ROUTE = "另有路线：三洲田线（适中/3-4h/6km）";
+const RICH_DESCRIPTION = `${RICH_TAGLINE}\n\n${RICH_DESC}\n\n${RICH_ROUTE}`;
+const SHORT_DESCRIPTION = "街巷里是城墙遗迹、老屋和小店。";
+
+function richPlace(overrides: Partial<LocationPublic> = {}): LocationPublic {
+  return place("loc-rich", {
+    name: "梅沙尖",
+    description: RICH_DESCRIPTION,
+    suitable_activity_types: ["hiking", "citywalk", "food_and_drink"],
+    open_activity_count: 2,
+    images: [],
+    ...overrides,
+  });
+}
+
+function shortPlace(overrides: Partial<LocationPublic> = {}): LocationPublic {
+  return place("loc-short", {
+    name: "南头古城",
+    description: SHORT_DESCRIPTION,
+    suitable_activity_types: ["citywalk"],
+    open_activity_count: 0,
+    images: [],
+    ...overrides,
+  });
+}
+
+function singlePlaceNetwork(item: LocationPublic): Net {
+  return baseNetwork({
+    "GET */v1/locations?*": { status: 200, body: { items: [item], next_cursor: null } },
+    [`GET */v1/locations/${item.id}`]: { status: 200, body: item },
+    "GET */v1/activities?*": { status: 200, body: { items: [], next_cursor: null } },
+  });
+}
+
+interface TreeNode {
+  type?: string | null;
+  testID?: string | null;
+  children?: TreeNode[] | null;
+}
+
+function imageCount(node: TreeNode): number {
+  let count = node.type === "image" ? 1 : 0;
+  for (const child of node.children ?? []) count += imageCount(child);
+  return count;
+}
+
+function findNode(nodes: TreeNode[], testID: string): TreeNode | null {
+  for (const node of nodes) {
+    if (node.testID === testID) return node;
+    const found = findNode(node.children ?? [], testID);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Image nodes inside the view with `testID`; `-1` when the view is absent. */
+function imagesIn(app: TestApp, testID: string): number {
+  const node = findNode(app.layoutTree() as unknown as TreeNode[], testID);
+  return node ? imageCount(node) : -1;
+}
+
+function lower(value: string | null | undefined): string {
+  return (value ?? "").toLowerCase();
+}
+
+function colorMatches(actual: string | null | undefined, expected: string): boolean {
+  const value = lower(actual);
+  const target = expected.toLowerCase();
+  return value === target || value === `${target}ff`;
 }
 
 function resultName(app: TestApp): string {
@@ -861,6 +946,8 @@ test("resizing within the wide range re-flows the hero columns without losing th
   expectInside(wideCard, app.layout("id:guest-draw"), "1280 card");
   expectOnScreen(wideCard, 1280, "1280 card");
   expect(wideCard?.width ?? 0).toBeGreaterThanOrEqual(440);
+  const wideCover = app.layout("id:guest-result-cover");
+  expect(wideCover?.height).toBe(Math.round(((wideCard?.width ?? 0) * 9) / 16));
 
   await app.setViewport(900, 900);
   await app.waitFor("id:guest-home-wide");
@@ -868,6 +955,9 @@ test("resizing within the wide range re-flows the hero columns without losing th
   expectInside(narrowCard, app.layout("id:guest-draw"), "900 card again");
   expectOnScreen(narrowCard, 900, "900 card again");
   expect(resultName(app)).toBe(drawn);
+  const narrowCover = app.layout("id:guest-result-cover");
+  expect(narrowCover?.height).toBe(Math.round(((narrowCard?.width ?? 0) * 9) / 16));
+  expect(narrowCover?.height ?? 0).toBeLessThan(wideCover?.height ?? 0);
 });
 
 test("a non-session start path reaching discover resolves the session instead of staying on startup", async () => {
@@ -898,4 +988,268 @@ test("a non-session start path reaching discover resolves the session instead of
   await memberApp.waitFor("id:discover-summary");
   expect(memberApp.shows("id:session-startup")).toBe(false);
   expect(memberApp.shows("id:guest-home")).toBe(false);
+});
+
+test("guest result card splits tagline, clamps the description, and shows the route bar", async () => {
+  const app = await launch("/", singlePlaceNetwork(richPlace()));
+  await app.waitFor("id:guest-home");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+
+  expect(app.shows("id:guest-result-cover")).toBe(true);
+  expect(app.shows("id:guest-result-tagline")).toBe(true);
+  expect(app.shows("id:guest-result-route")).toBe(true);
+  const texts = app.texts();
+  expect(texts).toContain(RICH_TAGLINE);
+  expect(texts).toContain(RICH_DESC);
+  expect(texts).toContain(RICH_ROUTE);
+  expect(texts.filter((text) => text === RICH_DESC).length).toBe(1);
+
+  // The narrowed descriptions stay in the description body, never the tagline/route.
+  const desc = app.layout("id:guest-result-desc");
+  if (desc === null) throw new Error("missing description layout");
+  expect(desc.height).toBeGreaterThan(30);
+  expect(desc.height).toBeLessThanOrEqual(46);
+
+  const title = app.layout("id:guest-result-name");
+  const tagline = app.layout("id:guest-result-tagline");
+  const route = app.layout("id:guest-result-route");
+  if (title === null || tagline === null || route === null)
+    throw new Error("missing result layout");
+  expect(tagline.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect(desc.y).toBeGreaterThanOrEqual(tagline.y + tagline.height);
+  expect(route.y).toBeGreaterThanOrEqual(desc.y + desc.height);
+
+  const titleStyle = app.spanStyle(`id:guest-result-name >> text:${RICH_NAME}`);
+  expect(titleStyle.fontSize).toBe(24);
+  expect(titleStyle.fontWeight).toBe(800);
+  expect(titleStyle.lineHeight).toBe(30);
+  expect(Math.abs(titleStyle.letterSpacing - -0.26)).toBeLessThan(0.01);
+
+  const taglineStyle = app.spanStyle(`id:guest-result-tagline >> text:${RICH_TAGLINE}`);
+  expect(taglineStyle.fontSize).toBe(13.5);
+  expect(taglineStyle.fontWeight).toBe(600);
+  expect(taglineStyle.lineHeight).toBe(19);
+
+  const descStyle = app.spanStyle(`id:guest-result-desc >> text:${RICH_DESC}`);
+  expect(descStyle.fontSize).toBe(14);
+  expect(descStyle.fontWeight).toBe(400);
+  expect(descStyle.lineHeight).toBe(22.5);
+
+  const routeStyle = app.spanStyle(`id:guest-result-route >> text:${RICH_ROUTE}`);
+  expect(routeStyle.fontSize).toBe(12);
+  expect(routeStyle.fontWeight).toBe(600);
+  expect(routeStyle.lineHeight).toBe(18);
+  expect(colorMatches(routeStyle.color, GUEST_COLORS.amberInk)).toBe(true);
+  expect(
+    colorMatches(app.viewStyle("id:guest-result-route")?.backgroundColor, GUEST_COLORS.amberSoft),
+  ).toBe(true);
+
+  // Chips and the two actions keep their order and styles below the route bar.
+  const count = app.layout("id:guest-result-count");
+  const view = app.layout("id:guest-result-view");
+  const again = app.layout("id:guest-result-again");
+  if (count === null || view === null || again === null) throw new Error("missing action layout");
+  expect(count.y).toBeGreaterThanOrEqual(route.y + route.height);
+  expect(view.y).toBeGreaterThanOrEqual(count.y + count.height);
+  expect(Math.abs(view.y - again.y)).toBeLessThan(1);
+  expect(view.width).toBeGreaterThan(again.width);
+  expect(
+    colorMatches(app.viewStyle("id:guest-result-count")?.backgroundColor, GUEST_COLORS.amberSoft),
+  ).toBe(true);
+});
+
+test("guest result card omits the tagline and route for a short description", async () => {
+  const app = await launch("/", singlePlaceNetwork(shortPlace()), { width: 390, height: 844 });
+  await app.waitFor("id:guest-home");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+
+  expect(app.shows("id:guest-result-cover")).toBe(true);
+  expect(app.shows("id:guest-result-tagline")).toBe(false);
+  expect(app.shows("id:guest-result-route")).toBe(false);
+  expect(app.shows("id:guest-result-desc")).toBe(true);
+  expect(app.texts()).toContain(SHORT_DESCRIPTION);
+  expect(app.texts()).toContain("暂无活动，先去踩个点");
+  expect(app.texts()).toContain("城市漫步");
+  const desc = app.layout("id:guest-result-desc");
+  if (desc === null) throw new Error("missing description layout");
+  expect(desc.height).toBeGreaterThan(0);
+  expect(desc.height).toBeLessThanOrEqual(46);
+  // The gradient placeholder shows the first character and no image node.
+  expect(app.texts()).toContain("南");
+  expect(imagesIn(app, "guest-result-cover")).toBe(0);
+});
+
+test("guest result card stacks a full-width 16:9 cover above the content at every width", async () => {
+  const cases = [
+    { width: 390, height: 844, cardWidth: 316, coverHeight: 178, wide: false },
+    { width: 1000, height: 900, cardWidth: 330, coverHeight: 186, wide: true },
+    { width: 1280, height: 900, cardWidth: 474, coverHeight: 267, wide: true },
+  ];
+  for (const item of cases) {
+    const app = await launch("/", singlePlaceNetwork(richPlace()), {
+      width: item.width,
+      height: item.height,
+    });
+    await app.waitFor("id:guest-home");
+    await app.press("id:guest-draw-button");
+    await app.waitFor("id:guest-result-card");
+
+    const card = app.layout("id:guest-result-card");
+    const cover = app.layout("id:guest-result-cover");
+    const name = app.layout("id:guest-result-name");
+    const tagline = app.layout("id:guest-result-tagline");
+    const desc = app.layout("id:guest-result-desc");
+    const route = app.layout("id:guest-result-route");
+    const view = app.layout("id:guest-result-view");
+    const again = app.layout("id:guest-result-again");
+    if (
+      card === null ||
+      cover === null ||
+      name === null ||
+      tagline === null ||
+      desc === null ||
+      route === null ||
+      view === null ||
+      again === null
+    ) {
+      throw new Error(`${item.width}px: missing result layout`);
+    }
+    expect(card.width).toBe(item.cardWidth);
+    expect(cover.width).toBe(card.width - 2);
+    expect(cover.height).toBe(item.coverHeight);
+    expect(cover.height).toBe(Math.round((card.width * 9) / 16));
+    const ratio = cover.width / cover.height;
+    expect(Math.abs(ratio - 16 / 9)).toBeLessThan(0.04);
+    // The cover spans the card's content width at the top; the title and all
+    // content sit below it in a single column (no side-by-side layout).
+    expect(cover.x).toBe(card.x + 1);
+    expect(cover.y).toBe(card.y + 1);
+    expect(name.x).toBeGreaterThan(cover.x + 10);
+    expect(name.y).toBeGreaterThanOrEqual(cover.y + cover.height);
+    expect(tagline.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(desc.y).toBeGreaterThanOrEqual(tagline.y + tagline.height);
+    expect(route.y).toBeGreaterThanOrEqual(desc.y + desc.height);
+    expect(name.width).toBeGreaterThan(card.width * 0.8);
+    expect(desc.width).toBeGreaterThan(card.width * 0.8);
+    expect(route.width).toBeGreaterThan(card.width * 0.8);
+    expect(Math.abs(view.y - again.y)).toBeLessThan(1);
+    expect(view.x).toBeGreaterThanOrEqual(card.x);
+    expect(again.x + again.width).toBeLessThanOrEqual(card.x + card.width);
+
+    // Typography follows the wide/narrow scale.
+    const titleStyle = app.spanStyle(`id:guest-result-name >> text:${RICH_NAME}`);
+    expect(titleStyle.fontSize).toBe(item.wide ? 28 : 24);
+    expect(titleStyle.lineHeight).toBe(item.wide ? 34 : 30);
+    const descStyle = app.spanStyle(`id:guest-result-desc >> text:${RICH_DESC}`);
+    expect(descStyle.fontSize).toBe(item.wide ? 15 : 14);
+    expect(descStyle.lineHeight).toBe(item.wide ? 23 : 22.5);
+    expect(desc.height).toBeLessThanOrEqual(item.wide ? 47 : 46);
+    // The placeholder monogram scales with the cover height.
+    expect(app.spanStyle("id:guest-result-cover >> text:梅").fontSize).toBe(
+      Math.round(cover.height * 0.5),
+    );
+  }
+});
+
+test("guest result card cover shows the place image and falls back to the placeholder", async () => {
+  const coverUrl = "https://cos.gomate.live/locations/hiking/meishajian/cover.jpg";
+  const withImage = await launch("/", singlePlaceNetwork(richPlace({ images: [coverUrl] })));
+  await withImage.waitFor("id:guest-home");
+  await withImage.press("id:guest-draw-button");
+  await withImage.waitFor("id:guest-result-card");
+  expect(imagesIn(withImage, "guest-result-cover")).toBe(1);
+  expect(withImage.texts()).toContain("梅");
+
+  const withoutImage = await launch("/", singlePlaceNetwork(richPlace({ images: [] })));
+  await withoutImage.waitFor("id:guest-home");
+  await withoutImage.press("id:guest-draw-button");
+  await withoutImage.waitFor("id:guest-result-card");
+  expect(imagesIn(withoutImage, "guest-result-cover")).toBe(0);
+  expect(withoutImage.texts()).toContain("梅");
+  expect(lower(withoutImage.viewStyle("id:guest-result-cover")?.backgroundColor)).not.toBe("");
+});
+
+test("guest result card tokens follow the active dark theme", async () => {
+  const dark = guestColorsForTheme("forest", "dark");
+  const app = await launch("/", singlePlaceNetwork(richPlace()), {
+    colorScheme: "light",
+    storage: {
+      "gm:appearance": JSON.stringify({
+        theme: "forest",
+        mode: "dark",
+        festive_decorations: true,
+      }),
+    },
+  });
+  await app.waitFor("id:guest-home");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+
+  expect(colorMatches(app.viewStyle("id:guest-result-card")?.backgroundColor, dark.card)).toBe(
+    true,
+  );
+  expect(
+    colorMatches(app.viewStyle("id:guest-result-route")?.backgroundColor, dark.amberSoft),
+  ).toBe(true);
+  expect(
+    colorMatches(app.viewStyle("id:guest-result-count")?.backgroundColor, dark.amberSoft),
+  ).toBe(true);
+  expect(colorMatches(app.viewStyle("id:guest-result-view")?.backgroundColor, dark.amber)).toBe(
+    true,
+  );
+  expect(
+    colorMatches(app.spanStyle(`id:guest-result-name >> text:${RICH_NAME}`).color, dark.ink),
+  ).toBe(true);
+  expect(
+    colorMatches(app.spanStyle(`id:guest-result-tagline >> text:${RICH_TAGLINE}`).color, dark.ink2),
+  ).toBe(true);
+  expect(
+    colorMatches(app.spanStyle(`id:guest-result-desc >> text:${RICH_DESC}`).color, dark.ink2),
+  ).toBe(true);
+  expect(
+    colorMatches(app.spanStyle(`id:guest-result-route >> text:${RICH_ROUTE}`).color, dark.amberInk),
+  ).toBe(true);
+  expect(
+    colorMatches(app.spanStyle("id:guest-result-view >> text:查看地点").color, dark.amberText),
+  ).toBe(true);
+  const cardStyle = app.viewStyle("id:guest-result-card");
+  expect(cardStyle?.borderColors?.some((color) => colorMatches(color, dark.line))).toBe(true);
+});
+
+test("guest result card chip and action presses keep their behavior and focus", async () => {
+  const app = await launch("/", singlePlaceNetwork(richPlace()), { width: 390, height: 844 });
+  await app.waitFor("id:guest-home");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  const drawn = resultName(app);
+  expect(drawn).toBe("梅沙尖");
+  expect(app.texts()).toContain("2 个活动可加入");
+  expect(app.texts()).not.toContain(activityTypeLabel("food_and_drink"));
+  expect(app.texts()).toContain(activityTypeLabel("hiking"));
+  expect(app.texts()).toContain(activityTypeLabel("citywalk"));
+
+  await app.press("id:guest-result-count");
+  await app.waitFor("id:place-name");
+  expect(app.texts()).toContain(drawn);
+  await app.press("id:nav-discover");
+  await app.waitFor("id:guest-result-card");
+
+  // The redraw control still works after the detail visit.
+  await app.press("id:guest-result-again");
+  await app.waitFor("id:guest-result-card");
+  expect(resultName(app)).toBe(drawn);
+});
+
+test("guest result card moves focus to 再抽一个 after drawing", async () => {
+  const app = await launch("/", baseNetwork());
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-draw-count");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  const drawn = resultName(app);
+  await app.keyboard.press("Enter");
+  await app.waitUntil(() => app.texts().some((text) => text.includes("已避开最近 1 个")));
+  expect(resultName(app)).not.toBe(drawn);
 });
