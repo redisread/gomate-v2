@@ -147,8 +147,8 @@ test("resolveAppearance: turning festive decorations off withdraws palette and d
 
 test("resolveAppearance: outside the window the user theme applies with no decorations", () => {
   for (const now of [
-    Date.parse("2026-12-23T15:59:59.999Z"),
-    Date.parse("2026-12-26T15:59:59.000Z") + 1,
+    Date.parse("2026-12-21T15:59:59.999Z"),
+    Date.parse("2026-12-25T15:59:59.000Z") + 1,
   ]) {
     const resolved = resolveAppearance({
       now,
@@ -161,10 +161,10 @@ test("resolveAppearance: outside the window the user theme applies with no decor
     expect(resolved.showSnow).toBe(false);
   }
   // Window edges are inclusive.
-  expect(resolveAppearance({ now: Date.parse("2026-12-23T16:00:00.000Z") }).themeId).toBe(
+  expect(resolveAppearance({ now: Date.parse("2026-12-21T16:00:00.000Z") }).themeId).toBe(
     "christmas",
   );
-  expect(resolveAppearance({ now: Date.parse("2026-12-26T15:59:59.000Z") }).themeId).toBe(
+  expect(resolveAppearance({ now: Date.parse("2026-12-25T15:59:59.000Z") }).themeId).toBe(
     "christmas",
   );
 });
@@ -202,8 +202,8 @@ test("resolveAppearance: palette:false keeps the user theme while decorations st
 });
 
 test("appearanceTimerDelay waits to the boundary, capped at 30 minutes, null after the last one", () => {
-  const start = Date.parse("2026-12-23T16:00:00.000Z");
-  const end = Date.parse("2026-12-26T15:59:59.000Z");
+  const start = Date.parse("2026-12-21T16:00:00.000Z");
+  const end = Date.parse("2026-12-25T15:59:59.000Z");
   expect(appearanceTimerDelay(start - 5000)).toBe(5000);
   expect(appearanceTimerDelay(start)).toBe(APPEARANCE_TIMER_MAX_MS);
   expect(appearanceTimerDelay(end - 60000)).toBe(60001);
