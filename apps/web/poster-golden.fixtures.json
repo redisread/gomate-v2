@@ -1,0 +1,3722 @@
+{
+  "version": 1,
+  "layouts": {
+    "activity-long-title": {
+      "facts": {
+        "titleLines": ["周末一起去南头古城散步看", "老房子喝咖啡逛小店拍照…"],
+        "titleBottom": 750,
+        "infoRows": [
+          [
+            {
+              "kind": "pill",
+              "tone": "amber",
+              "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+              "x": 72,
+              "y": 768,
+              "w": 608,
+              "h": 55,
+              "row": 0
+            },
+            {
+              "kind": "pill",
+              "tone": "pink",
+              "text": "3/5 · 还空着 2 个位",
+              "x": 692,
+              "y": 768,
+              "w": 312,
+              "h": 55,
+              "row": 0
+            }
+          ],
+          [
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地点 · 南头古城",
+              "x": 72,
+              "y": 831,
+              "w": 263,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "host",
+              "tone": null,
+              "text": "发起人 阿晴",
+              "x": 347,
+              "y": 831,
+              "w": 153,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地址 · 深圳市南山区南头街道",
+              "x": 512,
+              "y": 831,
+              "w": 437,
+              "h": 55,
+              "row": 1
+            }
+          ]
+        ],
+        "descriptionLines": ["从南门牌坊走到中山公园，约 2 公里。"],
+        "descriptionBottom": 945,
+        "urlLines": [
+          "https://gomate-v2-web-preview.wujiahong2",
+          "013.workers.dev/activities/5f0c1e9a-3b7d",
+          "-4c2e-9a10-8d6f4b2c7e11"
+        ],
+        "urlFontSize": 28,
+        "urlTop": 1086,
+        "urlBottom": 1188,
+        "qr": {
+          "cardX": 72,
+          "cardY": 1000,
+          "cardSize": 260,
+          "cardRadius": 22,
+          "level": "M",
+          "moduleCount": 41,
+          "box": 5,
+          "quiet": 4,
+          "drawnSize": 245,
+          "offset": 7,
+          "darkX": 99,
+          "darkY": 1027
+        },
+        "footerBottom": 1356
+      },
+      "ops": [
+        {
+          "op": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 1440,
+          "color": "#FBF4E5"
+        },
+        {
+          "op": "circle",
+          "cx": 98,
+          "cy": 220,
+          "radius": 26,
+          "color": "#EAB54B",
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 85.76470588235294,
+          "y1": 229.1764705882353,
+          "x2": 93.41176470588235,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 93.41176470588235,
+          "y1": 212.35294117647058,
+          "x2": 98,
+          "y2": 221.52941176470588,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 98,
+          "y1": 221.52941176470588,
+          "x2": 102.58823529411765,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 102.58823529411765,
+          "y1": 212.35294117647058,
+          "x2": 110.23529411764706,
+          "y2": 229.1764705882353,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate",
+          "x": 140,
+          "top": 198,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 744,
+          "y": 193,
+          "w": 264,
+          "h": 54,
+          "radius": 27,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 745,
+          "y": 194,
+          "w": 262,
+          "h": 52,
+          "radius": 26,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · 深圳",
+          "x": 770,
+          "top": 206,
+          "font": {
+            "size": 28,
+            "weight": 800
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 266,
+          "w": 936,
+          "h": 4,
+          "color": "#211B13"
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 275,
+          "w": 936,
+          "h": 2,
+          "color": "#211B13"
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 298,
+          "w": 936,
+          "h": 256,
+          "radius": 28,
+          "fill": {
+            "x0": 72,
+            "y0": 298,
+            "x1": 1008,
+            "y1": 554,
+            "stops": [[0, "#F4DAD3"], [1, "#E3B4A6"]]
+          }
+        },
+        {
+          "op": "circle",
+          "cx": 858,
+          "cy": 398,
+          "radius": 96,
+          "color": "#EAB54B",
+          "alpha": 0.5
+        },
+        {
+          "op": "circle",
+          "cx": 192,
+          "cy": 474,
+          "radius": 70,
+          "color": "#FFF7F4",
+          "alpha": 0.38
+        },
+        {
+          "op": "text",
+          "text": "南",
+          "x": 764,
+          "top": 342,
+          "font": {
+            "size": 200,
+            "weight": 800
+          },
+          "color": "#7A3326",
+          "alpha": 0.18
+        },
+        {
+          "op": "roundRect",
+          "x": 100,
+          "y": 326,
+          "w": 160,
+          "h": 54,
+          "radius": 27,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "text",
+          "text": "城市漫步",
+          "x": 122,
+          "top": 339,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末一起去南头古城散步看",
+          "x": 72,
+          "top": 584,
+          "font": {
+            "size": 74,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "老房子喝咖啡逛小店拍照…",
+          "x": 72,
+          "top": 670,
+          "font": {
+            "size": 74,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 768,
+          "w": 608,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 769,
+          "w": 606,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+          "x": 94,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 692,
+          "y": 768,
+          "w": 312,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F6CFC4"
+        },
+        {
+          "op": "text",
+          "text": "3/5 · 还空着 2 个位",
+          "x": 714,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#8A2B1E",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 831,
+          "w": 263,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 832,
+          "w": 261,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地点 · 南头古城",
+          "x": 94,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "发起人 阿晴",
+          "x": 347,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 512,
+          "y": 831,
+          "w": 437,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 513,
+          "y": 832,
+          "w": 435,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地址 · 深圳市南山区南头街道",
+          "x": 534,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "从南门牌坊走到中山公园，约 2 公里。",
+          "x": 72,
+          "top": 910,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 1000,
+          "w": 260,
+          "h": 260,
+          "radius": 22,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 1001,
+          "w": 258,
+          "h": 258,
+          "radius": 21,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "长按扫码，一起去",
+          "x": 340,
+          "top": 1006,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "https://gomate-v2-web-preview.wujiahong2",
+          "x": 340,
+          "top": 1089,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "013.workers.dev/activities/5f0c1e9a-3b7d",
+          "x": 340,
+          "top": 1123,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "-4c2e-9a10-8d6f4b2c7e11",
+          "x": 340,
+          "top": 1157,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate · 把周末想出去走走的人",
+          "x": 340,
+          "top": 1199,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "凑到一起",
+          "x": 340,
+          "top": 1231,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · GoMate",
+          "x": 72,
+          "top": 1323,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "把周末想出去走走的人凑到一起",
+          "x": 672,
+          "top": 1325,
+          "font": {
+            "size": 24,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 352,
+          "y": 1336,
+          "w": 300,
+          "h": 2,
+          "color": "#E9DDC7"
+        }
+      ],
+      "paperDots": {
+        "count": 2095,
+        "digest": "1ac5bf9fadf1299b"
+      },
+      "qrRects": {
+        "count": 864,
+        "digest": "a748727c8b53f778"
+      },
+      "opCount": 3003,
+      "opsDigest": "79b212379c2c07bb"
+    },
+    "activity-long-address": {
+      "facts": {
+        "titleLines": ["南头古城巷弄散步"],
+        "titleBottom": 664,
+        "infoRows": [
+          [
+            {
+              "kind": "pill",
+              "tone": "amber",
+              "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+              "x": 72,
+              "y": 768,
+              "w": 608,
+              "h": 55,
+              "row": 0
+            },
+            {
+              "kind": "pill",
+              "tone": "pink",
+              "text": "3/5 · 还空着 2 个位",
+              "x": 692,
+              "y": 768,
+              "w": 312,
+              "h": 55,
+              "row": 0
+            }
+          ],
+          [
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地点 · 一个名字特别特别长的城市漫步地点用…",
+              "x": 72,
+              "y": 831,
+              "w": 669,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "host",
+              "tone": null,
+              "text": "发起人 阿晴",
+              "x": 753,
+              "y": 831,
+              "w": 153,
+              "h": 55,
+              "row": 1
+            }
+          ]
+        ],
+        "descriptionLines": ["从南门牌坊走到中山公园，约 2 公里。"],
+        "descriptionBottom": 945,
+        "urlLines": [
+          "https://gomate-v2-web-preview.wujiahong2",
+          "013.workers.dev/activities/5f0c1e9a-3b7d",
+          "-4c2e-9a10-8d6f4b2c7e11"
+        ],
+        "urlFontSize": 28,
+        "urlTop": 1086,
+        "urlBottom": 1188,
+        "qr": {
+          "cardX": 72,
+          "cardY": 1000,
+          "cardSize": 260,
+          "cardRadius": 22,
+          "level": "M",
+          "moduleCount": 41,
+          "box": 5,
+          "quiet": 4,
+          "drawnSize": 245,
+          "offset": 7,
+          "darkX": 99,
+          "darkY": 1027
+        },
+        "footerBottom": 1356
+      },
+      "ops": [
+        {
+          "op": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 1440,
+          "color": "#FBF4E5"
+        },
+        {
+          "op": "circle",
+          "cx": 98,
+          "cy": 220,
+          "radius": 26,
+          "color": "#EAB54B",
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 85.76470588235294,
+          "y1": 229.1764705882353,
+          "x2": 93.41176470588235,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 93.41176470588235,
+          "y1": 212.35294117647058,
+          "x2": 98,
+          "y2": 221.52941176470588,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 98,
+          "y1": 221.52941176470588,
+          "x2": 102.58823529411765,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 102.58823529411765,
+          "y1": 212.35294117647058,
+          "x2": 110.23529411764706,
+          "y2": 229.1764705882353,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate",
+          "x": 140,
+          "top": 198,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 744,
+          "y": 193,
+          "w": 264,
+          "h": 54,
+          "radius": 27,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 745,
+          "y": 194,
+          "w": 262,
+          "h": 52,
+          "radius": 26,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · 深圳",
+          "x": 770,
+          "top": 206,
+          "font": {
+            "size": 28,
+            "weight": 800
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 266,
+          "w": 936,
+          "h": 4,
+          "color": "#211B13"
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 275,
+          "w": 936,
+          "h": 2,
+          "color": "#211B13"
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 298,
+          "w": 936,
+          "h": 256,
+          "radius": 28,
+          "fill": {
+            "x0": 72,
+            "y0": 298,
+            "x1": 1008,
+            "y1": 554,
+            "stops": [[0, "#F4DAD3"], [1, "#E3B4A6"]]
+          }
+        },
+        {
+          "op": "circle",
+          "cx": 858,
+          "cy": 398,
+          "radius": 96,
+          "color": "#EAB54B",
+          "alpha": 0.5
+        },
+        {
+          "op": "circle",
+          "cx": 192,
+          "cy": 474,
+          "radius": 70,
+          "color": "#FFF7F4",
+          "alpha": 0.38
+        },
+        {
+          "op": "text",
+          "text": "一",
+          "x": 764,
+          "top": 342,
+          "font": {
+            "size": 200,
+            "weight": 800
+          },
+          "color": "#7A3326",
+          "alpha": 0.18
+        },
+        {
+          "op": "roundRect",
+          "x": 100,
+          "y": 326,
+          "w": 160,
+          "h": 54,
+          "radius": 27,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "text",
+          "text": "城市漫步",
+          "x": 122,
+          "top": 339,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "南头古城巷弄散步",
+          "x": 72,
+          "top": 584,
+          "font": {
+            "size": 74,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 768,
+          "w": 608,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 769,
+          "w": 606,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+          "x": 94,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 692,
+          "y": 768,
+          "w": 312,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F6CFC4"
+        },
+        {
+          "op": "text",
+          "text": "3/5 · 还空着 2 个位",
+          "x": 714,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#8A2B1E",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 831,
+          "w": 669,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 832,
+          "w": 667,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地点 · 一个名字特别特别长的城市漫步地点用…",
+          "x": 94,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "发起人 阿晴",
+          "x": 753,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "从南门牌坊走到中山公园，约 2 公里。",
+          "x": 72,
+          "top": 910,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 1000,
+          "w": 260,
+          "h": 260,
+          "radius": 22,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 1001,
+          "w": 258,
+          "h": 258,
+          "radius": 21,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "长按扫码，一起去",
+          "x": 340,
+          "top": 1006,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "https://gomate-v2-web-preview.wujiahong2",
+          "x": 340,
+          "top": 1089,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "013.workers.dev/activities/5f0c1e9a-3b7d",
+          "x": 340,
+          "top": 1123,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "-4c2e-9a10-8d6f4b2c7e11",
+          "x": 340,
+          "top": 1157,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate · 把周末想出去走走的人",
+          "x": 340,
+          "top": 1199,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "凑到一起",
+          "x": 340,
+          "top": 1231,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · GoMate",
+          "x": 72,
+          "top": 1323,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "把周末想出去走走的人凑到一起",
+          "x": 672,
+          "top": 1325,
+          "font": {
+            "size": 24,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 352,
+          "y": 1336,
+          "w": 300,
+          "h": 2,
+          "color": "#E9DDC7"
+        }
+      ],
+      "paperDots": {
+        "count": 2095,
+        "digest": "1ac5bf9fadf1299b"
+      },
+      "qrRects": {
+        "count": 864,
+        "digest": "a748727c8b53f778"
+      },
+      "opCount": 2999,
+      "opsDigest": "6f8e005b5f06c79f"
+    },
+    "activity-full-capacity": {
+      "facts": {
+        "titleLines": ["南头古城巷弄散步"],
+        "titleBottom": 664,
+        "infoRows": [
+          [
+            {
+              "kind": "pill",
+              "tone": "amber",
+              "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+              "x": 72,
+              "y": 768,
+              "w": 608,
+              "h": 55,
+              "row": 0
+            },
+            {
+              "kind": "pill",
+              "tone": "pink",
+              "text": "已满员 · 5/5 人",
+              "x": 692,
+              "y": 768,
+              "w": 259,
+              "h": 55,
+              "row": 0
+            }
+          ],
+          [
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地点 · 南头古城",
+              "x": 72,
+              "y": 831,
+              "w": 263,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "host",
+              "tone": null,
+              "text": "发起人 阿晴",
+              "x": 347,
+              "y": 831,
+              "w": 153,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地址 · 深圳市南山区南头街道",
+              "x": 512,
+              "y": 831,
+              "w": 437,
+              "h": 55,
+              "row": 1
+            }
+          ]
+        ],
+        "descriptionLines": ["从南门牌坊走到中山公园，约 2 公里。"],
+        "descriptionBottom": 945,
+        "urlLines": [
+          "https://gomate-v2-web-preview.wujiahong2",
+          "013.workers.dev/activities/5f0c1e9a-3b7d",
+          "-4c2e-9a10-8d6f4b2c7e11"
+        ],
+        "urlFontSize": 28,
+        "urlTop": 1086,
+        "urlBottom": 1188,
+        "qr": {
+          "cardX": 72,
+          "cardY": 1000,
+          "cardSize": 260,
+          "cardRadius": 22,
+          "level": "M",
+          "moduleCount": 41,
+          "box": 5,
+          "quiet": 4,
+          "drawnSize": 245,
+          "offset": 7,
+          "darkX": 99,
+          "darkY": 1027
+        },
+        "footerBottom": 1356
+      },
+      "ops": [
+        {
+          "op": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 1440,
+          "color": "#FBF4E5"
+        },
+        {
+          "op": "circle",
+          "cx": 98,
+          "cy": 220,
+          "radius": 26,
+          "color": "#EAB54B",
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 85.76470588235294,
+          "y1": 229.1764705882353,
+          "x2": 93.41176470588235,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 93.41176470588235,
+          "y1": 212.35294117647058,
+          "x2": 98,
+          "y2": 221.52941176470588,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 98,
+          "y1": 221.52941176470588,
+          "x2": 102.58823529411765,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 102.58823529411765,
+          "y1": 212.35294117647058,
+          "x2": 110.23529411764706,
+          "y2": 229.1764705882353,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate",
+          "x": 140,
+          "top": 198,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 744,
+          "y": 193,
+          "w": 264,
+          "h": 54,
+          "radius": 27,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 745,
+          "y": 194,
+          "w": 262,
+          "h": 52,
+          "radius": 26,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · 深圳",
+          "x": 770,
+          "top": 206,
+          "font": {
+            "size": 28,
+            "weight": 800
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 266,
+          "w": 936,
+          "h": 4,
+          "color": "#211B13"
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 275,
+          "w": 936,
+          "h": 2,
+          "color": "#211B13"
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 298,
+          "w": 936,
+          "h": 256,
+          "radius": 28,
+          "fill": {
+            "x0": 72,
+            "y0": 298,
+            "x1": 1008,
+            "y1": 554,
+            "stops": [[0, "#F4DAD3"], [1, "#E3B4A6"]]
+          }
+        },
+        {
+          "op": "circle",
+          "cx": 858,
+          "cy": 398,
+          "radius": 96,
+          "color": "#EAB54B",
+          "alpha": 0.5
+        },
+        {
+          "op": "circle",
+          "cx": 192,
+          "cy": 474,
+          "radius": 70,
+          "color": "#FFF7F4",
+          "alpha": 0.38
+        },
+        {
+          "op": "text",
+          "text": "南",
+          "x": 764,
+          "top": 342,
+          "font": {
+            "size": 200,
+            "weight": 800
+          },
+          "color": "#7A3326",
+          "alpha": 0.18
+        },
+        {
+          "op": "roundRect",
+          "x": 100,
+          "y": 326,
+          "w": 160,
+          "h": 54,
+          "radius": 27,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "text",
+          "text": "城市漫步",
+          "x": 122,
+          "top": 339,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "南头古城巷弄散步",
+          "x": 72,
+          "top": 584,
+          "font": {
+            "size": 74,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 768,
+          "w": 608,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 769,
+          "w": 606,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+          "x": 94,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 692,
+          "y": 768,
+          "w": 259,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F6CFC4"
+        },
+        {
+          "op": "text",
+          "text": "已满员 · 5/5 人",
+          "x": 714,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#8A2B1E",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 831,
+          "w": 263,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 832,
+          "w": 261,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地点 · 南头古城",
+          "x": 94,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "发起人 阿晴",
+          "x": 347,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 512,
+          "y": 831,
+          "w": 437,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 513,
+          "y": 832,
+          "w": 435,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地址 · 深圳市南山区南头街道",
+          "x": 534,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "从南门牌坊走到中山公园，约 2 公里。",
+          "x": 72,
+          "top": 910,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 1000,
+          "w": 260,
+          "h": 260,
+          "radius": 22,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 1001,
+          "w": 258,
+          "h": 258,
+          "radius": 21,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "长按扫码，一起去",
+          "x": 340,
+          "top": 1006,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "https://gomate-v2-web-preview.wujiahong2",
+          "x": 340,
+          "top": 1089,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "013.workers.dev/activities/5f0c1e9a-3b7d",
+          "x": 340,
+          "top": 1123,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "-4c2e-9a10-8d6f4b2c7e11",
+          "x": 340,
+          "top": 1157,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate · 把周末想出去走走的人",
+          "x": 340,
+          "top": 1199,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "凑到一起",
+          "x": 340,
+          "top": 1231,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · GoMate",
+          "x": 72,
+          "top": 1323,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "把周末想出去走走的人凑到一起",
+          "x": 672,
+          "top": 1325,
+          "font": {
+            "size": 24,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 352,
+          "y": 1336,
+          "w": 300,
+          "h": 2,
+          "color": "#E9DDC7"
+        }
+      ],
+      "paperDots": {
+        "count": 2095,
+        "digest": "1ac5bf9fadf1299b"
+      },
+      "qrRects": {
+        "count": 864,
+        "digest": "a748727c8b53f778"
+      },
+      "opCount": 3002,
+      "opsDigest": "6f58cb05fcaeb001"
+    },
+    "activity-no-intro": {
+      "facts": {
+        "titleLines": ["南头古城巷弄散步"],
+        "titleBottom": 664,
+        "infoRows": [
+          [
+            {
+              "kind": "pill",
+              "tone": "amber",
+              "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+              "x": 72,
+              "y": 768,
+              "w": 608,
+              "h": 55,
+              "row": 0
+            },
+            {
+              "kind": "pill",
+              "tone": "pink",
+              "text": "3/5 · 还空着 2 个位",
+              "x": 692,
+              "y": 768,
+              "w": 312,
+              "h": 55,
+              "row": 0
+            }
+          ],
+          [
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地点 · 南头古城",
+              "x": 72,
+              "y": 831,
+              "w": 263,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "host",
+              "tone": null,
+              "text": "发起人 阿晴",
+              "x": 347,
+              "y": 831,
+              "w": 153,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地址 · 深圳市南山区南头街道",
+              "x": 512,
+              "y": 831,
+              "w": 437,
+              "h": 55,
+              "row": 1
+            }
+          ]
+        ],
+        "descriptionLines": [],
+        "descriptionBottom": 904,
+        "urlLines": [
+          "https://gomate-v2-web-preview.wujiahong2",
+          "013.workers.dev/activities/5f0c1e9a-3b7d",
+          "-4c2e-9a10-8d6f4b2c7e11"
+        ],
+        "urlFontSize": 28,
+        "urlTop": 1086,
+        "urlBottom": 1188,
+        "qr": {
+          "cardX": 72,
+          "cardY": 1000,
+          "cardSize": 260,
+          "cardRadius": 22,
+          "level": "M",
+          "moduleCount": 41,
+          "box": 5,
+          "quiet": 4,
+          "drawnSize": 245,
+          "offset": 7,
+          "darkX": 99,
+          "darkY": 1027
+        },
+        "footerBottom": 1356
+      },
+      "ops": [
+        {
+          "op": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 1440,
+          "color": "#FBF4E5"
+        },
+        {
+          "op": "circle",
+          "cx": 98,
+          "cy": 220,
+          "radius": 26,
+          "color": "#EAB54B",
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 85.76470588235294,
+          "y1": 229.1764705882353,
+          "x2": 93.41176470588235,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 93.41176470588235,
+          "y1": 212.35294117647058,
+          "x2": 98,
+          "y2": 221.52941176470588,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 98,
+          "y1": 221.52941176470588,
+          "x2": 102.58823529411765,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 102.58823529411765,
+          "y1": 212.35294117647058,
+          "x2": 110.23529411764706,
+          "y2": 229.1764705882353,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate",
+          "x": 140,
+          "top": 198,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 744,
+          "y": 193,
+          "w": 264,
+          "h": 54,
+          "radius": 27,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 745,
+          "y": 194,
+          "w": 262,
+          "h": 52,
+          "radius": 26,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · 深圳",
+          "x": 770,
+          "top": 206,
+          "font": {
+            "size": 28,
+            "weight": 800
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 266,
+          "w": 936,
+          "h": 4,
+          "color": "#211B13"
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 275,
+          "w": 936,
+          "h": 2,
+          "color": "#211B13"
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 298,
+          "w": 936,
+          "h": 256,
+          "radius": 28,
+          "fill": {
+            "x0": 72,
+            "y0": 298,
+            "x1": 1008,
+            "y1": 554,
+            "stops": [[0, "#F4DAD3"], [1, "#E3B4A6"]]
+          }
+        },
+        {
+          "op": "circle",
+          "cx": 858,
+          "cy": 398,
+          "radius": 96,
+          "color": "#EAB54B",
+          "alpha": 0.5
+        },
+        {
+          "op": "circle",
+          "cx": 192,
+          "cy": 474,
+          "radius": 70,
+          "color": "#FFF7F4",
+          "alpha": 0.38
+        },
+        {
+          "op": "text",
+          "text": "南",
+          "x": 764,
+          "top": 342,
+          "font": {
+            "size": 200,
+            "weight": 800
+          },
+          "color": "#7A3326",
+          "alpha": 0.18
+        },
+        {
+          "op": "roundRect",
+          "x": 100,
+          "y": 326,
+          "w": 160,
+          "h": 54,
+          "radius": 27,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "text",
+          "text": "城市漫步",
+          "x": 122,
+          "top": 339,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "南头古城巷弄散步",
+          "x": 72,
+          "top": 584,
+          "font": {
+            "size": 74,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 768,
+          "w": 608,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 769,
+          "w": 606,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+          "x": 94,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 692,
+          "y": 768,
+          "w": 312,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F6CFC4"
+        },
+        {
+          "op": "text",
+          "text": "3/5 · 还空着 2 个位",
+          "x": 714,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#8A2B1E",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 831,
+          "w": 263,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 832,
+          "w": 261,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地点 · 南头古城",
+          "x": 94,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "发起人 阿晴",
+          "x": 347,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 512,
+          "y": 831,
+          "w": 437,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 513,
+          "y": 832,
+          "w": 435,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地址 · 深圳市南山区南头街道",
+          "x": 534,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 1000,
+          "w": 260,
+          "h": 260,
+          "radius": 22,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 1001,
+          "w": 258,
+          "h": 258,
+          "radius": 21,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "长按扫码，一起去",
+          "x": 340,
+          "top": 1006,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "https://gomate-v2-web-preview.wujiahong2",
+          "x": 340,
+          "top": 1089,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "013.workers.dev/activities/5f0c1e9a-3b7d",
+          "x": 340,
+          "top": 1123,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "-4c2e-9a10-8d6f4b2c7e11",
+          "x": 340,
+          "top": 1157,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate · 把周末想出去走走的人",
+          "x": 340,
+          "top": 1199,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "凑到一起",
+          "x": 340,
+          "top": 1231,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · GoMate",
+          "x": 72,
+          "top": 1323,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "把周末想出去走走的人凑到一起",
+          "x": 672,
+          "top": 1325,
+          "font": {
+            "size": 24,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 352,
+          "y": 1336,
+          "w": 300,
+          "h": 2,
+          "color": "#E9DDC7"
+        }
+      ],
+      "paperDots": {
+        "count": 2095,
+        "digest": "1ac5bf9fadf1299b"
+      },
+      "qrRects": {
+        "count": 864,
+        "digest": "a748727c8b53f778"
+      },
+      "opCount": 3001,
+      "opsDigest": "0d34c285be12b691"
+    },
+    "place-long-title-long-address": {
+      "facts": {
+        "titleLines": ["周末一起去南头古城散步", "看老房子喝咖啡逛小店…"],
+        "titleBottom": 754,
+        "infoRows": [
+          [
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地址 · 广东省深圳市南山区南头街道某条特别长的巷子里面一栋老…",
+              "x": 72,
+              "y": 768,
+              "w": 930,
+              "h": 55,
+              "row": 0
+            }
+          ],
+          [
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "适合 城市漫步 · 美食",
+              "x": 72,
+              "y": 831,
+              "w": 329,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "pill",
+              "tone": "pink",
+              "text": "2 个活动可加入",
+              "x": 413,
+              "y": 831,
+              "w": 242,
+              "h": 55,
+              "row": 1
+            }
+          ]
+        ],
+        "descriptionLines": ["街巷里是城墙遗迹、老屋和小店。"],
+        "descriptionBottom": 945,
+        "urlLines": [
+          "https://gomate-v2-web-preview.wujiahong2",
+          "013.workers.dev/places/5f0c1e9a-3b7d-4c2e",
+          "-9a10-8d6f4b2c7e11"
+        ],
+        "urlFontSize": 28,
+        "urlTop": 1086,
+        "urlBottom": 1188,
+        "qr": {
+          "cardX": 72,
+          "cardY": 1000,
+          "cardSize": 260,
+          "cardRadius": 22,
+          "level": "M",
+          "moduleCount": 41,
+          "box": 5,
+          "quiet": 4,
+          "drawnSize": 245,
+          "offset": 7,
+          "darkX": 99,
+          "darkY": 1027
+        },
+        "footerBottom": 1356
+      },
+      "ops": [
+        {
+          "op": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 1440,
+          "color": "#FBF4E5"
+        },
+        {
+          "op": "circle",
+          "cx": 98,
+          "cy": 220,
+          "radius": 26,
+          "color": "#EAB54B",
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 85.76470588235294,
+          "y1": 229.1764705882353,
+          "x2": 93.41176470588235,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 93.41176470588235,
+          "y1": 212.35294117647058,
+          "x2": 98,
+          "y2": 221.52941176470588,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 98,
+          "y1": 221.52941176470588,
+          "x2": 102.58823529411765,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 102.58823529411765,
+          "y1": 212.35294117647058,
+          "x2": 110.23529411764706,
+          "y2": 229.1764705882353,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate",
+          "x": 140,
+          "top": 198,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 645,
+          "y": 193,
+          "w": 363,
+          "h": 54,
+          "radius": 27,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 646,
+          "y": 194,
+          "w": 361,
+          "h": 52,
+          "radius": 26,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · 地点 · 深圳",
+          "x": 671,
+          "top": 206,
+          "font": {
+            "size": 28,
+            "weight": 800
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 266,
+          "w": 936,
+          "h": 4,
+          "color": "#211B13"
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 275,
+          "w": 936,
+          "h": 2,
+          "color": "#211B13"
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 298,
+          "w": 936,
+          "h": 256,
+          "radius": 28,
+          "fill": {
+            "x0": 72,
+            "y0": 298,
+            "x1": 1008,
+            "y1": 554,
+            "stops": [[0, "#D9EBEA"], [1, "#A7CCC6"]]
+          }
+        },
+        {
+          "op": "circle",
+          "cx": 858,
+          "cy": 398,
+          "radius": 96,
+          "color": "#EAB54B",
+          "alpha": 0.5
+        },
+        {
+          "op": "circle",
+          "cx": 192,
+          "cy": 474,
+          "radius": 70,
+          "color": "#FFFFFF",
+          "alpha": 0.38
+        },
+        {
+          "op": "text",
+          "text": "周",
+          "x": 764,
+          "top": 342,
+          "font": {
+            "size": 200,
+            "weight": 800
+          },
+          "color": "#2F5B55",
+          "alpha": 0.18
+        },
+        {
+          "op": "roundRect",
+          "x": 100,
+          "y": 326,
+          "w": 102,
+          "h": 54,
+          "radius": 27,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "text",
+          "text": "地点",
+          "x": 122,
+          "top": 339,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末一起去南头古城散步",
+          "x": 72,
+          "top": 580,
+          "font": {
+            "size": 84,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "看老房子喝咖啡逛小店…",
+          "x": 72,
+          "top": 668,
+          "font": {
+            "size": 84,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 768,
+          "w": 930,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 769,
+          "w": 928,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地址 · 广东省深圳市南山区南头街道某条特别长的巷子里面一栋老…",
+          "x": 94,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 831,
+          "w": 329,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 832,
+          "w": 327,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "适合 城市漫步 · 美食",
+          "x": 94,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 413,
+          "y": 831,
+          "w": 242,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F6CFC4"
+        },
+        {
+          "op": "text",
+          "text": "2 个活动可加入",
+          "x": 435,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#8A2B1E",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "街巷里是城墙遗迹、老屋和小店。",
+          "x": 72,
+          "top": 910,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 1000,
+          "w": 260,
+          "h": 260,
+          "radius": 22,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 1001,
+          "w": 258,
+          "h": 258,
+          "radius": 21,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "长按扫码，看看这儿",
+          "x": 340,
+          "top": 1006,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "https://gomate-v2-web-preview.wujiahong2",
+          "x": 340,
+          "top": 1089,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "013.workers.dev/places/5f0c1e9a-3b7d-4c2e",
+          "x": 340,
+          "top": 1123,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "-9a10-8d6f4b2c7e11",
+          "x": 340,
+          "top": 1157,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate · 把周末想出去走走的人",
+          "x": 340,
+          "top": 1199,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "凑到一起",
+          "x": 340,
+          "top": 1231,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · GoMate",
+          "x": 72,
+          "top": 1323,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "把周末想出去走走的人凑到一起",
+          "x": 672,
+          "top": 1325,
+          "font": {
+            "size": 24,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 352,
+          "y": 1336,
+          "w": 300,
+          "h": 2,
+          "color": "#E9DDC7"
+        }
+      ],
+      "paperDots": {
+        "count": 2330,
+        "digest": "ed76282ace3482a6"
+      },
+      "qrRects": {
+        "count": 852,
+        "digest": "dac83e7859821de4"
+      },
+      "opCount": 3222,
+      "opsDigest": "168e778ccc4b4f48"
+    },
+    "place-no-intro": {
+      "facts": {
+        "titleLines": ["南头古城"],
+        "titleBottom": 666,
+        "infoRows": [
+          [
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地址 · 深圳市南山区南头街道",
+              "x": 72,
+              "y": 768,
+              "w": 437,
+              "h": 55,
+              "row": 0
+            },
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "适合 城市漫步 · 美食",
+              "x": 521,
+              "y": 768,
+              "w": 329,
+              "h": 55,
+              "row": 0
+            }
+          ],
+          [
+            {
+              "kind": "pill",
+              "tone": "pink",
+              "text": "2 个活动可加入",
+              "x": 72,
+              "y": 831,
+              "w": 242,
+              "h": 55,
+              "row": 1
+            }
+          ]
+        ],
+        "descriptionLines": [],
+        "descriptionBottom": 904,
+        "urlLines": [
+          "https://gomate-v2-web-preview.wujiahong2",
+          "013.workers.dev/places/5f0c1e9a-3b7d-4c2e",
+          "-9a10-8d6f4b2c7e11"
+        ],
+        "urlFontSize": 28,
+        "urlTop": 1086,
+        "urlBottom": 1188,
+        "qr": {
+          "cardX": 72,
+          "cardY": 1000,
+          "cardSize": 260,
+          "cardRadius": 22,
+          "level": "M",
+          "moduleCount": 41,
+          "box": 5,
+          "quiet": 4,
+          "drawnSize": 245,
+          "offset": 7,
+          "darkX": 99,
+          "darkY": 1027
+        },
+        "footerBottom": 1356
+      },
+      "ops": [
+        {
+          "op": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 1440,
+          "color": "#FBF4E5"
+        },
+        {
+          "op": "circle",
+          "cx": 98,
+          "cy": 220,
+          "radius": 26,
+          "color": "#EAB54B",
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 85.76470588235294,
+          "y1": 229.1764705882353,
+          "x2": 93.41176470588235,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 93.41176470588235,
+          "y1": 212.35294117647058,
+          "x2": 98,
+          "y2": 221.52941176470588,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 98,
+          "y1": 221.52941176470588,
+          "x2": 102.58823529411765,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 102.58823529411765,
+          "y1": 212.35294117647058,
+          "x2": 110.23529411764706,
+          "y2": 229.1764705882353,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate",
+          "x": 140,
+          "top": 198,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 645,
+          "y": 193,
+          "w": 363,
+          "h": 54,
+          "radius": 27,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 646,
+          "y": 194,
+          "w": 361,
+          "h": 52,
+          "radius": 26,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · 地点 · 深圳",
+          "x": 671,
+          "top": 206,
+          "font": {
+            "size": 28,
+            "weight": 800
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 266,
+          "w": 936,
+          "h": 4,
+          "color": "#211B13"
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 275,
+          "w": 936,
+          "h": 2,
+          "color": "#211B13"
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 298,
+          "w": 936,
+          "h": 256,
+          "radius": 28,
+          "fill": {
+            "x0": 72,
+            "y0": 298,
+            "x1": 1008,
+            "y1": 554,
+            "stops": [[0, "#D9EBEA"], [1, "#A7CCC6"]]
+          }
+        },
+        {
+          "op": "circle",
+          "cx": 858,
+          "cy": 398,
+          "radius": 96,
+          "color": "#EAB54B",
+          "alpha": 0.5
+        },
+        {
+          "op": "circle",
+          "cx": 192,
+          "cy": 474,
+          "radius": 70,
+          "color": "#FFFFFF",
+          "alpha": 0.38
+        },
+        {
+          "op": "text",
+          "text": "南",
+          "x": 764,
+          "top": 342,
+          "font": {
+            "size": 200,
+            "weight": 800
+          },
+          "color": "#2F5B55",
+          "alpha": 0.18
+        },
+        {
+          "op": "roundRect",
+          "x": 100,
+          "y": 326,
+          "w": 102,
+          "h": 54,
+          "radius": 27,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "text",
+          "text": "地点",
+          "x": 122,
+          "top": 339,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "南头古城",
+          "x": 72,
+          "top": 580,
+          "font": {
+            "size": 84,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 768,
+          "w": 437,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 769,
+          "w": 435,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地址 · 深圳市南山区南头街道",
+          "x": 94,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 521,
+          "y": 768,
+          "w": 329,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 522,
+          "y": 769,
+          "w": 327,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "适合 城市漫步 · 美食",
+          "x": 543,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 831,
+          "w": 242,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F6CFC4"
+        },
+        {
+          "op": "text",
+          "text": "2 个活动可加入",
+          "x": 94,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#8A2B1E",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 1000,
+          "w": 260,
+          "h": 260,
+          "radius": 22,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 1001,
+          "w": 258,
+          "h": 258,
+          "radius": 21,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "长按扫码，看看这儿",
+          "x": 340,
+          "top": 1006,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "https://gomate-v2-web-preview.wujiahong2",
+          "x": 340,
+          "top": 1089,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "013.workers.dev/places/5f0c1e9a-3b7d-4c2e",
+          "x": 340,
+          "top": 1123,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "-9a10-8d6f4b2c7e11",
+          "x": 340,
+          "top": 1157,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate · 把周末想出去走走的人",
+          "x": 340,
+          "top": 1199,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "凑到一起",
+          "x": 340,
+          "top": 1231,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · GoMate",
+          "x": 72,
+          "top": 1323,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "把周末想出去走走的人凑到一起",
+          "x": 672,
+          "top": 1325,
+          "font": {
+            "size": 24,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 352,
+          "y": 1336,
+          "w": 300,
+          "h": 2,
+          "color": "#E9DDC7"
+        }
+      ],
+      "paperDots": {
+        "count": 2330,
+        "digest": "ed76282ace3482a6"
+      },
+      "qrRects": {
+        "count": 852,
+        "digest": "dac83e7859821de4"
+      },
+      "opCount": 3220,
+      "opsDigest": "d36ae08cc77e2de0"
+    },
+    "activity-qr-downgrade-q-to-m": {
+      "facts": {
+        "titleLines": ["南头古城巷弄散步"],
+        "titleBottom": 664,
+        "infoRows": [
+          [
+            {
+              "kind": "pill",
+              "tone": "amber",
+              "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+              "x": 72,
+              "y": 768,
+              "w": 608,
+              "h": 55,
+              "row": 0
+            },
+            {
+              "kind": "pill",
+              "tone": "pink",
+              "text": "3/5 · 还空着 2 个位",
+              "x": 692,
+              "y": 768,
+              "w": 312,
+              "h": 55,
+              "row": 0
+            }
+          ],
+          [
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地点 · 南头古城",
+              "x": 72,
+              "y": 831,
+              "w": 263,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "host",
+              "tone": null,
+              "text": "发起人 阿晴",
+              "x": 347,
+              "y": 831,
+              "w": 153,
+              "h": 55,
+              "row": 1
+            },
+            {
+              "kind": "pill",
+              "tone": "card",
+              "text": "地址 · 深圳市南山区南头街道",
+              "x": 512,
+              "y": 831,
+              "w": 437,
+              "h": 55,
+              "row": 1
+            }
+          ]
+        ],
+        "descriptionLines": ["从南门牌坊走到中山公园，约 2 公里。"],
+        "descriptionBottom": 945,
+        "urlLines": [
+          "https://gomate.test/activities/5f0c1e9a-",
+          "3b7d-4c2e-9a10-8d6f4b2c7e11abcdefghijkl"
+        ],
+        "urlFontSize": 28,
+        "urlTop": 1120,
+        "urlBottom": 1188,
+        "qr": {
+          "cardX": 72,
+          "cardY": 1000,
+          "cardSize": 260,
+          "cardRadius": 22,
+          "level": "M",
+          "moduleCount": 37,
+          "box": 5,
+          "quiet": 4,
+          "drawnSize": 225,
+          "offset": 17,
+          "darkX": 109,
+          "darkY": 1037
+        },
+        "footerBottom": 1356
+      },
+      "ops": [
+        {
+          "op": "rect",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 1440,
+          "color": "#FBF4E5"
+        },
+        {
+          "op": "circle",
+          "cx": 98,
+          "cy": 220,
+          "radius": 26,
+          "color": "#EAB54B",
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 85.76470588235294,
+          "y1": 229.1764705882353,
+          "x2": 93.41176470588235,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 93.41176470588235,
+          "y1": 212.35294117647058,
+          "x2": 98,
+          "y2": 221.52941176470588,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 98,
+          "y1": 221.52941176470588,
+          "x2": 102.58823529411765,
+          "y2": 212.35294117647058,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "line",
+          "x1": 102.58823529411765,
+          "y1": 212.35294117647058,
+          "x2": 110.23529411764706,
+          "y2": 229.1764705882353,
+          "color": "#211B13",
+          "width": 3.67,
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate",
+          "x": 140,
+          "top": 198,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 744,
+          "y": 193,
+          "w": 264,
+          "h": 54,
+          "radius": 27,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 745,
+          "y": 194,
+          "w": 262,
+          "h": 52,
+          "radius": 26,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · 深圳",
+          "x": 770,
+          "top": 206,
+          "font": {
+            "size": 28,
+            "weight": 800
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 266,
+          "w": 936,
+          "h": 4,
+          "color": "#211B13"
+        },
+        {
+          "op": "rect",
+          "x": 72,
+          "y": 275,
+          "w": 936,
+          "h": 2,
+          "color": "#211B13"
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 298,
+          "w": 936,
+          "h": 256,
+          "radius": 28,
+          "fill": {
+            "x0": 72,
+            "y0": 298,
+            "x1": 1008,
+            "y1": 554,
+            "stops": [[0, "#F4DAD3"], [1, "#E3B4A6"]]
+          }
+        },
+        {
+          "op": "circle",
+          "cx": 858,
+          "cy": 398,
+          "radius": 96,
+          "color": "#EAB54B",
+          "alpha": 0.5
+        },
+        {
+          "op": "circle",
+          "cx": 192,
+          "cy": 474,
+          "radius": 70,
+          "color": "#FFF7F4",
+          "alpha": 0.38
+        },
+        {
+          "op": "text",
+          "text": "南",
+          "x": 764,
+          "top": 342,
+          "font": {
+            "size": 200,
+            "weight": 800
+          },
+          "color": "#7A3326",
+          "alpha": 0.18
+        },
+        {
+          "op": "roundRect",
+          "x": 100,
+          "y": 326,
+          "w": 160,
+          "h": 54,
+          "radius": 27,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "text",
+          "text": "城市漫步",
+          "x": 122,
+          "top": 339,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "南头古城巷弄散步",
+          "x": 72,
+          "top": 584,
+          "font": {
+            "size": 74,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 768,
+          "w": 608,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F8EBCF"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 769,
+          "w": 606,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#EFD9A8",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+          "x": 94,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 692,
+          "y": 768,
+          "w": 312,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#F6CFC4"
+        },
+        {
+          "op": "text",
+          "text": "3/5 · 还空着 2 个位",
+          "x": 714,
+          "top": 781,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#8A2B1E",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 831,
+          "w": 263,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 832,
+          "w": 261,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地点 · 南头古城",
+          "x": 94,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "发起人 阿晴",
+          "x": 347,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 512,
+          "y": 831,
+          "w": 437,
+          "h": 55,
+          "radius": 27.5,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 513,
+          "y": 832,
+          "w": 435,
+          "h": 53,
+          "radius": 26.5,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "地址 · 深圳市南山区南头街道",
+          "x": 534,
+          "top": 844,
+          "font": {
+            "size": 29,
+            "weight": 700
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "从南门牌坊走到中山公园，约 2 公里。",
+          "x": 72,
+          "top": 910,
+          "font": {
+            "size": 29,
+            "weight": 400
+          },
+          "color": "#4A4033",
+          "alpha": 1
+        },
+        {
+          "op": "roundRect",
+          "x": 72,
+          "y": 1000,
+          "w": 260,
+          "h": 260,
+          "radius": 22,
+          "fill": "#FFFDF8"
+        },
+        {
+          "op": "roundRectStroke",
+          "x": 73,
+          "y": 1001,
+          "w": 258,
+          "h": 258,
+          "radius": 21,
+          "color": "#E9DDC7",
+          "lineWidth": 2
+        },
+        {
+          "op": "text",
+          "text": "长按扫码，一起去",
+          "x": 340,
+          "top": 1006,
+          "font": {
+            "size": 44,
+            "weight": 800
+          },
+          "color": "#211B13",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "https://gomate.test/activities/5f0c1e9a-",
+          "x": 340,
+          "top": 1123,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "3b7d-4c2e-9a10-8d6f4b2c7e11abcdefghijkl",
+          "x": 340,
+          "top": 1157,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#5C4210",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "GoMate · 把周末想出去走走的人",
+          "x": 340,
+          "top": 1199,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "凑到一起",
+          "x": 340,
+          "top": 1231,
+          "font": {
+            "size": 26,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "周末号外 · GoMate",
+          "x": 72,
+          "top": 1323,
+          "font": {
+            "size": 28,
+            "weight": 600
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "text",
+          "text": "把周末想出去走走的人凑到一起",
+          "x": 672,
+          "top": 1325,
+          "font": {
+            "size": 24,
+            "weight": 500
+          },
+          "color": "#6F6455",
+          "alpha": 1
+        },
+        {
+          "op": "rect",
+          "x": 352,
+          "y": 1336,
+          "w": 300,
+          "h": 2,
+          "color": "#E9DDC7"
+        }
+      ],
+      "paperDots": {
+        "count": 2095,
+        "digest": "1ac5bf9fadf1299b"
+      },
+      "qrRects": {
+        "count": 700,
+        "digest": "641f20443c21c3a0"
+      },
+      "opCount": 2837,
+      "opsDigest": "5c5d9373b29c538f"
+    }
+  },
+  "errors": {
+    "qr_too_dense": {
+      "code": "qr_too_dense",
+      "message": "链接太长，暂时画不成海报"
+    },
+    "qr_too_long": {
+      "code": "qr_too_long",
+      "message": "链接太长，暂时画不成海报"
+    }
+  },
+  "base64": {
+    "32736": {
+      "encodedLength": 43648,
+      "digest": "214139d973ec9ddd",
+      "head": "R//2PW39ONNViwyoHs8HqCz/",
+      "tail": "iYLIcgZF2jr+F7frbrTsNOB4",
+      "paddingAtEndOnly": true
+    },
+    "32768": {
+      "encodedLength": 43692,
+      "digest": "4309ef22b5601efe",
+      "head": "R//2PW39ONNViwyoHs8HqCz/",
+      "tail": "ZBG5MQw3zuzyU7wX/BTur1I=",
+      "paddingAtEndOnly": true
+    },
+    "32770": {
+      "encodedLength": 43696,
+      "digest": "d5d4f903d8031af7",
+      "head": "R//2PW39ONNViwyoHs8HqCz/",
+      "tail": "MQw3zuzyU7wX/BTur1Lcig==",
+      "paddingAtEndOnly": true
+    },
+    "400001": {
+      "encodedLength": 533336,
+      "digest": "3ff2159f94d127a3",
+      "head": "R//2PW39ONNViwyoHs8HqCz/",
+      "tail": "qQ3qstVoagdOAnXa6kpumbU=",
+      "paddingAtEndOnly": true
+    }
+  }
+}
