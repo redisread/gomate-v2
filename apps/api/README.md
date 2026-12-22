@@ -21,7 +21,7 @@ pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.j
 pnpm --filter @gomate/api exec wrangler secret put BETTER_AUTH_SECRET --env preview --config wrangler.jsonc
 ```
 
-`env.preview` 的 `APP_URL` 指向 `gomate-v2-web-preview` 的 workers.dev 域名；Web Worker 通过 Service Binding `entrypoint: "WebEntry"` 接入，并需 `redirect: "manual"` 原样转发 `Set-Cookie`。
+`env.preview` 的 `APP_URL` 指向 `https://web-preview.gomate.live`（Web 预览自定义域）；preview API 自身的自定义域为 `api-preview.gomate.live`（`env.preview.routes`，原生/桌面端直连），旧 `workers.dev` 域保留回退但写操作/登录会因 Origin 校验失效。正式域 `app.gomate.live` / `api.gomate.live` 只写在 default 配置里，prod 未部署。Web Worker 通过 Service Binding `entrypoint: "WebEntry"` 接入，并需 `redirect: "manual"` 原样转发 `Set-Cookie`。
 
 ## 种子数据与管理员初始化
 
