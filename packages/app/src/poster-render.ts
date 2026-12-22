@@ -11,6 +11,13 @@
  *   `drawImage`), so it behaves the same on Web and on NSH's native hosts.
  * - Everything is drawn in the fixed warm "周末号外" palette (static values,
  *   independent of the user's runtime theme or the Christmas campaign).
+ *
+ * Frozen surface (task #85, `docs/design-share-poster.md`): the share poster
+ * keeps the fixed warm "号外头版" brand style — never read the runtime theme,
+ * dark mode or Christmas campaign here, and do not add platform or theme
+ * branches to layout/drawing. New platforms belong in the `poster-export-*.ts`
+ * adapters; any new visual requirement needs review before changing this file.
+ * Golden layout-op snapshots in `apps/web/poster-golden.test.ts` guard it.
  */
 
 import { OffscreenCanvas, type CanvasGradient, type CanvasRenderingContext2D } from "nsh";
