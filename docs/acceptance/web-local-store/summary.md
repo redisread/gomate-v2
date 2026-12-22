@@ -27,7 +27,7 @@
   不会误判为永久失败。
 
 旧的主世界 esbuild 抽查脚本与基于内存回退的 `store=web` 截图（原 `web-01..03`）已移除；
-离线 UI 截图见 PR 2 证据 `docs/acceptance/pr-85/`。真实浏览器验收以 `host.js` 与
+离线 UI 验证记录见 PR 2 证据 `docs/acceptance/pr-85/summary.md`（原截图已按 #86 策略移除）。真实浏览器验收以 `host.js` 与
 `indexedDB.databases()` 为准。
 
 ## 自动测试

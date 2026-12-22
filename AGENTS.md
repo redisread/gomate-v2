@@ -22,6 +22,10 @@ Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与�
 - 不提交密钥、`.dev.vars`、令牌或真实用户数据；日志与错误不记录令牌、邮箱或消息正文。
 - 本地命令使用预览/本地绑定；`apps/api` 默认 `wrangler.jsonc` 指向生产，本地验证必须显式使用本地或 preview 配置与 `--local`；不要对生产 D1/R2/KV/Worker 执行未经授权的写入或部署。
 
+## 验收截图与证据
+
+- 验收截图默认放在 Raft 任务对话/附件，不整批提交进 `docs/acceptance/pr-NN/`。确实需要入库时，每个 PR 最多保留 1–2 张关键截图，并在同目录 `summary.md` / `README.md` 写明保留理由；其余截图用 `summary.md` 记录验证结论、测试命令与本地生成位置，不要把成批 PNG 提交进仓库。详见 [docs/acceptance/README.md](docs/acceptance/README.md)。
+
 ## 构建与任务图（Turborepo）
 
 - 根脚本 `pnpm typecheck / lint / test / build / openapi:check` 都经 `turbo run` 执行，任务图与 `inputs`/`outputs` 声明在根 `turbo.json`。新增任务或包脚本时同步在 `turbo.json` 声明；跨包输入（如 `packages/app/**`、`packages/api-client/**`、契约快照）必须写进相关任务的 `inputs`，文档改动（`**/*.md`）不计入缓存输入。

@@ -5,6 +5,8 @@
 
 ## 截图
 
+> 截图文件已按 #86 策略从工作树移除，可在 git 历史中查看或重新运行测试生成；以下保留当时的验收记录。
+
 - `01-narrow-me-default.png`
 - `02-narrow-edit-default.png`
 - `03-narrow-edit-random-preview.png`
