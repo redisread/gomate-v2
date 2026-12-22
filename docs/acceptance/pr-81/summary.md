@@ -6,6 +6,8 @@
 
 ## 截图
 
+> 截图文件已按 #86 策略从工作树移除，可在 git 历史中查看或重新运行 `apps/web/christmas-palette-screenshots.test.tsx` 生成；以下保留当时的验收记录。
+
 ### 改动后（圣诞浅色 / 深色）
 
 - `01-christmas-light-home-390.png` / `01-christmas-light-home-1280.png`

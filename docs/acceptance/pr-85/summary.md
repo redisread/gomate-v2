@@ -2,9 +2,11 @@
 
 - 渲染方式：`cd apps/web && pnpm exec nsh test --target web --filter local-store-screenshots local-app-screenshots.test.tsx`（390×844，真实 Web 目标绘制 PNG；同一测试在无 `--target` 的 headless 模式也断言通过）。
 - 截图用例：`apps/web/local-app-screenshots.test.tsx`，使用 `local-app-test-entry.tsx`（注入内存 LocalStoreHost，并通过 host 事件切换测试网络状态）。
-- Raft 附件配额已用尽至 2027-01-01，截图与记录随仓库保存。
+- Raft 附件配额当时已用尽至 2027-01-01；截图已按 #86 策略从工作树移除，验证记录保留如下（可在 git 历史中查看或重新运行测试生成）。
 
 ## 截图
+
+> 截图文件已按 #86 策略从工作树移除，可在 git 历史中查看或重新运行 `apps/web/local-app-screenshots.test.tsx` 生成；以下保留当时的验收记录。
 
 - `01-local-offline-readable.png`：断网后离线横幅可见，缓存会话与已读消息（小满「到了吗」）仍可读，无错误页。
 - `02-local-offline-queued-sending.png`：断网发送「我带水了，稍等」进入待发送气泡，显示「发送中…」，输入框清空，服务端未收到请求。
