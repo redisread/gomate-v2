@@ -94,3 +94,8 @@ pnpm --filter @gomate/api run import:shenzhen-legacy -- --remote --env preview
 - `migrations/0003_request_throttle.sql`：D1 计数表 `request_throttle`（`bucket` 为 `action/scope/identifier` 的 SHA-256，不存原始 IP/邮箱/用户 id）。
 - `src/throttle.ts`：`consumeThrottle()` 在单个 D1 batch 里原子计数并返回 `Retry-After`；策略集中在 `THROTTLE_POLICIES`：登录 5/分、注册 3/分、发送验证邮件 5/分、请求重置密码 3/分（IP + 邮箱双维度），以及 Phase 1 `ask-host` 按发送者 5/10 分钟。
 - Web 入口 `/v1/auth/*` 在 `auth.handler` 之前执行节流；Better Auth 内存限流对这些路由关闭，其余路由保留全局内存兜底。部署新代码前需先对目标 D1 应用 0003 迁移。
+
+## 会话增量同步
+
+- `migrations/0004_conversation_updated_at.sql`：为 `conversation` 增加 `updated_at` 并回填 `MAX(created_at, 最新消息 created_at)`，建立 `(updated_at, id)` 索引；`message` 插入通过触发器推进 `updated_at`，活动成员变动与创建会话时显式推进。隐藏消息不改变 `updated_at`（保留插入时间）。
+- `GET /v1/conversations` 支持 `updated_since`（ISO 8601，返回 `updated_at >= updated_since` 的会话）与响应 `synced_at`（同一分页序列各页一致）；会话 DTO 返回 `updated_at`。部署新代码前需先对目标 D1 应用 0004 迁移（不触碰生产）。

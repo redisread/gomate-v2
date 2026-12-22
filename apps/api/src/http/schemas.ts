@@ -357,12 +357,20 @@ export const ConversationSchema = z
     blocked_by_me: z.boolean(),
     blocked_me: z.boolean(),
     created_at: z.string(),
+    updated_at: z.string(),
   })
   .openapi("Conversation");
 
 export const ConversationListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().optional(),
+  updated_since: z.string().datetime({ offset: true }).optional(),
+});
+
+export const ConversationListResponseSchema = z.object({
+  items: z.array(ConversationSchema),
+  next_cursor: z.string().nullable(),
+  synced_at: z.string(),
 });
 
 export const ConversationMessagesQuerySchema = z.object({

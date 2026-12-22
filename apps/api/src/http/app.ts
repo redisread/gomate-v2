@@ -67,6 +67,7 @@ import {
   BlockedUserSchema,
   CitySchema,
   ConversationListQuerySchema,
+  ConversationListResponseSchema,
   ConversationMessagesQuerySchema,
   ConversationSchema,
   CreateBlockBodySchema,
@@ -1255,10 +1256,7 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
       middleware: [requireAuth(mode)],
       request: { query: ConversationListQuerySchema },
       responses: {
-        200: jsonResponse(
-          z.object({ items: z.array(ConversationSchema), next_cursor: z.string().nullable() }),
-          "Visible conversations",
-        ),
+        200: jsonResponse(ConversationListResponseSchema, "Visible conversations"),
         400: problemResponse("Validation failed"),
         401: problemResponse("Unauthenticated"),
       },
@@ -1269,6 +1267,7 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
         await listConversations(c.env, actorOf(c).id, {
           limit: query.limit,
           cursor: query.cursor || null,
+          updatedSince: query.updated_since ?? null,
         }),
         200,
       );

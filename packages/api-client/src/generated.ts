@@ -1809,6 +1809,7 @@ export interface paths {
                 query?: {
                     limit?: number;
                     cursor?: string;
+                    updated_since?: string;
                 };
                 header?: never;
                 path?: never;
@@ -1825,6 +1826,7 @@ export interface paths {
                         "application/json": {
                             items: components["schemas"]["Conversation"][];
                             next_cursor: string | null;
+                            synced_at: string;
                         };
                     };
                 };
@@ -3484,6 +3486,7 @@ export interface components {
             } | null;
             read_only: boolean;
             unread_count: number;
+            updated_at: string;
         };
         LocationPublic: {
             address: string | null;
