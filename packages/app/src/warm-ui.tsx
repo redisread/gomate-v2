@@ -12,10 +12,10 @@ import { avatarSrc } from "./avatar";
 import { SantaHat } from "./festive";
 import { coverInitial, coverPalette, placeCoverSrc } from "./guest-home";
 
-export const WARM_SHADOW_PRIMARY = "0 8px 18px -8px rgba(214,156,42,0.55)";
-export const WARM_SHADOW_CARD = "0 16px 26px -20px rgba(90,66,20,0.5)";
-export const WARM_SHADOW_PLACE = "0 18px 30px -22px rgba(90,66,20,0.45)";
-export const WARM_SHADOW_ACTIVITY_WIDE = "0 12px 22px -20px rgba(90,66,20,0.45)";
+export const WARM_SHADOW_PRIMARY = "0 8px 18px -8px rgba(15,35,55,0.35)";
+export const WARM_SHADOW_CARD = "0 16px 26px -20px rgba(15,35,55,0.32)";
+export const WARM_SHADOW_PLACE = "0 18px 30px -22px rgba(15,35,55,0.30)";
+export const WARM_SHADOW_ACTIVITY_WIDE = "0 12px 22px -20px rgba(15,35,55,0.32)";
 
 /**
  * Focus ring in the active theme (`amber-ink` keeps ≥3:1 on paper, card and

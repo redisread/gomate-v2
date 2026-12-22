@@ -20,6 +20,7 @@
     "./native": "./src/native.tsx",
     "./themes": "./src/themes.ts",
     "./appearance-campaigns": "./src/appearance-campaigns.ts",
+    "./appearance-snow": "./src/appearance-snow.ts",
     "./appearance": "./src/appearance.ts",
     "./warm-ui": "./src/warm-ui.tsx",
     "./preferences": "./src/preferences.ts",

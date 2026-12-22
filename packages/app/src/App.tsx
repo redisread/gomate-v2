@@ -7140,7 +7140,7 @@ export function GoMateApp(
             value={draftTitle()}
             onChange={(e) => draftTitle.set(e.value)}
             placeholder={PUBLISH_COPY.titlePlaceholder}
-            class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+            class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
 
@@ -7191,14 +7191,14 @@ export function GoMateApp(
                 value={draftStartDate()}
                 onChange={(e) => draftStartDate.set(e.value)}
                 placeholder={PUBLISH_COPY.startDatePlaceholder}
-                class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
               <Input
                 testID={`${prefix}-start-time`}
                 value={draftStartTime()}
                 onChange={(e) => draftStartTime.set(e.value)}
                 placeholder={PUBLISH_COPY.startTimePlaceholder}
-                class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
             <View class="flex-row gap-2">
@@ -7207,14 +7207,14 @@ export function GoMateApp(
                 value={draftEndDate()}
                 onChange={(e) => draftEndDate.set(e.value)}
                 placeholder={PUBLISH_COPY.endDatePlaceholder}
-                class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
               <Input
                 testID={`${prefix}-end-time`}
                 value={draftEndTime()}
                 onChange={(e) => draftEndTime.set(e.value)}
                 placeholder={PUBLISH_COPY.endTimePlaceholder}
-                class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 w-[130px] rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
           </If>
@@ -7228,7 +7228,7 @@ export function GoMateApp(
             onChange={(e) => draftCapacity.set(e.value)}
             placeholder={PUBLISH_COPY.capacityPlaceholder}
             keyboardType="number-pad"
-            class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+            class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
 
@@ -7319,7 +7319,7 @@ export function GoMateApp(
             onChange={(e) => draftDescription.set(e.value)}
             placeholder={PUBLISH_COPY.descriptionPlaceholder}
             multiline={true}
-            class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+            class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
       </View>
@@ -8109,7 +8109,7 @@ export function GoMateApp(
             }}
             placeholder={PHASE2_COPY.messageInputPlaceholder}
             multiline={true}
-            class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+            class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
           />
           <Text class="text-xs text-muted-foreground">{PHASE2_COPY.firstMessageHint}</Text>
           <If when={askError() !== null}>
@@ -8536,7 +8536,7 @@ export function GoMateApp(
                 }}
                 placeholder={PHASE2_COPY.messageInputPlaceholder}
                 multiline={true}
-                class="min-h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="min-h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
               <View
                 testID="message-send"
@@ -9124,7 +9124,7 @@ export function GoMateApp(
                 placeholder={PHASE2_COPY.resetPasswordPlaceholder}
                 masked={true}
                 autoComplete="new-password"
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
             <View class="gap-1">
@@ -9144,7 +9144,7 @@ export function GoMateApp(
                 onSubmit={() => {
                   void submitResetPassword();
                 }}
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
             <If when={resetError() !== null}>
@@ -9875,7 +9875,7 @@ export function GoMateApp(
             value={profileDraftNickname()}
             onChange={(e) => profileDraftNickname.set(e.value)}
             placeholder={ME_COPY.nicknamePlaceholder}
-            class="h-[46px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+            class="h-[46px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
         <View class="gap-[7px]">
@@ -9891,7 +9891,7 @@ export function GoMateApp(
             onChange={(e) => profileDraftBio.set(e.value)}
             placeholder={ME_COPY.bioPlaceholder}
             multiline={true}
-            class="h-[104px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+            class="h-[104px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
           />
         </View>
         <If when={profileError() !== null}>
@@ -10442,7 +10442,7 @@ export function GoMateApp(
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="email"
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
               <Input
                 testID="password"
@@ -10454,7 +10454,7 @@ export function GoMateApp(
                 onSubmit={() => {
                   void submitLogin();
                 }}
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
               <If when={loginError() !== null}>
                 <Text testID="login-error" class="text-base text-destructive">
@@ -10543,7 +10543,7 @@ export function GoMateApp(
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="email"
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
               <Input
                 testID="password"
@@ -10555,7 +10555,7 @@ export function GoMateApp(
                 onSubmit={() => {
                   void submitLogin();
                 }}
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
               <If when={loginError() !== null}>
                 <Text testID="login-error" class="text-base text-destructive">
@@ -10653,7 +10653,7 @@ export function GoMateApp(
                 }}
                 placeholder={PHASE2_COPY.announcementPlaceholder}
                 multiline={true}
-                class="min-h-28 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--amber-line) focus:ring-2 focus:ring-(--ring)"
+                class="min-h-28 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
               />
             </View>
             <Text class="text-xs text-muted-foreground">{PHASE2_COPY.announcementHint}</Text>

@@ -343,9 +343,9 @@ test("during a campaign dark mode uses the christmas dark table; turning decorat
   await app.waitFor("id:appearance-page");
   await app.waitFor("id:appearance-snow");
   await app.waitUntil(() => app.accessibility("id:appearance-theme-forest")?.checked === "true");
-  // Christmas dark table is the verified warm dark one (primary #EAB54B), not
+  // Christmas dark table is the snowy-night palette (primary #F2796B), not
   // forest dark (#7BC69B): the festive skin wins over the user palette.
-  await app.waitUntil(() => border(app, "appearance-theme-forest").includes("#eab54b"));
+  await app.waitUntil(() => border(app, "appearance-theme-forest").includes("#f2796b"));
 
   await app.press("id:appearance-festive-toggle");
   await app.waitUntil(() => !app.shows("id:appearance-snow"));
