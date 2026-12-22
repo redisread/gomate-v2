@@ -15,11 +15,19 @@ GoMate 后端：TypeScript + Hono Worker + D1（权威存储），配合 R2（�
 
 ## 预览部署（仅 preview 绑定，不碰生产）
 
+合并到 `main` 的 push 会自动发布 preview：`.github/workflows/ci.yml` 的 `deploy-preview` job 在 `changes`、`workspace` 成功后运行（不等待 `native`；PR 触发不会运行，也不注入 Cloudflare 凭据），顺序为构建 Web → 部署 preview API → 部署 preview Web（均 `--env preview --config wrangler.jsonc`），随后自检 `https://api-preview.gomate.live/healthz`（200 且 JSON `ok=true`、`environment=preview`）、`https://web-preview.gomate.live/`（200 且为 GoMate HTML）及旧 `workers.dev` 回退入口（均 200），最多重试 90 秒，失败则 job 失败；Step Summary 记录 commit、run 链接与 wrangler Version ID。自动部署不执行 D1 迁移，新增迁移须在合并前手动应用到 preview D1。
+
+CI 不可用时的手动命令（回退，以及迁移/secret 维护）：
+
 ```bash
 pnpm --filter @gomate/api exec wrangler d1 migrations apply gomate-v2-db-preview --remote --env preview --config wrangler.jsonc
 pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.jsonc
 pnpm --filter @gomate/api exec wrangler secret put BETTER_AUTH_SECRET --env preview --config wrangler.jsonc
 ```
+
+Production 只能由 `.github/workflows/deploy-prod.yml` 的 `workflow_dispatch` 手动触发，绑定 GitHub Environment `production`（需配置 required reviewers 等待审批）；按 API → Web 部署 default 配置（不带 `--env`，指向生产 D1/R2/KV 与 `api.gomate.live` / `app.gomate.live`）。合并 `main` 不会触发生产部署；生产 D1 迁移不在 workflow 中执行，须单独授权后手动应用。
+
+部署使用的 GitHub Secrets：`CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，仅在部署步骤注入。当前 token（`gomate-v2-ci-preview`，无过期时间）权限范围：Account · Workers Scripts · Edit；Zone `gomate.live` · Workers Routes · Edit、DNS · Edit（Custom Domain 绑定）。
 
 `env.preview` 的 `APP_URL` 指向 `https://web-preview.gomate.live`（Web 预览自定义域）；preview API 自身的自定义域为 `api-preview.gomate.live`（`env.preview.routes`，原生/桌面端直连），旧 `workers.dev` 域保留回退但写操作/登录会因 Origin 校验失效。正式域 `app.gomate.live` / `api.gomate.live` 只写在 default 配置里，prod 未部署。Web Worker 通过 Service Binding `entrypoint: "WebEntry"` 接入，并需 `redirect: "manual"` 原样转发 `Set-Cookie`。
 

@@ -10,7 +10,11 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Pull request runs cancel superseded commits. Main runs never cancel an
+  # in-progress run: preview deployment must finish before the next main run
+  # starts (GitHub keeps at most one pending run per group and replaces older
+  # pending ones, so main runs stay serialized in commit order).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # Docs-only changes (`*.md`, `docs/**`) skip the macOS native job below;
@@ -292,5 +296,163 @@ jobs:
         run: |
           "${SCCACHE_PATH:-sccache}" --show-stats
 
-      # Preview deployment is separate from PR CI (`deploy:preview` in apps/web).
-      # The unsigned iOS smoke package runs nightly in `native-nightly.yml`.
+  # Preview deployment runs only after a push to main has passed `changes` and
+  # `workspace`. It deliberately does not wait for `native`: native checks are
+  # independent of the deployed Workers and must not block preview. Pull
+  # requests never reach this job and never receive Cloudflare credentials.
+  # The unsigned iOS smoke package runs nightly in `native-nightly.yml`.
+  deploy-preview:
+    name: deploy preview (API -> Web)
+    needs: [changes, workspace]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up NSH
+        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: v0.10.1
+          components: web
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web
+        run: pnpm --filter @gomate/web run build
+
+      - name: Deploy preview API
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.jsonc 2>&1 | tee "$RUNNER_TEMP/deploy-api.log"
+
+      - name: Deploy preview Web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          pnpm --filter @gomate/web exec wrangler deploy --env preview --config wrangler.jsonc 2>&1 | tee "$RUNNER_TEMP/deploy-web.log"
+
+      # Poll for up to 90 seconds: a just-deployed Worker can briefly serve the
+      # previous version while routes propagate. Every preview endpoint,
+      # including the legacy workers.dev fallback entry points, must pass.
+      - name: Self-check preview deployment
+        run: |
+          node --input-type=module <<'NODE'
+          const checks = [
+            [
+              "api preview health",
+              async () => {
+                const res = await fetch("https://api-preview.gomate.live/healthz", {
+                  redirect: "manual",
+                  signal: AbortSignal.timeout(10_000),
+                });
+                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+                const body = await res.json();
+                if (body?.ok !== true || body?.environment !== "preview") {
+                  throw new Error(`unexpected health body: ${JSON.stringify(body)}`);
+                }
+              },
+            ],
+            [
+              "web preview",
+              async () => {
+                const res = await fetch("https://web-preview.gomate.live/", {
+                  redirect: "manual",
+                  signal: AbortSignal.timeout(10_000),
+                });
+                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+                const html = await res.text();
+                if (!/<html\b/i.test(html) || !/gomate/i.test(html)) {
+                  throw new Error("response is not GoMate HTML");
+                }
+              },
+            ],
+            [
+              "legacy web preview fallback",
+              async () => {
+                const res = await fetch("https://gomate-v2-web-preview.wujiahong2013.workers.dev/", {
+                  redirect: "manual",
+                  signal: AbortSignal.timeout(10_000),
+                });
+                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+              },
+            ],
+            [
+              "legacy api preview fallback",
+              async () => {
+                const res = await fetch(
+                  "https://gomate-v2-api-preview.wujiahong2013.workers.dev/healthz",
+                  {
+                    redirect: "manual",
+                    signal: AbortSignal.timeout(10_000),
+                  },
+                );
+                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+              },
+            ],
+          ];
+
+          const deadline = Date.now() + 90_000;
+          for (;;) {
+            const results = await Promise.allSettled(
+              checks.map(async ([name, check]) => {
+                try {
+                  await check();
+                  console.log(`ok: ${name}`);
+                } catch (error) {
+                  throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+                }
+              }),
+            );
+            const failures = results
+              .filter((result) => result.status === "rejected")
+              .map((result) => result.reason.message);
+            if (failures.length === 0) {
+              console.log("All preview checks passed.");
+              break;
+            }
+            if (Date.now() + 5_000 > deadline) {
+              for (const failure of failures) console.error(`FAIL ${failure}`);
+              process.exit(1);
+            }
+            console.log(`Waiting for preview deployment (${failures.join("; ")})`);
+            await new Promise((resolve) => setTimeout(resolve, 5_000));
+          }
+          NODE
+
+      - name: Write deployment summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "## Preview deployment"
+            echo ""
+            echo "- Commit: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Job result: ${JOB_STATUS}"
+            echo "- API preview: https://api-preview.gomate.live/healthz"
+            echo "- Web preview: https://web-preview.gomate.live/"
+            for app in api web; do
+              log="$RUNNER_TEMP/deploy-${app}.log"
+              if [ -f "$log" ]; then
+                versions="$(grep -iEo 'Version ID: *[0-9a-f-]+' "$log" | sed -E 's/^[Vv]ersion ID: *//' | sort -u | tr '\n' ' ')"
+                echo "- ${app} preview Version ID: ${versions:-not reported}"
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
