@@ -1,5 +1,9 @@
 import { expect, open, test } from "nsh/test";
 
+// Not about appearance: pin the campaign clock outside the Christmas window so
+// the suite stays deterministic while the real wall clock is inside it.
+const OFF_CAMPAIGN_NOW = Date.parse("2026-06-01T04:00:00.000Z");
+
 const ORIGIN = "https://gomate.test";
 const STATE = "st-1";
 const SIGNED =
@@ -17,7 +21,7 @@ async function launch(start: string, network: Net, hostHandlers?: Record<string,
   return open("./oauth-test-entry.tsx", {
     platform: "web",
     host: {
-      params: { api_base: ORIGIN, start },
+      params: { api_base: ORIGIN, start, now: OFF_CAMPAIGN_NOW },
       ...(hostHandlers ? { handlers: hostHandlers } : {}),
     },
     network,

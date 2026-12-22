@@ -369,7 +369,7 @@ function pad(value: number): string {
   return value < 10 ? `0${value}` : String(value);
 }
 
-/** Beijing-time window end, e.g. "12-26 23:59". */
+/** Beijing-time window end as "MM-DD HH:mm" (e.g. "12-25 23:59"). */
 export function campaignEndLabel(campaign: AppearanceCampaign): string {
   const ms = Date.parse(campaign.endsAt);
   if (!Number.isFinite(ms)) return "";

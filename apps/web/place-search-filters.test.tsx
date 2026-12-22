@@ -8,6 +8,10 @@ import { PLACE_COPY } from "@gomate/app/messages";
  * detail.
  */
 
+// Not about appearance: pin the campaign clock outside the Christmas window so
+// the suite stays deterministic while the real wall clock is inside it.
+const OFF_CAMPAIGN_NOW = Date.parse("2026-06-01T04:00:00.000Z");
+
 const ORIGIN = "https://gomate.test";
 const CITY_SZ = { id: "city-sz", name: "深圳" };
 const CITY_GZ = { id: "city-gz", name: "广州" };
@@ -210,7 +214,7 @@ async function launch(start: string, width = 390) {
     platform: "web",
     width,
     height: width >= 900 ? 900 : 844,
-    host: { params: { api_base: ORIGIN, start } },
+    host: { params: { api_base: ORIGIN, start, now: OFF_CAMPAIGN_NOW } },
     network,
   });
   return { app, listRequests };

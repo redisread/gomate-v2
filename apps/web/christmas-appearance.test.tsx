@@ -5,8 +5,8 @@ import { parseRoute, routeToPath } from "@gomate/app/routes";
 const ORIGIN = "https://gomate.test";
 const CITY_SZ = { id: "city-sz", name: "深圳" };
 const FESTIVE_TIME = Date.parse("2026-12-25T04:00:00.000Z"); // Beijing 12:00
-const WINDOW_START = Date.parse("2026-12-23T16:00:00.000Z");
-const WINDOW_END = Date.parse("2026-12-26T15:59:59.000Z");
+const WINDOW_START = Date.parse("2026-12-21T16:00:00.000Z");
+const WINDOW_END = Date.parse("2026-12-25T15:59:59.000Z");
 const SUMMER_TIME = Date.parse("2026-06-01T04:00:00.000Z");
 
 type Req = { method: string; url: string; body?: string | null };
@@ -306,7 +306,7 @@ test("signed-in settings page shows campaign status and PATCHes the whole appear
   await app.press("id:me-settings-row");
   await app.waitFor("id:appearance-page");
   expect(app.texts()).toContain("设置 › 外观");
-  expect(app.texts()).toContain("当前：圣诞节限定 · 至 12-26 23:59");
+  expect(app.texts()).toContain("当前：圣诞节限定 · 至 12-25 23:59");
   expect(app.texts()).toContain("节日装饰");
   expect(app.texts()).toContain("已开启");
   expect(app.accessibility("id:appearance-festive-toggle")?.checked).toBe("true");

@@ -415,7 +415,7 @@ test("christmas signed-in flow: discover, me hat, appearance page toggle and bac
 
   await app.press("id:me-settings-row");
   await app.waitFor("id:appearance-page");
-  expect(app.texts()).toContain("当前：圣诞节限定 · 至 12-26 23:59");
+  expect(app.texts()).toContain("当前：圣诞节限定 · 至 12-25 23:59");
   expect(app.texts()).toContain("已开启");
   await capture(app, "12-christmas-appearance.png");
 

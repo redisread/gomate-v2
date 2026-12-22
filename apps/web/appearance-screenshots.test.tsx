@@ -241,7 +241,7 @@ test("christmas-screenshots: signed-in discover, me and appearance page at 390 a
 
     await app.press("id:me-settings-row");
     await app.waitFor("id:appearance-page");
-    expect(app.texts()).toContain("当前：圣诞节限定 · 至 12-26 23:59");
+    expect(app.texts()).toContain("当前：圣诞节限定 · 至 12-25 23:59");
     await capture(app, `04-christmas-appearance-${width}.png`);
   }
 

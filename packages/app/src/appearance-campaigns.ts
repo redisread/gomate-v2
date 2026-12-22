@@ -3,8 +3,8 @@
  *
  * Each campaign is a UTC window; the client switches theme and decorations at
  * its boundaries on the device clock. Changing or cancelling a window means
- * shipping a new build. The Christmas window is Beijing time 2026-12-24 00:00
- * through 2026-12-26 23:59 (UTC 2026-12-23T16:00:00Z .. 2026-12-26T15:59:59Z),
+ * shipping a new build. The Christmas window is Beijing time 2026-12-22 00:00
+ * through 2026-12-25 23:59 (UTC 2026-12-21T16:00:00Z .. 2026-12-25T15:59:59Z),
  * inclusive on both ends.
  */
 
@@ -39,8 +39,8 @@ export const APPEARANCE_CAMPAIGNS: readonly AppearanceCampaign[] = [
     skin: "christmas",
     title: "圣诞节限定",
     enabled: true,
-    startsAt: "2026-12-23T16:00:00.000Z",
-    endsAt: "2026-12-26T15:59:59.000Z",
+    startsAt: "2026-12-21T16:00:00.000Z",
+    endsAt: "2026-12-25T15:59:59.000Z",
     config: {
       palette: true,
       decorations: ["snow", "santa_hat", "tree", "santa"],
