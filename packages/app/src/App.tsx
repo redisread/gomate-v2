@@ -591,6 +591,7 @@ export function GoMateApp(
   const members = signal<ActivityMember[]>([]);
   const membersLoading = signal(false);
   const membersError = signal<string | null>(null);
+  const memberTipId = signal<string | null>(null);
   const confirmDialog = signal<ConfirmDialog | null>(null);
   const shareOpen = signal(false);
   const shareError = signal<string | null>(null);
@@ -1180,6 +1181,7 @@ export function GoMateApp(
     members.set([]);
     membersError.set(null);
     membersLoading.set(false);
+    memberTipId.set(null);
     confirmDialog.set(null);
     shareOpen.set(false);
     shareError.set(null);
@@ -1483,6 +1485,7 @@ export function GoMateApp(
   async function loadActivity(id: string): Promise<void> {
     loading.set(true);
     loadError.set(null);
+    memberTipId.set(null);
     try {
       const next = await getActivity(id);
       activityCache[id] = next;
@@ -6375,16 +6378,19 @@ export function GoMateApp(
       current.recruitment_open &&
       current.spots_left > 0;
     const stateCopy = current ? activityStateCopy(current.lifecycle, current.spots_left) : null;
+    const tipId = memberTipId();
+    const hasRemovableMembers =
+      viewer?.can_remove_members === true && members().some((entry) => entry.role === "member");
     return (
-      <View class="gap-4">
+      <View class="gap-5">
         <If when={route().name === "activity"}>
           <View
             testID="activity-back"
             role="button"
             onPress={() => goBack(discoverRouteForBack())}
-            class="min-h-11 self-start justify-center px-1"
+            class="min-h-11 self-start flex-row items-center rounded-(--radius-chip) px-2 active:bg-(--amber-soft)"
           >
-            <Text class="text-sm text-muted-foreground">{ACTION_COPY.back}</Text>
+            <Text class="text-sm font-semibold text-(--ink-2)">{ACTION_COPY.back}</Text>
           </View>
         </If>
         <If when={loading()}>
@@ -6411,7 +6417,7 @@ export function GoMateApp(
         </If>
 
         <If when={!loading() && loadError() === null && current !== null}>
-          <View class="gap-1">
+          <View class="gap-2">
             <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
               {`活动详情 / ${activityTypeLabel(current?.type ?? "")}`}
             </Text>
@@ -6421,126 +6427,129 @@ export function GoMateApp(
             >
               {current?.title ?? ""}
             </Text>
-          </View>
-
-          <View class="flex-row flex-wrap items-center gap-2">
-            <View
-              class={
-                lifecycleTone(lifecycle) === "pink"
-                  ? "rounded-(--radius-chip) bg-(--pink) px-3 py-1"
-                  : lifecycleTone(lifecycle) === "green"
-                    ? "rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
-                    : "rounded-(--radius-chip) bg-muted px-3 py-1"
-              }
-            >
-              <Text
-                testID="activity-lifecycle"
+            <View class="flex-row flex-wrap items-center gap-2 pt-1">
+              <View
                 class={
                   lifecycleTone(lifecycle) === "pink"
-                    ? "text-xs font-semibold text-(--pink-ink)"
+                    ? "rounded-(--radius-chip) bg-(--pink) px-3 py-1"
                     : lifecycleTone(lifecycle) === "green"
-                      ? "text-xs font-semibold text-(--green)"
-                      : "text-xs font-semibold text-muted-foreground"
+                      ? "rounded-(--radius-chip) bg-(--green-soft) px-3 py-1"
+                      : "rounded-(--radius-chip) bg-muted px-3 py-1"
                 }
               >
-                {lifecycleLabel(lifecycle)}
-              </Text>
-            </View>
-            <View class="rounded-(--radius-chip) bg-muted px-3 py-1">
-              <Text testID="activity-going" class="text-xs text-foreground">
-                {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人同行`}
-              </Text>
-            </View>
-            <If
-              when={
-                (current?.lifecycle === "pending_confirmation" &&
-                  (current?.spots_left ?? 0) <= 0) === true
-              }
-            >
-              <View class="rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1">
-                <Text testID="activity-full-badge" class="text-xs font-semibold text-(--amber-ink)">
-                  已满员
+                <Text
+                  testID="activity-lifecycle"
+                  class={
+                    lifecycleTone(lifecycle) === "pink"
+                      ? "text-xs font-semibold text-(--pink-ink)"
+                      : lifecycleTone(lifecycle) === "green"
+                        ? "text-xs font-semibold text-(--green)"
+                        : "text-xs font-semibold text-muted-foreground"
+                  }
+                >
+                  {lifecycleLabel(lifecycle)}
                 </Text>
               </View>
+              <View
+                testID={
+                  lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
+                    ? "activity-full-badge"
+                    : undefined
+                }
+                class={
+                  lifecycle === "pending_confirmation" &&
+                  (current?.spots_left ?? 0) > 0 &&
+                  current?.recruitment_open === true
+                    ? "rounded-(--radius-chip) bg-(--pink) px-3 py-1"
+                    : lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
+                      ? "rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1"
+                      : "rounded-(--radius-chip) bg-muted px-3 py-1"
+                }
+              >
+                <Text
+                  testID="activity-spots"
+                  class={
+                    lifecycle === "pending_confirmation" &&
+                    (current?.spots_left ?? 0) > 0 &&
+                    current?.recruitment_open === true
+                      ? "text-xs font-semibold text-(--pink-ink)"
+                      : lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
+                        ? "text-xs font-semibold text-(--amber-ink)"
+                        : "text-xs font-semibold text-muted-foreground"
+                  }
+                >
+                  {current ? detailSpotsText(current) : ""}
+                </Text>
+              </View>
+            </View>
+            <If when={lifecycleDescription(lifecycle).length > 0}>
+              <Text testID="activity-lifecycle-note" class="text-sm text-muted-foreground">
+                {lifecycleDescription(lifecycle)}
+              </Text>
             </If>
           </View>
 
-          <If when={lifecycleDescription(lifecycle).length > 0}>
-            <Text testID="activity-lifecycle-note" class="text-sm text-muted-foreground">
-              {lifecycleDescription(lifecycle)}
-            </Text>
-          </If>
-
-          <View
-            class={
-              lifecycle === "pending_confirmation" &&
-              (current?.spots_left ?? 0) > 0 &&
-              current?.recruitment_open === true
-                ? "self-start rounded-(--radius-chip) bg-(--pink) px-3 py-1"
-                : lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
-                  ? "self-start rounded-(--radius-chip) bg-(--amber-soft) px-3 py-1"
-                  : "self-start rounded-(--radius-chip) bg-muted px-3 py-1"
-            }
-          >
+          <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+            <View class="flex-row items-center justify-between gap-2">
+              <Text
+                testID="activity-date"
+                class="flex-1 text-xs font-semibold tracking-wide text-(--amber-ink)"
+              >
+                {activityDateLine(current?.starts_at ?? "", timezone)}
+              </Text>
+              <View class="rounded-(--radius-chip) bg-muted px-2.5 py-1">
+                <Text testID="activity-going" class="text-xs font-medium text-(--ink-2)">
+                  {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人同行`}
+                </Text>
+              </View>
+            </View>
             <Text
-              testID="activity-spots"
-              class={
-                lifecycle === "pending_confirmation" &&
-                (current?.spots_left ?? 0) > 0 &&
-                current?.recruitment_open === true
-                  ? "text-sm font-semibold text-(--pink-ink)"
-                  : lifecycle === "pending_confirmation" && (current?.spots_left ?? 0) <= 0
-                    ? "text-sm font-semibold text-(--amber-ink)"
-                    : "text-sm text-muted-foreground"
-              }
+              testID="activity-time"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
             >
-              {current ? detailSpotsText(current) : ""}
-            </Text>
-          </View>
-
-          <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
-            <Text testID="activity-date" class="text-sm text-muted-foreground">
-              {activityDateLine(current?.starts_at ?? "", timezone)}
-            </Text>
-            <Text testID="activity-time" class="text-lg font-bold text-foreground">
               {activityTimeRange(current?.starts_at ?? "", current?.ends_at ?? "", timezone)}
             </Text>
-            <View class="flex-row gap-2">
-              <Text class="text-sm text-muted-foreground">主地点</Text>
-              <Text testID="activity-location" class="flex-1 text-sm text-foreground">
-                {current?.primary_location.name ?? ""}
-              </Text>
+            <View class="h-px w-full bg-(--line-2)" />
+            <View class="gap-0.5">
+              <View class="flex-row items-center gap-2">
+                <Text class="text-xs font-semibold text-muted-foreground">主地点</Text>
+                <Text
+                  testID="activity-location"
+                  class="flex-1 text-base font-semibold text-foreground"
+                >
+                  {current?.primary_location.name ?? ""}
+                </Text>
+              </View>
+              <If when={(current?.primary_location.address ?? "").length > 0}>
+                <Text testID="activity-address" class="text-xs text-muted-foreground">
+                  {current?.primary_location.address ?? ""}
+                </Text>
+              </If>
             </View>
-            <If when={(current?.primary_location.address ?? "").length > 0}>
-              <Text testID="activity-address" class="text-xs text-muted-foreground">
-                {current?.primary_location.address ?? ""}
-              </Text>
-            </If>
           </View>
 
-          <View class="gap-1">
-            <Text class="text-sm font-semibold text-(--ink-2)">路线与说明</Text>
-            <Text testID="activity-description" class="text-base text-foreground">
+          <View class="gap-2">
+            <Text class="text-base font-bold text-foreground">路线与说明</Text>
+            <Text testID="activity-description" class="text-base leading-relaxed text-(--ink-2)">
               {current && current.description.length > 0
                 ? current.description
                 : "发起人还没有补充说明。"}
             </Text>
+            <If when={(current?.tags ?? []).length > 0}>
+              <View class="flex-row flex-wrap gap-2 pt-1">
+                <Each of={current?.tags ?? []} key={(entry) => entry.id}>
+                  {(entry) => (
+                    <View class="rounded-(--radius-chip) border border-border bg-card px-3 py-1">
+                      <Text class="text-xs text-(--ink-2)">{entry().name}</Text>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </If>
           </View>
 
-          <If when={(current?.tags ?? []).length > 0}>
-            <View class="flex-row flex-wrap gap-2">
-              <Each of={current?.tags ?? []} key={(entry) => entry.id}>
-                {(entry) => (
-                  <View class="rounded-(--radius-chip) border border-border bg-card px-3 py-1">
-                    <Text class="text-xs text-(--ink-2)">{entry().name}</Text>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </If>
-
-          <View class="flex-row items-center justify-between gap-2">
-            <Text testID="activity-host" class="text-sm text-muted-foreground">
+          <View class="flex-row items-center justify-between gap-2 rounded-(--radius-card) border border-border bg-card px-4 shadow-card">
+            <Text testID="activity-host" class="text-sm text-(--ink-2)">
               {(() => {
                 const name = displayNickname(current?.host.nickname, "");
                 return name.length > 0 ? `发起人　${name}` : "发起人";
@@ -6550,7 +6559,7 @@ export function GoMateApp(
               testID="share-activity"
               role="button"
               onPress={openShare}
-              class="min-h-11 flex-row items-center rounded-(--radius-chip) px-2 py-1"
+              class="min-h-11 flex-row items-center rounded-(--radius-chip) px-3 py-1 active:bg-(--amber-soft)"
             >
               <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
                 分享活动 ↗
@@ -6558,15 +6567,143 @@ export function GoMateApp(
             </View>
           </View>
 
+          <If when={viewer?.can_view_members === true}>
+            <View class="gap-4">
+              <View class="flex-row items-center justify-between gap-2">
+                <Text class="text-base font-bold text-foreground">{ACTION_COPY.membersTitle}</Text>
+                <If when={members().length > 0}>
+                  <Text class="text-xs text-muted-foreground">{`${members().length} 人`}</Text>
+                </If>
+              </View>
+              <If when={membersLoading() && members().length === 0}>
+                <Text testID="members-loading" class="text-sm text-muted-foreground">
+                  加载中…
+                </Text>
+              </If>
+              <If when={membersError() !== null}>
+                <Text testID="members-error" class="text-sm text-destructive">
+                  {membersError() ?? ""}
+                </Text>
+                <View
+                  testID="members-retry"
+                  role="button"
+                  onPress={() => {
+                    const id = current?.id;
+                    if (id) void loadMembers(id);
+                  }}
+                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
+                >
+                  <Text class="text-sm font-semibold text-(--ink-2)">重试</Text>
+                </View>
+              </If>
+              <If when={members().length > 0}>
+                <View
+                  role="list"
+                  class="flex-row flex-wrap items-center gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+                >
+                  <Each of={members()} key={(entry) => entry.user_id}>
+                    {(entry) => {
+                      const member = entry();
+                      const name = memberNickname(member);
+                      const label =
+                        member.role === "host" ? `${name} · ${ACTION_COPY.hostRole}` : name;
+                      const removable =
+                        viewer?.can_remove_members === true && member.role === "member";
+                      const tipOpen = tipId === member.user_id;
+                      return (
+                        <View style={{ position: "relative" }}>
+                          <If when={tipOpen}>
+                            <View
+                              style={{
+                                position: "absolute",
+                                top: -32,
+                                left: -56,
+                                right: -56,
+                                alignItems: "center",
+                                pointerEvents: "none",
+                                zIndex: 30,
+                              }}
+                            >
+                              <View
+                                testID={`member-tip-${member.user_id}`}
+                                class="rounded-(--radius-chip) bg-foreground px-2.5 py-1 shadow-card"
+                              >
+                                <Text class="text-xs font-semibold text-background">{label}</Text>
+                              </View>
+                            </View>
+                          </If>
+                          <View
+                            testID={`member-${member.user_id}`}
+                            role={removable ? "button" : undefined}
+                            accessibilityLabel={label}
+                            onPress={() => {
+                              if (removable) {
+                                memberTipId.set(null);
+                                openConfirm({
+                                  kind: "remove",
+                                  userId: member.user_id,
+                                  nickname: name,
+                                });
+                              } else {
+                                memberTipId.set(
+                                  memberTipId() === member.user_id ? null : member.user_id,
+                                );
+                              }
+                            }}
+                            onMouseEnter={() => memberTipId.set(member.user_id)}
+                            onMouseLeave={() => {
+                              if (memberTipId() === member.user_id) memberTipId.set(null);
+                            }}
+                            onPressUp={() => {
+                              if (memberTipId() === member.user_id) memberTipId.set(null);
+                            }}
+                            onLongPress={() => memberTipId.set(member.user_id)}
+                            onFocusIn={() => memberTipId.set(member.user_id)}
+                            onFocusOut={() => {
+                              if (memberTipId() === member.user_id) memberTipId.set(null);
+                            }}
+                            class={
+                              member.role === "host"
+                                ? "rounded-full border-2 border-(--amber-line) bg-card p-[3px] active:opacity-80"
+                                : "rounded-full border-2 border-border bg-card p-[3px] active:opacity-80"
+                            }
+                          >
+                            <UserAvatar
+                              userId={member.user_id}
+                              avatarUrl={member.avatar_url}
+                              name={name}
+                              initial={name.slice(0, 1)}
+                              sizeClass="h-9 w-9"
+                              textClass="text-sm font-semibold text-foreground"
+                            />
+                          </View>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                </View>
+                <If when={hasRemovableMembers}>
+                  <Text class="text-xs text-muted-foreground">
+                    悬停或按住头像看名字 · 点按成员头像可移除
+                  </Text>
+                </If>
+              </If>
+            </View>
+          </If>
+
           <If when={notice() !== null}>
-            <Text testID="notice" class="text-base text-foreground">
-              {notice() ?? ""}
-            </Text>
+            <View class="rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft) px-3 py-2">
+              <Text testID="notice" class="text-sm font-medium text-(--amber-ink)">
+                {notice() ?? ""}
+              </Text>
+            </View>
           </If>
           <If when={actionError() !== null}>
-            <Text testID="action-error" class="text-base text-destructive">
-              {actionError() ?? ""}
-            </Text>
+            <View class="rounded-(--radius-field) border border-(--pink) bg-(--pink) px-3 py-2">
+              <Text testID="action-error" class="text-sm font-medium text-(--pink-ink)">
+                {actionError() ?? ""}
+              </Text>
+            </View>
           </If>
 
           <If when={viewer === null}>
@@ -6698,72 +6835,74 @@ export function GoMateApp(
             </View>
           </If>
 
-          <If when={viewer !== null && viewer.joined === true && current !== null}>
-            <View class="gap-2">
-              <Text testID="joined-status" class="text-base font-bold text-foreground">
-                {current ? joinedStatusText(current) : ""}
-              </Text>
-              <If when={viewer?.role !== "host"}>
+          <If
+            when={
+              viewer !== null &&
+              viewer.joined === true &&
+              viewer.role !== "host" &&
+              current !== null
+            }
+          >
+            <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+              <View class="gap-1">
+                <Text testID="joined-status" class="text-base font-bold text-foreground">
+                  {current ? joinedStatusText(current) : ""}
+                </Text>
                 <Text class="text-sm text-muted-foreground">
                   {lifecycle === "pending_confirmation"
                     ? ACTION_COPY.memberNote
                     : lifecycleDescription(lifecycle)}
                 </Text>
-                <If when={viewer?.can_read_group === true && viewer?.conversation_id !== null}>
-                  <View
-                    testID="enter-group"
-                    role="button"
-                    onPress={() => {
-                      const conversationId = viewer?.conversation_id;
-                      if (conversationId) {
-                        navigate({ name: "conversation", id: conversationId });
-                      }
-                    }}
-                    class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-                  >
-                    <Text class="text-base font-bold text-primary-foreground">
-                      {ACTION_COPY.enterGroup}
-                    </Text>
-                  </View>
-                </If>
-                <If when={viewer?.can_leave === true}>
-                  <View
-                    testID="leave"
-                    role="button"
-                    accessibilityState={{ disabled: busy() }}
-                    onPress={() => openConfirm({ kind: "leave" })}
-                    class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
-                  >
-                    <Text class="text-base font-semibold text-destructive">
-                      {ACTION_COPY.leave}
-                    </Text>
-                  </View>
-                </If>
+              </View>
+              <If when={viewer?.can_read_group === true && viewer?.conversation_id !== null}>
+                <View
+                  testID="enter-group"
+                  role="button"
+                  onPress={() => {
+                    const conversationId = viewer?.conversation_id;
+                    if (conversationId) {
+                      navigate({ name: "conversation", id: conversationId });
+                    }
+                  }}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
+                >
+                  <Text class="text-base font-bold text-primary-foreground">
+                    {ACTION_COPY.enterGroup}
+                  </Text>
+                </View>
+              </If>
+              <If when={viewer?.can_leave === true}>
+                <View
+                  testID="leave"
+                  role="button"
+                  accessibilityState={{ disabled: busy() }}
+                  onPress={() => openConfirm({ kind: "leave" })}
+                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
+                >
+                  <Text class="text-base font-semibold text-destructive">{ACTION_COPY.leave}</Text>
+                </View>
               </If>
             </View>
           </If>
 
           <If when={viewer?.role === "host"}>
-            <View class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
-              <Text class="text-base font-bold text-foreground">{ACTION_COPY.hostManageTitle}</Text>
-              <Text class="text-sm text-muted-foreground">
-                {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人 · 仅发起人可管理`}
-              </Text>
-              <If when={viewer?.can_edit === true}>
-                <View
-                  testID="edit-activity"
-                  role="button"
-                  onPress={() => {
-                    const id = current?.id;
-                    if (id) navigate({ name: "activity_edit", id });
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-base font-semibold text-(--ink-2)">
-                    {ACTION_COPY.editActivity}
+            <View class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card">
+              <View class="gap-1">
+                <View class="flex-row items-center justify-between gap-2">
+                  <Text class="text-base font-bold text-foreground">
+                    {ACTION_COPY.hostManageTitle}
+                  </Text>
+                  <Text
+                    testID="joined-status"
+                    class="rounded-(--radius-chip) bg-(--amber-soft) px-2.5 py-1 text-xs font-semibold text-(--amber-ink)"
+                  >
+                    {current ? joinedStatusText(current) : ""}
                   </Text>
                 </View>
-              </If>
+                <Text class="text-xs text-muted-foreground">
+                  {`${current?.going_count ?? 0} / ${current?.capacity ?? 0} 人 · 仅发起人可管理`}
+                </Text>
+              </View>
               <If when={viewer?.can_confirm === true}>
                 <View
                   testID="confirm"
@@ -6777,19 +6916,6 @@ export function GoMateApp(
                   </Text>
                 </View>
               </If>
-              <If when={viewer?.can_cancel === true}>
-                <View
-                  testID="cancel-activity"
-                  role="button"
-                  accessibilityState={{ disabled: busy() }}
-                  onPress={() => openConfirm({ kind: "cancel" })}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
-                >
-                  <Text class="text-base font-semibold text-destructive">
-                    {busy() && pendingKind() === "cancel" ? "处理中…" : ACTION_COPY.cancelActivity}
-                  </Text>
-                </View>
-              </If>
               <If when={lifecycle === "pending_confirmation" && viewer?.can_confirm === true}>
                 <Text class="text-xs text-muted-foreground">
                   确认成行后立即停止招募，不再接受加入。
@@ -6800,85 +6926,37 @@ export function GoMateApp(
                   {stateCopy ?? ""}
                 </Text>
               </If>
-            </View>
-          </If>
-
-          <If when={viewer?.can_view_members === true}>
-            <View class="gap-2">
-              <Text class="text-lg font-bold text-foreground">{ACTION_COPY.membersTitle}</Text>
-              <If when={membersLoading() && members().length === 0}>
-                <Text testID="members-loading" class="text-sm text-muted-foreground">
-                  加载中…
-                </Text>
-              </If>
-              <If when={membersError() !== null}>
-                <Text testID="members-error" class="text-sm text-destructive">
-                  {membersError() ?? ""}
-                </Text>
-                <View
-                  testID="members-retry"
-                  role="button"
-                  onPress={() => {
-                    const id = current?.id;
-                    if (id) void loadMembers(id);
-                  }}
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-sm font-semibold text-(--ink-2)">重试</Text>
-                </View>
-              </If>
-              <View role="list" class="gap-2">
-                <Each of={members()} key={(entry) => entry.user_id}>
-                  {(entry) => {
-                    const member = entry();
-                    return (
-                      <View
-                        testID={`member-${member.user_id}`}
-                        class="flex-row items-center justify-between gap-2 rounded-(--radius-card) border border-border bg-card px-3 py-2 shadow-card"
-                      >
-                        <View class="flex-row items-center gap-2">
-                          <UserAvatar
-                            userId={member.user_id}
-                            avatarUrl={member.avatar_url}
-                            name={memberNickname(member)}
-                            initial={memberNickname(member).slice(0, 1)}
-                            sizeClass="h-8 w-8"
-                            textClass="text-xs font-medium text-foreground"
-                          />
-                          <View class="gap-0">
-                            <Text class="text-sm font-semibold text-foreground">
-                              {memberNickname(member)}
-                            </Text>
-                            <Text class="text-xs text-muted-foreground">
-                              {member.role === "host"
-                                ? ACTION_COPY.hostRole
-                                : ACTION_COPY.memberRole}
-                            </Text>
-                          </View>
-                        </View>
-                        <If when={viewer?.can_remove_members === true && member.role === "member"}>
-                          <View
-                            testID={`remove-member-${member.user_id}`}
-                            role="button"
-                            accessibilityState={{ disabled: busy() }}
-                            onPress={() =>
-                              openConfirm({
-                                kind: "remove",
-                                userId: member.user_id,
-                                nickname: memberNickname(member),
-                              })
-                            }
-                            class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-3 py-1 active:bg-(--pink)"
-                          >
-                            <Text class="text-sm font-semibold text-destructive">
-                              {ACTION_COPY.remove}
-                            </Text>
-                          </View>
-                        </If>
-                      </View>
-                    );
-                  }}
-                </Each>
+              <View class="flex-row gap-2">
+                <If when={viewer?.can_edit === true}>
+                  <View
+                    testID="edit-activity"
+                    role="button"
+                    onPress={() => {
+                      const id = current?.id;
+                      if (id) navigate({ name: "activity_edit", id });
+                    }}
+                    class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-3 active:bg-(--amber-soft)"
+                  >
+                    <Text class="text-base font-semibold text-(--ink-2)">
+                      {ACTION_COPY.editActivity}
+                    </Text>
+                  </View>
+                </If>
+                <If when={viewer?.can_cancel === true}>
+                  <View
+                    testID="cancel-activity"
+                    role="button"
+                    accessibilityState={{ disabled: busy() }}
+                    onPress={() => openConfirm({ kind: "cancel" })}
+                    class="min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-4 py-3 active:bg-(--pink)"
+                  >
+                    <Text class="text-base font-semibold text-destructive">
+                      {busy() && pendingKind() === "cancel"
+                        ? "处理中…"
+                        : ACTION_COPY.cancelActivity}
+                    </Text>
+                  </View>
+                </If>
               </View>
             </View>
           </If>

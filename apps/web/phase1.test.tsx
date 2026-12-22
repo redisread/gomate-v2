@@ -706,10 +706,16 @@ test("A02 member view: join carries plan_revision, leave confirms first, and the
   expect(app.texts()).toContain("4 / 5 人同行");
   expect(app.texts()).toContain("4/5 · 还空着 1 个位");
   await app.waitFor("id:member-u-1");
-  expect(app.texts()).toContain("阿晴");
-  expect(app.texts()).toContain("发起人");
+  // Members are an avatar row: names appear in the hover tooltip only.
+  await app.hover("id:member-u-host");
+  await app.waitFor("id:member-tip-u-host");
+  expect(app.texts()).toContain("阿晴 · 发起人");
+  await app.hover("id:member-u-1");
+  await app.waitFor("id:member-tip-u-1");
   expect(app.texts()).toContain("林默");
   expect(app.shows("id:remove-member-u-1")).toBe(false);
+  expect(app.accessibility("id:member-u-1")?.role).not.toBe("button");
+  expect(app.accessibility("id:member-u-host")?.role).not.toBe("button");
 
   // A04: leaving asks first; cancelling the dialog sends nothing.
   await app.press("id:leave");
@@ -838,8 +844,12 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   expect(app.texts()).toContain("3 / 5 人 · 仅发起人可管理");
   expect(app.shows("id:confirm")).toBe(true);
   expect(app.shows("id:cancel-activity")).toBe(true);
-  expect(app.shows("id:remove-member-u-host")).toBe(false);
-  expect(app.shows("id:remove-member-m-2")).toBe(true);
+  expect(app.shows("id:remove-member-m-2")).toBe(false);
+  expect(app.accessibility("id:member-m-2")?.role).toBe("button");
+  expect(app.accessibility("id:member-u-host")?.role).not.toBe("button");
+  // The host's own avatar is not removable: pressing it never opens the confirm dialog.
+  await app.press("id:member-u-host");
+  expect(app.shows("id:confirm-title")).toBe(false);
 
   // H06 confirm: cancel first, then conflict -> refresh -> retry with the new revision.
   await app.press("id:confirm");
@@ -871,8 +881,8 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   expect(app.shows("id:cancel-activity")).toBe(true);
   await app.waitUntil(() => app.texts().includes("已成行"));
 
-  // H08 remove a member: confirm first, then success.
-  await app.press("id:remove-member-m-2");
+  // H08 remove a member: pressing the avatar opens confirm first, then succeeds.
+  await app.press("id:member-m-2");
   await app.waitFor("id:confirm-title");
   expect(app.texts()).toContain("将阿禾移出这场活动？");
   expect(app.texts()).toContain("对方将收到通知，失去群权限，也不能自行重新加入。");
@@ -882,7 +892,7 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   await app.waitUntil(() => !app.shows("id:confirm-title"));
   expect(removeCalls.length).toBe(0);
 
-  await app.press("id:remove-member-m-2");
+  await app.press("id:member-m-2");
   await app.waitFor("id:confirm-action");
   await app.press("id:confirm-action");
   await app.waitFor("id:notice");
@@ -892,7 +902,7 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   expect(app.texts()).toContain("2/5 · 还空着 3 个位");
 
   // A failed removal (member_not_active) shows the copy and refreshes the detail.
-  await app.press("id:remove-member-m-3");
+  await app.press("id:member-m-3");
   await app.waitFor("id:confirm-action");
   await app.press("id:confirm-action");
   await app.waitFor("id:action-error");
@@ -931,7 +941,7 @@ test("anonymous full activity shows the blocked state and leads to other activit
   });
   const app = await launch("/activities/act-1", network);
   await app.waitFor("id:activity-state");
-  expect(app.texts()).toContain("已满员");
+  expect(app.shows("id:activity-full-badge")).toBe(true);
   expect(app.texts()).toContain("已满员 · 5/5 人");
   expect(app.texts()).toContain("这场已满，未能加入。");
   expect(app.shows("id:login-to-join")).toBe(false);
