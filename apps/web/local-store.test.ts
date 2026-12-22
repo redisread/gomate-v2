@@ -3,6 +3,7 @@ import {
   createMemoryStore,
   createNativeLocalStore,
   LOCAL_SCHEMA_VERSION,
+  LocalRepository,
   META_CONVERSATIONS_SYNC_KEY,
   META_SCHEMA_KEY,
   messageFloorEnd,
@@ -12,11 +13,19 @@ import {
   outboxKey,
   padMessageId,
   prepareLocalStore,
+  scanAll,
   type LocalDbModule,
   type LocalDbScanOptions,
   type LocalStore,
+  type OutboxItem,
 } from "@gomate/app/local-store";
-import { makeActivity, makeMessage } from "./local-store-fixtures";
+import {
+  makeActivity,
+  makeConversation,
+  makeGroupConversation,
+  makeMessage,
+  makeNotice,
+} from "./local-store-fixtures";
 
 test("memory store round-trips JSON values and deletes by key", async () => {
   const store = createMemoryStore();
@@ -387,4 +396,204 @@ test("prepareLocalStore sets the schema and clears stale caches on mismatch", as
   expect(await store.get("activities", "act-1")).toBeNull();
   expect(await store.get("meta", META_CONVERSATIONS_SYNC_KEY)).toBeNull();
   expect(await store.get("outbox", "c:c1|000000000001000|op-1")).toEqual({ op_key: "op-1" });
+});
+
+/** Wraps a store so single scans without an explicit limit stop after `cap` records, like the native LocalDb. */
+function withScanCap(store: LocalStore, cap: number): LocalStore {
+  return {
+    ...store,
+    scan<T>(
+      table: Parameters<LocalStore["scan"]>[0],
+      options: Parameters<LocalStore["scan"]>[1] = {},
+    ) {
+      const limit = options.limit === undefined ? cap : options.limit;
+      return store.scan<T>(table, { ...options, limit });
+    },
+  };
+}
+
+test("scanAll pages through a capped store in both directions with bounds", async () => {
+  const base = createMemoryStore();
+  for (const key of ["a", "a-long", "a|1", "a|2", "b|1", "b|2", "b|3", "b|4"]) {
+    await base.put("messages", key, { key });
+  }
+  for (const cap of [1, 2, 3]) {
+    const capped = withScanCap(base, cap);
+    expect((await scanAll(capped, "messages")).map((record) => record.key)).toEqual([
+      "a",
+      "a-long",
+      "a|1",
+      "a|2",
+      "b|1",
+      "b|2",
+      "b|3",
+      "b|4",
+    ]);
+    expect(
+      (await scanAll(capped, "messages", { prefix: "b|", reverse: true })).map(
+        (record) => record.key,
+      ),
+    ).toEqual(["b|4", "b|3", "b|2", "b|1"]);
+    expect(
+      (await scanAll(capped, "messages", { prefix: "a", start: "a|1", end: "b|2" })).map(
+        (record) => record.key,
+      ),
+    ).toEqual(["a|1", "a|2"]);
+    expect(
+      (await scanAll(capped, "messages", { reverse: true, start: "a-long", end: "b|4" })).map(
+        (record) => record.key,
+      ),
+    ).toEqual(["b|3", "b|2", "b|1", "a|2", "a|1", "a-long"]);
+  }
+});
+
+test("repository reads match the memory store when scan pages are capped", async () => {
+  const CAP = 3;
+  const memory = new LocalRepository(createMemoryStore());
+  const paged = new LocalRepository(withScanCap(createMemoryStore(), CAP));
+
+  const notices = Array.from({ length: 8 }, (_, index) =>
+    makeNotice({
+      id: `notice-${String(index + 1).padStart(2, "0")}`,
+      created_at: `2026-12-20T00:00:${String(index).padStart(2, "0")}.000Z`,
+    }),
+  );
+  const conversations = Array.from({ length: 8 }, (_, index) =>
+    makeConversation({
+      id: `conv-${String(index + 1).padStart(2, "0")}`,
+      created_at: `2026-12-20T00:00:${String(index).padStart(2, "0")}.000Z`,
+    }),
+  );
+  const messages = Array.from({ length: 8 }, (_, index) =>
+    makeMessage({
+      id: String(index + 1),
+      conversation_id: "conv-01",
+      body: `message ${index + 1}`,
+    }),
+  );
+  const outbox: OutboxItem[] = Array.from({ length: 8 }, (_, index) => ({
+    kind: "message",
+    op_key: `op-${String(index + 1).padStart(2, "0")}`,
+    conversation_id: `conv-${String((index % 8) + 1).padStart(2, "0")}`,
+    body: `queued ${index + 1}`,
+    context_activity_id: null,
+    state: "pending",
+    attempts: 0,
+    created_at: index + 1,
+    next_attempt_at: index + 1,
+    lease_until: null,
+    error_code: null,
+    server_message_id: null,
+  }));
+  const activities = Array.from({ length: 8 }, (_, index) =>
+    makeActivity({
+      id: `act-${String(index + 1).padStart(2, "0")}`,
+      starts_at: `2026-12-${String(20 + index).padStart(2, "0")}T08:30:00.000Z`,
+    }),
+  );
+
+  for (const repo of [memory, paged]) {
+    await repo.mergeNotices(notices);
+    await repo.applyConversations(conversations);
+    await repo.mergeMessages("conv-01", messages);
+    await repo.mergeMessages("conv-02", [makeMessage({ id: "1", conversation_id: "conv-02" })]);
+    for (const item of outbox) await repo.putOutboxItem(item);
+    await repo.replaceMyActivities({ role: "joined", when: "upcoming" }, activities);
+    await repo.putActivity({ ...activities[0]!, id: "act-extra" });
+  }
+
+  expect((await paged.listNotices()).map((item) => item.id)).toEqual(
+    (await memory.listNotices()).map((item) => item.id),
+  );
+  expect((await paged.listConversations()).map((item) => item.id)).toEqual(
+    (await memory.listConversations()).map((item) => item.id),
+  );
+  expect(await paged.listConversations()).toHaveLength(8);
+  expect((await paged.listOutbox()).map((item) => item.op_key)).toEqual(
+    (await memory.listOutbox()).map((item) => item.op_key),
+  );
+  expect(await paged.listOutbox()).toHaveLength(8);
+  expect(
+    (await paged.listMyActivities({ role: "joined", when: "upcoming" })).map((item) => item.id),
+  ).toEqual(
+    (await memory.listMyActivities({ role: "joined", when: "upcoming" })).map((item) => item.id),
+  );
+  expect(await paged.listMyActivities({ role: "joined", when: "upcoming" })).toHaveLength(8);
+  expect((await paged.listMessages("conv-01")).map((item) => item.id)).toEqual(
+    (await memory.listMessages("conv-01")).map((item) => item.id),
+  );
+
+  await memory.markAllNoticesRead("2026-12-20T09:00:00.000Z");
+  await paged.markAllNoticesRead("2026-12-20T09:00:00.000Z");
+  expect(
+    (await paged.listNotices()).every((item) => item.read_at === "2026-12-20T09:00:00.000Z"),
+  ).toBe(true);
+  expect((await paged.listNotices()).map((item) => item.read_at)).toEqual(
+    (await memory.listNotices()).map((item) => item.read_at),
+  );
+
+  // Gone conversation: every message is cleared past the cap, and its unsent
+  // outbox rows fail with conversation_gone instead of being retried.
+  await memory.applyConversation(makeGroupConversation("conv-01", { membership: null }));
+  await paged.applyConversation(makeGroupConversation("conv-01", { membership: null }));
+  expect(await paged.listMessages("conv-01")).toEqual([]);
+  expect((await paged.listMessages("conv-02")).map((item) => item.id)).toEqual(["1"]);
+  const goneOutbox = (await paged.listOutbox()).filter(
+    (item) => item.kind === "message" && item.conversation_id === "conv-01",
+  );
+  expect(goneOutbox).toHaveLength(1);
+  expect(goneOutbox[0]).toMatchObject({ state: "failed", error_code: "conversation_gone" });
+  expect((await memory.listOutbox()).map((item) => `${item.op_key}:${item.state}`)).toEqual(
+    (await paged.listOutbox()).map((item) => `${item.op_key}:${item.state}`),
+  );
+
+  // Floor prune below the membership floor pages past the cap too.
+  await memory.applyConversation(
+    makeGroupConversation("conv-02", {
+      membership: { join_no: 2, after_message_id: "0", role: "member" },
+    }),
+  );
+  await paged.applyConversation(
+    makeGroupConversation("conv-02", {
+      membership: { join_no: 2, after_message_id: "0", role: "member" },
+    }),
+  );
+  await paged.mergeMessages("conv-02", [
+    makeMessage({ id: "2", conversation_id: "conv-02" }),
+    makeMessage({ id: "3", conversation_id: "conv-02" }),
+    makeMessage({ id: "4", conversation_id: "conv-02" }),
+    makeMessage({ id: "5", conversation_id: "conv-02" }),
+    makeMessage({ id: "6", conversation_id: "conv-02" }),
+  ]);
+  await paged.applyConversation(
+    makeGroupConversation("conv-02", {
+      membership: { join_no: 3, after_message_id: "4", role: "member" },
+    }),
+  );
+  expect((await paged.listMessages("conv-02")).map((item) => item.id)).toEqual(["5", "6"]);
+});
+
+test("prepareLocalStore clears more than one scan page on a capped store", async () => {
+  const base = createMemoryStore();
+  const capped = withScanCap(base, 3);
+  const repo = new LocalRepository(capped);
+  await repo.applyConversations(
+    Array.from({ length: 7 }, (_, index) => makeConversation({ id: `conv-${index}` })),
+  );
+  await repo.mergeMessages(
+    "conv-0",
+    Array.from({ length: 7 }, (_, index) =>
+      makeMessage({ id: String(index + 1), conversation_id: "conv-0" }),
+    ),
+  );
+  await repo.mergeNotices(
+    Array.from({ length: 7 }, (_, index) => makeNotice({ id: `notice-${index}` })),
+  );
+  await base.put("meta", META_SCHEMA_KEY, { version: LOCAL_SCHEMA_VERSION - 1 });
+
+  await prepareLocalStore(capped);
+  expect(await repo.listConversations()).toEqual([]);
+  expect(await repo.listNotices()).toEqual([]);
+  expect(await base.scan("messages")).toEqual([]);
+  expect(await base.get("meta", META_SCHEMA_KEY)).toEqual({ version: LOCAL_SCHEMA_VERSION });
 });

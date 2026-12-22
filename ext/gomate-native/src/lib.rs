@@ -97,8 +97,9 @@ impl LocalDb {
         run(move || local_db::delete(&namespace, &key)).await
     }
 
-    /// Returns records of `namespace` ordered by key (ascending unless
-    /// `options.reverse`), filtered and limited by `options`.
+    /// Returns one page of records of `namespace` ordered by key (ascending
+    /// unless `options.reverse`), filtered and limited by `options` (at most
+    /// 500 without an explicit `limit`, capped at 50000).
     pub async fn scan(namespace: String, options: ScanOptions) -> Result<Vec<ScanRecord>, String> {
         run(move || local_db::scan(&namespace, &options)).await
     }

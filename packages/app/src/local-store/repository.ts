@@ -35,7 +35,8 @@ import {
 import { compareOutboxItems, type OutboxItem } from "./outbox-model";
 import {
   LOCAL_TABLES,
-  type LocalScanOptions,
+  scanAll,
+  type LocalScanAllOptions,
   type LocalStore,
   type LocalTable,
   type LocalWriteOp,
@@ -53,20 +54,21 @@ function deleteOp(table: LocalTable, key: string): LocalWriteOp {
 
 /**
  * Checks the partition's schema version. An unknown or older schema drops the
- * cached reads and starts over; unsent outbox rows are kept because their
- * record shape is versioned together with `LOCAL_SCHEMA_VERSION` and a change
- * to it clears them as well.
+ * cached reads (conversations, messages, notices, activities, my activities)
+ * and sync watermarks so they are refetched; unsent outbox rows are kept. A
+ * change to the outbox record shape needs its own migration rather than
+ * relying on this reset.
  */
 export async function prepareLocalStore(store: LocalStore): Promise<void> {
   const current = await store.get<SchemaRecord>("meta", META_SCHEMA_KEY);
   if (current?.version === LOCAL_SCHEMA_VERSION) return;
   for (const table of LOCAL_TABLES) {
     if (table === "outbox" || table === "meta") continue;
-    const records = await store.scan(table);
+    const records = await scanAll(store, table);
     if (records.length === 0) continue;
     await store.batch(records.map((record) => ({ type: "delete", table, key: record.key })));
   }
-  const meta = await store.scan("meta");
+  const meta = await scanAll(store, "meta");
   const schema: SchemaRecord = { version: LOCAL_SCHEMA_VERSION };
   await store.batch([
     ...meta
@@ -87,6 +89,12 @@ export interface MessageListOptions {
 export class LocalRepository {
   constructor(readonly store: LocalStore) {}
 
+  /**
+   * Writes ops in chunks of `COMMIT_CHUNK_SIZE` (one backend transaction per
+   * chunk). A crash between chunks leaves a partially applied large update,
+   * which the next sync reconciles; single-record operations such as outbox
+   * success or status changes always fit in one atomic batch.
+   */
   private async commit(ops: LocalWriteOp[]): Promise<void> {
     for (let index = 0; index < ops.length; index += COMMIT_CHUNK_SIZE) {
       await this.store.batch(ops.slice(index, index + COMMIT_CHUNK_SIZE));
@@ -96,7 +104,7 @@ export class LocalRepository {
   // ---- conversations ------------------------------------------------------
 
   async listConversations(): Promise<Conversation[]> {
-    const records = await this.store.scan<Conversation>("conversations");
+    const records = await scanAll<Conversation>(this.store, "conversations");
     return sortConversations(records.map((record) => record.value));
   }
 
@@ -137,7 +145,7 @@ export class LocalRepository {
     for (const item of items) {
       if (!isConversationGone(item)) unique.set(item.id, item);
     }
-    const existing = await this.store.scan<Conversation>("conversations");
+    const existing = await scanAll<Conversation>(this.store, "conversations");
     const ops: LocalWriteOp[] = [];
     for (const record of existing) {
       if (!unique.has(record.key)) ops.push(...(await this.removeConversationOps(record.key)));
@@ -181,7 +189,7 @@ export class LocalRepository {
    * user leaves it, since a departed member no longer sees the group chat.
    */
   async removeConversationsForActivity(activityId: string): Promise<string[]> {
-    const records = await this.store.scan<Conversation>("conversations");
+    const records = await scanAll<Conversation>(this.store, "conversations");
     const removed: string[] = [];
     const ops: LocalWriteOp[] = [];
     for (const record of records) {
@@ -198,7 +206,7 @@ export class LocalRepository {
     const ops: LocalWriteOp[] = [putOp("conversations", conversation.id, conversation)];
     const floor = conversationFloor(conversation);
     if (floor !== null && floor !== "0") {
-      const below = await this.store.scan<Message>("messages", {
+      const below = await scanAll<Message>(this.store, "messages", {
         start: messagePrefix(conversation.id),
         end: messageFloorEnd(conversation.id, floor),
       });
@@ -209,7 +217,7 @@ export class LocalRepository {
 
   private async removeConversationOps(conversationId: string): Promise<LocalWriteOp[]> {
     const ops: LocalWriteOp[] = [deleteOp("conversations", conversationId)];
-    const messages = await this.store.scan<Message>("messages", {
+    const messages = await scanAll<Message>(this.store, "messages", {
       prefix: messagePrefix(conversationId),
     });
     for (const record of messages) ops.push(deleteOp("messages", record.key));
@@ -238,22 +246,27 @@ export class LocalRepository {
     const { limit } = options;
     if (options.after !== undefined && options.after !== null) {
       const after = options.after;
-      const records = await this.store.scan<Message>("messages", {
+      const scanOptions: LocalScanAllOptions = {
         prefix,
         start: messageKey(conversationId, after),
-        ...(limit === undefined ? {} : { limit: limit + 1 }),
-      });
+      };
+      const records =
+        limit === undefined
+          ? await scanAll<Message>(this.store, "messages", scanOptions)
+          : await this.store.scan<Message>("messages", { ...scanOptions, limit: limit + 1 });
       const items = records
         .filter((record) => compareNumericIds(record.value.id, after) > 0)
         .map((record) => record.value);
       return limit === undefined ? items : items.slice(0, limit);
     }
-    const scanOptions: LocalScanOptions = { prefix, reverse: true };
+    const scanOptions: LocalScanAllOptions = { prefix, reverse: true };
     if (options.before !== undefined && options.before !== null) {
       scanOptions.end = messageKey(conversationId, options.before);
     }
-    if (limit !== undefined) scanOptions.limit = limit;
-    const records = await this.store.scan<Message>("messages", scanOptions);
+    const records =
+      limit === undefined
+        ? await scanAll<Message>(this.store, "messages", scanOptions)
+        : await this.store.scan<Message>("messages", { ...scanOptions, limit });
     return records.map((record) => record.value).reverse();
   }
 
@@ -286,7 +299,7 @@ export class LocalRepository {
   // ---- notices ------------------------------------------------------------
 
   async listNotices(): Promise<Notice[]> {
-    const records = await this.store.scan<Notice>("notices");
+    const records = await scanAll<Notice>(this.store, "notices");
     return sortNotices(records.map((record) => record.value));
   }
 
@@ -311,7 +324,7 @@ export class LocalRepository {
   }
 
   async markAllNoticesRead(readAt: string): Promise<void> {
-    const records = await this.store.scan<Notice>("notices");
+    const records = await scanAll<Notice>(this.store, "notices");
     const ops: LocalWriteOp[] = [];
     for (const record of records) {
       if (record.value.read_at !== null) continue;
@@ -340,7 +353,7 @@ export class LocalRepository {
 
   /** Replaces one "my activities" filter's first-page index and caches its details. */
   async replaceMyActivities(filter: MyActivitiesFilter, items: ActivityDetail[]): Promise<void> {
-    const existing = await this.store.scan<string>("my_activities", {
+    const existing = await scanAll<string>(this.store, "my_activities", {
       prefix: myActivitiesPrefix(filter.role, filter.when),
     });
     const ops: LocalWriteOp[] = existing.map((record) => deleteOp("my_activities", record.key));
@@ -354,7 +367,7 @@ export class LocalRepository {
   }
 
   async listMyActivities(filter: MyActivitiesFilter): Promise<ActivityDetail[]> {
-    const records = await this.store.scan<string>("my_activities", {
+    const records = await scanAll<string>(this.store, "my_activities", {
       prefix: myActivitiesPrefix(filter.role, filter.when),
     });
     const items: ActivityDetail[] = [];
@@ -379,7 +392,7 @@ export class LocalRepository {
   // ---- outbox -------------------------------------------------------------
 
   async listOutbox(): Promise<OutboxItem[]> {
-    const records = await this.store.scan<OutboxItem>("outbox");
+    const records = await scanAll<OutboxItem>(this.store, "outbox");
     return records.map((record) => record.value).sort(compareOutboxItems);
   }
 

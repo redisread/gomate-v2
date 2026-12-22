@@ -32,7 +32,8 @@ const MAX_KEY_LEN: usize = 512;
 const MAX_USER_ID_LEN: usize = 128;
 
 /// Options of a key scan. Absent bounds are open; `limit` defaults to 500 and
-/// is capped at 50000.
+/// is capped at 50000, so one call is a page — callers needing every record
+/// continue with `start` (ascending) or `end` (descending) from the last key.
 #[derive(Debug, Clone, Default, JsObject)]
 pub struct ScanOptions {
     /// Keep keys that start with this prefix.
@@ -78,6 +79,9 @@ fn check_key(key: &str) -> Result<(), String> {
 }
 
 /// User ids become file names, so only a conservative ASCII set is accepted.
+/// This relies on the auth provider issuing ids from `[A-Za-z0-9_-]` (Better
+/// Auth's generated ids are alphanumeric); if that ever changes, hash or
+/// encode the id before using it as a file name instead of widening this set.
 fn check_user_id(user_id: &str) -> Result<(), String> {
     let valid = !user_id.is_empty()
         && user_id.len() <= MAX_USER_ID_LEN
@@ -614,6 +618,66 @@ mod tests {
             })
             .is_empty()
         );
+    }
+
+    #[test]
+    fn scan_pages_with_a_nul_suffixed_lower_bound() {
+        // `scanAll` in the TS layer resumes an ascending scan at `last + "\0"`,
+        // which must skip only `last` and keep longer keys extending it.
+        let dir = TempDir::new("pages");
+        let store = Store::open(dir.path(), "u1").unwrap();
+        for key in ["k", "k-long", "k|1", "k|2", "z"] {
+            store.put("messages", key, "{}").unwrap();
+        }
+        let keys = |options: &ScanOptions| -> Vec<String> {
+            store
+                .scan("messages", options)
+                .unwrap()
+                .into_iter()
+                .map(|record| record.key)
+                .collect()
+        };
+        let first = keys(&ScanOptions {
+            prefix: Some("k".into()),
+            limit: Some(2),
+            ..ScanOptions::default()
+        });
+        assert_eq!(first, vec!["k", "k-long"]);
+        let second = keys(&ScanOptions {
+            prefix: Some("k".into()),
+            start: Some(format!("{}\0", first[1])),
+            limit: Some(2),
+            ..ScanOptions::default()
+        });
+        assert_eq!(second, vec!["k|1", "k|2"]);
+        let third = keys(&ScanOptions {
+            limit: Some(2),
+            start: Some(format!("{}\0", second[1])),
+            ..ScanOptions::default()
+        });
+        assert_eq!(third, vec!["z"]);
+        assert!(
+            keys(&ScanOptions {
+                prefix: Some("k".into()),
+                start: Some(format!("{}\0", second[1])),
+                ..ScanOptions::default()
+            })
+            .is_empty()
+        );
+        // Reverse continuation uses the last key as the exclusive upper bound.
+        let tail = keys(&ScanOptions {
+            reverse: true,
+            limit: Some(2),
+            ..ScanOptions::default()
+        });
+        assert_eq!(tail, vec!["z", "k|2"]);
+        let before = keys(&ScanOptions {
+            reverse: true,
+            end: Some(tail[1].clone()),
+            limit: Some(2),
+            ..ScanOptions::default()
+        });
+        assert_eq!(before, vec!["k|1", "k-long"]);
     }
 
     #[test]
