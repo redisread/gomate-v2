@@ -1425,6 +1425,16 @@ function GoMateAppView(props: GoMateAppProps = {}) {
     return null;
   }
 
+  function invalidatePlaceQueriesForActivity(activity: ActivityDetail | null | undefined): void {
+    const placeId = activity?.primary_location?.id;
+    if (placeId === undefined || placeId.length === 0) return;
+    void queryClient.invalidateQueries({ queryKey: placeQueryKey(placeId), exact: true });
+    void queryClient.invalidateQueries({
+      queryKey: placeActivitiesQueryKey(placeId),
+      exact: true,
+    });
+  }
+
   function resetPlaceQueries(id: string): Promise<void> {
     return Promise.all([
       queryClient.resetQueries({ queryKey: placeQueryKey(id), exact: true }),
@@ -1522,6 +1532,8 @@ function GoMateAppView(props: GoMateAppProps = {}) {
 
   async function refreshAfterAction(id: string): Promise<void> {
     await loadActivity(id);
+    const current = detail();
+    invalidatePlaceQueriesForActivity(current?.id === id ? current : activityCache[id]);
     if (route().name === "discover") void loadDiscover(true);
   }
 
@@ -1560,6 +1572,7 @@ function GoMateAppView(props: GoMateAppProps = {}) {
       activityCache[id] = updated;
       if (activityShown(id)) detail.set(updated);
       if (updated.viewer?.can_view_members === true) void loadMembers(id);
+      invalidatePlaceQueriesForActivity(updated);
       if (route().name === "discover") void loadDiscover(true);
     } catch (error) {
       await actionFailure(error, id);
@@ -1590,6 +1603,7 @@ function GoMateAppView(props: GoMateAppProps = {}) {
         membersError.set(null);
         membersLoading.set(false);
       }
+      invalidatePlaceQueriesForActivity(updated);
       if (route().name === "discover") void loadDiscover(true);
     } catch (error) {
       await actionFailure(error, id);
@@ -1614,6 +1628,7 @@ function GoMateAppView(props: GoMateAppProps = {}) {
       if (activityShown(id)) detail.set(updated);
       notice.set("已确认成行，停止招募");
       if (updated.viewer?.can_view_members === true) void loadMembers(id);
+      invalidatePlaceQueriesForActivity(updated);
       if (route().name === "discover") void loadDiscover(true);
     } catch (error) {
       await actionFailure(error, id);
@@ -1638,6 +1653,7 @@ function GoMateAppView(props: GoMateAppProps = {}) {
       if (activityShown(id)) detail.set(updated);
       notice.set("活动已取消");
       if (updated.viewer?.can_view_members === true) void loadMembers(id);
+      invalidatePlaceQueriesForActivity(updated);
       if (route().name === "discover") void loadDiscover(true);
     } catch (error) {
       await actionFailure(error, id);
@@ -1665,6 +1681,7 @@ function GoMateAppView(props: GoMateAppProps = {}) {
       if (activityShown(id) && refreshed.viewer?.can_view_members === true) {
         void loadMembers(id);
       }
+      invalidatePlaceQueriesForActivity(refreshed);
       if (route().name === "discover") void loadDiscover(true);
     } catch (error) {
       await actionFailure(error, id);
@@ -2097,6 +2114,7 @@ function GoMateAppView(props: GoMateAppProps = {}) {
       publishResult.set(created);
       publishRequest = null;
       publishStep.set("done");
+      invalidatePlaceQueriesForActivity(created);
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.code === "unauthenticated") {
@@ -2326,6 +2344,8 @@ function GoMateAppView(props: GoMateAppProps = {}) {
     try {
       const updated = await patchActivity(original.id, patch);
       activityCache[updated.id] = updated;
+      invalidatePlaceQueriesForActivity(original);
+      invalidatePlaceQueriesForActivity(updated);
       navigate({ name: "activity", id: updated.id });
       notice.set(EDIT_COPY.updated);
     } catch (error) {

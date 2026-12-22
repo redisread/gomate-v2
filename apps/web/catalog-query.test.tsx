@@ -4,6 +4,7 @@ import {
   baseShell,
   makeActivity,
   makeLocation,
+  makeViewer,
   openTestApp,
   problem,
   type Net,
@@ -97,4 +98,63 @@ test("place activities load-more failure shows retry and reset reloads the first
   expect(cursors).toEqual([null, "cur-2", null]);
   expect(app.shows("id:place-activities-error")).toBe(false);
   expect(app.shows("id:place-load-more")).toBe(false);
+});
+
+test("activity actions invalidate cached place detail and activities for the next visit", async () => {
+  let placeCalls = 0;
+  let activityListCalls = 0;
+  const app = await launch("/places/loc-1", {
+    "GET */v1/locations/loc-1": () => {
+      placeCalls += 1;
+      return {
+        status: 200,
+        body: makeLocation({ id: "loc-1", open_activity_count: placeCalls === 1 ? 1 : 2 }),
+      };
+    },
+    "GET */v1/activities?*": () => {
+      activityListCalls += 1;
+      if (activityListCalls === 1) {
+        return {
+          status: 200,
+          body: { items: [makeActivity({ going_count: 3, spots_left: 2 })], next_cursor: null },
+        };
+      }
+      return {
+        status: 200,
+        body: { items: [makeActivity({ going_count: 4, spots_left: 1 })], next_cursor: null },
+      };
+    },
+    "GET */v1/activities/act-1": {
+      status: 200,
+      body: { ...makeActivity(), viewer: makeViewer() },
+    },
+    "POST */v1/activities/act-1/join": {
+      status: 201,
+      body: {
+        ...makeActivity({ going_count: 4, spots_left: 1 }),
+        viewer: makeViewer({ role: "member", joined: true, can_join: false, can_leave: true }),
+      },
+    },
+  });
+  await app.waitFor("id:place-name");
+  await app.waitFor("id:activity-card-act-1");
+  expect(placeCalls).toBe(1);
+  expect(activityListCalls).toBe(1);
+  expect(app.texts()).toContain("1 个活动");
+  expect(app.texts()).toContain("3/5 · 还空着 2 个位");
+
+  await app.press("id:activity-card-act-1");
+  await app.waitFor("id:join");
+  await app.press("id:join");
+  await app.waitFor("id:joined-status");
+  await app.press("id:activity-back");
+  await app.waitUntil(
+    () =>
+      placeCalls === 2 &&
+      activityListCalls === 2 &&
+      app.shows("id:place-name") &&
+      app.texts().includes("2 个活动") &&
+      app.texts().includes("4/5 · 还空着 1 个位"),
+  );
+  expect(app.shows("id:place-loading")).toBe(false);
 });

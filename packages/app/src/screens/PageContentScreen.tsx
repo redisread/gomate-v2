@@ -84,7 +84,7 @@ export interface PageContentScreenProps extends SnowDecorationProps {
   discoverError: Accessor<string | null>;
   selectedActivityId: Accessor<string | null>;
   discoverFilterState: () => { type: string | null; tagIds: string[] };
-  loadDiscover: (reset: boolean, cityOverride?: string | null) => Promise<void>;
+  loadDiscover: (reset: boolean) => Promise<void>;
   selectActivity: (id: string) => void;
   applyDiscoverFilters: (type: string | null, tagIds: string[]) => void;
   pressDiscoverType: (value: string) => void;
@@ -205,8 +205,7 @@ export function pageContent(props: PageContentScreenProps) {
   const discoverError = () => props.discoverError();
   const selectedActivityId = () => props.selectedActivityId();
   const discoverFilterState = () => props.discoverFilterState();
-  const loadDiscover = (reset: boolean, cityOverride?: string | null) =>
-    props.loadDiscover(reset, cityOverride);
+  const loadDiscover = (reset: boolean) => props.loadDiscover(reset);
   const selectActivity = (id: string) => props.selectActivity(id);
   const applyDiscoverFilters = (type: string | null, tagIds: string[]) =>
     props.applyDiscoverFilters(type, tagIds);
