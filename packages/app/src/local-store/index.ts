@@ -7,6 +7,7 @@
 export * from "./store";
 export * from "./memory-store";
 export * from "./native-store";
+export * from "./idb-store";
 export * from "./keys";
 export * from "./merge";
 export * from "./repository";

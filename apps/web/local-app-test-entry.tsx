@@ -1,6 +1,6 @@
 import { host, mount, signal } from "nsh";
 import { GoMateApp } from "@gomate/app";
-import { createMemoryLocalStoreHost } from "@gomate/app/local-store";
+import { createMemoryLocalStoreHost, createWebLocalStoreHost } from "@gomate/app/local-store";
 import { parseRoute } from "@gomate/app/routes";
 
 const testOnline = signal(true);
@@ -13,8 +13,9 @@ function testEntry() {
   const params = host.params as Record<string, unknown> | undefined;
   const start = typeof params?.start === "string" ? params.start : "/";
   const networkOverride = params?.networkOverride === true;
+  const webStore = params?.store === "web";
   const now = typeof params?.now === "number" ? params.now : undefined;
-  const localStore = createMemoryLocalStoreHost();
+  const localStore = webStore ? createWebLocalStoreHost() : createMemoryLocalStoreHost();
   return (
     <GoMateApp
       initialRoute={parseRoute(start) ?? undefined}
