@@ -57,3 +57,5 @@ pnpm build
 | KV | `gomate-v2-config` |
 
 预览与生产使用各自独立的绑定与密钥。Web 预览地址为 `https://web-preview.gomate.live`（API 自定义域 `https://api-preview.gomate.live`，主要给原生/桌面端直连）；旧的 `gomate-v2-web-preview.wujiahong2013.workers.dev` / `gomate-v2-api-preview.wujiahong2013.workers.dev` 保留作回退，但切换自定义域后其写操作/登录会因 Origin 不匹配失效。正式域 `app.gomate.live` / `api.gomate.live` 只写在 `wrangler.jsonc` 的 default 配置里，尚未部署生产。
+
+公开只读列表（`/v1/cities`、`/v1/tags`、`/v1/locations` 列表、`/v1/activities` 列表）由 API 专用缓存入口 `PublicCache` 承载：`default` / `WebEntry` 网关把 4 条公开只读 `GET` 经 `ctx.exports.PublicCache.fetch` 转交，命中 Cloudflare Workers Cache；这些响应下发边缘专用 `Cloudflare-CDN-Cache-Control: public, max-age=…, stale-while-revalidate=…` 与 `Cache-Tag`，浏览器收到的仍是 `Cache-Control: no-store`；其余 `/v1` 响应（详情、登录态、`/v1/auth/*`、消息会话、错误）一律 `no-store`。API Worker 已开启 observability；Web 静态资源由边缘直出，Worker 只先处理 `/v1/*` 与 `/.well-known/*`（未命中资源的路径仍由 Worker 做严格 SPA 回退/404）。TTL 与细节见 [apps/api/README.md](apps/api/README.md) 与 [apps/web/README.md](apps/web/README.md)。

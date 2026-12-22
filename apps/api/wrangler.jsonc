@@ -6,7 +6,17 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-19",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": false },
+  "observability": { "enabled": true },
+  // Workers Cache sits only in front of PublicCache, which serves the four
+  // viewer-independent public reads. The default and WebEntry gateways stay
+  // uncached so details, /v1/me*, /v1/auth* and messaging never pay a cache
+  // lookup; they loopback to PublicCache only for those four GETs.
+  "cache": { "enabled": false },
+  "exports": {
+    "default": { "type": "worker", "cache": { "enabled": false } },
+    "WebEntry": { "type": "worker", "cache": { "enabled": false } },
+    "PublicCache": { "type": "worker", "cache": { "enabled": true } }
+  },
   "triggers": { "crons": ["*/5 * * * *"] },
   // Production custom domains are configured here but only attached by a prod
   // deploy; preview never inherits them (routes are not inherited by envs).
@@ -32,6 +42,15 @@
       // Preview API is reached by native/desktop clients directly; Web calls
       // it through the same-origin `/v1` Service Binding proxy.
       "routes": [{ "pattern": "api-preview.gomate.live", "custom_domain": true }],
+      // Keep observability, cache, and per-entrypoint cache settings explicit
+      // for preview so the preview Worker matches the default environment.
+      "observability": { "enabled": true },
+      "cache": { "enabled": false },
+      "exports": {
+        "default": { "type": "worker", "cache": { "enabled": false } },
+        "WebEntry": { "type": "worker", "cache": { "enabled": false } },
+        "PublicCache": { "type": "worker", "cache": { "enabled": true } }
+      },
       "vars": {
         "ENVIRONMENT": "preview",
         "APP_URL": "https://web-preview.gomate.live"

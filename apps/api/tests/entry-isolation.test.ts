@@ -27,8 +27,8 @@ describe("public API entry", () => {
     expect(res.headers.get("x-request-id")).toMatch(/^req_/);
   });
 
-  it("sets Cache-Control: no-store on every /v1 response", async () => {
-    for (const path of ["/v1", "/v1/", "/v1/cities", "/v1/me", "/v1/does-not-exist"]) {
+  it("sets Cache-Control: no-store on non-cacheable /v1 responses", async () => {
+    for (const path of ["/v1", "/v1/", "/v1/me", "/v1/does-not-exist"]) {
       const res = await api(path);
       expect(res.headers.get("cache-control")).toBe("no-store");
     }

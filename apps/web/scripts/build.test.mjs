@@ -157,6 +157,30 @@ test("verifyWebBuild accepts a complete site and rejects missing icons", () => {
   }
 });
 
+test("wrangler.jsonc keeps workers.dev, selective Worker-first routing and strict 404 handling", () => {
+  const raw = readFileSync(join(webDir, "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, "");
+  const config = JSON.parse(raw);
+  assert.equal(config.workers_dev, true);
+  assert.equal(config.observability.enabled, true);
+  assert.deepEqual(config.routes, [{ pattern: "app.gomate.live", custom_domain: true }]);
+  assert.equal(config.assets.directory, "./dist");
+  assert.equal(config.assets.binding, "ASSETS");
+  assert.equal(config.assets.not_found_handling, "none");
+  assert.deepEqual(config.assets.run_worker_first, ["/v1/*", "/.well-known/*"]);
+  assert.deepEqual(config.services, [
+    { binding: "API", service: "gomate-v2-api", entrypoint: "WebEntry" },
+  ]);
+
+  const preview = config.env.preview;
+  assert.equal(preview.name, "gomate-v2-web-preview");
+  assert.equal(preview.workers_dev, true);
+  assert.equal(preview.observability.enabled, true);
+  assert.deepEqual(preview.routes, [{ pattern: "web-preview.gomate.live", custom_domain: true }]);
+  assert.deepEqual(preview.services, [
+    { binding: "API", service: "gomate-v2-api-preview", entrypoint: "WebEntry" },
+  ]);
+});
+
 test("static/_headers keeps manifest revalidated and hashed icons immutable", () => {
   const headers = readFileSync(join(webDir, "static", "_headers"), "utf8");
   assert.match(headers, /\/manifest\.webmanifest\n {2}Cache-Control: no-cache/);
