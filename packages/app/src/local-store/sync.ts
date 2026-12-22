@@ -230,6 +230,8 @@ export interface NoticeSyncResult {
   /** Cached notices after merging the first page, newest first. */
   items: Notice[];
   unreadCount: number;
+  /** Server cursor for older notices, or null when this page is the last. */
+  nextCursor: string | null;
 }
 
 /**
@@ -244,7 +246,11 @@ export async function syncNoticesFirstPage(
   const page = await api.listNotices({ limit: NOTICE_SYNC_PAGE_LIMIT });
   await repo.mergeNotices(page.items);
   await repo.saveNoticesSync({ unread_count: page.unread_count });
-  return { items: await repo.listNotices(), unreadCount: page.unread_count };
+  return {
+    items: await repo.listNotices(),
+    unreadCount: page.unread_count,
+    nextCursor: page.next_cursor,
+  };
 }
 
 export async function syncNoticeDetail(
@@ -266,6 +272,8 @@ export interface MyActivitiesSyncParams {
 export interface MyActivitiesSyncResult {
   items: ActivityDetail[];
   hasMore: boolean;
+  /** Server cursor for the next page, or null when this page is the last. */
+  nextCursor: string | null;
 }
 
 /**
@@ -290,6 +298,7 @@ export async function syncMyActivitiesFirstPage(
   return {
     items: await repo.listMyActivities(filter),
     hasMore: page.next_cursor !== null,
+    nextCursor: page.next_cursor,
   };
 }
 

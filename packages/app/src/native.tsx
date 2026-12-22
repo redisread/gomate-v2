@@ -18,6 +18,7 @@ import { host, safeArea, signal, Storage, Text, View } from "nsh";
 import { ApiError, apiRequest } from "@gomate/api-client";
 import { GoMateApp } from "./App";
 import { getMe, sendVerificationEmailNative } from "./api";
+import { createNativeLocalStoreHost, type LocalDbModule, type LocalStoreHost } from "./local-store";
 import type { AppRuntime, SessionUser } from "./runtime";
 import { BrandMark } from "./warm-ui";
 import {
@@ -67,6 +68,10 @@ export interface GoMateNativeProps {
   secureStore: NativeSecureStore;
   /** Overrides the preview origins; tests and other builds pass `host.params`. */
   config?: Partial<NativeConfig>;
+  /** The SQLite `LocalDb` native module used for the per-user local cache. */
+  localDb?: LocalDbModule;
+  /** `process.dataDir`; the cache database lives under `${dataDir}/gomate-local`. */
+  dataDir?: string | null;
 }
 
 /** The slice of the Web Storage API the shared UI reads synchronously. */
@@ -87,6 +92,11 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     authBase: props.config?.authBase ?? fromHost.authBase,
     apiBase: props.config?.apiBase ?? fromHost.apiBase,
   };
+
+  const localStore: LocalStoreHost | null =
+    props.localDb !== undefined && typeof props.dataDir === "string" && props.dataDir.length > 0
+      ? createNativeLocalStoreHost(props.localDb, props.dataDir)
+      : null;
 
   const phase = signal<"checking" | "signedOut" | "signedIn">("checking");
   const busy = signal(false);
@@ -394,7 +404,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       {/* One instance across signed-in and signed-out: logout clears the
           session in place and a refresh failure resets it via onSessionExpired. */}
       <If when={phase() === "signedOut" || phase() === "signedIn"}>
-        <GoMateApp runtime={runtime} />
+        <GoMateApp runtime={runtime} localStore={localStore} />
       </If>
     </View>
   );
