@@ -1013,14 +1013,21 @@ export function GoMateApp(
     return cityDisplayName(found?.name ?? list[0]?.name ?? "深圳");
   }
 
-  async function resolveGuestCity(): Promise<string | null> {
-    const list = await ensureCities();
+  function guestRouteCity(): string | null {
     const cur = route();
-    const routeCity = cur.name === "discover" ? cur.cityId : null;
+    return cur.name === "discover" ? cur.cityId : null;
+  }
+
+  function guestCityForList(list: City[]): string | null {
+    const routeCity = guestRouteCity();
     if (routeCity !== null && list.some((city) => city.id === routeCity)) {
       return routeCity;
     }
     return list[0]?.id ?? null;
+  }
+
+  async function resolveGuestCity(): Promise<string | null> {
+    return guestCityForList(await ensureCities());
   }
 
   function resetGuestView(): void {
@@ -1049,23 +1056,43 @@ export function GoMateApp(
     const seq = ++guestPlacesSeq;
     guestPlacesLoading.set(true);
     guestPlacesError.set(null);
+    const fetchPlaces = (cityId: string) =>
+      fetchAllPages((cursor) => listLocations({ cityId, cursor, limit: GUEST_PAGE_LIMIT }));
     try {
-      const cityId = await resolveGuestCity();
-      if (seq !== guestPlacesSeq) return;
-      if (!cityId) {
-        guestPlaces.set([]);
-        guestPlacesError.set("暂无可浏览的城市");
-        return;
+      const routeCity = guestRouteCity();
+      let cityId: string;
+      let items: LocationPublic[];
+      if (routeCity !== null && !citiesLoaded()) {
+        // A route city is already known: fetch places alongside the city
+        // request; if the city list excludes it, retry with the first city.
+        const citiesTask = ensureCities().catch(() => [] as City[]);
+        cityId = routeCity;
+        items = await fetchPlaces(cityId);
+        if (seq !== guestPlacesSeq) return;
+        const list = await citiesTask;
+        if (seq !== guestPlacesSeq) return;
+        const resolved = guestCityForList(list);
+        if (resolved !== null && resolved !== cityId) {
+          cityId = resolved;
+          items = await fetchPlaces(cityId);
+        }
+      } else {
+        const resolved = await resolveGuestCity();
+        if (seq !== guestPlacesSeq) return;
+        if (!resolved) {
+          guestPlaces.set([]);
+          guestPlacesError.set("暂无可浏览的城市");
+          return;
+        }
+        cityId = resolved;
+        items = await fetchPlaces(cityId);
       }
+      if (seq !== guestPlacesSeq) return;
       if (guestPlacesCityId !== cityId) {
         guestPlaces.set([]);
         guestPlacesCityId = cityId;
         resetGuestView();
       }
-      const items = await fetchAllPages((cursor) =>
-        listLocations({ cityId, cursor, limit: GUEST_PAGE_LIMIT }),
-      );
-      if (seq !== guestPlacesSeq) return;
       guestPlaces.set(items);
       const drawnId = guestDrawnId();
       if (drawnId !== null && !items.some((place) => place.id === drawnId)) {
@@ -1084,23 +1111,43 @@ export function GoMateApp(
     const seq = ++guestActivitiesSeq;
     guestActivitiesLoading.set(true);
     guestActivitiesError.set(null);
+    const fetchActivities = (cityId: string) =>
+      fetchAllPages((cursor) => listActivities({ cityId, cursor, limit: GUEST_PAGE_LIMIT }));
     try {
-      const cityId = await resolveGuestCity();
-      if (seq !== guestActivitiesSeq) return;
-      if (!cityId) {
-        guestActivities.set([]);
-        guestActivitiesError.set("暂无可浏览的城市");
-        return;
+      const routeCity = guestRouteCity();
+      let cityId: string;
+      let items: ActivityPublic[];
+      if (routeCity !== null && !citiesLoaded()) {
+        // A route city is already known: fetch activities alongside the city
+        // request; if the city list excludes it, retry with the first city.
+        const citiesTask = ensureCities().catch(() => [] as City[]);
+        cityId = routeCity;
+        items = await fetchActivities(cityId);
+        if (seq !== guestActivitiesSeq) return;
+        const list = await citiesTask;
+        if (seq !== guestActivitiesSeq) return;
+        const resolved = guestCityForList(list);
+        if (resolved !== null && resolved !== cityId) {
+          cityId = resolved;
+          items = await fetchActivities(cityId);
+        }
+      } else {
+        const resolved = await resolveGuestCity();
+        if (seq !== guestActivitiesSeq) return;
+        if (!resolved) {
+          guestActivities.set([]);
+          guestActivitiesError.set("暂无可浏览的城市");
+          return;
+        }
+        cityId = resolved;
+        items = await fetchActivities(cityId);
       }
+      if (seq !== guestActivitiesSeq) return;
       if (guestActivitiesCityId !== cityId) {
         guestActivities.set([]);
         guestActivitiesCityId = cityId;
         guestExpandedActivities.set(false);
       }
-      const items = await fetchAllPages((cursor) =>
-        listActivities({ cityId, cursor, limit: GUEST_PAGE_LIMIT }),
-      );
-      if (seq !== guestActivitiesSeq) return;
       guestActivities.set(items);
       if (items.length <= 3) guestExpandedActivities.set(false);
     } catch (error) {

@@ -131,15 +131,24 @@ async function locationIsAvailable(env: Env, locationId: string): Promise<boolea
   return row?.ok === 1;
 }
 
-export async function buildActivityPublic(env: Env, row: ActivityRow): Promise<ActivityPublic> {
-  const now = Date.now();
-  const going = 1 + (await activeMemberCount(env, row.id));
-  const tagsResult = await env.DB.prepare(
-    `SELECT t.id, t.name FROM activity_tag at JOIN tag t ON t.id = at.tag_id
-      WHERE at.activity_id = ? ORDER BY t.name COLLATE NOCASE, t.id`,
-  )
-    .bind(row.id)
-    .all<{ id: string; name: string }>();
+interface ActivityTag {
+  id: string;
+  name: string;
+}
+
+type BatchResult = { results?: unknown[] };
+
+function batchRows<T>(result: BatchResult | undefined): T[] {
+  return (result?.results ?? []) as T[];
+}
+
+function buildActivityPublicFrom(
+  row: ActivityRow,
+  goingCount: number,
+  tags: ActivityTag[],
+  now: number,
+): ActivityPublic {
+  const going = 1 + goingCount;
   const lifecycle = computeLifecycle(row, now);
   const images = parseStringArray(row.location_images);
   return {
@@ -147,7 +156,7 @@ export async function buildActivityPublic(env: Env, row: ActivityRow): Promise<A
     title: row.title,
     description: row.description,
     type: row.type as ActivityPublic["type"],
-    tags: tagsResult.results ?? [],
+    tags,
     primary_location: {
       id: row.primary_location_id,
       name: row.location_name,
@@ -172,24 +181,170 @@ export async function buildActivityPublic(env: Env, row: ActivityRow): Promise<A
   };
 }
 
+function placeholders(count: number): string {
+  return Array.from({ length: count }, () => "?").join(", ");
+}
+
+/**
+ * Loads the activity rows and their members/tags (plus the viewer-dependent
+ * membership, group conversation and location availability when a viewer is
+ * given) in a single D1 batch round trip, assembled in the shape of
+ * getActivityDetail. Rows missing from the result are omitted from the map.
+ */
+async function loadActivityDetails(
+  env: Env,
+  ids: readonly string[],
+  viewerId: string | null,
+): Promise<Map<string, ActivityDetail>> {
+  const details = new Map<string, ActivityDetail>();
+  if (ids.length === 0) return details;
+  const now = Date.now();
+  const marks = placeholders(ids.length);
+  const statements: D1PreparedStatement[] = [
+    env.DB.prepare(`${ACTIVITY_SELECT} WHERE a.id IN (${marks})`).bind(...ids),
+    env.DB.prepare(
+      `SELECT activity_id, COUNT(*) AS n FROM activity_member
+        WHERE left_at IS NULL AND activity_id IN (${marks})
+        GROUP BY activity_id`,
+    ).bind(...ids),
+    env.DB.prepare(
+      `SELECT at.activity_id, t.id, t.name FROM activity_tag at JOIN tag t ON t.id = at.tag_id
+        WHERE at.activity_id IN (${marks}) ORDER BY t.name COLLATE NOCASE, t.id`,
+    ).bind(...ids),
+  ];
+  if (viewerId !== null) {
+    statements.push(
+      env.DB.prepare(
+        `SELECT activity_id, joined_at, join_no, left_at, left_reason, group_after_message_id
+           FROM activity_member WHERE user_id = ? AND activity_id IN (${marks})`,
+      ).bind(viewerId, ...ids),
+      env.DB.prepare(
+        `SELECT c.id, c.activity_id FROM conversation c
+          WHERE c.kind = 'activity_group' AND c.activity_id IN (${marks})`,
+      ).bind(...ids),
+      env.DB.prepare(
+        `SELECT a.id, l.status AS location_status, r.level AS region_level, r.service_enabled AS region_enabled
+           FROM activity a
+           JOIN location l ON l.id = a.primary_location_id
+           JOIN region r ON r.id = l.region_id
+          WHERE a.id IN (${marks})`,
+      ).bind(...ids),
+    );
+  }
+  const results = await env.DB.batch(statements);
+
+  const rows = batchRows<ActivityRow>(results[0]);
+  const goingById = new Map<string, number>();
+  for (const item of batchRows<{ activity_id: string; n: number }>(results[1])) {
+    goingById.set(item.activity_id, item.n);
+  }
+  const tagsById = new Map<string, ActivityTag[]>();
+  for (const item of batchRows<ActivityTag & { activity_id: string }>(results[2])) {
+    const tag = { id: item.id, name: item.name };
+    const list = tagsById.get(item.activity_id);
+    if (list) list.push(tag);
+    else tagsById.set(item.activity_id, [tag]);
+  }
+
+  const membershipById = new Map<string, MembershipRow>();
+  const conversationByActivity = new Map<string, string>();
+  const locationAvailableById = new Map<string, boolean>();
+  if (viewerId !== null) {
+    for (const item of batchRows<MembershipRow & { activity_id: string }>(results[3])) {
+      membershipById.set(item.activity_id, item);
+    }
+    for (const item of batchRows<{ id: string; activity_id: string }>(results[4])) {
+      conversationByActivity.set(item.activity_id, item.id);
+    }
+    for (const item of batchRows<{
+      id: string;
+      location_status: string;
+      region_level: string;
+      region_enabled: number;
+    }>(results[5])) {
+      locationAvailableById.set(
+        item.id,
+        item.location_status === "published" &&
+          item.region_level === "city" &&
+          item.region_enabled === 1,
+      );
+    }
+  }
+
+  for (const row of rows) {
+    const base = buildActivityPublicFrom(
+      row,
+      goingById.get(row.id) ?? 0,
+      tagsById.get(row.id) ?? [],
+      now,
+    );
+    if (viewerId === null) {
+      details.set(row.id, { ...base, viewer: null });
+      continue;
+    }
+    const lifecycle = base.lifecycle;
+    const terminal = isTerminal(lifecycle);
+    const membership = membershipById.get(row.id) ?? null;
+    const isHost = row.host_user_id === viewerId;
+    const isActiveMember = membership != null && membership.left_at == null;
+    const conversationId = conversationByActivity.get(row.id) ?? null;
+    const locationAvailable = locationAvailableById.get(row.id) === true;
+    details.set(
+      row.id,
+      assembleActivityDetail({
+        base,
+        row,
+        viewerId,
+        lifecycle,
+        terminal,
+        membership,
+        isHost,
+        isActiveMember,
+        conversationId,
+        locationAvailable,
+        now,
+      }),
+    );
+  }
+  return details;
+}
+
 export async function getActivityDetail(
   env: Env,
   id: string,
   viewerId: string | null,
 ): Promise<ActivityDetail> {
-  const row = await getActivityRow(env, id);
-  if (!row) throw new ApiError("not_found");
-  const base = await buildActivityPublic(env, row);
-  if (!viewerId) return { ...base, viewer: null };
+  const details = await loadActivityDetails(env, [id], viewerId);
+  const detail = details.get(id);
+  if (!detail) throw new ApiError("not_found");
+  return detail;
+}
 
-  const now = Date.now();
-  const lifecycle = base.lifecycle;
-  const terminal = isTerminal(lifecycle);
-  const membership = await getMembership(env, id, viewerId);
-  const isHost = row.host_user_id === viewerId;
-  const isActiveMember = membership != null && membership.left_at == null;
-  const conversationId = await groupConversationId(env, id);
-  const locationAvailable = await locationIsAvailable(env, row.primary_location_id);
+function assembleActivityDetail(input: {
+  base: ActivityPublic;
+  row: ActivityRow;
+  viewerId: string;
+  lifecycle: Lifecycle;
+  terminal: boolean;
+  membership: MembershipRow | null;
+  isHost: boolean;
+  isActiveMember: boolean;
+  conversationId: string | null;
+  locationAvailable: boolean;
+  now: number;
+}): ActivityDetail {
+  const {
+    base,
+    row,
+    membership,
+    isHost,
+    isActiveMember,
+    conversationId,
+    locationAvailable,
+    lifecycle,
+    terminal,
+    now,
+  } = input;
   const canJoinByState =
     !isHost &&
     !isActiveMember &&
@@ -1081,44 +1236,6 @@ function decodeActivityCursor(cursor: string): { startsAt: number; id: string } 
   });
 }
 
-async function resolveActivityListCity(
-  env: Env,
-  cityId: string | undefined,
-  locationId: string | undefined,
-): Promise<string> {
-  if (!cityId && !locationId) {
-    throw new ApiError("validation_failed", {
-      errors: [{ path: "query.city_id", code: "invalid_type" }],
-    });
-  }
-  if (locationId) {
-    const location = await env.DB.prepare(
-      `SELECT l.region_id, r.level, r.service_enabled
-         FROM location l JOIN region r ON r.id = l.region_id
-        WHERE l.id = ?`,
-    )
-      .bind(locationId)
-      .first<{ region_id: string; level: string; service_enabled: number }>();
-    if (!location) throw new ApiError("not_found");
-    if (cityId && cityId !== location.region_id) {
-      throw new ApiError("validation_failed", {
-        errors: [{ path: "query.city_id", code: "invalid_value" }],
-      });
-    }
-    if (location.level !== "city" || location.service_enabled !== 1) {
-      throw new ApiError("city_not_open");
-    }
-    return location.region_id;
-  }
-  const city = await env.DB.prepare(
-    "SELECT id FROM region WHERE id = ? AND level = 'city' AND service_enabled = 1",
-  )
-    .bind(cityId)
-    .first<{ id: string }>();
-  if (!city) throw new ApiError("city_not_open");
-  return city.id;
-}
-
 export interface ListActivitiesInput {
   cityId: string | undefined;
   locationId: string | undefined;
@@ -1132,10 +1249,33 @@ export async function listPublicActivities(
   env: Env,
   input: ListActivitiesInput,
 ): Promise<{ items: ActivityPublic[]; next_cursor: string | null }> {
-  const cityId = await resolveActivityListCity(env, input.cityId, input.locationId);
-  const cursor = input.cursor ? decodeActivityCursor(input.cursor) : null;
+  if (!input.cityId && !input.locationId) {
+    throw new ApiError("validation_failed", {
+      errors: [{ path: "query.city_id", code: "invalid_type" }],
+    });
+  }
+  // The cursor error is reported after the city checks (same order as
+  // resolving the city first) but must not stop the batched queries.
+  let cursor: { startsAt: number; id: string } | null = null;
+  let cursorError: ApiError | null = null;
+  if (input.cursor) {
+    try {
+      cursor = decodeActivityCursor(input.cursor);
+    } catch (error) {
+      cursorError = error instanceof ApiError ? error : new ApiError("validation_failed");
+    }
+  }
   const now = Date.now();
-  const params: unknown[] = [cityId, now];
+  const cityStatement = input.locationId
+    ? env.DB.prepare(
+        `SELECT l.region_id, r.level, r.service_enabled
+         FROM location l JOIN region r ON r.id = l.region_id
+        WHERE l.id = ?`,
+      ).bind(input.locationId)
+    : env.DB.prepare(
+        "SELECT id FROM region WHERE id = ? AND level = 'city' AND service_enabled = 1",
+      ).bind(input.cityId ?? "");
+  const params: unknown[] = [input.locationId ?? input.cityId ?? "", now];
   let filters = "";
   if (input.locationId) {
     filters += " AND a.primary_location_id = ?";
@@ -1154,9 +1294,10 @@ export async function listPublicActivities(
     filters += " AND (a.starts_at > ? OR (a.starts_at = ? AND a.id > ?))";
     params.push(cursor.startsAt, cursor.startsAt, cursor.id);
   }
-  const rows = await env.DB.prepare(
+  const cityRegionExpr = input.locationId ? "(SELECT region_id FROM location WHERE id = ?)" : "?";
+  const listStatement = env.DB.prepare(
     `${ACTIVITY_SELECT}
-      WHERE l.region_id = ?
+      WHERE l.region_id = ${cityRegionExpr}
         AND a.cancelled_at IS NULL
         AND a.recruitment_open = 1
         AND a.starts_at > ?
@@ -1165,13 +1306,64 @@ export async function listPublicActivities(
         ${filters}
       ORDER BY a.starts_at ASC, a.id ASC
       LIMIT ?`,
-  )
-    .bind(...params, input.limit + 1)
-    .all<ActivityRow>();
-  const all = rows.results ?? [];
+  ).bind(...params, input.limit + 1);
+  const results = await env.DB.batch([cityStatement, listStatement]);
+
+  if (input.locationId) {
+    const location = batchRows<{
+      region_id: string;
+      level: string;
+      service_enabled: number;
+    }>(results[0])[0];
+    if (!location) throw new ApiError("not_found");
+    if (input.cityId && input.cityId !== location.region_id) {
+      throw new ApiError("validation_failed", {
+        errors: [{ path: "query.city_id", code: "invalid_value" }],
+      });
+    }
+    if (location.level !== "city" || location.service_enabled !== 1) {
+      throw new ApiError("city_not_open");
+    }
+  } else if (!batchRows<{ id: string }>(results[0])[0]) {
+    throw new ApiError("city_not_open");
+  }
+  if (cursorError) throw cursorError;
+
+  const all = batchRows<ActivityRow>(results[1]);
   const page = all.slice(0, input.limit);
-  const items: ActivityPublic[] = [];
-  for (const row of page) items.push(await buildActivityPublic(env, row));
+  let goingById = new Map<string, number>();
+  let tagsById = new Map<string, ActivityTag[]>();
+  if (page.length > 0) {
+    const pageIds = page.map((row) => row.id);
+    const marks = placeholders(pageIds.length);
+    const [countsResult, tagsResult] = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT activity_id, COUNT(*) AS n FROM activity_member
+          WHERE left_at IS NULL AND activity_id IN (${marks})
+          GROUP BY activity_id`,
+      ).bind(...pageIds),
+      env.DB.prepare(
+        `SELECT at.activity_id, t.id, t.name FROM activity_tag at JOIN tag t ON t.id = at.tag_id
+          WHERE at.activity_id IN (${marks}) ORDER BY t.name COLLATE NOCASE, t.id`,
+      ).bind(...pageIds),
+    ]);
+    goingById = new Map(
+      batchRows<{ activity_id: string; n: number }>(countsResult).map((item) => [
+        item.activity_id,
+        item.n,
+      ]),
+    );
+    tagsById = new Map();
+    for (const item of batchRows<ActivityTag & { activity_id: string }>(tagsResult)) {
+      const tag = { id: item.id, name: item.name };
+      const list = tagsById.get(item.activity_id);
+      if (list) list.push(tag);
+      else tagsById.set(item.activity_id, [tag]);
+    }
+  }
+  const items = page.map((row) =>
+    buildActivityPublicFrom(row, goingById.get(row.id) ?? 0, tagsById.get(row.id) ?? [], now),
+  );
   const last = page[page.length - 1];
   const nextCursor =
     all.length > input.limit && last ? encodeActivityCursor(last.starts_at, last.id) : null;
@@ -1183,25 +1375,31 @@ export async function listActivityMembers(
   userId: string,
   activityId: string,
 ): Promise<{ items: ActivityMember[] }> {
-  const row = await getActivityRow(env, activityId);
+  const results = await env.DB.batch([
+    env.DB.prepare(`${ACTIVITY_SELECT} WHERE a.id = ?`).bind(activityId),
+    env.DB.prepare(
+      `SELECT joined_at, join_no, left_at, left_reason, group_after_message_id
+         FROM activity_member WHERE activity_id = ? AND user_id = ?`,
+    ).bind(activityId, userId),
+    env.DB.prepare(
+      `SELECT m.user_id, u.nickname, u.image AS avatar_url, m.joined_at
+         FROM activity_member m JOIN users u ON u.id = m.user_id
+        WHERE m.activity_id = ? AND m.left_at IS NULL
+        ORDER BY m.joined_at ASC, m.user_id ASC`,
+    ).bind(activityId),
+  ]);
+  const row = batchRows<ActivityRow>(results[0])[0];
   if (!row) throw new ApiError("not_found");
   if (row.host_user_id !== userId) {
-    const membership = await getMembership(env, activityId, userId);
+    const membership = batchRows<MembershipRow>(results[1])[0];
     if (!membership || membership.left_at != null) throw new ApiError("not_found");
   }
-  const members = await env.DB.prepare(
-    `SELECT m.user_id, u.nickname, u.image AS avatar_url, m.joined_at
-       FROM activity_member m JOIN users u ON u.id = m.user_id
-      WHERE m.activity_id = ? AND m.left_at IS NULL
-      ORDER BY m.joined_at ASC, m.user_id ASC`,
-  )
-    .bind(activityId)
-    .all<{
-      user_id: string;
-      nickname: string | null;
-      avatar_url: string | null;
-      joined_at: number;
-    }>();
+  const members = batchRows<{
+    user_id: string;
+    nickname: string | null;
+    avatar_url: string | null;
+    joined_at: number;
+  }>(results[2]);
   const items: ActivityMember[] = [
     {
       user_id: row.host_user_id,
@@ -1212,7 +1410,7 @@ export async function listActivityMembers(
       left_at: null,
       left_reason: null,
     },
-    ...(members.results ?? []).map((member) => ({
+    ...members.map((member) => ({
       user_id: member.user_id,
       nickname: member.nickname,
       avatar_url: member.avatar_url,
@@ -1275,8 +1473,17 @@ export async function listMyActivities(
     .all<{ id: string; starts_at: number }>();
   const all = rows.results ?? [];
   const page = all.slice(0, input.limit);
+  const details = await loadActivityDetails(
+    env,
+    page.map((row) => row.id),
+    userId,
+  );
   const items: ActivityDetail[] = [];
-  for (const row of page) items.push(await getActivityDetail(env, row.id, userId));
+  for (const row of page) {
+    const detail = details.get(row.id);
+    if (!detail) throw new ApiError("not_found");
+    items.push(detail);
+  }
   const last = page[page.length - 1];
   const nextCursor =
     all.length > input.limit && last ? encodeActivityCursor(last.starts_at, last.id) : null;

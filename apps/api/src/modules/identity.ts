@@ -111,41 +111,39 @@ export async function patchMe(
 }
 
 export async function getUnread(env: Env, userId: string) {
-  const notices = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM activity_notice WHERE user_id = ? AND read_at IS NULL",
-  )
-    .bind(userId)
-    .first<{ n: number }>();
-  const direct = await env.DB.prepare(
-    `SELECT COUNT(*) AS n
-       FROM message m
-       JOIN conversation c ON c.id = m.conversation_id AND c.kind = 'direct'
-       LEFT JOIN conversation_read r ON r.conversation_id = c.id AND r.user_id = ?
-      WHERE (c.dm_low_user_id = ? OR c.dm_high_user_id = ?)
-        AND m.sender_user_id IS NOT NULL AND m.sender_user_id <> ?
-        AND m.kind IN ('text', 'dm_request')
-        AND m.id > COALESCE(r.last_read_message_id, 0)`,
-  )
-    .bind(userId, userId, userId, userId)
-    .first<{ n: number }>();
-  const activityGroup = await env.DB.prepare(
-    `SELECT COUNT(*) AS n
-       FROM message m
-       JOIN conversation c ON c.id = m.conversation_id AND c.kind = 'activity_group'
-       JOIN activity a ON a.id = c.activity_id
-       LEFT JOIN activity_member am ON am.activity_id = a.id AND am.user_id = ?
-       LEFT JOIN conversation_read r ON r.conversation_id = c.id AND r.user_id = ?
-      WHERE (a.host_user_id = ? OR am.left_at IS NULL)
-        AND (a.host_user_id = ? OR am.user_id IS NOT NULL)
-        AND (m.sender_user_id IS NULL OR m.sender_user_id <> ?)
-        AND m.id > COALESCE(am.group_after_message_id, 0)
-        AND m.id > COALESCE(r.last_read_message_id, 0)`,
-  )
-    .bind(userId, userId, userId, userId, userId)
-    .first<{ n: number }>();
-  const directCount = direct?.n ?? 0;
-  const groupCount = activityGroup?.n ?? 0;
-  const noticeCount = notices?.n ?? 0;
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM activity_notice WHERE user_id = ? AND read_at IS NULL",
+    ).bind(userId),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS n
+         FROM message m
+         JOIN conversation c ON c.id = m.conversation_id AND c.kind = 'direct'
+         LEFT JOIN conversation_read r ON r.conversation_id = c.id AND r.user_id = ?
+        WHERE (c.dm_low_user_id = ? OR c.dm_high_user_id = ?)
+          AND m.sender_user_id IS NOT NULL AND m.sender_user_id <> ?
+          AND m.kind IN ('text', 'dm_request')
+          AND m.id > COALESCE(r.last_read_message_id, 0)`,
+    ).bind(userId, userId, userId, userId),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS n
+         FROM message m
+         JOIN conversation c ON c.id = m.conversation_id AND c.kind = 'activity_group'
+         JOIN activity a ON a.id = c.activity_id
+         LEFT JOIN activity_member am ON am.activity_id = a.id AND am.user_id = ?
+         LEFT JOIN conversation_read r ON r.conversation_id = c.id AND r.user_id = ?
+        WHERE (a.host_user_id = ? OR am.left_at IS NULL)
+          AND (a.host_user_id = ? OR am.user_id IS NOT NULL)
+          AND (m.sender_user_id IS NULL OR m.sender_user_id <> ?)
+          AND m.id > COALESCE(am.group_after_message_id, 0)
+          AND m.id > COALESCE(r.last_read_message_id, 0)`,
+    ).bind(userId, userId, userId, userId, userId),
+  ]);
+  const countOf = (result: { results?: unknown[] } | undefined): number =>
+    ((result?.results?.[0] ?? null) as { n: number } | null)?.n ?? 0;
+  const noticeCount = countOf(results[0]);
+  const directCount = countOf(results[1]);
+  const groupCount = countOf(results[2]);
   return {
     total: directCount + groupCount + noticeCount,
     direct: directCount,
