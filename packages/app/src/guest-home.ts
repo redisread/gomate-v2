@@ -6,6 +6,7 @@
 
 import type { ActivityPublic, LocationPublic, Paged } from "./types";
 import { guestColorsForTheme, type GuestColorPalette } from "./appearance";
+import { PREFERENCE_KEYS, resolvePreferenceStorage } from "./preferences";
 
 /**
  * Palette from the design's "周末号外" visual spec (§6), derived from the
@@ -29,12 +30,12 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
-export const GUEST_RECENT_KEY = "gm:guest-recent-places";
+export const GUEST_RECENT_KEY = PREFERENCE_KEYS.guestRecentPlaces;
 export const GUEST_RECENT_MAX = 10;
 export const GUEST_PAGE_LIMIT = 50;
 export const GUEST_MAX_PAGES = 20;
 
-/** The tiny slice of sessionStorage the recent-place record uses. */
+/** The session storage slice the recent-place record uses. */
 export interface GuestRecentStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -61,20 +62,7 @@ export function normalizeRecent(ids: readonly string[]): string[] {
 }
 
 function defaultStorage(): GuestRecentStorage | null {
-  try {
-    const scope = globalThis as unknown as { sessionStorage?: GuestRecentStorage };
-    const storage = scope.sessionStorage;
-    if (
-      !storage ||
-      typeof storage.getItem !== "function" ||
-      typeof storage.setItem !== "function"
-    ) {
-      return null;
-    }
-    return storage;
-  } catch {
-    return null;
-  }
+  return resolvePreferenceStorage("session");
 }
 
 /**

@@ -22,6 +22,8 @@
     "./appearance-campaigns": "./src/appearance-campaigns.ts",
     "./appearance": "./src/appearance.ts",
     "./warm-ui": "./src/warm-ui.tsx",
+    "./preferences": "./src/preferences.ts",
+    "./local-cache": "./src/local-cache.ts",
     "./poster": "./src/poster.ts"
   },
   "dependencies": {

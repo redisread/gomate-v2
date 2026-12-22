@@ -6,7 +6,7 @@
  * the local cache and the UI: `{ theme, mode, festive_decorations }`.
  */
 
-import { setColorScheme, setTheme, Storage } from "nsh";
+import { setColorScheme, setTheme } from "nsh";
 import {
   APPEARANCE_CAMPAIGNS,
   activeAppearanceCampaign,
@@ -14,6 +14,13 @@ import {
   type AppearanceCampaign,
   type FestiveDecoration,
 } from "./appearance-campaigns";
+import {
+  getPreference,
+  loadStoredPreference,
+  resolvePreferenceStorage,
+  setPreference,
+  type PreferenceStorage,
+} from "./preferences";
 import { DEFAULT_THEME_ID, themeTokens, type AppearanceThemeId, type ThemeId } from "./themes";
 
 export type AppearanceMode = "system" | "light" | "dark";
@@ -63,27 +70,11 @@ export function sameAppearance(a: AppearancePreference, b: AppearancePreference)
   );
 }
 
-/** The tiny slice of the Web Storage API the preference cache uses. */
-export interface AppearanceStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+/** The Web Storage slice the appearance preference uses. */
+export type AppearanceStorage = PreferenceStorage;
 
 function defaultStorage(): AppearanceStorage | null {
-  try {
-    const scope = globalThis as unknown as { localStorage?: AppearanceStorage };
-    const storage = scope.localStorage;
-    if (
-      !storage ||
-      typeof storage.getItem !== "function" ||
-      typeof storage.setItem !== "function"
-    ) {
-      return null;
-    }
-    return storage;
-  } catch {
-    return null;
-  }
+  return resolvePreferenceStorage("local");
 }
 
 export function serializeAppearance(preference: AppearancePreference): string {
@@ -103,15 +94,11 @@ export function readCachedAppearance(
   storage: AppearanceStorage | null = defaultStorage(),
 ): AppearancePreference {
   if (storage === null) return { ...DEFAULT_APPEARANCE };
-  try {
-    return (
-      parseStoredAppearance(storage.getItem(APPEARANCE_STORAGE_KEY)) ?? {
-        ...DEFAULT_APPEARANCE,
-      }
-    );
-  } catch {
-    return { ...DEFAULT_APPEARANCE };
-  }
+  return (
+    parseStoredAppearance(getPreference(APPEARANCE_STORAGE_KEY, { storage })) ?? {
+      ...DEFAULT_APPEARANCE,
+    }
+  );
 }
 
 export function writeCachedAppearance(
@@ -119,11 +106,7 @@ export function writeCachedAppearance(
   storage: AppearanceStorage | null = defaultStorage(),
 ): void {
   if (storage === null) return;
-  try {
-    storage.setItem(APPEARANCE_STORAGE_KEY, serializeAppearance(preference));
-  } catch {
-    // Storage unavailable/full: the in-memory preference still applies.
-  }
+  setPreference(APPEARANCE_STORAGE_KEY, serializeAppearance(preference), { storage });
 }
 
 /**
@@ -131,27 +114,16 @@ export function writeCachedAppearance(
  * on every platform and in headless tests); null when nothing is stored.
  */
 export async function loadStoredAppearance(): Promise<AppearancePreference | null> {
-  try {
-    const raw = await Storage.getItem(APPEARANCE_STORAGE_KEY);
-    return parseStoredAppearance(raw);
-  } catch {
-    return null;
-  }
+  return parseStoredAppearance(await loadStoredPreference(APPEARANCE_STORAGE_KEY));
 }
 
 /**
- * Saves the preference: synchronously to Web Storage when the host provides
- * it (browser, native preload) and to `nsh/storage` for every platform.
+ * Saves the preference through the preference repository: synchronously to
+ * Web Storage when the host provides it (browser, native preload) and writes
+ * through to `nsh/storage` for every platform.
  */
 export function persistCachedAppearance(preference: AppearancePreference): void {
-  writeCachedAppearance(preference);
-  try {
-    void Storage.setItem(APPEARANCE_STORAGE_KEY, serializeAppearance(preference)).catch(
-      () => undefined,
-    );
-  } catch {
-    // Storage unavailable: the in-memory preference still applies.
-  }
+  setPreference(APPEARANCE_STORAGE_KEY, serializeAppearance(preference));
 }
 
 export interface ResolveAppearanceInput {
