@@ -128,12 +128,23 @@ function shell(routes: Record<string, unknown> = {}): Net {
   };
 }
 
-async function launch(start: string, network: Net, options: { now?: number } = {}) {
+async function launch(
+  start: string,
+  network: Net,
+  options: { now?: number; store?: "memory" | "web" } = {},
+) {
   return open("./local-app-test-entry.tsx", {
     platform: "web",
     width: 390,
     height: 844,
-    host: { params: { api_base: ORIGIN, start, ...(options.now ? { now: options.now } : {}) } },
+    host: {
+      params: {
+        api_base: ORIGIN,
+        start,
+        ...(options.now ? { now: options.now } : {}),
+        ...(options.store === "web" ? { store: "web" } : {}),
+      },
+    },
     network,
   });
 }
@@ -243,6 +254,77 @@ test("offline send queues a pending bubble and reconnect delivers exactly once",
   expect(attempts.length).toBe(1);
   expect(attempts[0]?.opKey.length).toBeGreaterThan(0);
   expect(app.texts().filter((text) => text === "我带水了").length).toBe(1);
+});
+
+test("web local store host supports offline cache, queue and reconnect delivery", async () => {
+  const userId = `u-web-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+  const meSummary = { user_id: userId, nickname: "林默", avatar_url: null };
+  let online = true;
+  const attempts: string[] = [];
+  let serverMessage: Message | null = null;
+  const net = shell({
+    "GET */v1/auth/get-session": {
+      status: 200,
+      body: { user: { id: userId, email: "linmo@example.com", nickname: "林默" } },
+    },
+    "GET */v1/conversations?*": () =>
+      online
+        ? {
+            status: 200,
+            body: { items: [group()], next_cursor: null, synced_at: "2026-12-20T00:00:00.000Z" },
+          }
+        : { error: "offline" },
+    "GET */v1/conversations/conv-group": () =>
+      online ? { status: 200, body: group() } : { error: "offline" },
+    "GET */v1/conversations/conv-group/messages?*": () =>
+      online
+        ? {
+            status: 200,
+            body: {
+              items: serverMessage ? [message(), serverMessage] : [message()],
+              next_cursor: null,
+            },
+          }
+        : { error: "offline" },
+    "POST */v1/conversations/conv-group/read": {
+      status: 200,
+      body: { last_read_message_id: "1", unread_count: 0 },
+    },
+    "POST */v1/conversations/conv-group/messages": (request: Req) => {
+      if (!online) return { error: "offline" };
+      const payload = JSON.parse(request.body ?? "{}");
+      const opKey = String(payload.op_key);
+      const body = String(payload.body);
+      attempts.push(opKey);
+      if (serverMessage === null) {
+        serverMessage = message({
+          id: "2",
+          sender: meSummary,
+          body,
+          created_at: "2026-12-19T09:10:00.000Z",
+        });
+      }
+      return { status: 201, body: serverMessage };
+    },
+  });
+  const app = await launch("/messages/conv-group", net, { store: "web" });
+  await app.waitFor("id:message-1");
+
+  online = false;
+  await app.setNetworkState({ kind: "none" });
+  await app.waitFor("id:offline-banner");
+  await app.type("id:message-input", "web queued message");
+  await app.press("id:message-send");
+  await app.waitFor("id:outbox-list");
+  expect(app.texts()).toContain("发送中…");
+  expect(attempts.length).toBe(0);
+
+  online = true;
+  await app.setNetworkState({ kind: "wifi" });
+  await app.waitFor("id:message-2");
+  await app.waitUntil(() => !app.shows("id:outbox-list"));
+  expect(attempts.length).toBe(1);
+  expect(app.texts().filter((text) => text === "web queued message").length).toBe(1);
 });
 
 test("permanent send failure shows a failed bubble with retry and discard", async () => {
