@@ -574,12 +574,24 @@ export function GoMateApp(
   // or the account copy loaded from /v1/me.
   let appearanceLocalTouched = false;
   let appearanceAccountSeen = false;
-  const appearanceResolved = computed(() =>
-    resolveAppearance({
-      now: appearanceNow(),
-      preference: appearancePref(),
-      reduceMotion: reduceMotion(),
-    }),
+  // Value-compared so refreshing `appearanceNow` at each timer tick (or on
+  // foreground) only notifies surfaces when the resolved appearance changed.
+  const appearanceResolved = computed(
+    () =>
+      resolveAppearance({
+        now: appearanceNow(),
+        preference: appearancePref(),
+        reduceMotion: reduceMotion(),
+      }),
+    {
+      equals: (previous, next) =>
+        previous.themeId === next.themeId &&
+        previous.mode === next.mode &&
+        previous.campaign?.id === next.campaign?.id &&
+        previous.showSnow === next.showSnow &&
+        previous.decorations.length === next.decorations.length &&
+        previous.decorations.every((decoration, index) => decoration === next.decorations[index]),
+    },
   );
   const hasDecoration = (decoration: FestiveDecoration): boolean =>
     appearanceResolved().decorations.includes(decoration);
@@ -5984,17 +5996,37 @@ export function GoMateApp(
   // Campaign boundary timer: wakes at the next start/end (capped at 30 min
   // per segment so clock jumps and sleep are re-checked), pauses while the
   // app is in the background and refreshes immediately on foreground.
+  //
+  // The last resolved clock snapshot is read untracked here: this effect owns
+  // its updates, and tracking it made the "clock moved past the snapshot"
+  // check fire on every run, setting appearanceNow -> re-running the effect
+  // with a fresh clock -> delay 0 forever once the app became active.
   effect(() => {
     const state = lifecycle();
     if (state !== "active") return;
-    const stored = appearanceNow();
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const arm = (now: number): void => {
+      if (disposed) return;
+      const delay = appearanceTimerDelay(now);
+      if (delay === null) return;
+      timer = setTimeout(() => {
+        if (disposed) return;
+        const current = clockNow();
+        appearanceNow.set(current);
+        arm(current);
+      }, delay);
+    };
+
     const current = clockNow();
-    const delay = current > stored ? 0 : appearanceTimerDelay(current);
-    if (delay === null) return;
-    const timer = setTimeout(() => {
-      appearanceNow.set(clockNow());
-    }, delay);
-    return () => clearTimeout(timer);
+    const stored = untracked(appearanceNow);
+    if (current > stored) appearanceNow.set(current);
+    arm(current);
+    return () => {
+      disposed = true;
+      if (timer !== null) clearTimeout(timer);
+    };
   });
 
   // Account appearance sync when returning from the background (all hosts).
