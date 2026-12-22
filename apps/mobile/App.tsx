@@ -1,7 +1,7 @@
 import { Clipboard, mount, platform } from "nsh";
 import * as fs from "fs/promises";
 import process from "process";
-import { PosterAlbum, SecureStore } from "gomate-native";
+import { LocalDb, PosterAlbum, SecureStore } from "gomate-native";
 import { Share } from "nsh-extra";
 import { GoMateNativeApp, registerNativePosterExportHost } from "@gomate/app/native";
 
@@ -29,4 +29,6 @@ registerNativePosterExportHost({
   saveToAlbum: (dataUrl, fileName) => PosterAlbum.saveImageToAlbum(dataUrl, fileName),
 });
 
-mount(() => <GoMateNativeApp secureStore={secureStore} />);
+mount(() => (
+  <GoMateNativeApp secureStore={secureStore} localDb={LocalDb} dataDir={process.dataDir} />
+));

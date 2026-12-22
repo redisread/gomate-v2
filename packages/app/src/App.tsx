@@ -17,6 +17,7 @@ import {
   effect,
   host,
   lifecycle,
+  network,
   openUrl,
   PanResponder,
   Picker,
@@ -205,6 +206,17 @@ import {
   type GestureTabKey,
 } from "./narrow-gestures";
 import { setAppRuntime, type AppRuntime } from "./runtime";
+import {
+  LocalStoreClient,
+  MESSAGE_RECENT_LIMIT,
+  type LocalClientApi,
+  type LocalStoreHandle,
+  type LocalStoreHost,
+  type MyActivitiesFilter,
+  type OutboxAskHostItem,
+  type OutboxItem,
+  type OutboxMessageItem,
+} from "./local-store";
 import { BrandMark, PlaceCover, UserAvatar } from "./warm-ui";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
@@ -245,6 +257,19 @@ const DEFAULT_APP_NAME = "GoMate 应用";
 const WIDE_BREAKPOINT = 900;
 const PAGE_LIMIT = 20;
 
+/** The API surface the local cache/outbox uses (same functions as online paths). */
+const LOCAL_API: LocalClientApi = {
+  listConversations: (params) => listConversations(params ?? {}),
+  getConversation: (id) => getConversation(id),
+  listMessages: (conversationId, params) => listMessages(conversationId, params ?? {}),
+  listNotices: (params) => listNotices(params ?? {}),
+  getNotice: (id) => getNotice(id),
+  listMyActivities: (params) => listMyActivities(params ?? {}),
+  getActivity: (id) => getActivity(id),
+  sendMessage: (conversationId, input) => sendMessage(conversationId, input),
+  askHost: (activityId, opKey, body) => askHost(activityId, opKey, body),
+};
+
 type TabKey = "discover" | "places" | "trips" | "messages" | "me";
 
 const TABS: { key: TabKey; label: string }[] = [
@@ -267,6 +292,7 @@ type ConfirmDialog =
   | { kind: "cancel" }
   | { kind: "remove"; userId: string; nickname: string }
   | { kind: "signout" }
+  | { kind: "signout_unsent"; count: number }
   | { kind: "discard_profile" };
 
 type ConsentView =
@@ -509,9 +535,19 @@ function closeThisPage(): void {
 }
 
 export function GoMateApp(
-  props: { initialRoute?: Route; runtime?: AppRuntime; now?: () => number } = {},
+  props: {
+    initialRoute?: Route;
+    runtime?: AppRuntime;
+    now?: () => number;
+    /** Platform local cache/send-queue storage; absent on Web until PR3. */
+    localStore?: LocalStoreHost | null;
+    /** Overrides platform connectivity for deterministic tests (defaults to `network().online`). */
+    networkOnline?: () => boolean;
+  } = {},
 ) {
   const runtime = props.runtime ?? null;
+  const localStoreHost = props.localStore ?? null;
+  const networkOnline = props.networkOnline ?? (() => network().online);
   setAppRuntime(runtime);
   const initial = props.initialRoute ?? initialRoute();
   // Native hosts render `/login` in place with the email + password form; the
@@ -765,6 +801,15 @@ export function GoMateApp(
   const sendBusy = signal(false);
   const sendError = signal<string | null>(null);
   const failedSend = signal<{ opKey: string; body: string; message: string } | null>(null);
+  // Unsent local outbox rows of the signed-in user (pending sending / failed).
+  const outboxItems = signal<OutboxItem[]>([]);
+  // Local cache/send-queue lifecycle for the current signed-in user.
+  let localClient: LocalStoreClient | null = null;
+  let localClientUserId: string | null = null;
+  let localOpenSeq = 0;
+  let localOpenPromise: Promise<LocalStoreClient | null> | null = null;
+  let localOpenPromiseUserId: string | null = null;
+  let localDisabledUserId: string | null = null;
 
   const announcementEditorOpen = signal(false);
   const announcementDraft = signal("");
@@ -1604,6 +1649,54 @@ export function GoMateApp(
     loading.set(true);
     loadError.set(null);
     memberTipId.set(null);
+    const client = await localClientForSession();
+    if (!activityShown(id)) return;
+    if (client !== null) {
+      let cached: ActivityDetail | null = null;
+      try {
+        cached = await client.getCachedActivity(id);
+      } catch {
+        cached = null;
+      }
+      if (!activityShown(id)) return;
+      if (cached !== null) {
+        activityCache[id] = cached;
+        detail.set(cached);
+        loading.set(false);
+        if (cached.viewer?.can_view_members === true) {
+          void loadMembers(id);
+        } else {
+          members.set([]);
+          membersError.set(null);
+          membersLoading.set(false);
+        }
+      }
+      try {
+        const next = await client.syncActivity(id);
+        activityCache[id] = next;
+        if (!activityShown(id)) return;
+        detail.set(next);
+        if (next.viewer?.can_view_members === true) {
+          void loadMembers(id);
+        } else {
+          members.set([]);
+          membersError.set(null);
+          membersLoading.set(false);
+        }
+      } catch (error) {
+        if (!activityShown(id)) return;
+        if (cached === null) {
+          loadError.set(errorText(error));
+          detail.set(null);
+          members.set([]);
+          membersError.set(null);
+          membersLoading.set(false);
+        }
+      } finally {
+        if (activityShown(id)) loading.set(false);
+      }
+      return;
+    }
     try {
       const next = await getActivity(id);
       activityCache[id] = next;
@@ -1690,6 +1783,7 @@ export function GoMateApp(
       const updated = await leaveActivity(id);
       activityCache[id] = updated;
       if (activityShown(id)) detail.set(updated);
+      await removeActivityConversationsLocally(id);
       notice.set("已退出活动");
       if (updated.viewer?.can_view_members === true) void loadMembers(id);
       else {
@@ -1794,8 +1888,9 @@ export function GoMateApp(
     if (dialog.kind === "leave") void leave();
     else if (dialog.kind === "confirm") void confirm();
     else if (dialog.kind === "cancel") void cancelActivityAction();
-    else if (dialog.kind === "signout") void signOutAccount();
-    else if (dialog.kind === "discard_profile") discardProfileEdit();
+    else if (dialog.kind === "signout" || dialog.kind === "signout_unsent") {
+      void signOutAccount();
+    } else if (dialog.kind === "discard_profile") discardProfileEdit();
     else void removeMember(dialog.userId, dialog.nickname);
   }
 
@@ -1806,6 +1901,7 @@ export function GoMateApp(
     if (dialog.kind === "confirm") return ACTION_COPY.confirmTitle;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelTitle;
     if (dialog.kind === "signout") return ME_COPY.signOutTitle;
+    if (dialog.kind === "signout_unsent") return "有未发送消息";
     if (dialog.kind === "discard_profile") return ME_COPY.discardTitle;
     return actionCopy(ACTION_COPY.removeTitle, { nickname: dialog.nickname });
   }
@@ -1817,6 +1913,9 @@ export function GoMateApp(
     if (dialog.kind === "confirm") return ACTION_COPY.confirmBody;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelBody;
     if (dialog.kind === "signout") return ME_COPY.signOutBody;
+    if (dialog.kind === "signout_unsent") {
+      return `还有 ${dialog.count} 条消息尚未发送。退出登录会清除本机缓存和待发送消息。`;
+    }
     if (dialog.kind === "discard_profile") {
       const avatarChanged = profileAvatarDirty();
       const textChanged = profileTextDirty();
@@ -1834,6 +1933,7 @@ export function GoMateApp(
     if (dialog.kind === "confirm") return ACTION_COPY.confirmAction;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelAction;
     if (dialog.kind === "signout") return ME_COPY.signOutConfirm;
+    if (dialog.kind === "signout_unsent") return "仍要退出";
     if (dialog.kind === "discard_profile") return ME_COPY.discardConfirm;
     return ACTION_COPY.removeAction;
   }
@@ -1844,7 +1944,9 @@ export function GoMateApp(
     if (dialog.kind === "leave") return ACTION_COPY.leaveCancel;
     if (dialog.kind === "confirm") return ACTION_COPY.confirmCancel;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelCancel;
-    if (dialog.kind === "signout") return ME_COPY.signOutCancel;
+    if (dialog.kind === "signout" || dialog.kind === "signout_unsent") {
+      return ME_COPY.signOutCancel;
+    }
     if (dialog.kind === "discard_profile") return ME_COPY.discardCancel;
     return ACTION_COPY.removeCancel;
   }
@@ -2452,6 +2554,50 @@ export function GoMateApp(
       tripsLoadingMore.set(true);
       tripsError.set(null);
     }
+    const client = await localClientForSession();
+    if (seq !== tripsSeq || route().name !== "trips") return;
+    if (client !== null) {
+      const filter: MyActivitiesFilter = {
+        role: tripsRole() ?? "all",
+        when: tripsWhen(),
+      };
+      if (reset) {
+        try {
+          const cached = await client.listCachedMyActivities(filter);
+          if (seq !== tripsSeq || route().name !== "trips") return;
+          if (cached.length > 0) {
+            tripsItems.set(cached);
+            tripsLoading.set(false);
+          }
+        } catch {
+          // No usable cache; the network request below is the fallback.
+        }
+      }
+      try {
+        const result = reset
+          ? await client.syncMyActivities(filter, PAGE_LIMIT)
+          : await client.appendMyActivitiesPage(filter, tripsCursor(), PAGE_LIMIT);
+        if (seq !== tripsSeq || route().name !== "trips") return;
+        tripsItems.set(result.items);
+        tripsCursor.set(result.nextCursor);
+      } catch (error) {
+        if (seq !== tripsSeq || route().name !== "trips") return;
+        if (error instanceof ApiError && error.code === "unauthenticated") {
+          session.set(null);
+          me.set(null);
+          tripsItems.set([]);
+          tripsCursor.set(null);
+          return;
+        }
+        if (!reset || tripsItems().length === 0) tripsError.set(errorText(error));
+      } finally {
+        if (seq === tripsSeq) {
+          tripsLoading.set(false);
+          tripsLoadingMore.set(false);
+        }
+      }
+      return;
+    }
     try {
       const page = await listMyActivities({
         when: tripsWhen(),
@@ -2941,6 +3087,31 @@ export function GoMateApp(
     }
   }
 
+  function requestSignOut(): void {
+    const client = localClient;
+    if (client === null) {
+      confirmDialog.set({ kind: "signout" });
+      return;
+    }
+    void client
+      .listOutbox()
+      .then((items) => {
+        if (localClient !== client) return;
+        outboxItems.set(items);
+        const unsent = items.filter(
+          (item) =>
+            (item.state === "pending" || item.state === "sending" || item.state === "failed") &&
+            item.error_code !== "conversation_gone",
+        ).length;
+        confirmDialog.set(
+          unsent > 0 ? { kind: "signout_unsent", count: unsent } : { kind: "signout" },
+        );
+      })
+      .catch(() => {
+        if (localClient === client) confirmDialog.set({ kind: "signout" });
+      });
+  }
+
   async function signOutAccount(): Promise<void> {
     if (busy()) return;
     busy.set(true);
@@ -2948,9 +3119,14 @@ export function GoMateApp(
     profileError.set(null);
     profileNotice.set(null);
     confirmDialog.set(null);
+    const client = localClient;
+    // Stop retrying sends before the session is revoked and the local
+    // partition is destroyed.
+    if (client !== null) client.pause();
     try {
       if (runtime !== null) await runtime.signOut();
       else await signOutWeb();
+      await releaseLocalClient();
       session.set(null);
       clearPrivateState();
       clearUserPreferences();
@@ -2965,11 +3141,199 @@ export function GoMateApp(
         navigate({ name: "discover", cityId: null, type: null, tagIds: [] });
       }
     } catch {
+      if (client !== null && localClient === client) client.resume();
       profileError.set(ME_COPY.signOutFailed);
     } finally {
       busy.set(false);
       pendingKind.set(null);
     }
+  }
+
+  // ---- Local cache/send queue lifecycle (task #76) ----------------------
+
+  function ensureLocalClient(): Promise<LocalStoreClient | null> {
+    const host = localStoreHost;
+    const userId = session()?.id ?? null;
+    if (host === null || userId === null) return Promise.resolve(null);
+    if (localClient !== null && localClientUserId === userId) return Promise.resolve(localClient);
+    if (localDisabledUserId === userId) return Promise.resolve(null);
+    if (localOpenPromise !== null && localOpenPromiseUserId === userId) return localOpenPromise;
+    const promise = openLocalClient(host, userId);
+    localOpenPromise = promise;
+    localOpenPromiseUserId = userId;
+    void promise.finally(() => {
+      if (localOpenPromise === promise) {
+        localOpenPromise = null;
+        localOpenPromiseUserId = null;
+      }
+    });
+    return promise;
+  }
+
+  async function openLocalClient(
+    host: LocalStoreHost,
+    userId: string,
+  ): Promise<LocalStoreClient | null> {
+    if (localClient !== null || localClientUserId !== null) await releaseLocalClient();
+    const seq = ++localOpenSeq;
+    let handle: LocalStoreHandle | null = null;
+    try {
+      handle = await host.open(userId);
+      if (seq !== localOpenSeq) {
+        await handle.destroy().catch(() => undefined);
+        return null;
+      }
+      let client: LocalStoreClient | null = null;
+      client = await LocalStoreClient.create(handle, LOCAL_API, {
+        now: clockNow,
+        onChange: () => {
+          if (localClient === client && client !== null) {
+            untracked(() => {
+              void onLocalOutboxChanged(client!);
+            });
+          }
+        },
+        onSent: (item, message) => {
+          if (localClient !== client) return;
+          untracked(() => {
+            onLocalItemSent(item, message);
+          });
+        },
+      });
+      handle = null;
+      if (seq !== localOpenSeq) {
+        await client.destroy().catch(() => undefined);
+        return null;
+      }
+      localClient = client;
+      localClientUserId = userId;
+      await refreshLocalOutbox(client);
+      if (localClient !== client) return null;
+      client.setOnline(networkOnline());
+      void client.flush();
+      return client;
+    } catch {
+      if (handle !== null) await handle.destroy().catch(() => undefined);
+      if (seq === localOpenSeq) localDisabledUserId = userId;
+      return null;
+    }
+  }
+
+  function releaseLocalClient(): Promise<void> {
+    localOpenSeq++;
+    localOpenPromise = null;
+    localOpenPromiseUserId = null;
+    const client = localClient;
+    localClient = null;
+    localClientUserId = null;
+    localDisabledUserId = null;
+    outboxItems.set([]);
+    if (client === null) return Promise.resolve();
+    client.pause();
+    return client.destroy().catch(() => undefined);
+  }
+
+  async function removeActivityConversationsLocally(activityId: string): Promise<void> {
+    const client = await localClientForSession();
+    if (client === null) return;
+    try {
+      const removed = await client.removeCachedConversationsForActivity(activityId);
+      if (localClient !== client) return;
+      await refreshLocalOutbox(client);
+      if (localClient !== client || removed.length === 0) return;
+      const gone = new Set(removed);
+      conversations.set(conversations().filter((item) => !gone.has(item.id)));
+      const cur = route();
+      if (cur.name === "conversation" && gone.has(cur.id)) markConversationGone(cur.id);
+    } catch {
+      // Leaving the activity still succeeds if local cleanup fails.
+    }
+  }
+
+  async function refreshLocalOutbox(client: LocalStoreClient): Promise<void> {
+    if (localClient !== client) return;
+    try {
+      const items = await client.listOutbox();
+      if (localClient === client) outboxItems.set(items);
+    } catch {
+      // Keep the last outbox snapshot.
+    }
+  }
+
+  async function onLocalOutboxChanged(client: LocalStoreClient): Promise<void> {
+    await refreshLocalOutbox(client);
+    if (localClient !== client) return;
+    const cur = route();
+    if (cur.name === "conversation" && conversation()?.id === cur.id) {
+      try {
+        const cachedConv = await client.getCachedConversation(cur.id);
+        const cachedMsgs = await client.listCachedMessages(cur.id);
+        if (localClient !== client) return;
+        if (conversation()?.id !== cur.id) return;
+        if (cachedConv !== null) conversation.set(cachedConv);
+        messages.set(cachedMsgs);
+        if (cachedConv !== null) ensureDirectContext(cachedConv, cachedMsgs);
+      } catch {
+        // Keep the current messages; the next sync will reconcile.
+      }
+    }
+    if (
+      cur.name === "messages" ||
+      cur.name === "conversation" ||
+      cur.name === "notices" ||
+      cur.name === "notice"
+    ) {
+      try {
+        const cachedConvs = await client.listCachedConversations();
+        if (localClient !== client) return;
+        const name = route().name;
+        if (
+          name !== "messages" &&
+          name !== "conversation" &&
+          name !== "notices" &&
+          name !== "notice"
+        ) {
+          return;
+        }
+        if (cachedConvs.length > 0 || conversations().length === 0) conversations.set(cachedConvs);
+      } catch {
+        // Keep the current conversation list.
+      }
+    }
+  }
+
+  function onLocalItemSent(item: OutboxItem, message: Message): void {
+    if (item.kind !== "ask_host") return;
+    const cur = route();
+    if (cur.name !== "ask_host" || cur.activityId !== item.activity_id) return;
+    askBody.set("");
+    askError.set(null);
+    askBusy.set(false);
+    askFailed.set(null);
+    navigate({ name: "conversation", id: message.conversation_id });
+  }
+
+  function localClientForSession(): Promise<LocalStoreClient | null> {
+    return localStoreHost === null ? Promise.resolve(null) : ensureLocalClient();
+  }
+
+  async function localOlderCursor(
+    client: LocalStoreClient,
+    conversationId: string,
+    items: Message[],
+  ): Promise<string | null> {
+    const first = items[0];
+    if (first === undefined) return null;
+    try {
+      const older = await client.repo.listMessages(conversationId, {
+        before: first.id,
+        limit: 1,
+      });
+      if (older.length > 0) return first.id;
+    } catch {
+      // Treat the cursor as unknown and let the server answer on demand.
+    }
+    return items.length >= MESSAGE_RECENT_LIMIT ? first.id : null;
   }
 
   // ---- Phase 2: messaging, notices, identity landing ---------------------
@@ -3007,6 +3371,7 @@ export function GoMateApp(
     sendBusy.set(false);
     sendError.set(null);
     failedSend.set(null);
+    outboxItems.set([]);
     announcementEditorOpen.set(false);
     announcementDraft.set("");
     announcementBusy.set(false);
@@ -3052,6 +3417,33 @@ export function GoMateApp(
       conversationsLoading.set(true);
       conversationsError.set(null);
       conversationsCursor.set(null);
+      const client = await localClientForSession();
+      if (seq !== conversationsSeq) return;
+      if (client !== null) {
+        let cached: Conversation[] = [];
+        try {
+          cached = await client.listCachedConversations();
+        } catch {
+          cached = [];
+        }
+        if (seq !== conversationsSeq) return;
+        if (cached.length > 0) {
+          conversations.set(cached);
+          conversationsLoading.set(false);
+        }
+        try {
+          const result = await client.syncConversationsFull();
+          if (seq !== conversationsSeq) return;
+          conversations.set(result.items);
+          conversationsCursor.set(null);
+          conversationsLoading.set(false);
+        } catch (error) {
+          if (seq !== conversationsSeq) return;
+          conversationsLoading.set(false);
+          if (cached.length === 0) conversationsError.set(errorText(error));
+        }
+        return;
+      }
       try {
         const page = await listConversations({ limit: PAGE_LIMIT });
         if (seq !== conversationsSeq) return;
@@ -3088,7 +3480,24 @@ export function GoMateApp(
 
   async function refreshConversationsQuiet(): Promise<void> {
     const seq = conversationsSeq;
+    const client = await localClientForSession();
     try {
+      if (client !== null) {
+        const result = await client.syncConversations();
+        if (seq !== conversationsSeq) return;
+        const name = route().name;
+        if (
+          name !== "messages" &&
+          name !== "conversation" &&
+          name !== "notices" &&
+          name !== "notice"
+        ) {
+          return;
+        }
+        conversations.set(result.items);
+        conversationsCursor.set(null);
+        return;
+      }
       const page = await listConversations({ limit: PAGE_LIMIT });
       const name = route().name;
       if (
@@ -3106,6 +3515,36 @@ export function GoMateApp(
       if (conversationsCursor() === null) conversationsCursor.set(page.next_cursor);
     } catch {
       // Foreground refresh keeps the last good list.
+    }
+  }
+
+  async function refreshConversationsFullQuiet(): Promise<void> {
+    if (session() === null) return;
+    const seq = conversationsSeq;
+    const client = await localClientForSession();
+    if (client === null || localClient !== client) return;
+    try {
+      const result = await client.syncConversationsFull();
+      if (seq !== conversationsSeq || localClient !== client) return;
+      const name = route().name;
+      if (
+        name === "messages" ||
+        name === "conversation" ||
+        name === "notices" ||
+        name === "notice"
+      ) {
+        conversations.set(result.items);
+        conversationsCursor.set(null);
+      }
+      if (!result.pruned) return;
+      await refreshLocalOutbox(client);
+      if (localClient !== client) return;
+      const cur = route();
+      if (cur.name === "conversation" && !result.items.some((item) => item.id === cur.id)) {
+        markConversationGone(cur.id);
+      }
+    } catch {
+      // Foreground full refresh keeps the last good list.
     }
   }
 
@@ -3151,6 +3590,13 @@ export function GoMateApp(
     announcementEditorOpen.set(false);
     withdrawDialogOpen.set(false);
     conversations.set(conversations().filter((item) => item.id !== id));
+    const client = localClient;
+    if (client !== null) {
+      void client
+        .removeCachedConversation(id)
+        .then(() => refreshLocalOutbox(client))
+        .catch(() => undefined);
+    }
     void refreshUnread();
   }
 
@@ -3228,6 +3674,17 @@ export function GoMateApp(
             : item,
         ),
       );
+      const client = localClient;
+      if (client !== null) {
+        const known = conversation()?.id === conv.id ? conversation()! : conv;
+        const updated: Conversation = {
+          ...known,
+          last_read_message_id: readId,
+          unread_count: result.unread_count,
+          first_unread_message_id: result.unread_count > 0 ? known.first_unread_message_id : null,
+        };
+        void client.cacheConversation(updated).catch(() => undefined);
+      }
       void refreshUnread();
     } catch (error) {
       if (error instanceof ApiError && error.code === "stale_membership") {
@@ -3273,6 +3730,33 @@ export function GoMateApp(
     if (session() === null) return;
     const seq = ++conversationSeq;
     const mseq = ++messagesSeq;
+    const client = await localClientForSession();
+    if (seq !== conversationSeq) return;
+    if (client !== null) {
+      try {
+        const result = await client.syncMessages(id);
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        conversation.set(result.conversation);
+        conversationError.set(null);
+        conversationAccessLost.set(false);
+        const all = await client.listCachedMessages(id);
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        messages.set(all);
+        ensureDirectContext(result.conversation, all);
+        const latest = all.length > 0 ? all[all.length - 1]! : null;
+        if (latest) void advanceRead(result.conversation, latest.id);
+        const cursor = await localOlderCursor(client, id, all);
+        if (seq === conversationSeq && mseq === messagesSeq) messagesCursor.set(cursor);
+      } catch (error) {
+        if (seq !== conversationSeq) return;
+        if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
+          markConversationGone(id);
+        } else {
+          handleConversationError(id, error);
+        }
+      }
+      return;
+    }
     try {
       const fresh = await getConversation(id);
       if (seq !== conversationSeq) return;
@@ -3316,6 +3800,72 @@ export function GoMateApp(
     messagesLoading.set(false);
     messagesLoadingOlder.set(false);
     resetConversationTransient();
+    const client = await localClientForSession();
+    if (seq !== conversationSeq) return;
+    if (client !== null) {
+      let cachedConv: Conversation | null = null;
+      let cachedMsgs: Message[] = [];
+      try {
+        cachedConv = await client.getCachedConversation(id);
+        cachedMsgs = cachedConv === null ? [] : await client.listCachedMessages(id);
+      } catch {
+        cachedConv = null;
+        cachedMsgs = [];
+      }
+      if (seq !== conversationSeq) return;
+      if (cachedConv !== null && mseq === messagesSeq) {
+        conversation.set(cachedConv);
+        conversationLoading.set(false);
+        messages.set(cachedMsgs);
+        if (cachedMsgs.length > 0) {
+          ensureDirectContext(cachedConv, cachedMsgs);
+          const latest = cachedMsgs[cachedMsgs.length - 1]!;
+          void advanceRead(cachedConv, latest.id);
+        }
+        const cursor = await localOlderCursor(client, id, cachedMsgs);
+        if (seq === conversationSeq && mseq === messagesSeq) messagesCursor.set(cursor);
+      }
+      if (seq !== conversationSeq || mseq !== messagesSeq) return;
+      try {
+        const result = await client.syncMessages(id);
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        conversation.set(result.conversation);
+        conversationError.set(null);
+        conversationAccessLost.set(false);
+        conversationLoading.set(false);
+        messagesLoading.set(false);
+        const all = await client.listCachedMessages(id);
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        messages.set(all);
+        ensureDirectContext(result.conversation, all);
+        const latest = all.length > 0 ? all[all.length - 1]! : null;
+        if (latest) void advanceRead(result.conversation, latest.id);
+        const cursor = await localOlderCursor(client, id, all);
+        if (seq === conversationSeq && mseq === messagesSeq) messagesCursor.set(cursor);
+      } catch (error) {
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        conversationLoading.set(false);
+        messagesLoading.set(false);
+        if (error instanceof ApiError && error.code === "unauthenticated") {
+          session.set(null);
+          navigate({
+            name: "login",
+            next: routeToPath(route()),
+            oauthQuery: null,
+            mode: "sign-in",
+          });
+          return;
+        }
+        if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
+          markConversationGone(id);
+          return;
+        }
+        // Offline with a cached conversation: keep reading it.
+        if (cachedConv !== null) return;
+        handleConversationError(id, error);
+      }
+      return;
+    }
     try {
       const fresh = await getConversation(id);
       if (seq !== conversationSeq) return;
@@ -3337,6 +3887,29 @@ export function GoMateApp(
     const mseq = messagesSeq;
     messagesLoadingOlder.set(true);
     messagesError.set(null);
+    const client = await localClientForSession();
+    if (seq !== conversationSeq || mseq !== messagesSeq) return;
+    if (client !== null) {
+      try {
+        const result = await client.fetchOlderMessages(conv.id, cursor);
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        const seen = new Set(messages().map((item) => item.id));
+        const fresh = result.items.filter((item) => !seen.has(item.id));
+        const merged = [...fresh, ...messages()];
+        messages.set(merged);
+        messagesCursor.set(result.hasMore ? (merged[0]?.id ?? null) : null);
+      } catch (error) {
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
+          markConversationGone(conv.id);
+        } else {
+          messagesError.set(errorText(error));
+        }
+      } finally {
+        if (seq === conversationSeq && mseq === messagesSeq) messagesLoadingOlder.set(false);
+      }
+      return;
+    }
     try {
       const page = await listMessages(conv.id, { before: cursor, limit: 30 });
       if (seq !== conversationSeq || mseq !== messagesSeq) return;
@@ -3360,6 +3933,34 @@ export function GoMateApp(
   async function refreshConversationQuiet(id: string): Promise<void> {
     const seq = conversationSeq;
     const mseq = messagesSeq;
+    const client = await localClientForSession();
+    if (seq !== conversationSeq || mseq !== messagesSeq) return;
+    if (client !== null) {
+      try {
+        const result = await client.syncMessages(id);
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        const cur = route();
+        if (cur.name !== "conversation" || cur.id !== id) return;
+        conversation.set(result.conversation);
+        conversationError.set(null);
+        const all = await client.listCachedMessages(id);
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        const now = route();
+        if (now.name !== "conversation" || now.id !== id) return;
+        messages.set(all);
+        ensureDirectContext(result.conversation, all);
+        const latest = all.length > 0 ? all[all.length - 1]! : null;
+        if (latest) void advanceRead(result.conversation, latest.id);
+        const cursor = await localOlderCursor(client, id, all);
+        if (seq === conversationSeq && mseq === messagesSeq) messagesCursor.set(cursor);
+      } catch (error) {
+        if (seq !== conversationSeq || mseq !== messagesSeq) return;
+        if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
+          if (route().name === "conversation") markConversationGone(id);
+        }
+      }
+      return;
+    }
     try {
       const fresh = await getConversation(id);
       if (seq !== conversationSeq || mseq !== messagesSeq) return;
@@ -3526,6 +4127,11 @@ export function GoMateApp(
       sendError.set("消息最长 2000 字");
       return;
     }
+    const client = localClient;
+    if (client !== null) {
+      void submitMessageViaOutbox(client, conv.id, body);
+      return;
+    }
     const pending = failedSend();
     if (pending && pending.body === body) {
       void deliverMessage(pending.opKey, pending.body);
@@ -3533,6 +4139,60 @@ export function GoMateApp(
     }
     failedSend.set(null);
     void deliverMessage(newRequestKey(), body);
+  }
+
+  async function submitMessageViaOutbox(
+    client: LocalStoreClient,
+    conversationId: string,
+    body: string,
+  ): Promise<void> {
+    sendError.set(null);
+    failedSend.set(null);
+    try {
+      const items = await client.listOutbox();
+      const failed = items.find(
+        (item) =>
+          item.kind === "message" &&
+          item.conversation_id === conversationId &&
+          item.body === body &&
+          item.state === "failed",
+      );
+      if (failed !== undefined && failed.kind === "message") {
+        if (failed.error_code === "op_key_conflict") {
+          await client.replaceOutboxOpKey(failed.op_key);
+        } else {
+          await client.retryOutboxItem(failed.op_key);
+        }
+      } else {
+        await client.enqueueMessage({
+          conversation_id: conversationId,
+          body,
+          context_activity_id: null,
+        });
+      }
+      if (composerText().trim() === body) composerText.set("");
+      await refreshLocalOutbox(client);
+    } catch (error) {
+      sendError.set(errorText(error));
+    }
+  }
+
+  async function retryOutbox(item: OutboxItem): Promise<void> {
+    const client = localClient;
+    if (client === null) return;
+    if (item.error_code === "op_key_conflict") {
+      await client.replaceOutboxOpKey(item.op_key);
+    } else {
+      await client.retryOutboxItem(item.op_key);
+    }
+    await refreshLocalOutbox(client);
+  }
+
+  async function discardOutbox(item: OutboxItem): Promise<void> {
+    const client = localClient;
+    if (client === null) return;
+    await client.discardOutboxItem(item.op_key);
+    await refreshLocalOutbox(client);
   }
 
   function retryFailedSend(): void {
@@ -3673,6 +4333,50 @@ export function GoMateApp(
       noticesError.set(null);
       noticesReadAllDone.set(false);
       noticesCursor.set(null);
+      const client = await localClientForSession();
+      if (seq !== noticesSeq) return;
+      if (client !== null) {
+        let cached: Notice[] = [];
+        let cachedUnread = 0;
+        try {
+          cached = await client.listCachedNotices();
+          cachedUnread = await client.getCachedNoticesUnreadCount();
+        } catch {
+          cached = [];
+          cachedUnread = 0;
+        }
+        if (seq !== noticesSeq) return;
+        if (cached.length > 0) {
+          notices.set(cached);
+          noticesUnreadCount.set(cachedUnread);
+          const currentUnread = unread();
+          unread.set({
+            ...currentUnread,
+            notices: cachedUnread,
+            total: currentUnread.direct + currentUnread.activity_group + cachedUnread,
+          });
+          noticesLoading.set(false);
+        }
+        try {
+          const result = await client.syncNotices();
+          if (seq !== noticesSeq) return;
+          notices.set(result.items);
+          noticesCursor.set(result.nextCursor);
+          noticesUnreadCount.set(result.unreadCount);
+          const currentUnread = unread();
+          unread.set({
+            ...currentUnread,
+            notices: result.unreadCount,
+            total: currentUnread.direct + currentUnread.activity_group + result.unreadCount,
+          });
+        } catch (error) {
+          if (seq !== noticesSeq) return;
+          if (cached.length === 0) noticesError.set(errorText(error));
+        } finally {
+          if (seq === noticesSeq) noticesLoading.set(false);
+        }
+        return;
+      }
       try {
         const page = await listNotices({ limit: PAGE_LIMIT });
         if (seq !== noticesSeq) return;
@@ -3697,6 +4401,28 @@ export function GoMateApp(
     const seq = noticesSeq;
     noticesLoadingMore.set(true);
     noticesError.set(null);
+    const client = await localClientForSession();
+    if (seq !== noticesSeq) return;
+    if (client !== null) {
+      try {
+        const result = await client.listMoreNotices(noticesCursor());
+        if (seq !== noticesSeq) return;
+        notices.set(result.items);
+        noticesCursor.set(result.nextCursor);
+        noticesUnreadCount.set(result.unreadCount);
+        const currentUnread = unread();
+        unread.set({
+          ...currentUnread,
+          notices: result.unreadCount,
+          total: currentUnread.direct + currentUnread.activity_group + result.unreadCount,
+        });
+      } catch (error) {
+        if (seq === noticesSeq) noticesError.set(errorText(error));
+      } finally {
+        if (seq === noticesSeq) noticesLoadingMore.set(false);
+      }
+      return;
+    }
     try {
       const page = await listNotices({ cursor: noticesCursor(), limit: PAGE_LIMIT });
       if (seq !== noticesSeq) return;
@@ -3713,6 +4439,26 @@ export function GoMateApp(
 
   async function refreshNoticesQuiet(): Promise<void> {
     const seq = noticesSeq;
+    const client = await localClientForSession();
+    if (seq !== noticesSeq) return;
+    if (client !== null) {
+      try {
+        const result = await client.syncNotices();
+        if (seq !== noticesSeq) return;
+        notices.set(result.items);
+        if (noticesCursor() === null) noticesCursor.set(result.nextCursor);
+        noticesUnreadCount.set(result.unreadCount);
+        const currentUnread = unread();
+        unread.set({
+          ...currentUnread,
+          notices: result.unreadCount,
+          total: currentUnread.direct + currentUnread.activity_group + result.unreadCount,
+        });
+      } catch {
+        // Foreground refresh keeps the last good notices.
+      }
+      return;
+    }
     try {
       const page = await listNotices({ limit: PAGE_LIMIT });
       if (seq !== noticesSeq) return;
@@ -3735,9 +4481,19 @@ export function GoMateApp(
 
   async function markNoticeReadById(item: Notice): Promise<void> {
     const wasUnread = item.read_at === null;
+    const client = localClient;
     try {
       const result = await markNoticeRead(item.id);
       const readAt = result.read_at ?? new Date().toISOString();
+      if (client !== null && localClient === client) {
+        try {
+          await client.applyNoticeRead(item.id, readAt);
+          const remaining = Math.max(0, noticesUnreadCount() - (wasUnread ? 1 : 0));
+          await client.setCachedNoticesUnreadCount(remaining);
+        } catch {
+          // Cache write failures leave the next sync to reconcile.
+        }
+      }
       const current = noticeDetail();
       if (current && current.id === item.id && current.read_at === null) {
         noticeDetail.set({ ...current, read_at: readAt });
@@ -3769,6 +4525,58 @@ export function GoMateApp(
     noticeActivity.set(null);
     noticeLoading.set(true);
     noticeError.set(null);
+    const client = await localClientForSession();
+    if (seq !== noticeSeq) return;
+    if (client !== null) {
+      let cached: Notice | null = null;
+      try {
+        cached = await client.getCachedNotice(id);
+      } catch {
+        cached = null;
+      }
+      if (seq !== noticeSeq) return;
+      if (cached !== null) {
+        noticeDetail.set(cached);
+        noticeLoading.set(false);
+        try {
+          const cachedActivity = await client.getCachedActivity(cached.activity.id);
+          if (seq === noticeSeq && cachedActivity !== null) noticeActivity.set(cachedActivity);
+        } catch {
+          // Activity snapshot stays absent.
+        }
+        if (cached.read_at === null) void markNoticeReadById(cached);
+      }
+      try {
+        const item = await client.syncNotice(id);
+        if (seq !== noticeSeq) return;
+        noticeDetail.set(item);
+        noticeError.set(null);
+        void client
+          .syncActivity(item.activity.id)
+          .then((activity) => {
+            if (seq === noticeSeq) noticeActivity.set(activity);
+          })
+          .catch(() => undefined);
+        if (item.read_at === null) void markNoticeReadById(item);
+      } catch (error) {
+        if (seq !== noticeSeq) return;
+        if (error instanceof ApiError && error.code === "unauthenticated") {
+          session.set(null);
+          navigate({
+            name: "login",
+            next: routeToPath(route()),
+            oauthQuery: null,
+            mode: "sign-in",
+          });
+          return;
+        }
+        // Offline with a cached notice: keep reading it.
+        if (cached === null) noticeError.set(PHASE2_COPY.noticeReadFailure);
+      } finally {
+        if (seq === noticeSeq) noticeLoading.set(false);
+      }
+      return;
+    }
     try {
       const item = await getNotice(id);
       if (seq !== noticeSeq) return;
@@ -3797,9 +4605,18 @@ export function GoMateApp(
   async function readAllNotices(): Promise<void> {
     if (session() === null) return;
     noticesError.set(null);
+    const client = localClient;
     try {
       await markAllNoticesRead();
       const now = new Date().toISOString();
+      if (client !== null && localClient === client) {
+        try {
+          await client.markAllNoticesRead(now);
+          await client.setCachedNoticesUnreadCount(0);
+        } catch {
+          // Cache write failures leave the next sync to reconcile.
+        }
+      }
       notices.set(
         notices().map((item) => (item.read_at === null ? { ...item, read_at: now } : item)),
       );
@@ -3828,6 +4645,43 @@ export function GoMateApp(
     askError.set(null);
     askBusy.set(false);
     askFailed.set(null);
+    const client = await localClientForSession();
+    if (seq !== askSeq) return;
+    if (client !== null) {
+      let cached: ActivityDetail | null = null;
+      try {
+        cached = await client.getCachedActivity(activityId);
+      } catch {
+        cached = null;
+      }
+      if (seq !== askSeq) return;
+      if (cached !== null) {
+        askActivity.set(cached);
+        askActivityLoading.set(false);
+      }
+      try {
+        const current = await client.syncActivity(activityId);
+        if (seq !== askSeq) return;
+        askActivity.set(current);
+        askActivityError.set(null);
+      } catch (error) {
+        if (seq !== askSeq) return;
+        if (error instanceof ApiError && error.code === "unauthenticated") {
+          session.set(null);
+          navigate({
+            name: "login",
+            next: `/activities/${encodeURIComponent(activityId)}`,
+            oauthQuery: null,
+            mode: "sign-in",
+          });
+          return;
+        }
+        if (cached === null) askActivityError.set(errorText(error));
+      } finally {
+        if (seq === askSeq) askActivityLoading.set(false);
+      }
+      return;
+    }
     try {
       const current = await getActivity(activityId);
       if (seq !== askSeq) return;
@@ -3861,6 +4715,38 @@ export function GoMateApp(
     }
     if (body.length > 2000) {
       askError.set("消息最长 2000 字");
+      return;
+    }
+    const client = localClient;
+    if (client !== null) {
+      askBusy.set(true);
+      askError.set(null);
+      try {
+        const items = await client.listOutbox();
+        const failed = items.find(
+          (item) =>
+            item.kind === "ask_host" &&
+            item.activity_id === cur.activityId &&
+            item.body === body &&
+            item.state === "failed",
+        );
+        if (failed !== undefined && failed.kind === "ask_host") {
+          if (failed.error_code === "op_key_conflict") {
+            await client.replaceOutboxOpKey(failed.op_key);
+          } else {
+            await client.retryOutboxItem(failed.op_key);
+          }
+        } else {
+          await client.enqueueAskHost({ activity_id: cur.activityId, body });
+        }
+        if (askBody().trim() === body) askBody.set("");
+        askFailed.set(null);
+        await refreshLocalOutbox(client);
+      } catch (error) {
+        askError.set(errorText(error));
+      } finally {
+        askBusy.set(false);
+      }
       return;
     }
     const pending = askFailed();
@@ -4010,6 +4896,8 @@ export function GoMateApp(
     if (pollingForeground || session() === null) return;
     pollingForeground = true;
     try {
+      const client = localClient;
+      if (client !== null) void client.flush();
       void refreshUnread();
       const cur = route();
       if (cur.name === "messages") {
@@ -4886,6 +5774,9 @@ export function GoMateApp(
   }
 
   function resetNativeSession(): void {
+    // A 401 that could not be refreshed ends the session: pause the send queue
+    // and destroy this user's local partition before dropping private state.
+    void releaseLocalClient();
     session.set(null);
     clearPrivateState();
     me.set(null);
@@ -4977,7 +5868,9 @@ export function GoMateApp(
     const previous = lastSessionId;
     lastSessionId = id;
     if (previous !== null || id === null) clearPrivateState();
+    if (id === null && previous !== null) void releaseLocalClient();
     if (id !== null) {
+      void ensureLocalClient();
       void refreshUnread();
       void syncAccountAppearance(id);
       // A deep link opened before the session restored skipped its loader.
@@ -5008,6 +5901,39 @@ export function GoMateApp(
       void pollForeground();
     }, FOREGROUND_POLL_MS);
     return () => clearInterval(timer);
+  });
+
+  // Returning to the foreground refreshes conversations as a complete
+  // snapshot so conversations the server no longer exposes are pruned.
+  let conversationsBackgrounded = false;
+  effect(() => {
+    const state = lifecycle();
+    if (state !== "active") {
+      conversationsBackgrounded = true;
+      return;
+    }
+    if (!conversationsBackgrounded) return;
+    conversationsBackgrounded = false;
+    if (session() === null) return;
+    untracked(() => {
+      void refreshConversationsFullQuiet();
+    });
+  });
+
+  // Offline hint + automatic send-queue drain when the route returns: the
+  // outbox pauses while offline (no failed attempts), and a recovered network
+  // flushes due items and refreshes the visible route.
+  effect(() => {
+    const online = networkOnline();
+    const client = localClient;
+    if (client === null) return;
+    client.setOnline(online);
+    if (online && session() !== null) {
+      untracked(() => {
+        void client.flush();
+        void pollForeground();
+      });
+    }
   });
 
   // Hydrate the cached preference from device storage (`nsh/storage`) once at
@@ -8043,11 +8969,97 @@ export function GoMateApp(
     );
   }
 
+  function outboxBubbleList(items: OutboxItem[], prefix: string) {
+    return (
+      <If when={items.length > 0}>
+        <View testID={`${prefix}-list`} class="gap-2">
+          <Each of={items} key={(entry) => entry.op_key}>
+            {(entry) => {
+              const item = entry();
+              const failed = item.state === "failed";
+              return (
+                <View testID={`${prefix}-item-${item.op_key}`} role="row" class="items-end gap-1">
+                  <Text class="text-xs text-muted-foreground">{failed ? "我 · 未发送" : "我"}</Text>
+                  <View
+                    class={
+                      failed
+                        ? "max-w-[85%] gap-1 rounded-(--radius-field) border border-destructive bg-card px-4 py-2"
+                        : "max-w-[85%] rounded-(--radius-field) bg-primary/70 px-4 py-2"
+                    }
+                  >
+                    <Text
+                      testID={`${prefix}-body-${item.op_key}`}
+                      class={
+                        failed
+                          ? "text-base text-foreground"
+                          : "text-base font-semibold text-primary-foreground"
+                      }
+                    >
+                      {item.body}
+                    </Text>
+                    <Text
+                      testID={`${prefix}-state-${item.op_key}`}
+                      class={
+                        failed
+                          ? "text-xs font-semibold text-destructive"
+                          : "text-xs text-primary-foreground"
+                      }
+                    >
+                      {failed ? PHASE2_COPY.sendFailedTitle : PHASE2_COPY.sending}
+                    </Text>
+                    <If when={failed}>
+                      <Text class="text-xs text-muted-foreground">
+                        {PHASE2_COPY.sendFailedBody}
+                      </Text>
+                      <If when={item.error_code !== null}>
+                        <Text class="text-xs text-muted-foreground">
+                          {errorMessage(item.error_code ?? "")}
+                        </Text>
+                      </If>
+                      <View class="mt-1 flex-row gap-2">
+                        <View
+                          testID={`${prefix}-retry-${item.op_key}`}
+                          role="button"
+                          onPress={() => {
+                            void retryOutbox(item);
+                          }}
+                          class="min-h-9 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-1.5 active:bg-(--amber-deep)"
+                        >
+                          <Text class="text-sm font-bold text-primary-foreground">
+                            {PHASE2_COPY.retrySend}
+                          </Text>
+                        </View>
+                        <View
+                          testID={`${prefix}-discard-${item.op_key}`}
+                          role="button"
+                          onPress={() => {
+                            void discardOutbox(item);
+                          }}
+                          class="min-h-9 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-1.5 active:bg-(--amber-soft)"
+                        >
+                          <Text class="text-sm font-semibold text-(--ink-2)">丢弃</Text>
+                        </View>
+                      </View>
+                    </If>
+                  </View>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+      </If>
+    );
+  }
+
   function askHostContent() {
     const cur = route();
     const activity = askActivity();
     const host = displayNickname(activity?.host.nickname, "发起人");
     const title = directChatTitle(host);
+    const queuedOutbox = outboxItems().filter(
+      (item): item is OutboxAskHostItem =>
+        item.kind === "ask_host" && cur.name === "ask_host" && item.activity_id === cur.activityId,
+    );
     const goActivity = () => {
       if (cur.name === "ask_host") {
         goBack({ name: "activity", id: cur.activityId });
@@ -8117,6 +9129,7 @@ export function GoMateApp(
               {askError() ?? ""}
             </Text>
           </If>
+          {outboxBubbleList(queuedOutbox, "ask-outbox")}
           <View
             testID="ask-first-submit"
             role="button"
@@ -8165,6 +9178,10 @@ export function GoMateApp(
     const contextId = directContextId();
     const lostActivityId = conversationLostActivityId();
     const lostDirect = conversationLostKind() === "direct";
+    const queuedOutbox = outboxItems().filter(
+      (item): item is OutboxMessageItem =>
+        item.kind === "message" && item.conversation_id === conv?.id,
+    );
     return (
       <View testID="conversation-page" class="gap-4">
         <If when={conversationAccessLost()}>
@@ -8443,6 +9460,7 @@ export function GoMateApp(
               }}
             </Each>
           </View>
+          {outboxBubbleList(queuedOutbox, "outbox")}
 
           <If when={conv?.kind === "direct" && conv?.blocked_by_me === true}>
             <View
@@ -9707,7 +10725,7 @@ export function GoMateApp(
         <View
           testID="sign-out"
           role="button"
-          onPress={() => confirmDialog.set({ kind: "signout" })}
+          onPress={requestSignOut}
           class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--pink)"
         >
           <Text class="text-[15px] font-semibold text-destructive">{ME_COPY.signOut}</Text>
@@ -10973,6 +11991,7 @@ export function GoMateApp(
                   confirmDialog()?.kind === "cancel" ||
                   confirmDialog()?.kind === "remove" ||
                   confirmDialog()?.kind === "signout" ||
+                  confirmDialog()?.kind === "signout_unsent" ||
                   confirmDialog()?.kind === "discard_profile"
                     ? "min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
                     : "min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
@@ -10984,6 +12003,7 @@ export function GoMateApp(
                     confirmDialog()?.kind === "cancel" ||
                     confirmDialog()?.kind === "remove" ||
                     confirmDialog()?.kind === "signout" ||
+                    confirmDialog()?.kind === "signout_unsent" ||
                     confirmDialog()?.kind === "discard_profile"
                       ? "text-base font-semibold text-destructive"
                       : "text-base font-bold text-primary-foreground"
@@ -11191,6 +12211,16 @@ export function GoMateApp(
   function renderShell() {
     return (
       <View testID="app-shell" class="flex-1">
+        <If when={!networkOnline()}>
+          <View
+            testID="offline-banner"
+            class="border-b border-(--amber-border) bg-(--amber-soft) px-4 py-2"
+          >
+            <Text class="text-xs font-semibold text-(--amber-ink)">
+              当前离线，正在显示已缓存的内容；新消息会在恢复网络后自动发送。
+            </Text>
+          </View>
+        </If>
         <If when={narrow()}>
           <If when={profileEditing()}>{profileEditPage()}</If>
           <If when={!profileEditing()}>

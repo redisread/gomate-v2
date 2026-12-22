@@ -9,6 +9,7 @@
         "App.tsx",
         "host.js",
         "oauth-test-entry.tsx",
+        "local-app-test-entry.tsx",
         "avatar-test-entry.tsx",
         "place-cover-test-entry.tsx",
         "gestures-test-entry.tsx",

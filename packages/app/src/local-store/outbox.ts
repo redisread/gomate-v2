@@ -41,6 +41,8 @@ export interface OutboxOptions {
   leaseMs?: number;
   baseBackoffMs?: number;
   maxBackoffMs?: number;
+  /** Called after a server-accepted message was stored and its row removed. */
+  onSent?: (item: OutboxItem, message: Message) => void;
 }
 
 export interface OutboxFlushResult {
@@ -74,6 +76,7 @@ export class Outbox {
   private readonly leaseMs: number;
   private readonly baseBackoffMs: number;
   private readonly maxBackoffMs: number;
+  private readonly onSent: ((item: OutboxItem, message: Message) => void) | null;
   private active: Promise<OutboxFlushResult> | null = null;
 
   constructor(
@@ -85,6 +88,7 @@ export class Outbox {
     this.leaseMs = options.leaseMs ?? OUTBOX_LEASE_MS;
     this.baseBackoffMs = options.baseBackoffMs ?? OUTBOX_BASE_BACKOFF_MS;
     this.maxBackoffMs = options.maxBackoffMs ?? OUTBOX_MAX_BACKOFF_MS;
+    this.onSent = options.onSent ?? null;
   }
 
   async enqueueMessage(input: EnqueueMessageInput): Promise<OutboxMessageItem> {
@@ -246,6 +250,7 @@ export class Outbox {
       try {
         const message = await this.send(claimed);
         await this.repo.recordOutboxSuccess(claimed, message);
+        this.onSent?.(claimed, message);
         result.sent++;
       } catch (error) {
         const failure = classifySendFailure(error);

@@ -13,3 +13,4 @@ export * from "./repository";
 export * from "./sync";
 export * from "./outbox-model";
 export * from "./outbox";
+export * from "./client";

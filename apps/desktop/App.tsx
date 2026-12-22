@@ -2,7 +2,7 @@ import { Clipboard, mount, platform } from "nsh";
 import { revealPath, Window } from "nsh/desktop";
 import * as fs from "fs/promises";
 import process from "process";
-import { SecureStore } from "gomate-native";
+import { LocalDb, SecureStore } from "gomate-native";
 import { Share } from "nsh-extra";
 import { GoMateNativeApp, registerNativePosterExportHost } from "@gomate/app/native";
 
@@ -32,6 +32,6 @@ registerNativePosterExportHost({
 
 mount(() => (
   <Window id="main">
-    <GoMateNativeApp secureStore={secureStore} />
+    <GoMateNativeApp secureStore={secureStore} localDb={LocalDb} dataDir={process.dataDir} />
   </Window>
 ));
