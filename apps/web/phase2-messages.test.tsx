@@ -55,6 +55,7 @@ function groupConversation(overrides: Partial<Conversation> = {}): Conversation 
     blocked_by_me: false,
     blocked_me: false,
     created_at: "2026-12-19T08:00:00.000Z",
+    updated_at: "2026-12-19T09:05:00.000Z",
     ...overrides,
   };
 }
@@ -84,6 +85,7 @@ function directConversation(overrides: Partial<Conversation> = {}): Conversation
     blocked_by_me: false,
     blocked_me: false,
     created_at: "2026-12-19T09:00:00.000Z",
+    updated_at: "2026-12-19T09:00:00.000Z",
     ...overrides,
   };
 }

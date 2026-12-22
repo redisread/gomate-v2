@@ -508,6 +508,19 @@ describe("D1 round-trip budgets", () => {
       last_message: { preview: "周末一起走走？", sender_nickname: "小鹿" },
       can_send: true,
     });
+
+    // Incremental filter keeps the same round-trip budget and returns a watermark.
+    counter.reset();
+    const incremental = await listConversations(counter.env, host.userId, {
+      limit: 20,
+      cursor: null,
+      updatedSince: new Date(0).toISOString(),
+    });
+    expect(counter.roundTrips).toBeLessThanOrEqual(3);
+    expect(incremental.items.map((item) => item.id).sort()).toEqual(
+      [directConversationId, groupConversationId].sort(),
+    );
+    expect(incremental.synced_at).toBeTruthy();
   });
 
   it("verifyCookieSession validates the signed session cookie in one round trip", async () => {

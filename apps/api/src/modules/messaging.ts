@@ -29,6 +29,7 @@ interface ConversationRow {
   announcement_body: string | null;
   announcement_revision: number;
   created_at: number;
+  updated_at: number;
 }
 
 interface ConversationActivityRow {
@@ -110,7 +111,7 @@ function toMessageDto(row: MessageRow): Message {
 async function loadConversationRow(env: Env, id: string): Promise<ConversationRow | null> {
   return env.DB.prepare(
     `SELECT id, kind, activity_id, dm_low_user_id, dm_high_user_id,
-            announcement_body, announcement_revision, created_at
+            announcement_body, announcement_revision, created_at, updated_at
        FROM conversation WHERE id = ?`,
   )
     .bind(id)
@@ -371,6 +372,7 @@ async function buildConversation(
       blocked_by_me: blockedByMe,
       blocked_me: blockedMe,
       created_at: iso(conversation.created_at)!,
+      updated_at: iso(conversation.updated_at)!,
     };
   }
 
@@ -430,17 +432,27 @@ async function buildConversation(
     blocked_by_me: false,
     blocked_me: false,
     created_at: iso(conversation.created_at)!,
+    updated_at: iso(conversation.updated_at)!,
   };
 }
 
-function encodeConversationCursor(sortAt: number, id: string): string {
-  const bytes = new TextEncoder().encode(JSON.stringify([sortAt, id]));
+/**
+ * Opaque pagination cursor. `syncedAt` pins the incremental-sync watermark
+ * sampled before the first query so every page of one pagination sequence
+ * returns the same `synced_at`.
+ */
+function encodeConversationCursor(sortAt: number, id: string, syncedAt: number): string {
+  const bytes = new TextEncoder().encode(JSON.stringify([sortAt, id, syncedAt]));
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
 }
 
-function decodeConversationCursor(cursor: string): { sortAt: number; id: string } {
+function decodeConversationCursor(cursor: string): {
+  sortAt: number;
+  id: string;
+  syncedAt: number | null;
+} {
   try {
     const normalized = cursor.replace(/-/gu, "+").replace(/_/gu, "/");
     const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
@@ -449,12 +461,19 @@ function decodeConversationCursor(cursor: string): { sortAt: number; id: string 
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
     if (
       Array.isArray(parsed) &&
-      parsed.length === 2 &&
+      (parsed.length === 2 || parsed.length === 3) &&
       typeof parsed[0] === "number" &&
       Number.isFinite(parsed[0]) &&
       typeof parsed[1] === "string"
     ) {
-      return { sortAt: parsed[0], id: parsed[1] };
+      let syncedAt: number | null = null;
+      if (parsed.length === 3) {
+        if (typeof parsed[2] !== "number" || !Number.isFinite(parsed[2]) || parsed[2] <= 0) {
+          throw new Error("invalid watermark");
+        }
+        syncedAt = parsed[2];
+      }
+      return { sortAt: parsed[0], id: parsed[1], syncedAt };
     }
   } catch {
     // Fall through to validation_failed.
@@ -473,6 +492,7 @@ interface ConversationPageRow {
   announcement_body: string | null;
   announcement_revision: number;
   created_at: number;
+  updated_at: number;
   act_id: string | null;
   act_host_user_id: string | null;
   act_title: string | null;
@@ -508,7 +528,7 @@ async function loadConversationPage(
   const results = await env.DB.batch([
     env.DB.prepare(
       `SELECT c.id, c.kind, c.activity_id, c.dm_low_user_id, c.dm_high_user_id,
-              c.announcement_body, c.announcement_revision, c.created_at,
+              c.announcement_body, c.announcement_revision, c.created_at, c.updated_at,
               a.id AS act_id, a.host_user_id AS act_host_user_id, a.title AS act_title,
               a.starts_at AS act_starts_at, a.ends_at AS act_ends_at, a.timezone AS act_timezone,
               a.confirmed_at AS act_confirmed_at, a.cancelled_at AS act_cancelled_at,
@@ -711,6 +731,7 @@ async function loadConversationPage(
         blocked_by_me: blockedByMe,
         blocked_me: blockedMe,
         created_at: iso(row.created_at)!,
+        updated_at: iso(row.updated_at)!,
       });
       continue;
     }
@@ -778,6 +799,7 @@ async function loadConversationPage(
       blocked_by_me: false,
       blocked_me: false,
       created_at: iso(row.created_at)!,
+      updated_at: iso(row.updated_at)!,
     });
   }
   return items;
@@ -786,19 +808,36 @@ async function loadConversationPage(
 export async function listConversations(
   env: Env,
   viewerId: string,
-  input: { limit: number; cursor: string | null },
-): Promise<{ items: Conversation[]; next_cursor: string | null }> {
+  input: { limit: number; cursor: string | null; updatedSince?: string | null },
+): Promise<{ items: Conversation[]; next_cursor: string | null; synced_at: string }> {
   const cursor = input.cursor ? decodeConversationCursor(input.cursor) : null;
+  let updatedSince: number | null = null;
+  if (input.updatedSince !== undefined && input.updatedSince !== null) {
+    updatedSince = Date.parse(input.updatedSince);
+    if (!Number.isFinite(updatedSince)) {
+      throw new ApiError("validation_failed", {
+        errors: [{ path: "query.updated_since", code: "invalid_value" }],
+      });
+    }
+  }
+  // Sample/pin the server watermark before querying: pages of one pagination
+  // sequence all report the same synced_at.
+  const syncedAt = cursor?.syncedAt ?? Date.now();
   const bindings: unknown[] = [viewerId, viewerId, viewerId, viewerId, viewerId];
-  let cursorFilter = "";
+  const filters: string[] = [];
+  if (updatedSince !== null) {
+    filters.push("x.updated_at >= ?");
+    bindings.push(updatedSince);
+  }
   if (cursor) {
-    cursorFilter = "WHERE (x.sort_at < ? OR (x.sort_at = ? AND x.id < ?))";
+    filters.push("(x.sort_at < ? OR (x.sort_at = ? AND x.id < ?))");
     bindings.push(cursor.sortAt, cursor.sortAt, cursor.id);
   }
+  const filterSql = filters.length > 0 ? `WHERE ${filters.join(" AND ")}` : "";
   bindings.push(input.limit + 1);
   const rows = await env.DB.prepare(
     `SELECT x.id, x.sort_at FROM (
-       SELECT c.id,
+       SELECT c.id, c.updated_at,
               COALESCE(
                 (SELECT m.created_at
                    FROM message m
@@ -817,7 +856,7 @@ export async function listConversations(
            OR (c.kind = 'activity_group' AND a.id IS NOT NULL
                AND (a.host_user_id = ? OR am.user_id IS NOT NULL))
      ) x
-     ${cursorFilter}
+     ${filterSql}
      ORDER BY x.sort_at DESC, x.id DESC
      LIMIT ?`,
   )
@@ -837,8 +876,10 @@ export async function listConversations(
       : [];
   const last = page[page.length - 1];
   const nextCursor =
-    all.length > input.limit && last ? encodeConversationCursor(last.sort_at, last.id) : null;
-  return { items, next_cursor: nextCursor };
+    all.length > input.limit && last
+      ? encodeConversationCursor(last.sort_at, last.id, syncedAt)
+      : null;
+  return { items, next_cursor: nextCursor, synced_at: iso(syncedAt)! };
 }
 
 export async function getConversation(
@@ -1090,6 +1131,13 @@ function sameMessageContent(
   );
 }
 
+// D1 counts rows touched by triggers in meta.changes too, so inserting a
+// message also reports the conversation_touch_on_message_insert update.
+// Zero still unambiguously means the guarded INSERT ... SELECT wrote nothing.
+function messageInsertSucceeded(result: D1Result): boolean {
+  return (result.meta.changes ?? 0) > 0;
+}
+
 type InsertOutcome = { status: 200 | 201; row: MessageRow } | { status: "miss" };
 
 async function replayOrConflict(
@@ -1145,7 +1193,7 @@ async function tryInsertGroupText(
         params.now,
       )
       .run();
-    if ((res.meta.changes ?? 0) !== 1) return { status: "miss" };
+    if (!messageInsertSucceeded(res)) return { status: "miss" };
   } catch (error) {
     const replayed = await replayOrConflict(
       env,
@@ -1212,7 +1260,7 @@ async function tryInsertDirectText(
         params.peerId,
       )
       .run();
-    if ((res.meta.changes ?? 0) !== 1) return { status: "miss" };
+    if (!messageInsertSucceeded(res)) return { status: "miss" };
   } catch (error) {
     const replayed = await replayOrConflict(
       env,
@@ -1456,7 +1504,7 @@ async function tryInsertDmRequest(
           params.senderUserId,
         )
         .run();
-      if ((res.meta.changes ?? 0) !== 1) return { status: "miss" };
+      if (!messageInsertSucceeded(res)) return { status: "miss" };
     } catch (error) {
       const replayed = await replayOrConflict(
         env,
@@ -1482,9 +1530,9 @@ async function tryInsertDmRequest(
     results = await env.DB.batch([
       env.DB.prepare(
         `INSERT OR IGNORE INTO conversation
-           (id, kind, dm_low_user_id, dm_high_user_id, created_at)
-         VALUES (?, 'direct', ?, ?, ?)`,
-      ).bind(newId, params.low, params.high, params.now),
+           (id, kind, dm_low_user_id, dm_high_user_id, created_at, updated_at)
+         VALUES (?, 'direct', ?, ?, ?, ?)`,
+      ).bind(newId, params.low, params.high, params.now, params.now),
       env.DB.prepare(DM_REQUEST_BY_PAIR_SQL).bind(
         params.senderUserId,
         params.body,
@@ -1519,7 +1567,7 @@ async function tryInsertDmRequest(
   }
   const conversation = await findDirectConversation(env, params.low, params.high);
   if (!conversation) throw new ApiError("internal_error");
-  if ((results[1]?.meta.changes ?? 0) === 1) {
+  if (results[1] && messageInsertSucceeded(results[1])) {
     const row = await getMessageByOpKey(env, conversation.id, params.opKey);
     if (!row) throw new ApiError("internal_error");
     return { status: 201, row, conversationId: conversation.id };

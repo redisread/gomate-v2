@@ -573,10 +573,10 @@ export async function publishActivity(
       input.primary_location_id,
     ),
     env.DB.prepare(
-      `INSERT OR IGNORE INTO conversation (id, kind, activity_id, created_at)
-       SELECT ?, 'activity_group', ?, ?
+      `INSERT OR IGNORE INTO conversation (id, kind, activity_id, created_at, updated_at)
+       SELECT ?, 'activity_group', ?, ?, ?
         WHERE EXISTS (SELECT 1 FROM activity WHERE id = ?)`,
-    ).bind(conversationId, activityId, now, activityId),
+    ).bind(conversationId, activityId, now, now, activityId),
     env.DB.prepare(
       `INSERT INTO activity_publish_request (host_user_id, request_key, payload_hash, activity_id)
        SELECT ?, ?, ?, ?
@@ -775,6 +775,14 @@ export async function editActivity(
       );
     }
   }
+  statements.push(
+    env.DB.prepare(
+      `UPDATE conversation SET updated_at = MAX(updated_at, ?)
+        WHERE kind = 'activity_group' AND activity_id = ?
+          AND EXISTS (SELECT 1 FROM activity a
+                       WHERE a.id = ? AND a.plan_revision = ? AND a.updated_at = ?)`,
+    ).bind(stamp, activityId, activityId, nextRevision, stamp),
+  );
   const results = await env.DB.batch(statements);
   if ((results[0]?.meta.changes ?? 0) !== 1) {
     const fresh = await getActivityRow(env, activityId);
@@ -880,7 +888,24 @@ export async function joinActivity(
       WHERE a.id = ?`,
   ).bind(userId, userId, activityId);
 
-  const results = await env.DB.batch([insert, diagnose]);
+  const results = await env.DB.batch([
+    insert,
+    diagnose,
+    env.DB.prepare(
+      `UPDATE activity SET updated_at = ?
+        WHERE id = ?
+          AND EXISTS (SELECT 1 FROM activity_member m
+                       WHERE m.activity_id = activity.id AND m.user_id = ?
+                         AND m.left_at IS NULL AND m.joined_at = ?)`,
+    ).bind(now, activityId, userId, now),
+    env.DB.prepare(
+      `UPDATE conversation SET updated_at = MAX(updated_at, ?)
+        WHERE kind = 'activity_group' AND activity_id = ?
+          AND EXISTS (SELECT 1 FROM activity_member m
+                       WHERE m.activity_id = conversation.activity_id AND m.user_id = ?
+                         AND m.left_at IS NULL AND m.joined_at = ?)`,
+    ).bind(now, activityId, userId, now),
+  ]);
   const changed = results[0]?.meta.changes ?? 0;
   if (changed === 1) {
     return { status: 201, detail: await getActivityDetail(env, activityId, userId) };
@@ -1072,6 +1097,12 @@ export async function cancelActivity(
         WHERE n.event_id = ? AND u.email_verified = 1 AND u.status = 'active'
           AND EXISTS (SELECT 1 FROM activity_notice_event e WHERE e.id = ? AND e.activity_id = ?)`,
     ).bind(now, eventId, eventId, activityId),
+    env.DB.prepare(
+      `UPDATE conversation SET updated_at = MAX(updated_at, ?)
+        WHERE kind = 'activity_group' AND activity_id = ?
+          AND EXISTS (SELECT 1 FROM activity a
+                       WHERE a.id = ? AND a.cancelled_at = ? AND a.host_user_id = ?)`,
+    ).bind(now, activityId, activityId, now, userId),
   ];
   await env.DB.batch(statements);
   return getActivityDetail(env, activityId, userId);
@@ -1104,6 +1135,20 @@ export async function leaveActivity(
         WHERE user_id = ? AND conversation_id = ?
           AND EXISTS (SELECT 1 FROM activity_member WHERE activity_id = ? AND user_id = ? AND left_at = ? AND left_reason = 'withdrawn')`,
     ).bind(userId, conversationId ?? "", activityId, userId, now),
+    env.DB.prepare(
+      `UPDATE activity SET updated_at = ?
+        WHERE id = ?
+          AND EXISTS (SELECT 1 FROM activity_member m
+                       WHERE m.activity_id = activity.id AND m.user_id = ?
+                         AND m.left_at = ? AND m.left_reason = 'withdrawn')`,
+    ).bind(now, activityId, userId, now),
+    env.DB.prepare(
+      `UPDATE conversation SET updated_at = MAX(updated_at, ?)
+        WHERE kind = 'activity_group' AND activity_id = ?
+          AND EXISTS (SELECT 1 FROM activity_member m
+                       WHERE m.activity_id = conversation.activity_id AND m.user_id = ?
+                         AND m.left_at = ? AND m.left_reason = 'withdrawn')`,
+    ).bind(now, activityId, userId, now),
   ]);
   if ((results[0]?.meta.changes ?? 0) !== 1) {
     return getActivityDetail(env, activityId, userId);
@@ -1189,6 +1234,20 @@ export async function removeActivityMember(
         WHERE n.event_id = ? AND n.user_id = ? AND u.email_verified = 1 AND u.status = 'active'
           AND EXISTS (SELECT 1 FROM activity_notice_event e WHERE e.id = ? AND e.activity_id = ?)`,
     ).bind(now, eventId, targetUserId, eventId, activityId),
+    env.DB.prepare(
+      `UPDATE activity SET updated_at = ?
+        WHERE id = ?
+          AND EXISTS (SELECT 1 FROM activity_member m
+                       WHERE m.activity_id = activity.id AND m.user_id = ?
+                         AND m.left_at = ? AND m.left_reason = 'removed')`,
+    ).bind(now, activityId, targetUserId, now),
+    env.DB.prepare(
+      `UPDATE conversation SET updated_at = MAX(updated_at, ?)
+        WHERE kind = 'activity_group' AND activity_id = ?
+          AND EXISTS (SELECT 1 FROM activity_member m
+                       WHERE m.activity_id = conversation.activity_id AND m.user_id = ?
+                         AND m.left_at = ? AND m.left_reason = 'removed')`,
+    ).bind(now, activityId, targetUserId, now),
   ]);
   if ((results[0]?.meta.changes ?? 0) !== 1) {
     const fresh = await getActivityRow(env, activityId);
