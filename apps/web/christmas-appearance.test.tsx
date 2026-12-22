@@ -4,10 +4,20 @@ import {
   SNOW_FLAKE,
   SNOW_FLAKE_BORDER_WIDTH,
   SNOW_FLAKE_SHADOW,
+  SNOW_LARGE_MIN_DIAMETER,
   SNOW_MAX_DIAMETER,
+  SNOW_MEDIUM_MAX_DIAMETER,
+  SNOW_MEDIUM_MIN_DIAMETER,
   SNOW_MIN_DIAMETER,
+  SNOW_SMALL_MAX_DIAMETER,
 } from "@gomate/app/appearance-snow";
-import { SNOW_HEAVY_COUNT, SNOW_LIGHT_COUNT, snowParticlesFor } from "@gomate/app/festive";
+import {
+  SNOW_CRYSTAL_KINDS,
+  SNOW_HEAVY_COUNT,
+  SNOW_LIGHT_COUNT,
+  snowKeyframes,
+  snowParticlesFor,
+} from "@gomate/app/festive";
 import { parseRoute, routeToPath } from "@gomate/app/routes";
 import {
   OFF_CAMPAIGN_NOW as SUMMER_TIME,
@@ -219,7 +229,7 @@ test("guest home in the Christmas window shows snow, tree, Santa and hat; toggle
   expect(storedAppearance(reopened)?.festive_decorations).toBe(true);
 });
 
-test("snowflakes are larger, pure white and the campaign uses heavy snow", async () => {
+test("snowflakes are pure-white six-armed crystals and the campaign uses heavy snow", async () => {
   const app = await launch("/", guestNetwork());
   await app.waitFor("id:appearance-snow");
   await app.clock!.runFor(2000);
@@ -229,27 +239,68 @@ test("snowflakes are larger, pure white and the campaign uses heavy snow", async
     frame?: { width: number; height: number };
     children?: TreeNode[];
   };
-  const flakes: TreeNode[] = [];
+  type SnowStats = {
+    flakes: TreeNode[];
+    arms: Map<number, number>;
+    branches: Map<number, number>;
+    rings: number;
+    crystalKinds: Set<string>;
+  };
+  const stats: SnowStats = {
+    flakes: [],
+    arms: new Map(),
+    branches: new Map(),
+    rings: 0,
+    crystalKinds: new Set(),
+  };
+  const countByFlake = (map: Map<number, number>, id: number): void => {
+    map.set(id, (map.get(id) ?? 0) + 1);
+  };
   const walk = (nodes: TreeNode[]): void => {
     for (const node of nodes) {
-      if (node.testID?.startsWith("snow-flake-")) flakes.push(node);
+      const testID = node.testID ?? "";
+      if (testID.startsWith("snow-flake-")) {
+        stats.flakes.push(node);
+      } else if (testID.startsWith("snow-crystal-")) {
+        const suffix = testID.slice("snow-crystal-".length).split("-");
+        if (suffix[1] !== undefined) stats.crystalKinds.add(suffix[1]);
+      } else if (testID.startsWith("snow-arm-")) {
+        countByFlake(stats.arms, Number(testID.split("-")[2]));
+      } else if (testID.startsWith("snow-branch-")) {
+        countByFlake(stats.branches, Number(testID.split("-")[2]));
+      } else if (testID.startsWith("snow-ring-")) {
+        stats.rings += 1;
+      }
       if (Array.isArray(node.children)) walk(node.children);
     }
   };
   walk(app.layoutTree() as unknown as TreeNode[]);
-  expect(flakes.length).toBe(SNOW_HEAVY_COUNT);
-  for (const flake of flakes) {
+  expect(stats.flakes.length).toBe(SNOW_HEAVY_COUNT);
+  for (const flake of stats.flakes) {
     expect(flake.frame?.width ?? 0).toBeGreaterThanOrEqual(SNOW_MIN_DIAMETER);
     expect(flake.frame?.width ?? 0).toBeLessThanOrEqual(SNOW_MAX_DIAMETER);
     expect(flake.frame?.height ?? 0).toBeGreaterThanOrEqual(SNOW_MIN_DIAMETER);
     expect(flake.frame?.height ?? 0).toBeLessThanOrEqual(SNOW_MAX_DIAMETER);
   }
+  expect([...stats.crystalKinds].sort()).toEqual([...SNOW_CRYSTAL_KINDS].sort());
+  for (let id = 0; id < SNOW_HEAVY_COUNT; id++) {
+    expect(stats.arms.get(id)).toBe(6);
+    expect(stats.branches.get(id) ?? 0).toBeGreaterThanOrEqual(12);
+  }
+  const hexCount = snowParticlesFor("heavy").filter(
+    (particle) => particle.crystal === "hex",
+  ).length;
+  expect(stats.rings).toBe(hexCount * 6);
+
+  // Each arm and branch is drawn as a rounded white bar; the flake wrapper itself
+  // carries only transform/opacity, so no circular filled-dot view remains.
   expect(SNOW_FLAKE).toBe("#FFFFFF");
   expect(SNOW_FLAKE_BORDER_WIDTH).toBeLessThanOrEqual(0.5);
+  expect(SNOW_FLAKE_SHADOW).toContain("drop-shadow(");
   expect(SNOW_FLAKE_SHADOW).toContain("rgba(120, 150, 180, 0.28)");
 });
 
-test("heavy and light snow use deterministic particle counts, sizes and drift", () => {
+test("heavy and light snow use deterministic particle counts, sizes, crystals and spin", () => {
   const heavy = snowParticlesFor("heavy");
   const light = snowParticlesFor("light");
   expect(heavy.length).toBe(SNOW_HEAVY_COUNT);
@@ -265,14 +316,73 @@ test("heavy and light snow use deterministic particle counts, sizes and drift", 
       expect(Math.abs(particle.drift)).toBeLessThanOrEqual(40);
       expect(particle.duration).toBeGreaterThanOrEqual(6000);
       expect(particle.duration).toBeLessThanOrEqual(10000);
+      expect(SNOW_CRYSTAL_KINDS).toContain(particle.crystal);
+      // Slow self-rotation: 180–360 degrees over the fall.
+      expect(Math.abs(particle.spin)).toBeGreaterThanOrEqual(180);
+      expect(Math.abs(particle.spin)).toBeLessThanOrEqual(360);
     }
     const xs = list.map((particle) => particle.x);
     expect(Math.min(...xs)).toBeLessThan(0.1);
     expect(Math.max(...xs)).toBeGreaterThan(0.9);
+    const kinds = new Set(list.map((particle) => particle.crystal));
+    expect([...kinds].sort()).toEqual([...SNOW_CRYSTAL_KINDS].sort());
   }
-  expect(heavy.filter((particle) => particle.size >= 18).length).toBe(4);
-  expect(heavy.filter((particle) => particle.size >= 10 && particle.size <= 14).length).toBe(16);
-  expect(heavy.filter((particle) => particle.size <= 9).length).toBe(20);
+
+  // Three clearly mixed size tiers: large ~10%, medium ~35%, small ~55%.
+  expect(heavy.filter((particle) => particle.size >= SNOW_LARGE_MIN_DIAMETER).length).toBe(4);
+  expect(
+    heavy.filter(
+      (particle) =>
+        particle.size >= SNOW_MEDIUM_MIN_DIAMETER && particle.size <= SNOW_MEDIUM_MAX_DIAMETER,
+    ).length,
+  ).toBe(14);
+  expect(heavy.filter((particle) => particle.size <= SNOW_SMALL_MAX_DIAMETER).length).toBe(22);
+  expect(Math.min(...heavy.map((particle) => particle.size))).toBe(SNOW_MIN_DIAMETER);
+  expect(Math.max(...heavy.map((particle) => particle.size))).toBe(SNOW_MAX_DIAMETER);
+  expect(light.some((particle) => particle.size >= SNOW_LARGE_MIN_DIAMETER)).toBe(true);
+  expect(
+    light.some(
+      (particle) =>
+        particle.size >= SNOW_MEDIUM_MIN_DIAMETER && particle.size <= SNOW_MEDIUM_MAX_DIAMETER,
+    ),
+  ).toBe(true);
+  expect(light.some((particle) => particle.size <= SNOW_SMALL_MAX_DIAMETER)).toBe(true);
+
+  // Crystal kinds and spin directions/speeds vary deterministically across the list.
+  for (const kind of SNOW_CRYSTAL_KINDS) {
+    expect(heavy.filter((particle) => particle.crystal === kind).length).toBeGreaterThanOrEqual(10);
+    expect(light.filter((particle) => particle.crystal === kind).length).toBeGreaterThan(0);
+  }
+  expect(heavy.some((particle) => particle.spin > 0)).toBe(true);
+  expect(heavy.some((particle) => particle.spin < 0)).toBe(true);
+  expect(new Set(heavy.map((particle) => Math.abs(particle.spin))).size).toBeGreaterThanOrEqual(3);
+
+  // Each flake's fall animates only transform and opacity, including self-rotation.
+  for (const particle of heavy) {
+    const frames = snowKeyframes(particle, 800);
+    const first = frames[0]!;
+    const last = frames[frames.length - 1]!;
+    expect(first.opacity).toBe(0);
+    expect(last.opacity).toBe(0);
+    expect(first.translateY).toBe(0);
+    expect(last.translateY).toBe(800);
+    expect(first.rotate).toBe(0);
+    expect(last.rotate).toBe(particle.spin);
+    const xs = frames.map((frame) => frame.translateX);
+    expect(Math.max(...xs)).toBeGreaterThan(0);
+    expect(Math.min(...xs)).toBeLessThan(0);
+    for (const frame of frames) {
+      expect(Object.keys(frame).sort()).toEqual([
+        "offset",
+        "opacity",
+        "rotate",
+        "translateX",
+        "translateY",
+      ]);
+      expect(frame.opacity).toBeGreaterThanOrEqual(0);
+      expect(frame.opacity).toBeLessThanOrEqual(particle.opacity);
+    }
+  }
 });
 
 test("the campaign boundary timer switches decorations on at 16:00:00Z and off at the end + 1ms", async () => {

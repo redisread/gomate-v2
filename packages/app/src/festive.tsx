@@ -19,7 +19,6 @@ import {
   SNOW_BORDER_WIDTH,
   SNOW_EDGE,
   SNOW_FLAKE,
-  SNOW_FLAKE_BORDER_WIDTH,
   SNOW_FLAKE_SHADOW,
   SNOW_SHADE,
 } from "./appearance-snow";
@@ -34,6 +33,9 @@ const FESTIVE_PINK = "#FBDDD7";
 const FESTIVE_SKIN = "#F7E3D2";
 const FESTIVE_STAR = "#EAB54B";
 
+export const SNOW_CRYSTAL_KINDS = ["dendrite", "star", "hex"] as const;
+export type SnowCrystalKind = (typeof SNOW_CRYSTAL_KINDS)[number];
+
 export interface SnowParticle {
   id: number;
   /** Horizontal position as a fraction of the window width. */
@@ -44,68 +46,289 @@ export interface SnowParticle {
   duration: number;
   delay: number;
   opacity: number;
+  /** Six-armed crystal shape, assigned deterministically from the id. */
+  crystal: SnowCrystalKind;
+  /** Signed rotation in degrees over one fall (180–360, both directions). */
+  spin: number;
 }
 
+type SnowParticleSeed = Omit<SnowParticle, "crystal" | "spin">;
+
+/** Rotation magnitudes cycled by particle id so neighbouring flakes differ. */
+const SNOW_SPIN_MAGNITUDES = [180, 240, 300, 360, 210] as const;
+
 /**
- * Deterministic heavy snowfall (task #87): 40 flakes mixing 10% large
- * (18–22px), 40% medium (10–14px) and 50% small (6–9px). Light density uses
- * the first 24 entries, which are also spread across the full width.
+ * Deterministic heavy snowfall (tasks #87 / #88): 40 flakes mixing 10% large
+ * (18–24px), 35% medium (10–14px) and 55% small (5–8px), with the three
+ * crystal kinds cycled across the list. Light density uses the first 24
+ * entries, which keep all three size tiers and crystal kinds spread across
+ * the full width.
  */
 export const SNOW_HEAVY_COUNT = 40;
 export const SNOW_LIGHT_COUNT = 24;
-export const SNOW_PARTICLES: readonly SnowParticle[] = [
+const SNOW_PARTICLE_SEEDS: readonly SnowParticleSeed[] = [
   { id: 0, x: 0.02, size: 7, drift: 24, duration: 7600, delay: 0, opacity: 0.88 },
   { id: 1, x: 0.06, size: 11, drift: -30, duration: 8200, delay: 120, opacity: 0.92 },
   { id: 2, x: 0.1, size: 6, drift: 20, duration: 6800, delay: 260, opacity: 0.85 },
   { id: 3, x: 0.15, size: 20, drift: 36, duration: 9400, delay: 390, opacity: 0.98 },
-  { id: 4, x: 0.19, size: 8, drift: -22, duration: 7800, delay: 530, opacity: 0.9 },
+  { id: 4, x: 0.19, size: 5, drift: -22, duration: 7800, delay: 530, opacity: 0.9 },
   { id: 5, x: 0.23, size: 12, drift: 28, duration: 8800, delay: 680, opacity: 0.94 },
-  { id: 6, x: 0.28, size: 9, drift: -34, duration: 6400, delay: 810, opacity: 0.86 },
+  { id: 6, x: 0.28, size: 8, drift: -34, duration: 6400, delay: 810, opacity: 0.86 },
   { id: 7, x: 0.32, size: 10, drift: 22, duration: 9000, delay: 950, opacity: 0.93 },
   { id: 8, x: 0.36, size: 7, drift: -26, duration: 7200, delay: 1090, opacity: 0.89 },
   { id: 9, x: 0.41, size: 13, drift: 32, duration: 8600, delay: 1220, opacity: 0.95 },
-  { id: 10, x: 0.45, size: 8, drift: -20, duration: 7000, delay: 1360, opacity: 0.87 },
+  { id: 10, x: 0.45, size: 5, drift: -20, duration: 7000, delay: 1360, opacity: 0.87 },
   { id: 11, x: 0.49, size: 11, drift: 38, duration: 9200, delay: 1500, opacity: 0.92 },
   { id: 12, x: 0.53, size: 6, drift: -24, duration: 6600, delay: 1630, opacity: 0.9 },
   { id: 13, x: 0.57, size: 18, drift: 30, duration: 9800, delay: 1770, opacity: 0.96 },
-  { id: 14, x: 0.62, size: 9, drift: 20, duration: 8000, delay: 1910, opacity: 0.85 },
+  { id: 14, x: 0.62, size: 8, drift: 20, duration: 8000, delay: 1910, opacity: 0.85 },
   { id: 15, x: 0.66, size: 14, drift: -36, duration: 8400, delay: 2040, opacity: 0.94 },
   { id: 16, x: 0.7, size: 7, drift: 26, duration: 7400, delay: 2180, opacity: 0.88 },
   { id: 17, x: 0.75, size: 10, drift: -28, duration: 9600, delay: 2320, opacity: 0.93 },
-  { id: 18, x: 0.79, size: 8, drift: 34, duration: 6200, delay: 2450, opacity: 0.91 },
+  { id: 18, x: 0.79, size: 5, drift: 34, duration: 6200, delay: 2450, opacity: 0.91 },
   { id: 19, x: 0.83, size: 12, drift: -22, duration: 8900, delay: 2590, opacity: 0.95 },
   { id: 20, x: 0.87, size: 6, drift: 28, duration: 7500, delay: 2730, opacity: 0.86 },
   { id: 21, x: 0.91, size: 11, drift: -32, duration: 8100, delay: 2860, opacity: 0.92 },
-  { id: 22, x: 0.95, size: 9, drift: 20, duration: 6900, delay: 3000, opacity: 0.89 },
-  { id: 23, x: 0.99, size: 13, drift: -38, duration: 10000, delay: 3140, opacity: 0.94 },
+  { id: 22, x: 0.95, size: 8, drift: 20, duration: 6900, delay: 3000, opacity: 0.89 },
+  { id: 23, x: 0.99, size: 5, drift: -38, duration: 10000, delay: 3140, opacity: 0.94 },
   { id: 24, x: 0.04, size: 7, drift: -26, duration: 7700, delay: 3270, opacity: 0.87 },
   { id: 25, x: 0.08, size: 12, drift: 30, duration: 8300, delay: 3410, opacity: 0.94 },
   { id: 26, x: 0.13, size: 8, drift: -20, duration: 6500, delay: 3550, opacity: 0.9 },
-  { id: 27, x: 0.17, size: 22, drift: 40, duration: 9500, delay: 3680, opacity: 1 },
-  { id: 28, x: 0.25, size: 6, drift: -28, duration: 7900, delay: 3820, opacity: 0.85 },
+  { id: 27, x: 0.17, size: 24, drift: 40, duration: 9500, delay: 3680, opacity: 1 },
+  { id: 28, x: 0.25, size: 5, drift: -28, duration: 7900, delay: 3820, opacity: 0.85 },
   { id: 29, x: 0.3, size: 11, drift: 24, duration: 8700, delay: 3960, opacity: 0.92 },
-  { id: 30, x: 0.38, size: 9, drift: -36, duration: 7100, delay: 4090, opacity: 0.88 },
+  { id: 30, x: 0.38, size: 8, drift: -36, duration: 7100, delay: 4090, opacity: 0.88 },
   { id: 31, x: 0.43, size: 13, drift: 22, duration: 9300, delay: 4230, opacity: 0.95 },
   { id: 32, x: 0.51, size: 7, drift: -30, duration: 7300, delay: 4370, opacity: 0.91 },
   { id: 33, x: 0.59, size: 10, drift: 34, duration: 8500, delay: 4500, opacity: 0.93 },
-  { id: 34, x: 0.64, size: 8, drift: -24, duration: 6700, delay: 4640, opacity: 0.86 },
+  { id: 34, x: 0.64, size: 6, drift: -24, duration: 6700, delay: 4640, opacity: 0.86 },
   { id: 35, x: 0.72, size: 14, drift: 26, duration: 9700, delay: 4780, opacity: 0.94 },
-  { id: 36, x: 0.77, size: 6, drift: -40, duration: 7600, delay: 4910, opacity: 0.89 },
-  { id: 37, x: 0.85, size: 19, drift: 32, duration: 9900, delay: 5050, opacity: 0.97 },
-  { id: 38, x: 0.89, size: 9, drift: -22, duration: 6800, delay: 5180, opacity: 0.85 },
-  { id: 39, x: 0.93, size: 11, drift: 36, duration: 9100, delay: 5320, opacity: 0.92 },
+  { id: 36, x: 0.77, size: 5, drift: -40, duration: 7600, delay: 4910, opacity: 0.89 },
+  { id: 37, x: 0.85, size: 22, drift: 32, duration: 9900, delay: 5050, opacity: 0.97 },
+  { id: 38, x: 0.89, size: 8, drift: -22, duration: 6800, delay: 5180, opacity: 0.85 },
+  { id: 39, x: 0.93, size: 7, drift: 36, duration: 9100, delay: 5320, opacity: 0.92 },
 ];
+
+export const SNOW_PARTICLES: readonly SnowParticle[] = SNOW_PARTICLE_SEEDS.map((seed) => ({
+  ...seed,
+  crystal: SNOW_CRYSTAL_KINDS[seed.id % SNOW_CRYSTAL_KINDS.length]!,
+  spin: (seed.id % 4 < 2 ? 1 : -1) * SNOW_SPIN_MAGNITUDES[seed.id % SNOW_SPIN_MAGNITUDES.length]!,
+}));
 
 /** The deterministic particle list for a snow density (light is a full-width subset). */
 export function snowParticlesFor(density: "light" | "heavy" = "light"): readonly SnowParticle[] {
   return density === "heavy" ? SNOW_PARTICLES : SNOW_PARTICLES.slice(0, SNOW_LIGHT_COUNT);
 }
 
+export interface SnowKeyframe {
+  opacity: number;
+  translateY: number;
+  translateX: number;
+  rotate: number;
+  offset: number;
+}
+
+/**
+ * Fall path for one flake: fade in/out at the ends, S-shaped sideways sway and
+ * a slow continuous self-rotation. Only transform and opacity are animated.
+ */
+export function snowKeyframes(particle: SnowParticle, fall: number): SnowKeyframe[] {
+  return [
+    { opacity: 0, translateY: 0, translateX: 0, rotate: 0, offset: 0 },
+    {
+      opacity: particle.opacity,
+      translateY: fall * 0.1,
+      translateX: particle.drift * 0.5,
+      rotate: particle.spin * 0.1,
+      offset: 0.1,
+    },
+    {
+      opacity: particle.opacity,
+      translateY: fall * 0.45,
+      translateX: particle.drift,
+      rotate: particle.spin * 0.45,
+      offset: 0.45,
+    },
+    {
+      opacity: particle.opacity,
+      translateY: fall * 0.7,
+      translateX: -particle.drift * 0.6,
+      rotate: particle.spin * 0.7,
+      offset: 0.7,
+    },
+    {
+      opacity: particle.opacity,
+      translateY: fall * 0.9,
+      translateX: -particle.drift * 0.15,
+      rotate: particle.spin * 0.9,
+      offset: 0.9,
+    },
+    {
+      opacity: 0,
+      translateY: fall,
+      translateX: -particle.drift * 0.35,
+      rotate: particle.spin,
+      offset: 1,
+    },
+  ];
+}
+
+interface SnowflakeBar {
+  key: string;
+  testID: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  angle: number;
+}
+
+interface SnowBranchPair {
+  /** Position along the arm as a fraction of its radius. */
+  at: number;
+  /** Branch length as a fraction of the arm radius. */
+  length: number;
+  /** Branch angle away from the arm direction, in degrees. */
+  angle: number;
+}
+
+const SNOW_CRYSTAL_BRANCHES: Record<SnowCrystalKind, readonly SnowBranchPair[]> = {
+  dendrite: [
+    { at: 0.5, length: 0.3, angle: 48 },
+    { at: 0.76, length: 0.22, angle: 55 },
+  ],
+  star: [{ at: 0.66, length: 0.4, angle: 48 }],
+  hex: [{ at: 0.68, length: 0.28, angle: 50 }],
+};
+
+const roundGeometry = (value: number): number => Math.round(value * 100) / 100;
+
+/**
+ * Six-armed snowflake geometry built from rounded white bars: every crystal
+ * has six main arms from the centre, 1–2 pairs of short branched tips per arm
+ * and, for the "hex" kind, a small central hexagonal ring. Rods are placed by
+ * midpoint and rotated around their own centre, matching the app's icon style.
+ */
+function snowflakeBars(id: number, size: number, crystal: SnowCrystalKind): SnowflakeBar[] {
+  const bars: SnowflakeBar[] = [];
+  const center = size / 2;
+  const radius = size * 0.44;
+  const stroke = Math.max(1, size * 0.085);
+  const branchStroke = Math.max(0.85, stroke * 0.78);
+  const branchPairs = SNOW_CRYSTAL_BRANCHES[crystal];
+
+  for (let arm = 0; arm < 6; arm++) {
+    const armDeg = arm * 60;
+    const armRad = (armDeg * Math.PI) / 180;
+    const dirX = Math.cos(armRad);
+    const dirY = Math.sin(armRad);
+    const midX = center + dirX * radius * 0.5;
+    const midY = center + dirY * radius * 0.5;
+    bars.push({
+      key: `arm-${arm}`,
+      testID: `snow-arm-${id}-${arm}`,
+      left: roundGeometry(midX - radius / 2),
+      top: roundGeometry(midY - stroke / 2),
+      width: roundGeometry(radius),
+      height: roundGeometry(stroke),
+      angle: armDeg,
+    });
+
+    for (let pairIndex = 0; pairIndex < branchPairs.length; pairIndex++) {
+      const pair = branchPairs[pairIndex]!;
+      const anchorX = center + dirX * radius * pair.at;
+      const anchorY = center + dirY * radius * pair.at;
+      const branchLength = Math.max(1.2, radius * pair.length);
+      for (let sideIndex = 0; sideIndex < 2; sideIndex++) {
+        const side = sideIndex === 0 ? 1 : -1;
+        const branchDeg = armDeg + side * pair.angle;
+        const branchRad = (branchDeg * Math.PI) / 180;
+        const branchMidX = anchorX + Math.cos(branchRad) * branchLength * 0.5;
+        const branchMidY = anchorY + Math.sin(branchRad) * branchLength * 0.5;
+        bars.push({
+          key: `branch-${arm}-${pairIndex}-${sideIndex}`,
+          testID: `snow-branch-${id}-${arm}-${pairIndex}-${sideIndex}`,
+          left: roundGeometry(branchMidX - branchLength / 2),
+          top: roundGeometry(branchMidY - branchStroke / 2),
+          width: roundGeometry(branchLength),
+          height: roundGeometry(branchStroke),
+          angle: roundGeometry(branchDeg),
+        });
+      }
+    }
+  }
+
+  if (crystal === "hex") {
+    const ringRadius = radius * 0.3;
+    for (let side = 0; side < 6; side++) {
+      const startRad = (side * Math.PI) / 3;
+      const endRad = ((side + 1) * Math.PI) / 3;
+      const x1 = center + Math.cos(startRad) * ringRadius;
+      const y1 = center + Math.sin(startRad) * ringRadius;
+      const x2 = center + Math.cos(endRad) * ringRadius;
+      const y2 = center + Math.sin(endRad) * ringRadius;
+      const length = Math.hypot(x2 - x1, y2 - y1);
+      bars.push({
+        key: `ring-${side}`,
+        testID: `snow-ring-${id}-${side}`,
+        left: roundGeometry((x1 + x2) / 2 - length / 2),
+        top: roundGeometry((y1 + y2) / 2 - branchStroke / 2),
+        width: roundGeometry(length),
+        height: roundGeometry(branchStroke),
+        angle: roundGeometry((Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI),
+      });
+    }
+  }
+
+  return bars;
+}
+
+function SnowflakeShape(props: { particle: SnowParticle }) {
+  const particle = props.particle;
+  const bars = snowflakeBars(particle.id, particle.size, particle.crystal);
+  return (
+    <View
+      testID={`snow-crystal-${particle.id}-${particle.crystal}`}
+      style={{
+        position: "absolute",
+        left: 0,
+        top: 0,
+        width: particle.size,
+        height: particle.size,
+        pointerEvents: "none",
+      }}
+    >
+      <Each of={bars} key={(bar) => bar.key}>
+        {(item) => {
+          const bar = item();
+          return (
+            <View
+              testID={bar.testID}
+              style={{
+                position: "absolute",
+                left: bar.left,
+                top: bar.top,
+                width: bar.width,
+                height: bar.height,
+                borderRadius: bar.height / 2,
+                backgroundColor: SNOW_FLAKE,
+                transform: `rotate(${bar.angle}deg)`,
+                pointerEvents: "none",
+              }}
+            />
+          );
+        }}
+      </Each>
+    </View>
+  );
+}
+
 /**
  * Full-screen snowfall overlay. Renders above the page without intercepting
- * touches (`pointerEvents: "none"`), only animates translate/opacity, and
- * stops while the app is in the background. With reduced motion enabled the
- * caller does not render it (static decorations stay).
+ * touches (`pointerEvents: "none"`), only animates transform/opacity, and
+ * stops while the app is in the background. Each flake is a six-armed crystal
+ * that drifts along an S-shaped path while slowly spinning. With reduced
+ * motion enabled the caller does not render it (static decorations stay).
  */
 export function SnowLayer(props: { density?: "light" | "heavy" }) {
   const particles = snowParticlesFor(props.density);
@@ -132,34 +355,7 @@ export function SnowLayer(props: { density?: "light" | "heavy" }) {
           delay: particle.delay,
           iterations: "infinite",
           frameRate: 30,
-          keyframes: [
-            { opacity: 0, translateY: 0, translateX: 0, offset: 0 },
-            {
-              opacity: particle.opacity,
-              translateY: fall * 0.1,
-              translateX: particle.drift * 0.5,
-              offset: 0.1,
-            },
-            {
-              opacity: particle.opacity,
-              translateY: fall * 0.45,
-              translateX: particle.drift,
-              offset: 0.45,
-            },
-            {
-              opacity: particle.opacity,
-              translateY: fall * 0.7,
-              translateX: -particle.drift * 0.6,
-              offset: 0.7,
-            },
-            {
-              opacity: particle.opacity,
-              translateY: fall * 0.9,
-              translateX: -particle.drift * 0.15,
-              offset: 0.9,
-            },
-            { opacity: 0, translateY: fall, translateX: -particle.drift * 0.35, offset: 1 },
-          ],
+          keyframes: snowKeyframes(particle, fall),
         });
       });
     });
@@ -201,15 +397,14 @@ export function SnowLayer(props: { density?: "light" | "heavy" }) {
                   top: -particle.size,
                   width: particle.size,
                   height: particle.size,
-                  borderRadius: particle.size / 2,
-                  backgroundColor: SNOW_FLAKE,
-                  borderWidth: SNOW_FLAKE_BORDER_WIDTH,
-                  boxShadow: SNOW_FLAKE_SHADOW,
+                  filter: SNOW_FLAKE_SHADOW,
                   pointerEvents: "none",
                 },
                 motion?.style ?? {},
               ]}
-            />
+            >
+              <SnowflakeShape particle={particle} />
+            </View>
           );
         }}
       </Each>
