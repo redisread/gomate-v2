@@ -1,93 +1,25 @@
-import { expect, open, test } from "nsh/test";
-import type {
-  ActivityDetail,
-  ActivityMember,
-  ActivityPublic,
-  ActivityViewer,
-  LocationPublic,
-} from "@gomate/app/types";
+// Frozen regression baseline (task #84): add new coverage to focused domain
+// test files rather than growing this phase suite.
+import { expect, test } from "nsh/test";
+import type { ActivityDetail, ActivityMember } from "@gomate/app/types";
+import {
+  OFF_CAMPAIGN_NOW,
+  ORIGIN,
+  TAG_1,
+  baseShell,
+  makeActivity as activity,
+  makeLocation as location,
+  makeViewer as viewer,
+  openTestApp,
+  problem,
+  type Net,
+  type Req,
+} from "./test-fixtures";
 
-// Not about appearance: pin the campaign clock outside the Christmas window so
-// the suite stays deterministic while the real wall clock is inside it.
-const OFF_CAMPAIGN_NOW = Date.parse("2026-06-01T04:00:00.000Z");
-
-const ORIGIN = "https://gomate.test";
 const CITY = { id: "city-sz", name: "深圳" };
-const TAG_1 = { id: "tag-1", name: "古建" };
-const TAG_2 = { id: "tag-2", name: "摄影" };
-
-type Req = { method: string; url: string; body?: string | null };
-type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
-
-function activity(overrides: Partial<ActivityPublic> = {}): ActivityPublic {
-  return {
-    id: "act-1",
-    title: "南头古城巷弄散步",
-    description: "从南门牌坊走到中山公园，约 2 公里。",
-    type: "citywalk",
-    tags: [],
-    primary_location: {
-      id: "loc-1",
-      name: "南头古城",
-      address: "深圳市南山区",
-      cover_image: null,
-    },
-    is_multi_stop: false,
-    starts_at: "2026-12-26T08:30:00.000Z",
-    ends_at: "2026-12-26T10:00:00.000Z",
-    timezone: "Asia/Shanghai",
-    capacity: 5,
-    going_count: 3,
-    spots_left: 2,
-    recruitment_open: true,
-    lifecycle: "pending_confirmation",
-    plan_revision: 1,
-    confirmed_at: null,
-    cancelled_at: null,
-    host: { nickname: "阿晴", avatar_url: null },
-    created_at: "2026-12-19T08:00:00.000Z",
-    updated_at: "2026-12-19T08:00:00.000Z",
-    ...overrides,
-  };
-}
-
-function viewer(overrides: Partial<ActivityViewer> = {}): ActivityViewer {
-  return {
-    role: "none",
-    joined: false,
-    membership: null,
-    conversation_id: null,
-    left_reason: null,
-    can_join: true,
-    can_leave: false,
-    can_confirm: false,
-    can_edit: false,
-    can_cancel: false,
-    can_remove_members: false,
-    can_read_group: false,
-    can_ask_host: false,
-    can_view_members: false,
-    ...overrides,
-  };
-}
 
 function detail(overrides: Partial<ActivityDetail> = {}): ActivityDetail {
   return { ...activity(), viewer: null, ...overrides };
-}
-
-function location(overrides: Partial<LocationPublic> = {}): LocationPublic {
-  return {
-    id: "loc-1",
-    region_id: "region-1",
-    name: "南头古城",
-    description: "街巷里是城墙遗迹、老屋和小店。",
-    address: "深圳市南山区",
-    suitable_activity_types: ["citywalk"],
-    tags: [],
-    images: [],
-    open_activity_count: 2,
-    ...overrides,
-  };
 }
 
 function member(overrides: Partial<ActivityMember> = {}): ActivityMember {
@@ -104,66 +36,21 @@ function member(overrides: Partial<ActivityMember> = {}): ActivityMember {
 }
 
 function shell(overrides: Record<string, unknown> = {}) {
-  return {
-    "GET */v1/auth/get-session": { status: 200, body: null },
-    "GET */v1/cities": { status: 200, body: { items: [CITY] } },
-    "GET */v1/tags": { status: 200, body: { items: [TAG_1, TAG_2] } },
-    "GET */v1/me/unread": {
-      status: 200,
-      body: { total: 0, direct: 0, activity_group: 0, notices: 0 },
-    },
-    "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
-    "GET */v1/notices?*": {
-      status: 200,
-      body: { items: [], next_cursor: null, unread_count: 0 },
-    },
-    ...overrides,
-  };
+  return baseShell(overrides, { cities: [CITY] });
 }
 
 /** Shell fixtures with a signed-in member session (D01 / protected pages). */
 function signedIn(overrides: Record<string, unknown> = {}) {
-  return shell({
-    "GET */v1/auth/get-session": {
-      status: 200,
-      body: {
-        user: {
-          id: "u-me",
-          email: "linmo@example.com",
-          name: "林默",
-          nickname: "林默",
-        },
-      },
+  return baseShell(overrides, {
+    cities: [CITY],
+    session: {
+      user: { id: "u-me", email: "linmo@example.com", name: "林默", nickname: "林默" },
     },
-    ...overrides,
   });
 }
 
-async function launch(
-  start: string,
-  network: Net,
-  options: { width?: number; height?: number } = {},
-) {
-  return open("./oauth-test-entry.tsx", {
-    platform: "web",
-    width: options.width ?? 390,
-    height: options.height ?? 844,
-    host: { params: { api_base: ORIGIN, start, now: OFF_CAMPAIGN_NOW } },
-    network,
-  });
-}
-
-function problem(status: number, code: string, extra: Record<string, unknown> = {}) {
-  return {
-    status,
-    body: {
-      type: `urn:gomate:problem:${code}`,
-      title: code,
-      status,
-      code,
-      ...extra,
-    },
-  };
+function launch(start: string, network: Net, options: { width?: number; height?: number } = {}) {
+  return openTestApp(start, network, { now: OFF_CAMPAIGN_NOW }, options);
 }
 
 test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty state and D05 city dialog", async () => {

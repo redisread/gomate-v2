@@ -859,16 +859,10 @@ mod tests {
         value.get("$contract").and_then(Value::as_str) == Some("unserializable")
     }
 
-    fn step_field<'a>(step: &'a Value, field: &str, label: &str) -> &'a str {
-        step.get(field)
-            .and_then(Value::as_str)
-            .unwrap_or_else(|| panic!("{label}: missing string field {field}"))
-    }
-
-    fn contract_scan_options(step: &Value) -> ScanOptions {
-        let Some(options) = step.get("options") else {
+    fn contract_scan_options(options: &Value) -> ScanOptions {
+        if !options.is_object() {
             return ScanOptions::default();
-        };
+        }
         ScanOptions {
             prefix: options
                 .get("prefix")
@@ -918,8 +912,8 @@ mod tests {
         records
     }
 
-    fn contract_expect_scan(step: &Value, records: &[ScanRecord], label: &str) {
-        if let Some(keys) = step.get("expectKeys").and_then(Value::as_array) {
+    fn contract_expect_scan(expected: &Value, records: &[ScanRecord], label: &str) {
+        if let Some(keys) = expected.as_array() {
             let actual: Vec<&str> = records.iter().map(|record| record.key.as_str()).collect();
             let expected: Vec<&str> = keys
                 .iter()
@@ -929,22 +923,25 @@ mod tests {
                 })
                 .collect();
             assert_eq!(actual, expected, "{label}: scan keys");
+            return;
         }
-        if let Some(items) = step.get("expect").and_then(Value::as_array) {
-            assert_eq!(records.len(), items.len(), "{label}: scan item count");
-            for (index, (record, item)) in records.iter().zip(items).enumerate() {
-                let expected_key = item["key"]
-                    .as_str()
-                    .unwrap_or_else(|| panic!("{label}: scan item {index} has no key"));
-                assert_eq!(record.key, expected_key, "{label}: scan item {index} key");
-                let actual: Value = serde_json::from_str(&record.value)
-                    .unwrap_or_else(|err| panic!("{label}: scan item {index} is not JSON: {err}"));
-                assert_eq!(
-                    actual,
-                    contract_expand(&item["value"]),
-                    "{label}: scan item {index} value"
-                );
-            }
+        let items = expected
+            .get("items")
+            .and_then(Value::as_array)
+            .unwrap_or_else(|| panic!("{label}: scan expectation must be keys or items"));
+        assert_eq!(records.len(), items.len(), "{label}: scan item count");
+        for (index, (record, item)) in records.iter().zip(items).enumerate() {
+            let expected_key = item["key"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{label}: scan item {index} has no key"));
+            assert_eq!(record.key, expected_key, "{label}: scan item {index} key");
+            let actual: Value = serde_json::from_str(&record.value)
+                .unwrap_or_else(|err| panic!("{label}: scan item {index} is not JSON: {err}"));
+            assert_eq!(
+                actual,
+                contract_expand(&item["value"]),
+                "{label}: scan item {index} value"
+            );
         }
     }
 
@@ -955,17 +952,21 @@ mod tests {
         step: &Value,
         label: &str,
     ) {
-        let action = step_field(step, "do", label);
-        let table = step.get("table").and_then(Value::as_str).unwrap_or("");
-        let key = step.get("key").and_then(Value::as_str).unwrap_or("");
+        let action = step
+            .get(0)
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("{label}: step must be an array starting with an action"));
+        let table = step.get(1).and_then(Value::as_str).unwrap_or("");
+        let key = step.get(2).and_then(Value::as_str).unwrap_or("");
         match action {
             "put" => {
-                let value = serde_json::to_string(&contract_expand(&step["value"]))
+                let value = contract_expand(step.get(3).unwrap_or(&Value::Null));
+                let serialized = serde_json::to_string(&value)
                     .unwrap_or_else(|err| panic!("{label}: put value is not serializable: {err}"));
                 store
                     .as_ref()
                     .unwrap_or_else(|| panic!("{label}: no open store"))
-                    .put(table, key, &value)
+                    .put(table, key, &serialized)
                     .unwrap_or_else(|err| panic!("{label}: put failed: {err}"));
             }
             "get" => {
@@ -981,7 +982,7 @@ mod tests {
                         })
                     })
                     .filter(|value| !value.is_null());
-                let expected_value = contract_expand(step.get("expect").unwrap_or(&Value::Null));
+                let expected_value = contract_expand(step.get(3).unwrap_or(&Value::Null));
                 let expected = if expected_value.is_null() {
                     None
                 } else {
@@ -989,7 +990,7 @@ mod tests {
                 };
                 assert_eq!(actual, expected, "{label}: get {table}/{key}");
             }
-            "delete" => {
+            "del" => {
                 store
                     .as_ref()
                     .unwrap_or_else(|| panic!("{label}: no open store"))
@@ -997,7 +998,7 @@ mod tests {
                     .unwrap_or_else(|err| panic!("{label}: delete failed: {err}"));
             }
             "scan" | "scanAll" => {
-                let options = contract_scan_options(step);
+                let options = contract_scan_options(step.get(2).unwrap_or(&Value::Null));
                 let records = if action == "scanAll" {
                     let store = store
                         .as_ref()
@@ -1010,24 +1011,34 @@ mod tests {
                         .scan(table, &options)
                         .unwrap_or_else(|err| panic!("{label}: scan failed: {err}"))
                 };
-                contract_expect_scan(step, &records, label);
+                contract_expect_scan(step.get(3).unwrap_or(&Value::Null), &records, label);
             }
             "batch" => {
-                let ops = step["ops"]
-                    .as_array()
+                let ops = step
+                    .get(1)
+                    .and_then(Value::as_array)
                     .unwrap_or_else(|| panic!("{label}: batch has no ops array"));
-                let expect_error = step
-                    .get("expectError")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
+                let expect_error = step.get(2).and_then(Value::as_bool).unwrap_or(false);
                 let mut native_ops = Vec::with_capacity(ops.len());
                 for op in ops {
-                    let op_type = step_field(op, "type", label);
-                    let op_table = step_field(op, "table", label);
-                    let op_key = step_field(op, "key", label);
+                    let op_array = op
+                        .as_array()
+                        .unwrap_or_else(|| panic!("{label}: batch op must be an array"));
+                    let op_type = op_array
+                        .get(0)
+                        .and_then(Value::as_str)
+                        .unwrap_or_else(|| panic!("{label}: batch op type must be a string"));
+                    let op_table = op_array
+                        .get(1)
+                        .and_then(Value::as_str)
+                        .unwrap_or_else(|| panic!("{label}: batch op table must be a string"));
+                    let op_key = op_array
+                        .get(2)
+                        .and_then(Value::as_str)
+                        .unwrap_or_else(|| panic!("{label}: batch op key must be a string"));
                     match op_type {
                         "put" => {
-                            let value = op.get("value").unwrap_or(&Value::Null);
+                            let value = op_array.get(3).unwrap_or(&Value::Null);
                             if contract_is_unserializable(value) {
                                 native_ops.push(
                                     json!({ "op": "nope", "table": op_table, "key": op_key }),
@@ -1041,7 +1052,7 @@ mod tests {
                                 }));
                             }
                         }
-                        "delete" => {
+                        "del" => {
                             native_ops
                                 .push(json!({ "op": "del", "table": op_table, "key": op_key }));
                         }
@@ -1089,7 +1100,7 @@ mod tests {
     fn shared_contract_suite() {
         let spec: Value =
             serde_json::from_str(CONTRACT_CASES_JSON).expect("contract cases must be JSON");
-        assert_eq!(spec["version"], Value::from(1));
+        assert_eq!(spec["version"], Value::from(2));
         let cases = spec["cases"].as_array().expect("contract cases array");
         assert!(!cases.is_empty());
         for (case_index, case) in cases.iter().enumerate() {

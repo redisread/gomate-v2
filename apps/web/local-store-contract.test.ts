@@ -26,6 +26,11 @@ import { createFakeLocalDb } from "./local-db-fake";
  * (app side `createWebLocalStoreHost` → `host.js` → fake IndexedDB). The Web
  * run asserts every open really uses IndexedDB and never falls back to memory.
  *
+ * Steps are compact tuples (version 2): `["put", table, key, value]`,
+ * `["get", table, key, expect]`, `["del", table, key]`,
+ * `["scan"|"scanAll", table, options|null, keys|{ items }]`,
+ * `["batch", [[op, table, key, value?]], expectError?]`, or `["clear"|"destroy"|"reopen"]`.
+ *
  * Values may use contract markers expanded by both runners:
  * - `{ "$contract": "large" }`: a deterministic large object (text + 200 items).
  * - `{ "$contract": "unserializable" }`: a circular object; a batch
@@ -37,56 +42,7 @@ interface ExpectedItem {
   value?: unknown;
 }
 
-interface PutStep {
-  do: "put";
-  table: string;
-  key: string;
-  value: unknown;
-}
-
-interface GetStep {
-  do: "get";
-  table: string;
-  key: string;
-  expect: unknown;
-}
-
-interface DeleteStep {
-  do: "delete";
-  table: string;
-  key: string;
-}
-
-interface ScanStep {
-  do: "scan" | "scanAll";
-  table: string;
-  options?: LocalScanOptions;
-  expectKeys?: string[];
-  expect?: ExpectedItem[];
-}
-
-interface BatchOp {
-  type: "put" | "delete";
-  table: string;
-  key: string;
-  value?: unknown;
-}
-
-interface BatchStep {
-  do: "batch";
-  ops: BatchOp[];
-  expectError?: boolean;
-}
-
-type ContractStep =
-  | PutStep
-  | GetStep
-  | DeleteStep
-  | ScanStep
-  | BatchStep
-  | { do: "clear" }
-  | { do: "destroy" }
-  | { do: "reopen" };
+type ContractStep = [string, ...unknown[]];
 
 interface ContractCase {
   name: string;
@@ -100,8 +56,13 @@ interface ContractSpec {
 
 const contract = contractJson as unknown as ContractSpec;
 
-function tableOf(name: string): LocalTable {
-  return name as LocalTable;
+function stringOf(value: unknown, label: string): string {
+  if (typeof value !== "string") throw new Error(`${label} must be a string`);
+  return value;
+}
+
+function tableOf(name: unknown): LocalTable {
+  return stringOf(name, "table") as LocalTable;
 }
 
 function markerOf(value: unknown): string | null {
@@ -136,43 +97,61 @@ function expandValue(value: unknown): unknown {
   throw new Error(`unknown contract marker: ${marker}`);
 }
 
-async function runScan(store: LocalStore, step: ScanStep): Promise<void> {
-  const table = tableOf(step.table);
-  const options = step.options ?? {};
+async function runScan(
+  store: LocalStore,
+  action: "scan" | "scanAll",
+  step: ContractStep,
+): Promise<void> {
+  const table = tableOf(step[1]);
+  const options = (step[2] ?? {}) as LocalScanOptions;
   const records: LocalRecord[] =
-    step.do === "scanAll" ? await scanAll(store, table, options) : await store.scan(table, options);
-  if (step.expectKeys !== undefined) {
-    expect(records.map((record) => record.key)).toEqual(step.expectKeys);
+    action === "scanAll" ? await scanAll(store, table, options) : await store.scan(table, options);
+  const expected = step[3];
+  if (Array.isArray(expected)) {
+    expect(records.map((record) => record.key)).toEqual(expected);
+    return;
   }
-  if (step.expect !== undefined) {
+  if (typeof expected === "object" && expected !== null) {
+    const items = (expected as { items?: ExpectedItem[] }).items ?? [];
     expect(records).toEqual(
-      step.expect.map((item) => ({ key: item.key, value: expandValue(item.value) })),
+      items.map((item) => ({ key: item.key, value: expandValue(item.value) })),
     );
+    return;
   }
+  throw new Error(`unsupported scan expectation ${JSON.stringify(expected)}`);
 }
 
 async function runStep(store: LocalStore, step: ContractStep): Promise<void> {
-  switch (step.do) {
+  const action = stringOf(step[0], "step action");
+  switch (action) {
     case "put":
-      await store.put(tableOf(step.table), step.key, expandValue(step.value));
+      await store.put(tableOf(step[1]), stringOf(step[2], "put key"), expandValue(step[3]));
       return;
     case "get":
-      expect(await store.get(tableOf(step.table), step.key)).toEqual(expandValue(step.expect));
+      expect(await store.get(tableOf(step[1]), stringOf(step[2], "get key"))).toEqual(
+        expandValue(step[3]),
+      );
       return;
-    case "delete":
-      await store.delete(tableOf(step.table), step.key);
+    case "del":
+      await store.delete(tableOf(step[1]), stringOf(step[2], "del key"));
       return;
     case "scan":
     case "scanAll":
-      await runScan(store, step);
+      await runScan(store, action, step);
       return;
     case "batch": {
-      const ops: LocalWriteOp[] = step.ops.map((op) =>
-        op.type === "put"
-          ? { type: "put", table: tableOf(op.table), key: op.key, value: expandValue(op.value) }
-          : { type: "delete", table: tableOf(op.table), key: op.key },
-      );
-      if (step.expectError === true) {
+      if (!Array.isArray(step[1])) throw new Error("batch ops must be an array");
+      const ops: LocalWriteOp[] = step[1].map((rawOp) => {
+        if (!Array.isArray(rawOp)) throw new Error("batch op must be an array");
+        const op = rawOp as unknown[];
+        const type = stringOf(op[0], "batch op");
+        const table = tableOf(op[1]);
+        const key = stringOf(op[2], "batch op key");
+        if (type === "put") return { type: "put", table, key, value: expandValue(op[3]) };
+        if (type === "del") return { type: "delete", table, key };
+        throw new Error(`unsupported batch op ${type}`);
+      });
+      if (step[2] === true) {
         let failed = false;
         try {
           await store.batch(ops);
@@ -212,11 +191,11 @@ async function runContract(target: ContractTarget): Promise<number> {
     let stepIndex = 0;
     try {
       for (const step of currentCase.steps) {
-        if (step.do === "destroy") {
+        if (step[0] === "destroy") {
           if (handle === null) throw new Error("no open handle");
           await handle.destroy();
           handle = null;
-        } else if (step.do === "reopen") {
+        } else if (step[0] === "reopen") {
           if (handle !== null) throw new Error("handle is still open");
           handle = await target.open(userId);
           opens += 1;

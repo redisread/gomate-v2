@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import type { ActivityDetail, ActivityPublic, LocationPublic } from "@gomate/app/types";
+import type { ActivityDetail, ActivityPublic } from "@gomate/app/types";
 import {
   SNOW_FLAKE,
   SNOW_FLAKE_BORDER_WIDTH,
@@ -9,60 +9,22 @@ import {
 } from "@gomate/app/appearance-snow";
 import { SNOW_HEAVY_COUNT, SNOW_LIGHT_COUNT, snowParticlesFor } from "@gomate/app/festive";
 import { parseRoute, routeToPath } from "@gomate/app/routes";
+import {
+  OFF_CAMPAIGN_NOW as SUMMER_TIME,
+  ORIGIN,
+  makeActivity,
+  makePlace as place,
+  type Net,
+  type Req,
+} from "./test-fixtures";
 
-const ORIGIN = "https://gomate.test";
 const CITY_SZ = { id: "city-sz", name: "深圳" };
 const FESTIVE_TIME = Date.parse("2026-12-25T04:00:00.000Z"); // Beijing 12:00
 const WINDOW_START = Date.parse("2026-12-21T16:00:00.000Z");
 const WINDOW_END = Date.parse("2026-12-25T15:59:59.000Z");
-const SUMMER_TIME = Date.parse("2026-06-01T04:00:00.000Z");
-
-type Req = { method: string; url: string; body?: string | null };
-type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
-
-function place(id: string): LocationPublic {
-  return {
-    id,
-    region_id: "region-1",
-    name: `地点 ${id}`,
-    description: `描述 ${id}`,
-    address: "深圳市南山区",
-    suitable_activity_types: ["citywalk"],
-    tags: [],
-    images: [],
-    open_activity_count: 0,
-  };
-}
 
 function activity(id: string): ActivityPublic {
-  return {
-    id,
-    title: `活动 ${id}`,
-    description: "描述",
-    type: "citywalk",
-    tags: [],
-    primary_location: {
-      id: "loc-1",
-      name: "南头古城",
-      address: "深圳市南山区",
-      cover_image: null,
-    },
-    is_multi_stop: false,
-    starts_at: "2026-12-26T08:30:00.000Z",
-    ends_at: "2026-12-26T10:00:00.000Z",
-    timezone: "Asia/Shanghai",
-    capacity: 5,
-    going_count: 3,
-    spots_left: 2,
-    recruitment_open: true,
-    lifecycle: "pending_confirmation",
-    plan_revision: 1,
-    confirmed_at: null,
-    cancelled_at: null,
-    host: { nickname: "阿晴", avatar_url: null },
-    created_at: "2026-12-19T08:00:00.000Z",
-    updated_at: "2026-12-19T08:00:00.000Z",
-  };
+  return makeActivity({ id, title: `活动 ${id}`, description: "描述" });
 }
 
 const SESSION_USER = {

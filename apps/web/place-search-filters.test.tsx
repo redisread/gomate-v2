@@ -1,6 +1,7 @@
 import { expect, open, test } from "nsh/test";
 import type { LocationPublic, Tag } from "@gomate/app/types";
 import { PLACE_COPY } from "@gomate/app/messages";
+import { OFF_CAMPAIGN_NOW, ORIGIN, makePlace } from "./test-fixtures";
 
 /**
  * Task #65: places tab keyword search + type/tags/has-open filters, URL
@@ -8,11 +9,6 @@ import { PLACE_COPY } from "@gomate/app/messages";
  * detail.
  */
 
-// Not about appearance: pin the campaign clock outside the Christmas window so
-// the suite stays deterministic while the real wall clock is inside it.
-const OFF_CAMPAIGN_NOW = Date.parse("2026-06-01T04:00:00.000Z");
-
-const ORIGIN = "https://gomate.test";
 const CITY_SZ = { id: "city-sz", name: "深圳" };
 const CITY_GZ = { id: "city-gz", name: "广州" };
 const TAG_1: Tag = { id: "tag-1", name: "古建" };
@@ -23,17 +19,7 @@ const TAG_PHOTO: Tag = { id: "tag-photography", name: "摄影" };
 type Req = { method: string; url: string; body?: string | null };
 
 function place(overrides: Partial<LocationPublic> & { id: string }): LocationPublic {
-  return {
-    region_id: "region-sz",
-    name: `地点 ${overrides.id}`,
-    description: `描述 ${overrides.id}`,
-    address: "深圳市南山区",
-    suitable_activity_types: ["citywalk"],
-    tags: [],
-    images: [],
-    open_activity_count: 0,
-    ...overrides,
-  };
+  return makePlace(overrides.id, { region_id: "region-sz", ...overrides });
 }
 
 function generatedPlaces(): LocationPublic[] {

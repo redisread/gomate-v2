@@ -1,5 +1,12 @@
 import { expect, open, test } from "nsh/test";
-import type { ActivityDetail, ActivityPublic, LocationPublic } from "@gomate/app/types";
+import type { ActivityDetail } from "@gomate/app/types";
+import {
+  ACTIVITIES,
+  CITY_SZ,
+  LOCATIONS,
+  SESSION_USER,
+  appearanceProfile as profile,
+} from "./test-fixtures";
 
 /**
  * Screenshot and layout evidence for task #60 (user themes).
@@ -11,109 +18,6 @@ import type { ActivityDetail, ActivityPublic, LocationPublic } from "@gomate/app
 const ORIGIN = "https://gomate.test";
 const SUMMER_TIME = Date.parse("2026-06-01T04:00:00.000Z");
 const SHOT_DIR = ".nsh/web-screenshots";
-
-const CITY_SZ = { id: "city-sz", name: "深圳" };
-
-const SESSION_USER = {
-  id: "u-me",
-  email: "linmo@example.com",
-  name: "林默",
-  nickname: "林默",
-};
-
-function profile(overrides: Record<string, unknown> = {}) {
-  return {
-    user_id: "u-me",
-    name: "linmo",
-    nickname: "林默",
-    email: "linmo@example.com",
-    email_verified: true,
-    avatar_url: null,
-    bio: "周末爱逛老城区，喜欢拍照和速写。",
-    gender: null,
-    role: "member",
-    status: "active",
-    created_at: "2026-12-19T08:00:00.000Z",
-    appearance: { theme: "warm", mode: "system", festive_decorations: true },
-    ...overrides,
-  };
-}
-
-const LOCATIONS: LocationPublic[] = [
-  {
-    id: "loc-1",
-    region_id: "region-sz",
-    name: "南头古城",
-    description: "街巷里是城墙遗迹、老屋和小店。",
-    address: "深圳市南山区南头街道",
-    suitable_activity_types: ["citywalk", "food_and_drink"],
-    tags: [],
-    images: [],
-    open_activity_count: 2,
-  },
-  {
-    id: "loc-2",
-    region_id: "region-sz",
-    name: "深圳湾公园",
-    description: "沿着海滨栈道走到红树林。",
-    address: "深圳市南山区滨海大道",
-    suitable_activity_types: ["hiking"],
-    tags: [],
-    images: [],
-    open_activity_count: 1,
-  },
-];
-
-function activity(overrides: Partial<ActivityPublic> = {}): ActivityPublic {
-  return {
-    id: "act-1",
-    title: "南头古城巷弄散步",
-    description: "从南门牌坊走到中山公园，约 2 公里。",
-    type: "citywalk",
-    tags: [],
-    primary_location: {
-      id: "loc-1",
-      name: "南头古城",
-      address: "深圳市南山区",
-      cover_image: null,
-    },
-    is_multi_stop: false,
-    starts_at: "2026-12-26T08:30:00.000Z",
-    ends_at: "2026-12-26T10:00:00.000Z",
-    timezone: "Asia/Shanghai",
-    capacity: 5,
-    going_count: 3,
-    spots_left: 2,
-    recruitment_open: true,
-    lifecycle: "pending_confirmation",
-    plan_revision: 1,
-    confirmed_at: null,
-    cancelled_at: null,
-    host: { nickname: "阿晴", avatar_url: null },
-    created_at: "2026-12-19T08:00:00.000Z",
-    updated_at: "2026-12-19T08:00:00.000Z",
-    ...overrides,
-  };
-}
-
-const ACTIVITIES: ActivityPublic[] = [
-  activity(),
-  activity({
-    id: "act-2",
-    title: "深圳湾日落骑行",
-    description: "沿着海边骑到红树林，看日落再回程。",
-    type: "hiking",
-    primary_location: {
-      id: "loc-2",
-      name: "深圳湾公园",
-      address: "深圳市南山区滨海大道",
-      cover_image: null,
-    },
-    going_count: 2,
-    spots_left: 4,
-    host: { nickname: "阿墨", avatar_url: null },
-  }),
-];
 
 type Req = { method: string; url: string; body?: string | null };
 type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;

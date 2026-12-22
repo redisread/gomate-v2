@@ -106,14 +106,13 @@ interface LaunchOptions {
   height?: number;
   posterHost?: string;
   fakeShare?: string;
-  entry?: string;
 }
 
 function launch(start: string, network: Net, options: LaunchOptions = {}): Promise<App> {
   const params: Record<string, unknown> = { api_base: ORIGIN, start };
   if (options.posterHost !== undefined) params.posterHost = options.posterHost;
   if (options.fakeShare !== undefined) params.fakeShare = options.fakeShare;
-  return open(options.entry ?? "./oauth-test-entry.tsx", {
+  return open("./oauth-test-entry.tsx", {
     platform: "web",
     width: options.width ?? 390,
     height: options.height ?? 844,
@@ -177,7 +176,6 @@ test("poster-dialog: share-poster is hidden for ended, cancelled and unformed ac
 test("poster-dialog: place-share opens place-share-dialog with URL, copy, cancel and poster entry", async () => {
   const loc = place();
   const app = await launch("/places/loc-1", placeNetwork(loc), {
-    entry: "./poster-app-test-entry.tsx",
     fakeShare: "missing",
   });
   await app.waitFor("id:place-name");
@@ -239,7 +237,6 @@ test("poster-dialog: place-share-system follows navigator.share and handles ok, 
 
   // navigator.share resolves → notice and dialog closes.
   const okApp = await launch("/places/loc-1", placeNetwork(loc), {
-    entry: "./poster-app-test-entry.tsx",
     fakeShare: "ok",
   });
   await okApp.waitFor("id:place-name");
@@ -252,7 +249,6 @@ test("poster-dialog: place-share-system follows navigator.share and handles ok, 
 
   // navigator.share rejects → inline error, dialog stays.
   const failApp = await launch("/places/loc-1", placeNetwork(loc), {
-    entry: "./poster-app-test-entry.tsx",
     fakeShare: "fail",
   });
   await failApp.waitFor("id:place-name");
@@ -266,7 +262,6 @@ test("poster-dialog: place-share-system follows navigator.share and handles ok, 
 
   // User cancels (AbortError) → dialog stays open without an error.
   const abortApp = await launch("/places/loc-1", placeNetwork(loc), {
-    entry: "./poster-app-test-entry.tsx",
     fakeShare: "abort",
   });
   await abortApp.waitFor("id:place-name");
@@ -363,7 +358,6 @@ test("poster-dialog: export buttons follow the registered host's capabilities", 
   const detail = activity();
 
   const saveOnly = await launch("/activities/act-1", activityNetwork(detail), {
-    entry: "./poster-app-test-entry.tsx",
     posterHost: "saveOnly",
   });
   await saveOnly.waitFor("id:activity-title");
@@ -384,7 +378,6 @@ test("poster-dialog: export buttons follow the registered host's capabilities", 
   }
 
   const allOk = await launch("/activities/act-1", activityNetwork(detail), {
-    entry: "./poster-app-test-entry.tsx",
     posterHost: "allOk",
   });
   await allOk.waitFor("id:activity-title");
@@ -407,7 +400,6 @@ test("poster-dialog: export buttons follow the registered host's capabilities", 
   }
 
   const failCopy = await launch("/activities/act-1", activityNetwork(detail), {
-    entry: "./poster-app-test-entry.tsx",
     posterHost: "failCopy",
   });
   await failCopy.waitFor("id:activity-title");

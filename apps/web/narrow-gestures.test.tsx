@@ -8,11 +8,19 @@ import type {
   Message,
   Notice,
 } from "@gomate/app/types";
+import { makeConversation, makeMessage, makeNotice } from "./local-store-fixtures";
+import {
+  ORIGIN,
+  TAG_1,
+  TAG_2,
+  baseShell,
+  makeActivity,
+  makeLocation,
+  openTestApp,
+  type Net,
+} from "./test-fixtures";
 
 const CITY = { id: "city-sz", name: "深圳" };
-const TAG_1 = { id: "tag-1", name: "古建" };
-const TAG_2 = { id: "tag-2", name: "摄影" };
-const ORIGIN = "https://gomate.test";
 const PEER = { user_id: "u-2", nickname: "小满", avatar_url: null };
 const ME_SUMMARY = { user_id: "u-me", nickname: "林默", avatar_url: null };
 const ME = {
@@ -29,39 +37,10 @@ const ME = {
   created_at: "2026-12-01T00:00:00.000Z",
 };
 
-type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
 type App = Awaited<ReturnType<typeof open>>;
 
 function activity(overrides: Partial<ActivityPublic> = {}): ActivityPublic {
-  return {
-    id: "act-1",
-    title: "南头古城巷弄散步",
-    description: "从南门牌坊走到中山公园，约 2 公里。",
-    type: "citywalk",
-    tags: [TAG_1],
-    primary_location: {
-      id: "loc-1",
-      name: "南头古城",
-      address: "深圳市南山区",
-      cover_image: null,
-    },
-    is_multi_stop: false,
-    starts_at: "2026-12-26T08:30:00.000Z",
-    ends_at: "2026-12-26T10:00:00.000Z",
-    timezone: "Asia/Shanghai",
-    capacity: 5,
-    going_count: 3,
-    spots_left: 2,
-    recruitment_open: true,
-    lifecycle: "pending_confirmation",
-    plan_revision: 1,
-    confirmed_at: null,
-    cancelled_at: null,
-    host: { nickname: "阿晴", avatar_url: null },
-    created_at: "2026-12-19T08:00:00.000Z",
-    updated_at: "2026-12-19T08:00:00.000Z",
-    ...overrides,
-  };
+  return makeActivity({ tags: [TAG_1], ...overrides });
 }
 
 function detail(overrides: Partial<ActivityDetail> = {}): ActivityDetail {
@@ -69,25 +48,14 @@ function detail(overrides: Partial<ActivityDetail> = {}): ActivityDetail {
 }
 
 function location(overrides: Partial<LocationPublic> = {}): LocationPublic {
-  return {
-    id: "loc-1",
-    region_id: "region-1",
-    name: "南头古城",
-    description: "街巷里是城墙遗迹、老屋和小店。",
-    address: "深圳市南山区",
-    suitable_activity_types: ["citywalk"],
-    tags: [],
-    images: [],
-    open_activity_count: 1,
-    ...overrides,
-  };
+  return makeLocation({ open_activity_count: 1, ...overrides });
 }
 
 const ACT = activity();
 const LOC = location();
 
 function groupConversation(): Conversation {
-  return {
+  return makeConversation({
     id: "conv-group",
     kind: "activity_group",
     activity_id: "act-1",
@@ -99,11 +67,8 @@ function groupConversation(): Conversation {
       timezone: "Asia/Shanghai",
     },
     peer: null,
-    announcement: null,
     membership: { join_no: 1, after_message_id: null, role: "member" },
     last_read_message_id: null,
-    first_unread_message_id: null,
-    unread_count: 0,
     last_message: {
       id: "m-1",
       kind: "text",
@@ -111,33 +76,25 @@ function groupConversation(): Conversation {
       sender_nickname: "小满",
       created_at: "2026-12-19T09:00:00.000Z",
     },
-    can_send: true,
-    can_change_announcement: false,
-    read_only: false,
-    blocked_by_me: false,
-    blocked_me: false,
     created_at: "2026-12-19T08:00:00.000Z",
     updated_at: "2026-12-19T09:00:00.000Z",
-  };
+  });
 }
 
-function textMessage(): Message {
-  return {
+function textMessage(overrides: Partial<Message> = {}): Message {
+  return makeMessage({
     id: "m-1",
     conversation_id: "conv-group",
-    kind: "text",
     sender: PEER,
     body: "到了吗",
-    context_activity_id: null,
-    hidden: false,
     created_at: "2026-12-19T09:00:00.000Z",
-  };
+    ...overrides,
+  });
 }
 
-function notice(): Notice {
-  return {
+function notice(overrides: Partial<Notice> = {}): Notice {
+  return makeNotice({
     id: "n-1",
-    kind: "confirmed",
     activity: {
       id: "act-1",
       title: "南头古城巷弄散步",
@@ -148,34 +105,27 @@ function notice(): Notice {
     },
     occurred_at: "2026-12-19T10:00:00.000Z",
     created_at: "2026-12-19T10:00:00.000Z",
-    read_at: null,
-    facts: {},
-  };
+    ...overrides,
+  });
 }
 
 function shell(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    "GET */v1/auth/get-session": { status: 200, body: null },
-    "GET */v1/me": { status: 200, body: ME },
-    "GET */v1/me/unread": {
-      status: 200,
-      body: { total: 0, direct: 0, activity_group: 0, notices: 0 },
+  return baseShell(
+    {
+      "GET */v1/me": { status: 200, body: ME },
+      "GET */v1/activities?*": { status: 200, body: { items: [ACT], next_cursor: null } },
+      "GET */v1/activities/act-1": { status: 200, body: detail() },
+      "GET */v1/activities/act-1/members": { status: 200, body: { items: [] } },
+      "GET */v1/me/activities?*": { status: 200, body: { items: [], next_cursor: null } },
+      "GET */v1/locations?*": { status: 200, body: { items: [LOC], next_cursor: null } },
+      "GET */v1/locations/loc-1": { status: 200, body: LOC },
+      ...overrides,
     },
-    "GET */v1/cities": { status: 200, body: { items: [CITY] } },
-    "GET */v1/tags": { status: 200, body: { items: [TAG_1, TAG_2] } },
-    "GET */v1/activities?*": { status: 200, body: { items: [ACT], next_cursor: null } },
-    "GET */v1/activities/act-1": { status: 200, body: detail() },
-    "GET */v1/activities/act-1/members": { status: 200, body: { items: [] } },
-    "GET */v1/me/activities?*": { status: 200, body: { items: [], next_cursor: null } },
-    "GET */v1/locations?*": { status: 200, body: { items: [LOC], next_cursor: null } },
-    "GET */v1/locations/loc-1": { status: 200, body: LOC },
-    "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
-    "GET */v1/notices?*": { status: 200, body: { items: [], next_cursor: null, unread_count: 0 } },
-    ...overrides,
-  };
+    { cities: [CITY] },
+  );
 }
 
-async function launch(
+function launch(
   start: string,
   network: Net,
   options: {
@@ -185,13 +135,12 @@ async function launch(
     platform?: "ios" | "web" | "macos";
   } = {},
 ) {
-  return open("./gestures-test-entry.tsx", {
-    platform: options.platform ?? "ios",
-    width: options.width ?? 390,
-    height: options.height ?? 844,
-    host: { params: { api_base: ORIGIN, start, signedIn: options.signedIn ?? true } },
+  return openTestApp(
+    start,
     network,
-  });
+    { signedIn: options.signedIn ?? true, nativeRuntime: true },
+    { platform: options.platform ?? "ios", width: options.width, height: options.height },
+  );
 }
 
 /**

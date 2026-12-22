@@ -427,12 +427,13 @@ test("guest home in system mode follows device scheme changes", async () => {
 });
 
 test("BrandMark and primary hover styles read the active theme tokens and follow system scheme", async () => {
-  const app = await open("./theme-probe-test-entry.tsx", {
+  const app = await open("./component-test-entry.tsx", {
     platform: "web",
     width: 390,
     height: 844,
     colorScheme: "dark",
     storage: {},
+    host: { params: { component: "theme-probe" } },
     network: {} as Net,
   });
   await app.waitFor("id:probe-brand");

@@ -37,11 +37,11 @@ function imagesIn(app: App, testID: string): number {
 }
 
 async function launchCover(params: Record<string, unknown>) {
-  return open("./place-cover-test-entry.tsx", {
+  return open("./component-test-entry.tsx", {
     platform: "web",
     width: 390,
     height: 844,
-    host: { params },
+    host: { params: { component: "place-cover", ...params } },
   });
 }
 
