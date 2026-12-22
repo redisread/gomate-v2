@@ -96,11 +96,11 @@ async function launch(start: string, network: Net, width = 390) {
 }
 
 async function launchAvatar(params: Record<string, unknown>, network: Net = shell()) {
-  return open("./avatar-test-entry.tsx", {
+  return open("./component-test-entry.tsx", {
     platform: "web",
     width: 390,
     height: 844,
-    host: { params: { api_base: ORIGIN, ...params } },
+    host: { params: { api_base: ORIGIN, component: "avatar", ...params } },
     network,
   });
 }

@@ -3,4 +3,13 @@ export interface WebHost {
   call(name: string, args?: unknown): unknown;
 }
 
-export function createHost(): WebHost;
+/** Page globals the host reads; tests may pass a fake one. */
+export interface WebHostEnvironment {
+  indexedDB?: unknown;
+  IDBKeyRange?: unknown;
+  document?: { documentElement?: { dataset?: Record<string, string> } };
+  __gomateLocalStore?: unknown;
+  location?: { href?: string };
+}
+
+export function createHost(env?: WebHostEnvironment): WebHost;

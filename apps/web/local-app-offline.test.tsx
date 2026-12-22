@@ -1,17 +1,20 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
 import type { ActivityDetail, Conversation, Message } from "@gomate/app/types";
 import { createFakeIdbHost } from "./idb-host-fake";
 import { makeGroupConversation, makeMessage } from "./local-store-fixtures";
+import {
+  SESSION_U1 as SESSION,
+  TAG_1,
+  baseShell,
+  makeActivity,
+  openTestApp,
+  problem,
+  type Net,
+  type Req,
+} from "./test-fixtures";
 
-const ORIGIN = "https://gomate.test";
-const CITY = { id: "city-sz", name: "深圳市" };
-const TAG_1 = { id: "tag-1", name: "古建" };
-const SESSION = { user: { id: "u-1", email: "linmo@example.com", nickname: "林默" } };
 const PEER = { user_id: "u-2", nickname: "小满", avatar_url: null };
 const ME_SUMMARY = { user_id: "u-1", nickname: "林默", avatar_url: null };
-
-type Req = { method: string; url: string; body?: string | null };
-type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
 
 function unread(overrides: Record<string, number> = {}) {
   return { total: 0, direct: 0, activity_group: 0, notices: 0, ...overrides };
@@ -43,30 +46,7 @@ function group(overrides: Partial<Conversation> = {}): Conversation {
 }
 
 function activity(viewer: ActivityDetail["viewer"]): ActivityDetail {
-  return {
-    id: "act-1",
-    title: "南头古城巷弄散步",
-    description: "从南门牌坊走到中山公园。",
-    type: "citywalk",
-    tags: [],
-    primary_location: { id: "loc-1", name: "南头古城", address: "深圳市南山区", cover_image: null },
-    is_multi_stop: false,
-    starts_at: "2026-12-26T08:30:00.000Z",
-    ends_at: "2026-12-26T10:00:00.000Z",
-    timezone: "Asia/Shanghai",
-    capacity: 5,
-    going_count: 1,
-    spots_left: 4,
-    recruitment_open: true,
-    lifecycle: "pending_confirmation",
-    plan_revision: 1,
-    confirmed_at: null,
-    cancelled_at: null,
-    host: { nickname: "阿晴", avatar_url: null },
-    created_at: "2026-12-19T08:00:00.000Z",
-    updated_at: "2026-12-19T08:00:00.000Z",
-    viewer,
-  };
+  return { ...makeActivity({ going_count: 1, spots_left: 4 }), viewer };
 }
 
 const MEMBER_VIEWER: NonNullable<ActivityDetail["viewer"]> = {
@@ -107,29 +87,20 @@ function message(overrides: Partial<Message> = {}): Message {
   });
 }
 
-function problem(status: number, code: string) {
-  return {
-    status,
-    body: { type: `urn:gomate:problem:${code}`, title: code, status, code },
-  };
-}
-
 function shell(routes: Record<string, unknown> = {}): Net {
-  return {
-    "GET */v1/auth/get-session": { status: 200, body: SESSION },
-    "GET */v1/me/unread": { status: 200, body: unread() },
-    "GET */v1/cities": { status: 200, body: { items: [CITY] } },
-    "GET */v1/tags": { status: 200, body: { items: [TAG_1] } },
-    "GET */v1/conversations?*": {
-      status: 200,
-      body: { items: [], next_cursor: null, synced_at: "2026-12-20T00:00:00.000Z" },
+  return baseShell(
+    {
+      "GET */v1/conversations?*": {
+        status: 200,
+        body: { items: [], next_cursor: null, synced_at: "2026-12-20T00:00:00.000Z" },
+      },
+      ...routes,
     },
-    "GET */v1/notices?*": { status: 200, body: { items: [], next_cursor: null, unread_count: 0 } },
-    ...routes,
-  };
+    { session: SESSION, tags: [TAG_1] },
+  ) as Net;
 }
 
-async function launch(
+function launch(
   start: string,
   network: Net,
   options: {
@@ -138,21 +109,12 @@ async function launch(
     handlers?: Record<string, unknown | ((data: unknown) => unknown)>;
   } = {},
 ) {
-  return open("./local-app-test-entry.tsx", {
-    platform: "web",
-    width: 390,
-    height: 844,
-    host: {
-      params: {
-        api_base: ORIGIN,
-        start,
-        ...(options.now ? { now: options.now } : {}),
-        ...(options.store === "web" ? { store: "web" } : {}),
-      },
-      ...(options.handlers === undefined ? {} : { handlers: options.handlers }),
-    },
+  return openTestApp(
+    start,
     network,
-  });
+    { ...(options.now ? { now: options.now } : {}), store: options.store ?? "memory" },
+    { handlers: options.handlers },
+  );
 }
 
 test("offline cached conversation stays readable and shows the offline hint", async () => {

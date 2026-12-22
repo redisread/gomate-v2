@@ -1,4 +1,6 @@
-import { expect, open, test } from "nsh/test";
+// Frozen regression baseline (task #84): add new coverage to focused domain
+// test files rather than growing this phase suite.
+import { expect, test } from "nsh/test";
 import type {
   ActivityDetail,
   ActivityPublic,
@@ -7,15 +9,19 @@ import type {
   Message,
   Notice,
 } from "@gomate/app/types";
+import { makeConversation, makeMessage, makeNotice } from "./local-store-fixtures";
+import {
+  SESSION_U1 as SESSION,
+  TAG_1,
+  baseShell,
+  makeActivity,
+  makeViewer,
+  openTestApp,
+  problem,
+  type Net,
+  type Req,
+} from "./test-fixtures";
 
-const ORIGIN = "https://gomate.test";
-const CITY = { id: "city-sz", name: "深圳市" };
-const TAG_1 = { id: "tag-1", name: "古建" };
-
-type Req = { method: string; url: string; body?: string | null };
-type Net = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
-
-const SESSION = { user: { id: "u-1", email: "linmo@example.com", nickname: "林默" } };
 const PEER = { user_id: "u-2", nickname: "小满", avatar_url: null };
 const ME_SUMMARY = { user_id: "u-1", nickname: "林默", avatar_url: null };
 const SUMMARY = {
@@ -31,7 +37,7 @@ function unread(overrides: Record<string, number> = {}) {
 }
 
 function groupConversation(overrides: Partial<Conversation> = {}): Conversation {
-  return {
+  return makeConversation({
     id: "conv-group",
     kind: "activity_group",
     activity_id: "act-1",
@@ -39,7 +45,6 @@ function groupConversation(overrides: Partial<Conversation> = {}): Conversation 
     peer: null,
     announcement: { body: "南门集合", revision: 1, updated_at: "2026-12-19T09:00:00.000Z" },
     membership: { join_no: 2, after_message_id: "0", role: "member" },
-    last_read_message_id: "0",
     first_unread_message_id: "m-1",
     unread_count: 2,
     last_message: {
@@ -49,29 +54,17 @@ function groupConversation(overrides: Partial<Conversation> = {}): Conversation 
       sender_nickname: "小满",
       created_at: "2026-12-19T09:05:00.000Z",
     },
-    can_send: true,
-    can_change_announcement: false,
-    read_only: false,
-    blocked_by_me: false,
-    blocked_me: false,
     created_at: "2026-12-19T08:00:00.000Z",
     updated_at: "2026-12-19T09:05:00.000Z",
     ...overrides,
-  };
+  });
 }
 
 function directConversation(overrides: Partial<Conversation> = {}): Conversation {
-  return {
+  return makeConversation({
     id: "conv-dm",
-    kind: "direct",
-    activity_id: null,
-    activity: null,
     peer: PEER,
-    announcement: null,
-    membership: null,
     last_read_message_id: "m-1",
-    first_unread_message_id: null,
-    unread_count: 0,
     last_message: {
       id: "m-1",
       kind: "dm_request",
@@ -79,35 +72,26 @@ function directConversation(overrides: Partial<Conversation> = {}): Conversation
       sender_nickname: "林默",
       created_at: "2026-12-19T09:00:00.000Z",
     },
-    can_send: true,
-    can_change_announcement: false,
-    read_only: false,
-    blocked_by_me: false,
-    blocked_me: false,
     created_at: "2026-12-19T09:00:00.000Z",
     updated_at: "2026-12-19T09:00:00.000Z",
     ...overrides,
-  };
+  });
 }
 
 function textMessage(overrides: Partial<Message> = {}): Message {
-  return {
+  return makeMessage({
     id: "m-1",
     conversation_id: "conv-group",
-    kind: "text",
     sender: PEER,
     body: "到了吗",
-    context_activity_id: null,
-    hidden: false,
     created_at: "2026-12-19T09:00:00.000Z",
     ...overrides,
-  };
+  });
 }
 
 function notice(overrides: Partial<Notice> = {}): Notice {
-  return {
+  return makeNotice({
     id: "n-1",
-    kind: "confirmed",
     activity: {
       id: "act-1",
       title: "南头古城巷弄散步",
@@ -118,96 +102,48 @@ function notice(overrides: Partial<Notice> = {}): Notice {
     },
     occurred_at: "2026-12-19T10:00:00.000Z",
     created_at: "2026-12-19T10:00:00.000Z",
-    read_at: null,
-    facts: {},
     ...overrides,
-  };
+  });
 }
 
 function activity(overrides: Partial<ActivityPublic> = {}): ActivityPublic {
-  return {
-    id: "act-1",
-    title: "南头古城巷弄散步",
+  return makeActivity({
     description: "从南门牌坊走到中山公园。",
-    type: "citywalk",
     tags: [TAG_1],
-    primary_location: { id: "loc-1", name: "南头古城", address: "深圳市南山区", cover_image: null },
-    is_multi_stop: false,
-    starts_at: "2026-12-26T08:30:00.000Z",
-    ends_at: "2026-12-26T10:00:00.000Z",
-    timezone: "Asia/Shanghai",
-    capacity: 5,
     going_count: 2,
     spots_left: 3,
-    recruitment_open: true,
     lifecycle: "confirmed",
-    plan_revision: 1,
     confirmed_at: "2026-12-19T10:00:00.000Z",
-    cancelled_at: null,
     host: { nickname: "林默", avatar_url: null },
-    created_at: "2026-12-19T08:00:00.000Z",
     updated_at: "2026-12-19T09:00:00.000Z",
     ...overrides,
-  };
+  });
 }
 
 function viewer(overrides: Partial<ActivityViewer> = {}): ActivityViewer {
-  return {
-    role: "none",
-    joined: false,
-    membership: null,
-    conversation_id: null,
-    left_reason: null,
-    can_join: true,
-    can_leave: false,
-    can_confirm: false,
-    can_edit: false,
-    can_cancel: false,
-    can_remove_members: false,
-    can_read_group: false,
-    can_ask_host: true,
-    can_view_members: true,
-    ...overrides,
-  };
+  return makeViewer({ can_ask_host: true, can_view_members: true, ...overrides });
 }
 
 function detail(overrides: Partial<ActivityDetail> = {}): ActivityDetail {
   return { ...activity(), viewer: viewer(), ...overrides };
 }
 
-function problem(status: number, code: string) {
-  return {
-    status,
-    body: { type: `urn:gomate:problem:${code}`, title: code, status, code },
-  };
-}
-
 function shell(overrides: Record<string, unknown> = {}) {
-  return {
-    "GET */v1/auth/get-session": { status: 200, body: SESSION },
-    "GET */v1/me/unread": { status: 200, body: unread() },
-    "GET */v1/cities": { status: 200, body: { items: [CITY] } },
-    "GET */v1/tags": { status: 200, body: { items: [TAG_1] } },
-    "GET */v1/conversations?*": { status: 200, body: { items: [], next_cursor: null } },
-    "GET */v1/notices?*": { status: 200, body: { items: [], next_cursor: null, unread_count: 0 } },
-    "GET */v1/activities/act-1/members": { status: 200, body: { items: [] } },
-    ...overrides,
-  };
+  return baseShell(
+    {
+      "GET */v1/activities/act-1/members": { status: 200, body: { items: [] } },
+      ...overrides,
+    },
+    { session: SESSION, tags: [TAG_1] },
+  );
 }
 
-async function launch(
+function launch(
   start: string,
   network: Net,
   options: { width?: number; height?: number; manualClock?: boolean } = {},
 ) {
-  return open("./oauth-test-entry.tsx", {
-    platform: "web",
-    width: options.width ?? 390,
-    height: options.height ?? 844,
-    host: { params: { api_base: ORIGIN, start } },
-    network,
-    ...(options.manualClock ? { clock: {} } : {}),
-  });
+  return openTestApp(start, network, {}, options);
 }
 
 test("M01 messages list: unread badge only on messages, conversation rows and notices entry", async () => {

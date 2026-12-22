@@ -95,16 +95,16 @@ function isHostObject(value) {
   return (typeof value === "object" || typeof value === "function") && value !== null;
 }
 
-function indexedDbFactory() {
-  const factory = globalThis.indexedDB;
+function indexedDbFactory(env) {
+  const factory = env.indexedDB;
   if (!isHostObject(factory) || typeof factory.open !== "function") {
     throw localStoreError("unsupported", "IndexedDB is unavailable");
   }
   return factory;
 }
 
-function indexedDbKeyRange() {
-  const keyRange = globalThis.IDBKeyRange;
+function indexedDbKeyRange(env) {
+  const keyRange = env.IDBKeyRange;
   if (!isHostObject(keyRange) || typeof keyRange.bound !== "function") {
     throw localStoreError("unsupported", "IDBKeyRange is unavailable");
   }
@@ -201,15 +201,15 @@ function scanBounds(table, options, keyRange) {
   }
 }
 
-function createIdbHost() {
+function createIdbHost(env) {
   const connections = new Map();
 
   async function open(name) {
-    indexedDbFactory();
-    indexedDbKeyRange();
+    indexedDbFactory(env);
+    indexedDbKeyRange(env);
     let pending = connections.get(name);
     if (pending === undefined) {
-      pending = openDatabase(indexedDbFactory(), name);
+      pending = openDatabase(indexedDbFactory(env), name);
       connections.set(name, pending);
       pending.then(
         (db) => {
@@ -322,7 +322,7 @@ function createIdbHost() {
         throw localStoreError("invalid-args", "invalid local store scan limit");
       }
       if (options.limit !== undefined && options.limit <= 0) return { items: [] };
-      const bounds = scanBounds(table, options, indexedDbKeyRange());
+      const bounds = scanBounds(table, options, indexedDbKeyRange(env));
       if (bounds === null) return { items: [] };
       const db = await database(name);
       const tx = db.transaction(RECORDS_STORE, "readonly");
@@ -413,7 +413,7 @@ function createIdbHost() {
       await new Promise((resolve, reject) => {
         let request;
         try {
-          request = indexedDbFactory().deleteDatabase(name);
+          request = indexedDbFactory(env).deleteDatabase(name);
         } catch (error) {
           reject(error);
           return;
@@ -434,7 +434,7 @@ function createIdbHost() {
  * `globalThis.__gomateLocalStore`. The app has no DOM, so it reaches the page
  * through `host.call("localStore.mark", …)`.
  */
-function markLocalStore(args) {
+function markLocalStore(args, env = globalThis) {
   if (!isHostObject(args) || Array.isArray(args)) {
     throw localStoreError("invalid-args", "invalid local store mark");
   }
@@ -452,7 +452,7 @@ function markLocalStore(args) {
     throw localStoreError("invalid-args", "invalid local store message");
   }
   const info = message === undefined ? { state, reason } : { state, reason, message };
-  const root = globalThis.document?.documentElement;
+  const root = env.document?.documentElement;
   let marked = false;
   if (root && root.dataset) {
     root.dataset.gomateLocalStore = state;
@@ -461,19 +461,19 @@ function markLocalStore(args) {
     else root.dataset.gomateLocalStoreMessage = message;
     marked = true;
   }
-  globalThis.__gomateLocalStore = info;
+  env.__gomateLocalStore = info;
   return { marked };
 }
 
-export function createHost() {
-  const idb = createIdbHost();
+export function createHost(env = globalThis) {
+  const idb = createIdbHost(env);
   return {
     call(name, args) {
       switch (name) {
         case "navigate.top": {
           const url = typeof args === "object" && args !== null ? args.url : null;
           if (!isAllowedCallbackUrl(url)) throw new Error("disallowed callback URL");
-          const location = globalThis.location;
+          const location = env.location;
           if (!location) throw new Error("top-level navigation is unavailable");
           location.href = url;
           return { navigated: true };
@@ -495,7 +495,7 @@ export function createHost() {
         case "idb.destroy":
           return idb.destroy(args);
         case "localStore.mark":
-          return markLocalStore(args);
+          return markLocalStore(args, env);
         default:
           throw new Error(`no host function ${name}`);
       }
