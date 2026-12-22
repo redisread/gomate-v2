@@ -23,7 +23,6 @@ import {
   Picker,
   platform,
   reduceMotion,
-  Scroll,
   signal,
   Text,
   untracked,
@@ -32,7 +31,6 @@ import {
   windowSize,
 } from "nsh";
 import type { GestureResponderEvent, PanActivation, TouchProps } from "nsh";
-import { Dialog, Input } from "nsh/base";
 import { ApiError } from "@gomate/api-client";
 import {
   activityShareUrl,
@@ -81,7 +79,7 @@ import {
   type PatchActivityInput,
   type WebSession,
 } from "./api";
-import { accountAvatarUrl, defaultAvatarUrl, randomAvatarSeed, sessionFromProfile } from "./avatar";
+import { defaultAvatarUrl, randomAvatarSeed, sessionFromProfile } from "./avatar";
 import {
   prepareAvatarImage,
   type AvatarImageIssue,
@@ -103,25 +101,14 @@ import {
   toggleDiscoverTagId,
   type PlaceFilterState,
 } from "./place-filters";
-import { activityDateLine, activityListTime, activityTimeRange, cityDisplayName } from "./format";
+import { cityDisplayName } from "./format";
 import {
   ACTION_COPY,
   actionCopy,
   CONSENT_COPY,
-  consentDescription,
-  consentTitle,
-  currentAccountLabel,
-  directChatTitle,
   EDIT_COPY,
   errorMessage,
-  groupAnnouncementLabel,
   ME_COPY,
-  noticeDetailBody,
-  noticeDetailLead,
-  noticeDetailTitle,
-  noticeKindBadge,
-  noticeRowSubtitle,
-  noticeRowTitle,
   PHASE2_COPY,
   POSTER_COPY,
   PUBLISH_COPY,
@@ -135,14 +122,31 @@ import {
   scopeCopy,
   type ConsentFailure,
 } from "./oauth";
-import { GuestHome } from "./GuestHome";
-import { AppearancePage } from "./AppearancePage";
-import { DiscoverList, DiscoverTagSheet } from "./screens/DiscoverScreen";
-import { CloseIcon, PencilIcon } from "./screens/icons";
-import { ActivityDetailContent } from "./screens/ActivityDetailScreen";
-import { EditScreen, PublishScreen, type DraftAccessors } from "./screens/PublishEditScreen";
+import type { DraftAccessors } from "./screens/PublishEditScreen";
 import { TripsScreen } from "./screens/TripsScreen";
-import { PlaceDetail, PlacesList, PlacesTagSheet } from "./screens/PlacesScreen";
+import { pageContent, type PageContentScreenProps } from "./screens/PageContentScreen";
+import {
+  renderGuestHome,
+  renderSessionStartup,
+  renderShell,
+  type ShellScreenProps,
+} from "./screens/ShellScreen";
+import type { TabKey } from "./screens/tabs";
+import { ConsentScreen, type ConsentView } from "./screens/ConsentScreen";
+import {
+  renderDialogs,
+  type ConfirmDialog,
+  type DialogsScreenProps,
+} from "./screens/DialogsScreen";
+import { messagesListContent, type MessagesScreenProps } from "./screens/MessagesScreen";
+import { meContent, profileEditPage, type MeScreenProps } from "./screens/MeScreen";
+import {
+  LoginScreen,
+  ResetPasswordScreen,
+  VerifyEmailScreen,
+  type ResetPhase,
+  type VerifyPhase,
+} from "./screens/AuthScreens";
 import {
   buildActivityPoster,
   buildPlacePoster,
@@ -150,13 +154,12 @@ import {
   placeShareUrl,
   type PosterModel,
 } from "./poster";
-import { PosterDialog, type PosterDialogState } from "./poster-dialog";
+import { type PosterDialogState } from "./poster-dialog";
 import { posterCopy, posterSave, posterShare, type PosterArtifact } from "./poster-export";
 import { renderPoster } from "./poster-render";
 import {
   appearanceTimerDelay,
   applyAppearanceTheme,
-  guestColorsForTheme,
   normalizeAppearance,
   loadStoredAppearance,
   persistCachedAppearance,
@@ -170,7 +173,7 @@ import {
   type AppearanceThemeId,
 } from "./appearance";
 import type { FestiveDecoration } from "./appearance-campaigns";
-import { ChristmasTree, SnowCap, SnowDrift, SnowLayer } from "./festive";
+import { SnowLayer } from "./festive";
 import {
   decideNarrowSwipe,
   GESTURE_TAB_ORDER,
@@ -179,13 +182,7 @@ import {
   type GestureTabKey,
 } from "./narrow-gestures";
 import { setAppRuntime, type AppRuntime } from "./runtime";
-import {
-  type LocalStoreClient,
-  type LocalStoreHost,
-  type OutboxAskHostItem,
-  type OutboxItem,
-  type OutboxMessageItem,
-} from "./local-store";
+import { type LocalStoreClient, type LocalStoreHost, type OutboxItem } from "./local-store";
 import {
   CatalogCache,
   loadActivityWithLocal,
@@ -206,8 +203,6 @@ import {
   type ConversationLocalView,
   type NoticesLocalView,
 } from "./local-lifecycle";
-import { displayNickname } from "./people";
-import { BrandMark, UserAvatar } from "./warm-ui";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
 import { GUEST_PAGE_LIMIT, drawPlace, fetchAllPages, readRecent, writeRecent } from "./guest-home";
@@ -245,46 +240,8 @@ const DEFAULT_APP_NAME = "GoMate 应用";
 const WIDE_BREAKPOINT = 900;
 const PAGE_LIMIT = 20;
 
-type TabKey = "discover" | "places" | "trips" | "messages" | "me";
-
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "discover", label: "发现" },
-  { key: "places", label: "地点" },
-  { key: "trips", label: "行程" },
-  { key: "messages", label: "消息" },
-  { key: "me", label: "我的" },
-];
-
 /** Debounce before a typed place search is sent (#65). */
 const PLACES_SEARCH_DEBOUNCE_MS = 300;
-
-type ConfirmDialog =
-  | { kind: "leave" }
-  | { kind: "confirm" }
-  | { kind: "cancel" }
-  | { kind: "remove"; userId: string; nickname: string }
-  | { kind: "signout" }
-  | { kind: "signout_unsent"; count: number }
-  | { kind: "discard_profile" };
-
-type ConsentView =
-  | { phase: "loading" }
-  | {
-      phase: "ready";
-      appName: string;
-      redirectUri: string;
-      scopes: string[];
-      account: string;
-      oauthQuery: string;
-      state: string | null;
-    }
-  | { phase: "expired" }
-  | { phase: "abnormal" }
-  | { phase: "failed" }
-  // The callback URL was handed to the OS (NSH Web opens a new tab): this tab
-  // stays in a terminal state, with no actions and no further requests.
-  | { phase: "accepted" }
-  | { phase: "cancelled" };
 
 const FOREGROUND_POLL_MS = 20000;
 const PROFILE_NOTICE_MS = 2500;
@@ -297,9 +254,6 @@ function readCityPreference(): string | null {
 function writeCityPreference(cityId: string): void {
   setPreference(CITY_PREF_KEY, cityId);
 }
-
-type VerifyPhase = "loading" | "success" | "expired" | "invalid" | "missing" | "network";
-type ResetPhase = "missing" | "form" | "success" | "expired" | "invalid";
 
 const REFRESH_ACTION_CODES = new Set([
   "plan_changed",
@@ -473,22 +427,6 @@ export function GoMateApp(
   const hasDecoration = (decoration: FestiveDecoration): boolean =>
     appearanceResolved().decorations.includes(decoration);
 
-  /** One shared top snow cap for every dialog; clear of the dialog's own padding. */
-  function dialogSnow() {
-    return (
-      <If when={hasDecoration("snow")}>
-        <SnowCap testID="festive-snow-cap-dialog" thickness={9} mounds={3} style={{ top: 0 }} />
-      </If>
-    );
-  }
-
-  function snowCap(testID: string, thickness = 9, mounds: 2 | 3 | 4 = 2) {
-    return (
-      <If when={hasDecoration("snow")}>
-        <SnowCap testID={testID} thickness={thickness} mounds={mounds} />
-      </If>
-    );
-  }
   // Light/dark actually shown: fixed preference wins, `system` follows the
   // device through NSH's reactive `colorScheme()`. Inline palettes read this.
   const effectiveScheme = (): "light" | "dark" =>
@@ -5334,2092 +5272,63 @@ export function GoMateApp(
 
   // ---- Phase 2 views ----------------------------------------------------
 
-  function conversationTitle(conv: Conversation): string {
-    if (conv.kind === "activity_group") {
-      const title = conv.activity?.title ?? "活动群";
-      return `${title} · 活动群`;
-    }
-    return directChatTitle(displayNickname(conv.peer?.nickname, "对方"));
-  }
-
-  function conversationPreview(conv: Conversation): string {
-    const last = conv.last_message;
-    if (!last) return "还没有消息";
-    const preview = last.preview.trim();
-    if (preview.length === 0) {
-      if (last.kind === "activity_confirmed") return "系统 · 活动已确认成行";
-      if (last.kind === "announcement_changed") return "系统 · 群公告已更新";
-      if (last.kind === "announcement_withdrawn") return "系统 · 群公告已撤下";
-      return "消息不可见";
-    }
-    return last.sender_nickname ? `${last.sender_nickname}：${preview}` : preview;
-  }
-
-  function messageSystemLabel(kind: string): string {
-    if (kind === "activity_confirmed") return "系统　·　活动已确认成行";
-    if (kind === "announcement_changed") return "系统　·　群公告已更新";
-    if (kind === "announcement_withdrawn") return "系统　·　群公告已撤下";
-    return "系统";
-  }
-
-  function formatNoticeWhen(iso: string, timezone: string): string {
-    const ms = Date.parse(iso);
-    if (!Number.isFinite(ms)) return "";
-    try {
-      const formatter = new Intl.DateTimeFormat("en-CA", {
-        timeZone: timezone || "Asia/Shanghai",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      });
-      const collect = (date: Date): Record<string, string> => {
-        const found: Record<string, string> = {};
-        for (const part of formatter.formatToParts(date)) {
-          if (part.type !== "literal") found[part.type] = part.value;
-        }
-        return found;
-      };
-      const parts = collect(new Date(ms));
-      const now = collect(new Date());
-      const time = `${parts["hour"] ?? "00"}:${parts["minute"] ?? "00"}`;
-      if (
-        parts["year"] === now["year"] &&
-        parts["month"] === now["month"] &&
-        parts["day"] === now["day"]
-      ) {
-        return `今天 ${time}`;
-      }
-      return `${Number(parts["month"] ?? "1")} 月 ${Number(parts["day"] ?? "1")} 日 ${time}`;
-    } catch {
-      return "";
-    }
-  }
-
-  function messagesListContent() {
-    const items = conversations();
-    const noticeCount = unread().notices;
-    const cur = route();
-    return (
-      <View testID="messages-page" class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {PHASE2_COPY.messagesEyebrow}
-        </Text>
-        <View class="flex-row items-center justify-between gap-2">
-          <Text
-            testID="messages-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {PHASE2_COPY.messagesTitle}
-          </Text>
-        </View>
-
-        <View
-          testID="messages-notices-entry"
-          role="button"
-          onPress={() => navigate({ name: "notices" })}
-          class="flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-        >
-          <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
-            <Text class="text-base font-bold text-foreground">通</Text>
-          </View>
-          <View class="flex-1 gap-0">
-            <Text class="text-base font-bold text-foreground">正式通知</Text>
-            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesRowSubtitle}</Text>
-          </View>
-          <If when={noticeCount > 0}>
-            <View
-              testID="messages-notices-badge"
-              class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
-            >
-              <Text class="text-xs font-semibold text-destructive-foreground">
-                {String(noticeCount)}
-              </Text>
-            </View>
-          </If>
-        </View>
-
-        <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.conversationsSection}</Text>
-
-        <If when={conversationsLoading() && items.length === 0}>
-          <Text testID="messages-loading" class="text-sm text-muted-foreground">
-            {PHASE2_COPY.loading}
-          </Text>
-        </If>
-        <If when={conversationsError() !== null && items.length === 0}>
-          <Text testID="messages-error" class="text-sm text-destructive">
-            {conversationsError() ?? ""}
-          </Text>
-          <View
-            testID="messages-retry"
-            role="button"
-            onPress={() => {
-              void loadConversations(true);
-            }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
-          </View>
-        </If>
-        <If when={!conversationsLoading() && conversationsError() === null && items.length === 0}>
-          <View
-            testID="messages-empty"
-            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-          >
-            <If when={hasDecoration("tree")}>
-              <ChristmasTree testID="festive-tree" size={30} />
-            </If>
-            <Text class="text-base font-bold text-foreground">
-              {PHASE2_COPY.conversationsEmptyTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.conversationsEmptyBody}</Text>
-          </View>
-        </If>
-
-        <View role="list" class="gap-2">
-          <Each of={items} key={(entry) => entry.id}>
-            {(entry) => {
-              const item = entry();
-              const selected = cur.name === "conversation" && cur.id === item.id;
-              return (
-                <View
-                  testID={`conversation-${item.id}`}
-                  role="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => navigate({ name: "conversation", id: item.id })}
-                  class={
-                    selected
-                      ? "flex-row items-center gap-3 rounded-(--radius-card) border border-(--amber-line) bg-(--amber-soft) p-4 shadow-card"
-                      : item.unread_count > 0
-                        ? "flex-row items-center gap-3 rounded-(--radius-card) border border-border border-l-2 border-l-(--amber-line) bg-card p-4 shadow-card"
-                        : "flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-                  }
-                >
-                  <If when={item.kind === "activity_group"}>
-                    <View class="h-10 w-10 items-center justify-center rounded-full bg-muted">
-                      <Text class="text-sm font-semibold text-foreground">群</Text>
-                    </View>
-                  </If>
-                  <If when={item.kind === "direct"}>
-                    <UserAvatar
-                      userId={item.peer?.user_id}
-                      avatarUrl={item.peer?.avatar_url}
-                      name={displayNickname(item.peer?.nickname, "对方")}
-                      initial={displayNickname(item.peer?.nickname, "对方").slice(0, 1)}
-                      sizeClass="h-10 w-10"
-                      textClass="text-sm font-semibold text-foreground"
-                    />
-                  </If>
-                  <View class="flex-1 gap-0">
-                    <Text class="text-base font-bold text-foreground">
-                      {conversationTitle(item)}
-                    </Text>
-                    <Text class="text-sm text-muted-foreground">{conversationPreview(item)}</Text>
-                  </View>
-                  <If when={item.unread_count > 0}>
-                    <View
-                      testID={`conversation-unread-${item.id}`}
-                      class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
-                    >
-                      <Text class="text-xs font-semibold text-destructive-foreground">
-                        {String(item.unread_count)}
-                      </Text>
-                    </View>
-                  </If>
-                </View>
-              );
-            }}
-          </Each>
-        </View>
-
-        <If when={conversationsCursor() !== null}>
-          <View
-            testID="messages-load-more"
-            role="button"
-            accessibilityState={{ disabled: conversationsLoadingMore() }}
-            onPress={() => {
-              if (!conversationsLoadingMore()) void loadConversations(false);
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">
-              {conversationsLoadingMore() ? PHASE2_COPY.loading : "加载更多"}
-            </Text>
-          </View>
-        </If>
-      </View>
-    );
-  }
-
-  function messagesGuideContent() {
-    return (
-      <View
-        testID="messages-guide"
-        class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
-      >
-        <Text class="text-lg font-bold text-foreground">{PHASE2_COPY.messagesTitle}</Text>
-        <Text class="text-sm text-muted-foreground">{PHASE2_COPY.conversationsSection}</Text>
-      </View>
-    );
-  }
-
-  function outboxBubbleList(items: OutboxItem[], prefix: string) {
-    return (
-      <If when={items.length > 0}>
-        <View testID={`${prefix}-list`} class="gap-2">
-          <Each of={items} key={(entry) => entry.op_key}>
-            {(entry) => {
-              const item = entry();
-              const failed = item.state === "failed";
-              return (
-                <View testID={`${prefix}-item-${item.op_key}`} role="row" class="items-end gap-1">
-                  <Text class="text-xs text-muted-foreground">{failed ? "我 · 未发送" : "我"}</Text>
-                  <View
-                    class={
-                      failed
-                        ? "max-w-[85%] gap-1 rounded-(--radius-field) border border-destructive bg-card px-4 py-2"
-                        : "max-w-[85%] rounded-(--radius-field) bg-primary/70 px-4 py-2"
-                    }
-                  >
-                    <Text
-                      testID={`${prefix}-body-${item.op_key}`}
-                      class={
-                        failed
-                          ? "text-base text-foreground"
-                          : "text-base font-semibold text-primary-foreground"
-                      }
-                    >
-                      {item.body}
-                    </Text>
-                    <Text
-                      testID={`${prefix}-state-${item.op_key}`}
-                      class={
-                        failed
-                          ? "text-xs font-semibold text-destructive"
-                          : "text-xs text-primary-foreground"
-                      }
-                    >
-                      {failed ? PHASE2_COPY.sendFailedTitle : PHASE2_COPY.sending}
-                    </Text>
-                    <If when={failed}>
-                      <Text class="text-xs text-muted-foreground">
-                        {PHASE2_COPY.sendFailedBody}
-                      </Text>
-                      <If when={item.error_code !== null}>
-                        <Text class="text-xs text-muted-foreground">
-                          {errorMessage(item.error_code ?? "")}
-                        </Text>
-                      </If>
-                      <View class="mt-1 flex-row gap-2">
-                        <View
-                          testID={`${prefix}-retry-${item.op_key}`}
-                          role="button"
-                          onPress={() => {
-                            void retryOutbox(item);
-                          }}
-                          class="min-h-9 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-1.5 active:bg-(--amber-deep)"
-                        >
-                          <Text class="text-sm font-bold text-primary-foreground">
-                            {PHASE2_COPY.retrySend}
-                          </Text>
-                        </View>
-                        <View
-                          testID={`${prefix}-discard-${item.op_key}`}
-                          role="button"
-                          onPress={() => {
-                            void discardOutbox(item);
-                          }}
-                          class="min-h-9 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-1.5 active:bg-(--amber-soft)"
-                        >
-                          <Text class="text-sm font-semibold text-(--ink-2)">丢弃</Text>
-                        </View>
-                      </View>
-                    </If>
-                  </View>
-                </View>
-              );
-            }}
-          </Each>
-        </View>
-      </If>
-    );
-  }
-
-  function askHostContent() {
-    const cur = route();
-    const activity = askActivity();
-    const host = displayNickname(activity?.host.nickname, "发起人");
-    const title = directChatTitle(host);
-    const queuedOutbox = outboxItems().filter(
-      (item): item is OutboxAskHostItem =>
-        item.kind === "ask_host" && cur.name === "ask_host" && item.activity_id === cur.activityId,
-    );
-    const goActivity = () => {
-      if (cur.name === "ask_host") {
-        goBack({ name: "activity", id: cur.activityId });
-      }
-    };
-    return (
-      <View testID="ask-host-page" class="gap-4">
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {PHASE2_COPY.directEyebrow}
-        </Text>
-        <Text
-          testID="ask-host-title"
-          role="header"
-          accessibilityLevel={1}
-          class="text-2xl font-extrabold tracking-tight text-foreground"
-        >
-          {title}
-        </Text>
-        <If when={askActivityLoading() && activity === null}>
-          <Text testID="ask-host-loading" class="text-sm text-muted-foreground">
-            {PHASE2_COPY.loading}
-          </Text>
-        </If>
-        <If when={askActivityError() !== null && activity === null}>
-          <Text testID="ask-host-load-error" class="text-sm text-destructive">
-            {askActivityError() ?? ""}
-          </Text>
-          <View
-            testID="ask-host-back-activity"
-            role="button"
-            onPress={goActivity}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.backToActivity}</Text>
-          </View>
-        </If>
-        <If when={activity !== null}>
-          <View
-            testID="ask-host-context"
-            role="button"
-            onPress={goActivity}
-            class="gap-1 rounded-(--radius-field) bg-muted p-3"
-          >
-            <Text class="text-xs text-muted-foreground">{PHASE2_COPY.fromActivity}</Text>
-            <Text class="text-sm text-foreground">
-              {`${activity?.title ?? ""}${activity ? `  ${activityListTime(activity.starts_at, activity.timezone)}` : ""}　·　${PHASE2_COPY.viewActivityPlan}`}
-            </Text>
-          </View>
-          <View class="gap-1">
-            <Text class="text-base font-bold text-foreground">{PHASE2_COPY.firstMessageTitle}</Text>
-            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.firstMessagePrompt}</Text>
-          </View>
-          <Input
-            testID="ask-host-body"
-            value={askBody()}
-            onChange={(e) => {
-              askBody.set(e.value);
-              askError.set(null);
-            }}
-            placeholder={PHASE2_COPY.messageInputPlaceholder}
-            multiline={true}
-            class="min-h-24 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-          />
-          <Text class="text-xs text-muted-foreground">{PHASE2_COPY.firstMessageHint}</Text>
-          <If when={askError() !== null}>
-            <Text testID="ask-host-error" class="text-sm text-destructive">
-              {askError() ?? ""}
-            </Text>
-          </If>
-          {outboxBubbleList(queuedOutbox, "ask-outbox")}
-          <View
-            testID="ask-first-submit"
-            role="button"
-            accessibilityState={{ disabled: askBusy() }}
-            onPress={() => {
-              void submitAskHost();
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {askBusy() ? PHASE2_COPY.sending : PHASE2_COPY.askFirst}
-            </Text>
-          </View>
-          <View
-            testID="ask-host-back-activity"
-            role="button"
-            onPress={goActivity}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.backToActivity}</Text>
-          </View>
-        </If>
-      </View>
-    );
-  }
-
-  function conversationContent() {
-    const cur = route();
-    const conv = conversation();
-    const isGroup = conv?.kind === "activity_group";
-    const cachedHost = conv?.activity_id
-      ? activityCache[conv.activity_id]?.host.nickname
-      : undefined;
-    const hostName =
-      conv?.membership?.role === "host" ? accountNickname() : displayNickname(cachedHost, "发起人");
-    const items = messages();
-    const me = session()?.id ?? null;
-    const awaiting = conv !== null && directAwaitingReply(conv);
-    const composerAllowed = canCompose(conv);
-    const title = conv
-      ? conv.kind === "activity_group"
-        ? conversationTitle(conv)
-        : directChatTitle(displayNickname(conv.peer?.nickname, "对方"))
-      : "";
-    const contextActivity = directContextActivity();
-    const contextId = directContextId();
-    const lostActivityId = conversationLostActivityId();
-    const lostDirect = conversationLostKind() === "direct";
-    const queuedOutbox = outboxItems().filter(
-      (item): item is OutboxMessageItem =>
-        item.kind === "message" && item.conversation_id === conv?.id,
-    );
-    return (
-      <View testID="conversation-page" class="gap-4">
-        <If when={conversationAccessLost()}>
-          <View
-            testID="group-access-lost"
-            class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-          >
-            <If when={lostDirect}>
-              <Text
-                testID="conversation-lost-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-xl font-extrabold tracking-tight text-foreground"
-              >
-                会话不存在或无法查看
-              </Text>
-              <Text class="text-base text-muted-foreground">对方或会话已不可用。</Text>
-              <View
-                testID="conversation-back"
-                role="button"
-                onPress={() => goBack({ name: "messages" })}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {PHASE2_COPY.noticesBack}
-                </Text>
-              </View>
-            </If>
-            <If when={!lostDirect}>
-              <Text class="text-sm text-muted-foreground">{PHASE2_COPY.groupAccessLostTitle}</Text>
-              <Text
-                testID="group-access-lost-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-xl font-extrabold tracking-tight text-foreground"
-              >
-                {PHASE2_COPY.groupAccessLostBody}
-              </Text>
-              <Text class="text-base text-muted-foreground">
-                {PHASE2_COPY.groupAccessLostDetail}
-              </Text>
-              <View
-                testID="view-public-activity"
-                role="button"
-                onPress={() => {
-                  if (lostActivityId) navigate({ name: "activity", id: lostActivityId });
-                  else
-                    navigate({
-                      name: "discover",
-                      cityId: currentCityId(),
-                      type: null,
-                      tagIds: [],
-                    });
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {PHASE2_COPY.viewPublicActivity}
-                </Text>
-              </View>
-              <View
-                testID="conversation-back"
-                role="button"
-                onPress={() => goBack({ name: "messages" })}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">
-                  {PHASE2_COPY.noticesBack}
-                </Text>
-              </View>
-            </If>
-          </View>
-        </If>
-
-        <If when={!conversationAccessLost() && conversationLoading()}>
-          <Text testID="conversation-loading" class="text-base text-muted-foreground">
-            {PHASE2_COPY.loading}
-          </Text>
-        </If>
-
-        <If
-          when={!conversationAccessLost() && !conversationLoading() && conversationError() !== null}
-        >
-          <Text testID="conversation-error" class="text-base text-destructive">
-            {conversationError() ?? ""}
-          </Text>
-          <View
-            testID="conversation-retry"
-            role="button"
-            onPress={() => {
-              if (cur.name === "conversation") void loadConversation(cur.id);
-            }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
-          </View>
-        </If>
-
-        <If
-          when={
-            !conversationAccessLost() &&
-            !conversationLoading() &&
-            conversationError() === null &&
-            conv !== null
-          }
-        >
-          <View class="flex-row items-center justify-between gap-2">
-            <If when={narrow()}>
-              <View
-                testID="conversation-back"
-                role="button"
-                onPress={() => goBack({ name: "messages" })}
-                class="min-h-11 justify-center px-1"
-              >
-                <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
-              </View>
-            </If>
-          </View>
-
-          <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-            {isGroup ? PHASE2_COPY.groupEyebrow : PHASE2_COPY.directEyebrow}
-          </Text>
-          <Text
-            testID="conversation-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {title}
-          </Text>
-
-          <If when={isGroup !== true && contextId !== null}>
-            <View
-              testID="conversation-context"
-              role="button"
-              onPress={() => {
-                if (contextId) navigate({ name: "activity", id: contextId });
-              }}
-              class="gap-1 rounded-(--radius-field) bg-muted p-3"
-            >
-              <Text class="text-xs text-muted-foreground">{PHASE2_COPY.fromActivity}</Text>
-              <Text class="text-sm text-foreground">
-                {`${contextActivity?.title ?? ""}${contextActivity ? `  ${activityListTime(contextActivity.starts_at, contextActivity.timezone)}` : ""}　·　${PHASE2_COPY.viewActivityPlan}`}
-              </Text>
-            </View>
-          </If>
-
-          <If when={isGroup && conv?.announcement !== null && conv?.announcement !== undefined}>
-            <View
-              testID="announcement-bar"
-              class="gap-2 rounded-(--radius-field) border border-(--amber-border) bg-(--amber-soft) p-3"
-            >
-              <Text class="text-xs font-semibold text-(--amber-ink)">
-                {groupAnnouncementLabel(hostName)}
-              </Text>
-              <Text testID="announcement-body" class="text-base text-foreground">
-                {conv?.announcement?.body ?? ""}
-              </Text>
-              <If when={conv?.can_change_announcement === true}>
-                <View
-                  testID="edit-announcement"
-                  role="button"
-                  onPress={openAnnouncementEditor}
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-sm font-semibold text-(--ink-2)">编辑公告</Text>
-                </View>
-              </If>
-            </View>
-          </If>
-
-          <If
-            when={
-              isGroup &&
-              conv?.can_change_announcement === true &&
-              (conv?.announcement === null || conv?.announcement === undefined)
-            }
-          >
-            <View
-              testID="set-announcement"
-              role="button"
-              onPress={openAnnouncementEditor}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {PHASE2_COPY.announcementEditorTitle}
-              </Text>
-            </View>
-          </If>
-
-          <If when={isGroup && conv?.read_only === true}>
-            <Text testID="read-only-banner" class="text-sm text-muted-foreground">
-              {PHASE2_COPY.groupReadOnlyBanner}
-            </Text>
-          </If>
-
-          <If when={messagesLoading() && items.length === 0}>
-            <Text testID="messages-loading" class="text-sm text-muted-foreground">
-              {PHASE2_COPY.loading}
-            </Text>
-          </If>
-          <If when={messagesError() !== null}>
-            <Text testID="messages-error" class="text-sm text-destructive">
-              {messagesError() ?? ""}
-            </Text>
-          </If>
-          <If when={messagesCursor() !== null && !messagesLoading()}>
-            <View
-              testID="load-older-messages"
-              role="button"
-              accessibilityState={{ disabled: messagesLoadingOlder() }}
-              onPress={() => {
-                void loadOlderMessages();
-              }}
-              class="min-h-11 self-center items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {messagesLoadingOlder() ? PHASE2_COPY.loading : PHASE2_COPY.loadMoreOlder}
-              </Text>
-            </View>
-          </If>
-          <If when={!messagesLoading() && messagesError() === null && items.length === 0}>
-            <Text testID="conversation-empty" class="text-sm text-muted-foreground">
-              还没有消息
-            </Text>
-          </If>
-
-          <View testID="messages-list" role="list" class="gap-2">
-            <Each of={items} key={(entry) => entry.id}>
-              {(entry) => {
-                const item = entry();
-                const system =
-                  item.kind === "announcement_changed" ||
-                  item.kind === "announcement_withdrawn" ||
-                  item.kind === "activity_confirmed";
-                const mine = item.sender !== null && item.sender?.user_id === me;
-                return system ? (
-                  <View testID={`message-${item.id}`} role="row" class="items-center">
-                    <Text class="text-xs text-muted-foreground">
-                      {messageSystemLabel(item.kind)}
-                    </Text>
-                  </View>
-                ) : (
-                  <View
-                    testID={`message-${item.id}`}
-                    role="row"
-                    class={mine ? "items-end gap-1" : "items-start gap-1"}
-                  >
-                    <Text class="text-xs text-muted-foreground">
-                      {mine
-                        ? item.kind === "dm_request"
-                          ? "我 · 已发送"
-                          : "我"
-                        : displayNickname(item.sender?.nickname, isGroup ? "同行者" : "对方")}
-                    </Text>
-                    <View
-                      class={
-                        mine
-                          ? "max-w-[85%] rounded-(--radius-field) bg-primary px-4 py-2"
-                          : "max-w-[85%] rounded-(--radius-field) bg-muted px-4 py-2"
-                      }
-                    >
-                      <Text
-                        testID={`message-body-${item.id}`}
-                        class={
-                          mine
-                            ? "text-base font-semibold text-primary-foreground"
-                            : "text-base text-foreground"
-                        }
-                      >
-                        {item.hidden || item.body === null ? "消息不可见" : item.body}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              }}
-            </Each>
-          </View>
-          {outboxBubbleList(queuedOutbox, "outbox")}
-
-          <If when={conv?.kind === "direct" && conv?.blocked_by_me === true}>
-            <View
-              testID="blocked-by-me-banner"
-              class="gap-2 rounded-(--radius-field) border border-border bg-muted p-3"
-            >
-              <Text class="text-sm text-foreground">{PHASE2_COPY.blockedByMeBanner}</Text>
-              <Text class="text-xs text-muted-foreground">{PHASE2_COPY.blockedByMeHint}</Text>
-              <View
-                testID="unblock-peer"
-                role="button"
-                onPress={() => {
-                  const peerId = conv?.peer?.user_id;
-                  if (peerId) void unblockPeer(peerId);
-                }}
-                class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
-              >
-                <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.unblock}</Text>
-              </View>
-              <If when={sendError() !== null}>
-                <Text testID="send-error" class="text-sm text-destructive">
-                  {sendError() ?? ""}
-                </Text>
-              </If>
-            </View>
-          </If>
-
-          <If
-            when={
-              conv?.kind === "direct" && conv?.blocked_by_me !== true && conv?.blocked_me === true
-            }
-          >
-            <Text testID="blocked-me-banner" class="text-sm text-muted-foreground">
-              {PHASE2_COPY.blockedMeBanner}
-            </Text>
-          </If>
-
-          <If when={conv?.kind === "direct" && awaiting}>
-            <Text testID="awaiting-reply" class="text-sm text-muted-foreground">
-              {PHASE2_COPY.awaitingReply}
-            </Text>
-          </If>
-
-          <If
-            when={
-              conv?.read_only !== true &&
-              conv?.blocked_by_me !== true &&
-              conv?.blocked_me !== true &&
-              !awaiting &&
-              composerAllowed
-            }
-          >
-            <If when={failedSend() !== null}>
-              <View
-                testID="send-failed"
-                class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-3"
-              >
-                <Text class="text-sm font-semibold text-destructive">
-                  {PHASE2_COPY.sendFailedTitle}
-                </Text>
-                <Text class="text-xs text-muted-foreground">{PHASE2_COPY.sendFailedBody}</Text>
-                <If when={failedSend()?.message !== undefined}>
-                  <Text class="text-xs text-muted-foreground">{failedSend()?.message ?? ""}</Text>
-                </If>
-                <View
-                  testID="retry-send"
-                  role="button"
-                  accessibilityState={{ disabled: sendBusy() }}
-                  onPress={retryFailedSend}
-                  class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-sm font-bold text-primary-foreground">
-                    {PHASE2_COPY.retrySend}
-                  </Text>
-                </View>
-              </View>
-            </If>
-            <If when={sendError() !== null && failedSend() === null}>
-              <Text testID="send-error" class="text-sm text-destructive">
-                {sendError() ?? ""}
-              </Text>
-            </If>
-            <Text class="text-xs text-muted-foreground">输入只保存在本账号的当前会话。</Text>
-            <View class="flex-row items-end gap-2">
-              <Input
-                testID="message-input"
-                value={composerText()}
-                onChange={(e) => {
-                  composerText.set(e.value);
-                  if (sendError() !== null) sendError.set(null);
-                }}
-                placeholder={PHASE2_COPY.messageInputPlaceholder}
-                multiline={true}
-                class="min-h-11 flex-1 rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-              <View
-                testID="message-send"
-                role="button"
-                accessibilityState={{
-                  disabled: sendBusy() || composerText().trim().length === 0,
-                }}
-                onPress={submitMessage}
-                class="min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {sendBusy() ? PHASE2_COPY.sending : PHASE2_COPY.send}
-                </Text>
-              </View>
-            </View>
-          </If>
-
-          <If
-            when={
-              !composerAllowed &&
-              conv?.read_only !== true &&
-              conv?.blocked_by_me !== true &&
-              conv?.blocked_me !== true &&
-              !awaiting
-            }
-          >
-            <Text class="text-sm text-muted-foreground">暂时无法发送消息。</Text>
-          </If>
-        </If>
-      </View>
-    );
-  }
-
-  function filteredNotices(): Notice[] {
-    return noticesFilter() === "unread"
-      ? notices().filter((item) => item.read_at === null)
-      : notices();
-  }
-
-  function noticesListContent() {
-    const items = filteredNotices();
-    return (
-      <View testID="notices-page" class="gap-4">
-        <View
-          testID="notices-back"
-          role="button"
-          onPress={() => goBack({ name: "messages" })}
-          class="min-h-11 self-start justify-center px-1"
-        >
-          <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesBack}</Text>
-        </View>
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-          {PHASE2_COPY.noticesEyebrow}
-        </Text>
-        <View class="flex-row items-center justify-between gap-2">
-          <View class="flex-row items-center gap-2">
-            <Text
-              testID="notices-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.noticesTitle}
-            </Text>
-            <If when={noticesUnreadCount() > 0}>
-              <View
-                testID="notices-unread-count"
-                class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
-              >
-                <Text class="text-xs font-semibold text-destructive-foreground">
-                  {String(noticesUnreadCount())}
-                </Text>
-              </View>
-            </If>
-          </View>
-          <If when={noticesUnreadCount() > 0}>
-            <View
-              testID="notices-read-all"
-              role="button"
-              onPress={() => {
-                void readAllNotices();
-              }}
-              class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3 py-2 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.noticesReadAll}</Text>
-            </View>
-          </If>
-        </View>
-        <If when={noticesReadAllDone() && noticesUnreadCount() === 0}>
-          <Text testID="notices-read-all-done" class="text-xs text-muted-foreground">
-            {PHASE2_COPY.noticeReadAllDone}
-          </Text>
-        </If>
-        <View class="flex-row gap-2">
-          <View
-            testID="notices-filter-all"
-            role="tab"
-            accessibilityState={{ selected: noticesFilter() === "all" }}
-            onPress={() => noticesFilter.set("all")}
-            class={
-              noticesFilter() === "all"
-                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
-                : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-2"
-            }
-          >
-            <Text
-              class={
-                noticesFilter() === "all"
-                  ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-(--ink-2)"
-              }
-            >
-              {PHASE2_COPY.noticesAll}
-            </Text>
-          </View>
-          <View
-            testID="notices-filter-unread"
-            role="tab"
-            accessibilityState={{ selected: noticesFilter() === "unread" }}
-            onPress={() => noticesFilter.set("unread")}
-            class={
-              noticesFilter() === "unread"
-                ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
-                : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 py-2"
-            }
-          >
-            <Text
-              class={
-                noticesFilter() === "unread"
-                  ? "text-sm font-semibold text-primary-foreground"
-                  : "text-sm text-(--ink-2)"
-              }
-            >
-              {PHASE2_COPY.noticesUnread}
-            </Text>
-          </View>
-        </View>
-
-        <If when={noticesLoading() && notices().length === 0}>
-          <Text testID="notices-loading" class="text-sm text-muted-foreground">
-            {PHASE2_COPY.loading}
-          </Text>
-        </If>
-        <If when={noticesError() !== null}>
-          <Text testID="notices-error" class="text-sm text-destructive">
-            {noticesError() ?? ""}
-          </Text>
-          <View
-            testID="notices-retry"
-            role="button"
-            onPress={() => {
-              void loadNotices(true);
-            }}
-            class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">{PHASE2_COPY.retry}</Text>
-          </View>
-        </If>
-        <If when={!noticesLoading() && noticesError() === null && items.length === 0}>
-          <View
-            testID="notices-empty"
-            class="gap-2 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-          >
-            <Text class="text-base font-bold text-foreground">
-              {noticesFilter() === "unread"
-                ? PHASE2_COPY.noticesUnread
-                : PHASE2_COPY.noticesEmptyTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticesEmptyBody}</Text>
-          </View>
-        </If>
-
-        <View role="list" class="gap-2">
-          <Each of={items} key={(entry) => entry.id}>
-            {(entry) => {
-              const item = entry();
-              return (
-                <View
-                  testID={`notice-${item.id}`}
-                  role="button"
-                  onPress={() => navigate({ name: "notice", id: item.id })}
-                  class={
-                    item.read_at === null
-                      ? "flex-row items-start gap-3 rounded-(--radius-card) border border-border border-l-2 border-l-(--amber-line) bg-card p-4 shadow-card"
-                      : "flex-row items-start gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-                  }
-                >
-                  <View class="h-9 w-9 items-center justify-center rounded-full bg-muted">
-                    <Text class="text-sm font-semibold text-foreground">
-                      {noticeKindBadge(item.kind)}
-                    </Text>
-                  </View>
-                  <View class="flex-1 gap-1">
-                    <View class="flex-row items-center gap-2">
-                      <Text class="flex-1 text-base font-bold text-foreground">
-                        {noticeRowTitle(item.kind)}
-                      </Text>
-                      <If when={item.read_at === null}>
-                        <View
-                          testID={`notice-unread-${item.id}`}
-                          class="h-2 w-2 rounded-full bg-(--amber-deep)"
-                        ></View>
-                      </If>
-                    </View>
-                    <Text class="text-sm text-muted-foreground">
-                      {`${item.activity.title} · ${noticeRowSubtitle(item.kind)}`}
-                    </Text>
-                  </View>
-                </View>
-              );
-            }}
-          </Each>
-        </View>
-
-        <If when={noticesCursor() !== null}>
-          <View
-            testID="notices-load-more"
-            role="button"
-            accessibilityState={{ disabled: noticesLoadingMore() }}
-            onPress={() => {
-              if (!noticesLoadingMore()) void loadNotices(false);
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--ink-2)">
-              {noticesLoadingMore() ? PHASE2_COPY.loading : "加载更多"}
-            </Text>
-          </View>
-        </If>
-      </View>
-    );
-  }
-
-  function noticeDetailContent() {
-    const item = noticeDetail();
-    const live = noticeActivity();
-    const snapshot = item?.activity ?? null;
-    const timezone = snapshot?.timezone ?? "Asia/Shanghai";
-    const startsAt = live?.starts_at ?? snapshot?.starts_at ?? "";
-    const endsAt = live?.ends_at ?? snapshot?.ends_at ?? "";
-    const locationName = live?.primary_location.name ?? snapshot?.primary_location_name ?? "";
-    const title = snapshot?.title ?? "";
-    const removed = item?.kind === "member_removed";
-    return (
-      <View testID="notice-page" class="gap-4">
-        <If when={noticeLoading()}>
-          <Text testID="notice-loading" class="text-base text-muted-foreground">
-            {PHASE2_COPY.loading}
-          </Text>
-        </If>
-        <If when={!noticeLoading() && noticeError() !== null}>
-          <Text testID="notice-error" class="text-base text-destructive">
-            {noticeError() ?? ""}
-          </Text>
-          <View
-            testID="notice-back"
-            role="button"
-            onPress={() => goBack({ name: "notices" })}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-          >
-            <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticeBack}</Text>
-          </View>
-        </If>
-        <If when={!noticeLoading() && noticeError() === null && item !== null}>
-          <If when={narrow()}>
-            <View
-              testID="notice-back"
-              role="button"
-              onPress={() => goBack({ name: "notices" })}
-              class="min-h-11 self-start justify-center px-1"
-            >
-              <Text class="text-sm text-muted-foreground">{PHASE2_COPY.noticeBack}</Text>
-            </View>
-          </If>
-          <Text class="text-sm text-muted-foreground">
-            {`正式通知　/　${formatNoticeWhen(item?.created_at ?? "", timezone)}`}
-          </Text>
-          <Text
-            testID="notice-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {noticeDetailTitle(item?.kind ?? "")}
-          </Text>
-          <If when={removed !== true}>
-            <Text testID="notice-lead" class="text-base text-foreground">
-              {noticeDetailLead(item?.kind ?? "", title)}
-            </Text>
-            <Text testID="notice-body" class="text-base text-muted-foreground">
-              {noticeDetailBody(item?.kind ?? "")}
-            </Text>
-          </If>
-          <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
-            <Text testID="notice-date" class="text-sm text-muted-foreground">
-              {activityDateLine(startsAt, timezone)}
-            </Text>
-            <Text testID="notice-time" class="text-lg font-bold text-foreground">
-              {activityTimeRange(startsAt, endsAt, timezone)}
-            </Text>
-            <View class="flex-row gap-2">
-              <Text class="text-sm text-muted-foreground">主地点</Text>
-              <Text testID="notice-location" class="flex-1 text-sm text-foreground">
-                {locationName}
-              </Text>
-            </View>
-          </View>
-          <If when={removed === true}>
-            <Text testID="notice-removed-note" class="text-base text-muted-foreground">
-              {`${title} · ${PHASE2_COPY.noticeRemovedDetail}`}
-            </Text>
-          </If>
-          <If when={item?.read_at === null}>
-            <View
-              testID="notice-mark-read"
-              role="button"
-              onPress={() => {
-                const current = noticeDetail();
-                if (current) void markNoticeReadById(current);
-              }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {PHASE2_COPY.noticeReadAction}
-              </Text>
-            </View>
-          </If>
-          <View
-            testID="notice-open-activity"
-            role="button"
-            onPress={() => {
-              const activityId = item?.activity.id;
-              if (activityId) navigate({ name: "activity", id: activityId });
-            }}
-            class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-          >
-            <Text class="text-base font-bold text-primary-foreground">
-              {removed ? PHASE2_COPY.viewPublicActivity : PHASE2_COPY.noticeOpenActivity}
-            </Text>
-          </View>
-          <If when={removed === true}>
-            <View
-              testID="notice-back-bottom"
-              role="button"
-              onPress={() => goBack({ name: "notices" })}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">{PHASE2_COPY.noticeBack}</Text>
-            </View>
-          </If>
-        </If>
-      </View>
-    );
-  }
-
   function goToLogin(): void {
     navigate({ name: "login", next: "/", oauthQuery: null, mode: "sign-in" });
   }
 
-  function renderVerifyEmail() {
-    const phase = verifyPhase();
-    const cur = route();
-    return (
-      <View testID="verify-page" class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
-        <View
-          class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card"
-          style={{ position: "relative" }}
-        >
-          {snowCap("festive-snow-cap-verify", 11, 3)}
-          <View class="flex-row items-center gap-2">
-            <BrandMark size={28} hat={hasDecoration("santa_hat")} />
-            <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
-          </View>
-          <If when={phase === "loading"}>
-            <Text
-              testID="verify-loading"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-muted-foreground"
-            >
-              {PHASE2_COPY.verifyPending}
-            </Text>
-          </If>
-          <If when={phase === "success"}>
-            <View class="gap-1 rounded-(--radius-field) bg-(--green-soft) p-4">
-              <Text
-                testID="verify-success-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-(--green)"
-              >
-                {PHASE2_COPY.verifySuccessTitle}
-              </Text>
-              <Text testID="verify-success-body" class="text-base text-(--green)">
-                {PHASE2_COPY.verifySuccessBody}
-              </Text>
-            </View>
-            <View
-              testID="verify-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {PHASE2_COPY.verifyBackLogin}
-              </Text>
-            </View>
-          </If>
-          <If when={phase === "expired"}>
-            <Text
-              testID="verify-expired-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.verifyExpiredTitle}
-            </Text>
-            <Text testID="verify-expired-body" class="text-base text-muted-foreground">
-              {PHASE2_COPY.verifyExpiredBody}
-            </Text>
-            <View
-              testID="verify-reobtain"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {PHASE2_COPY.resetRequestAgain}
-              </Text>
-            </View>
-            <View
-              testID="verify-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">
-                {PHASE2_COPY.verifyBackLogin}
-              </Text>
-            </View>
-          </If>
-          <If when={phase === "invalid"}>
-            <Text
-              testID="verify-invalid-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.verifyInvalidTitle}
-            </Text>
-            <Text testID="verify-invalid-body" class="text-base text-muted-foreground">
-              {PHASE2_COPY.verifyInvalidBody}
-            </Text>
-            <View
-              testID="verify-reobtain"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {PHASE2_COPY.resetRequestAgain}
-              </Text>
-            </View>
-            <View
-              testID="verify-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">
-                {PHASE2_COPY.verifyBackLogin}
-              </Text>
-            </View>
-          </If>
-          <If when={phase === "missing"}>
-            <Text
-              testID="verify-missing-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.verifyMissingTitle}
-            </Text>
-            <Text testID="verify-missing-body" class="text-base text-muted-foreground">
-              {PHASE2_COPY.verifyMissingBody}
-            </Text>
-            <View
-              testID="verify-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {PHASE2_COPY.verifyBackLogin}
-              </Text>
-            </View>
-          </If>
-          <If when={phase === "network"}>
-            <Text
-              testID="verify-network-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              暂时无法验证邮箱
-            </Text>
-            <Text testID="verify-network-body" class="text-base text-muted-foreground">
-              网络异常，请稍后重试。
-            </Text>
-            <View
-              testID="verify-retry"
-              role="button"
-              onPress={() => {
-                if (cur.name === "verify_email") void runVerifyEmail(cur.token);
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">{PHASE2_COPY.retry}</Text>
-            </View>
-            <View
-              testID="verify-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">
-                {PHASE2_COPY.verifyBackLogin}
-              </Text>
-            </View>
-          </If>
-        </View>
-      </View>
-    );
-  }
-
-  function renderResetPassword() {
-    const phase = resetPhase();
-    return (
-      <View testID="reset-page" class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
-        <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
-          <View class="flex-row items-center gap-2">
-            <BrandMark size={28} hat={hasDecoration("santa_hat")} />
-            <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
-          </View>
-          <If when={phase === "missing"}>
-            <Text
-              testID="reset-missing-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.resetMissingTitle}
-            </Text>
-            <Text testID="reset-missing-body" class="text-base text-muted-foreground">
-              {PHASE2_COPY.resetMissingBody}
-            </Text>
-            <View
-              testID="reset-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {PHASE2_COPY.resetBackLogin}
-              </Text>
-            </View>
-          </If>
-          <If when={phase === "form"}>
-            <Text
-              testID="reset-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.resetTitle}
-            </Text>
-            <Text class="text-base text-muted-foreground">{PHASE2_COPY.resetSubtitle}</Text>
-            <View class="gap-1">
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {PHASE2_COPY.resetPasswordLabel}
-              </Text>
-              <Input
-                testID="reset-password"
-                value={resetPasswordValue()}
-                onChange={(e) => {
-                  resetPasswordValue.set(e.value);
-                  if (resetError() !== null) resetError.set(null);
-                }}
-                placeholder={PHASE2_COPY.resetPasswordPlaceholder}
-                masked={true}
-                autoComplete="new-password"
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-            </View>
-            <View class="gap-1">
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {PHASE2_COPY.resetConfirmLabel}
-              </Text>
-              <Input
-                testID="reset-confirm"
-                value={resetConfirmValue()}
-                onChange={(e) => {
-                  resetConfirmValue.set(e.value);
-                  if (resetError() !== null) resetError.set(null);
-                }}
-                placeholder={PHASE2_COPY.resetConfirmPlaceholder}
-                masked={true}
-                autoComplete="new-password"
-                onSubmit={() => {
-                  void submitResetPassword();
-                }}
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-            </View>
-            <If when={resetError() !== null}>
-              <Text testID="reset-error" class="text-sm text-destructive">
-                {resetError() ?? ""}
-              </Text>
-            </If>
-            <View
-              testID="reset-submit"
-              role="button"
-              accessibilityState={{ disabled: resetBusy() }}
-              onPress={() => {
-                void submitResetPassword();
-              }}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {resetBusy() ? PHASE2_COPY.resetSubmitting : PHASE2_COPY.resetSubmit}
-              </Text>
-            </View>
-            <View
-              testID="reset-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">
-                {PHASE2_COPY.resetBackLogin}
-              </Text>
-            </View>
-          </If>
-          <If when={phase === "success"}>
-            <View class="gap-1 rounded-(--radius-field) bg-(--green-soft) p-4">
-              <Text
-                testID="reset-success-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-(--green)"
-              >
-                {PHASE2_COPY.resetSuccessTitle}
-              </Text>
-              <Text testID="reset-success-body" class="text-base text-(--green)">
-                {PHASE2_COPY.resetSuccessBody}
-              </Text>
-            </View>
-            <View
-              testID="reset-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {PHASE2_COPY.resetBackLogin}
-              </Text>
-            </View>
-          </If>
-          <If when={phase === "expired"}>
-            <Text
-              testID="reset-expired-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.resetExpiredTitle}
-            </Text>
-            <Text testID="reset-expired-body" class="text-base text-muted-foreground">
-              {PHASE2_COPY.resetExpiredBody}
-            </Text>
-            <View
-              testID="reset-reobtain"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {PHASE2_COPY.resetRequestAgain}
-              </Text>
-            </View>
-            <View
-              testID="reset-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">
-                {PHASE2_COPY.resetBackLogin}
-              </Text>
-            </View>
-          </If>
-          <If when={phase === "invalid"}>
-            <Text
-              testID="reset-invalid-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-2xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.resetInvalidTitle}
-            </Text>
-            <Text testID="reset-invalid-body" class="text-base text-muted-foreground">
-              {PHASE2_COPY.resetInvalidBody}
-            </Text>
-            <View
-              testID="reset-reobtain"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-            >
-              <Text class="text-base font-bold text-primary-foreground">
-                {PHASE2_COPY.resetRequestAgain}
-              </Text>
-            </View>
-            <View
-              testID="reset-back-login"
-              role="button"
-              onPress={goToLogin}
-              class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-            >
-              <Text class="text-base font-semibold text-(--ink-2)">
-                {PHASE2_COPY.resetBackLogin}
-              </Text>
-            </View>
-          </If>
-        </View>
-      </View>
-    );
-  }
-
-  function meIdentityCard() {
-    const profile = me();
-    const displayName =
-      profile?.nickname ?? profile?.name ?? session()?.nickname ?? session()?.name ?? null;
-    const name = displayName ?? accountNickname();
-    const rawBio = (profile?.bio ?? "").trim();
-    const bio = rawBio.length > 0 ? rawBio : ME_COPY.bioEmptyHint;
-    const wide = !narrow();
-    const editDisabled = profile === null || profileSaving();
-    const editButton = (
-      <View
-        testID="me-edit-profile"
-        role="button"
-        accessibilityState={{ disabled: editDisabled }}
-        onPress={() => {
-          if (!editDisabled) openProfileEdit();
-        }}
-        class={
-          wide
-            ? "min-h-[46px] w-full flex-row items-center justify-center gap-1.5 rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2.5 active:bg-(--amber-soft)"
-            : "min-h-11 flex-none flex-row items-center justify-center gap-1.5 rounded-(--radius-chip) border-[1.5px] border-border bg-card px-3.5 py-2 active:bg-(--amber-soft)"
-        }
-      >
-        <PencilIcon />
-        <Text
-          class={
-            wide
-              ? "text-[15px] font-semibold text-(--ink-2)"
-              : "text-sm font-semibold text-(--ink-2)"
-          }
-        >
-          {ME_COPY.editEntry}
-        </Text>
-      </View>
-    );
-    if (wide) {
-      return (
-        <View
-          testID="me-identity-card"
-          class="gap-3.5 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
-          style={{ position: "relative" }}
-        >
-          {snowCap("festive-snow-cap-me-header", 10, 3)}
-          <View class="items-start gap-3">
-            <UserAvatar
-              userId={profile?.user_id ?? session()?.id ?? null}
-              avatarUrl={accountAvatarUrl(profile, session()?.image)}
-              name={name}
-              initial={accountInitial()}
-              sizeClass="h-[72px] w-[72px]"
-              textClass="text-2xl font-bold text-primary-foreground"
-              tone="self"
-              hat={hasDecoration("santa_hat")}
-              hatSize={34}
-            />
-            <Text
-              testID="me-nickname"
-              role="header"
-              accessibilityLevel={1}
-              class="text-[22px] font-extrabold leading-tight tracking-tight text-foreground"
-            >
-              {name}
-            </Text>
-          </View>
-          <Text testID="me-bio" class="text-sm leading-[1.55] text-muted-foreground">
-            {bio}
-          </Text>
-          {editButton}
-        </View>
-      );
-    }
-    return (
-      <View
-        testID="me-identity-card"
-        class="gap-3 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-        style={{ position: "relative" }}
-      >
-        {snowCap("festive-snow-cap-me-header", 9, 3)}
-        <View class="flex-row items-center gap-3">
-          <UserAvatar
-            userId={profile?.user_id ?? session()?.id ?? null}
-            avatarUrl={accountAvatarUrl(profile, session()?.image)}
-            name={name}
-            initial={accountInitial()}
-            sizeClass="h-14 w-14"
-            textClass="text-xl font-bold text-primary-foreground"
-            tone="self"
-            hat={hasDecoration("santa_hat")}
-            hatSize={28}
-          />
-          <Text
-            testID="me-nickname"
-            role="header"
-            accessibilityLevel={1}
-            class="min-w-0 flex-1 text-xl font-extrabold leading-tight tracking-tight text-foreground"
-          >
-            {name}
-          </Text>
-          {editButton}
-        </View>
-        <Text testID="me-bio" class="text-sm leading-[1.55] text-muted-foreground">
-          {bio}
-        </Text>
-      </View>
-    );
-  }
-
-  function meAccountCard() {
-    const profile = me();
-    if (profile === null) return null;
-    const verified = profile.email_verified;
-    return (
-      <View
-        testID="me-account-card"
-        class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
-      >
-        <View class="gap-1 p-4">
-          <View class="flex-row items-center justify-between gap-3">
-            <View class="min-w-0 flex-1 gap-0.5">
-              <Text class="text-xs text-muted-foreground">{ME_COPY.emailLabel}</Text>
-              <Text testID="me-email" class="text-[15px] text-foreground">
-                {profile.email}
-              </Text>
-            </View>
-            <Text
-              testID="me-email-status"
-              class={
-                verified
-                  ? "flex-none rounded-(--radius-chip) bg-(--green-soft) px-2.5 py-0.5 text-xs font-semibold leading-5 text-(--green)"
-                  : "flex-none rounded-(--radius-chip) border border-(--amber-border) bg-(--amber-soft) px-2.5 py-0.5 text-xs font-semibold leading-5 text-(--amber-ink)"
-              }
-            >
-              {verified ? ME_COPY.verified : ME_COPY.unverified}
-            </Text>
-          </View>
-          <If when={!verified}>
-            <Text
-              testID="me-email-note"
-              class={
-                emailNoteIsError()
-                  ? "mt-1.5 text-[13px] leading-snug text-destructive"
-                  : "mt-1.5 text-[13px] leading-snug text-muted-foreground"
-              }
-            >
-              {emailNoteText()}
-            </Text>
-            <View
-              testID="me-send-verification"
-              role="button"
-              accessibilityState={{ disabled: verificationLinkDisabled() }}
-              onPress={() => {
-                if (!verificationLinkDisabled()) void sendEmailVerification();
-              }}
-              class="min-h-11 items-start justify-center self-start"
-            >
-              <Text
-                class={
-                  verificationLinkDisabled()
-                    ? "text-sm font-semibold text-muted-foreground"
-                    : "text-sm font-semibold text-(--amber-ink) underline underline-offset-2 active:text-(--amber-deep)"
-                }
-              >
-                {verificationLinkLabel()}
-              </Text>
-            </View>
-          </If>
-        </View>
-        <View
-          testID="me-city-row"
-          role="button"
-          onPress={openCityDialog}
-          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
-        >
-          <Text class="text-[15px] text-foreground">{ME_COPY.cityLabel}</Text>
-          <Text testID="me-city-value" class="text-[15px] text-(--ink-2)">
-            {`${cityName()} ▾`}
-          </Text>
-        </View>
-        <View
-          testID="me-settings-row"
-          role="button"
-          onPress={() => navigate({ name: "appearance" })}
-          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
-        >
-          <Text class="text-[15px] text-foreground">设置</Text>
-          <Text class="text-base text-muted-foreground">›</Text>
-        </View>
-        <View
-          testID="sign-out"
-          role="button"
-          onPress={requestSignOut}
-          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--pink)"
-        >
-          <Text class="text-[15px] font-semibold text-destructive">{ME_COPY.signOut}</Text>
-          <Text class="text-base text-muted-foreground">›</Text>
-        </View>
-      </View>
-    );
-  }
-
-  function meLoadState() {
-    const profile = me();
-    return (
-      <>
-        <If when={meLoading() && profile === null}>
-          <Text testID="me-loading" class="text-base text-muted-foreground">
-            {ME_COPY.loading}
-          </Text>
-        </If>
-        <If when={meError() !== null && profile === null}>
-          <View
-            testID="me-error"
-            class="gap-2 rounded-(--radius-field) border border-destructive bg-card p-4"
-          >
-            <Text class="text-base text-destructive">{meError() ?? ""}</Text>
-            <View
-              testID="me-retry"
-              role="button"
-              onPress={() => {
-                void loadMe();
-              }}
-              class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-            >
-              <Text class="text-sm font-semibold text-(--ink-2)">{ME_COPY.retry}</Text>
-            </View>
-          </View>
-        </If>
-      </>
-    );
-  }
-
-  function meContent() {
-    const profile = me();
-    if (narrow()) {
-      return (
-        <View testID="me-content" class="w-full gap-4">
-          {meIdentityCard()}
-          {meLoadState()}
-          <If when={profile !== null}>{meAccountCard()}</If>
-          <If when={profileError() !== null && !profileEditing()}>
-            <Text testID="sign-out-error" class="text-sm text-destructive">
-              {profileError() ?? ""}
-            </Text>
-          </If>
-        </View>
-      );
-    }
-    return (
-      <View testID="me-content" class="w-full max-w-[820px] flex-row items-start gap-5 self-center">
-        <View class="w-[264px] flex-none">{meIdentityCard()}</View>
-        <View class="min-w-0 flex-1 gap-4">
-          {meLoadState()}
-          <If when={profile !== null}>{meAccountCard()}</If>
-          <If when={profileError() !== null && !profileEditing()}>
-            <Text testID="sign-out-error" class="text-sm text-destructive">
-              {profileError() ?? ""}
-            </Text>
-          </If>
-        </View>
-      </View>
-    );
-  }
-
-  function profileFormFields() {
-    const avatarBusy = profileSaving() || profileAvatarPicking();
-    return (
-      <View class="gap-[18px]">
-        <View testID="profile-avatar-editor" class="flex-row items-center gap-4">
-          <UserAvatar
-            testID="profile-avatar-preview"
-            userId={me()?.user_id ?? session()?.id ?? null}
-            avatarUrl={profileAvatarPreview()}
-            name={accountNickname()}
-            initial={accountInitial()}
-            sizeClass="h-[72px] w-[72px]"
-            textClass="text-2xl font-bold text-primary-foreground"
-            tone="self"
-          />
-          <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="text-[13px] font-semibold text-(--ink-2)">{ME_COPY.avatarLabel}</Text>
-            <View class="flex-row flex-wrap items-center gap-x-4">
-              <View
-                testID="profile-avatar-change"
-                role="button"
-                accessibilityState={{ disabled: avatarBusy }}
-                onPress={() => {
-                  if (!avatarBusy) void pickProfileAvatar();
-                }}
-                class="min-h-11 items-center justify-center"
-              >
-                <Text
-                  class={
-                    avatarBusy
-                      ? "text-sm font-semibold text-muted-foreground"
-                      : "text-sm font-semibold text-(--amber-ink) active:text-(--amber-deep)"
-                  }
-                >
-                  {profileAvatarPicking() ? ME_COPY.avatarPicking : ME_COPY.avatarChange}
-                </Text>
-              </View>
-              <View
-                testID="profile-avatar-random"
-                role="button"
-                accessibilityState={{ disabled: avatarBusy }}
-                onPress={() => {
-                  if (!avatarBusy) rollProfileAvatar();
-                }}
-                class="min-h-11 items-center justify-center"
-              >
-                <Text
-                  class={
-                    avatarBusy
-                      ? "text-sm font-semibold text-muted-foreground"
-                      : "text-sm font-semibold text-(--amber-ink) active:text-(--amber-deep)"
-                  }
-                >
-                  {profileAvatarGeneratedSeed() !== null
-                    ? ME_COPY.avatarReroll
-                    : ME_COPY.avatarRandom}
-                </Text>
-              </View>
-            </View>
-            <If when={profileAvatarResetVisible()}>
-              <View
-                testID="profile-avatar-reset"
-                role="button"
-                accessibilityState={{ disabled: avatarBusy }}
-                onPress={() => {
-                  if (!avatarBusy) resetProfileAvatar();
-                }}
-                class="min-h-9 items-center justify-center self-start"
-              >
-                <Text
-                  class={
-                    avatarBusy
-                      ? "text-xs text-muted-foreground"
-                      : "text-xs text-(--ink-2) underline underline-offset-2 active:text-(--amber-deep)"
-                  }
-                >
-                  {ME_COPY.avatarReset}
-                </Text>
-              </View>
-            </If>
-            <Text class="text-xs leading-snug text-muted-foreground">{ME_COPY.avatarHint}</Text>
-          </View>
-        </View>
-        <View class="gap-[7px]">
-          <View class="flex-row items-baseline justify-between gap-3">
-            <Text class="text-[13px] font-semibold text-(--ink-2)">{ME_COPY.nicknameLabel}</Text>
-            <Text testID="profile-nickname-count" class="text-xs text-muted-foreground">
-              {ME_COPY.nicknameCount(profileDraftNickname().length)}
-            </Text>
-          </View>
-          <Input
-            testID="profile-nickname"
-            value={profileDraftNickname()}
-            onChange={(e) => profileDraftNickname.set(e.value)}
-            placeholder={ME_COPY.nicknamePlaceholder}
-            class="h-[46px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-          />
-        </View>
-        <View class="gap-[7px]">
-          <View class="flex-row items-baseline justify-between gap-3">
-            <Text class="text-[13px] font-semibold text-(--ink-2)">{ME_COPY.bioLabel}</Text>
-            <Text testID="profile-bio-count" class="text-xs text-muted-foreground">
-              {ME_COPY.bioCount(profileDraftBio().length)}
-            </Text>
-          </View>
-          <Input
-            testID="profile-bio"
-            value={profileDraftBio()}
-            onChange={(e) => profileDraftBio.set(e.value)}
-            placeholder={ME_COPY.bioPlaceholder}
-            multiline={true}
-            class="h-[104px] w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-          />
-        </View>
-        <If when={profileError() !== null}>
-          <Text testID="profile-error" class="text-sm text-destructive">
-            {profileError() ?? ""}
-          </Text>
-        </If>
-      </View>
-    );
-  }
-
-  function profileEditPage() {
-    return (
-      <View testID="profile-edit-page" class="flex-1 bg-background">
-        <View
-          testID="profile-edit-topbar"
-          class="h-14 flex-row items-center border-b border-border bg-(--bg-soft) px-3"
-        >
-          <View class="flex flex-1 flex-row items-center">
-            <View
-              testID="profile-edit-cancel"
-              role="button"
-              accessibilityState={{ disabled: profileSaving() || profileAvatarPicking() }}
-              onPress={requestCloseProfileEdit}
-              class="min-h-11 items-center justify-center px-2.5 active:opacity-70"
-            >
-              <Text class="text-base font-medium text-(--ink-2)">{ME_COPY.cancel}</Text>
-            </View>
-          </View>
-          <Text
-            testID="profile-edit-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-base font-bold text-foreground"
-          >
-            {ME_COPY.editPageTitle}
-          </Text>
-          <View class="flex-1 flex-row items-center justify-end">
-            <View
-              testID="profile-edit-save"
-              role="button"
-              accessibilityState={{ disabled: profileSaveDisabled() }}
-              onPress={() => {
-                if (!profileSaveDisabled()) void saveProfile();
-              }}
-              class={
-                profileSaveDisabled()
-                  ? "min-h-9 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-4 py-2"
-                  : "min-h-9 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
-              }
-            >
-              <Text
-                class={
-                  profileSaveDisabled()
-                    ? "text-sm font-bold text-(--muted-foreground)"
-                    : "text-sm font-bold text-primary-foreground"
-                }
-              >
-                {profileSaving() ? ME_COPY.saving : ME_COPY.save}
-              </Text>
-            </View>
-          </View>
-        </View>
-        <Scroll testID="profile-edit-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full gap-3">
-            <View
-              testID="profile-form"
-              class="rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
-            >
-              {profileFormFields()}
-            </View>
-            <Text class="px-1 text-xs leading-normal text-muted-foreground">
-              {ME_COPY.formNote}
-            </Text>
-          </View>
-        </Scroll>
-      </View>
-    );
-  }
-
-  function profileEditDialog() {
-    return (
-      <Dialog
-        testID="profile-edit-dialog"
-        open={true}
-        role="dialog"
-        accessibilityLabel={ME_COPY.editEntry}
-        onOpenChange={(event) => {
-          if (!event.open) requestCloseProfileEdit();
-        }}
-        class="mx-auto my-auto w-full max-w-[440px] gap-[18px] rounded-(--radius-panel) bg-card p-6 shadow-panel"
-        backdropClass="bg-(--overlay)"
-      >
-        {dialogSnow()}
-        <View class="flex-row items-center justify-between gap-3">
-          <Text
-            testID="profile-edit-title"
-            role="header"
-            accessibilityLevel={1}
-            class="text-lg font-extrabold tracking-tight text-foreground"
-          >
-            {ME_COPY.editPageTitle}
-          </Text>
-          <View
-            testID="profile-edit-close"
-            role="button"
-            accessibilityLabel={ME_COPY.close}
-            onPress={requestCloseProfileEdit}
-            class="h-11 w-11 items-center justify-center rounded-full active:bg-(--amber-soft)"
-          >
-            <CloseIcon />
-          </View>
-        </View>
-        <View testID="profile-form" class="gap-[18px]">
-          {profileFormFields()}
-        </View>
-        <View class="flex-row justify-end gap-2.5">
-          <View
-            testID="profile-edit-cancel"
-            role="button"
-            accessibilityState={{ disabled: profileSaving() || profileAvatarPicking() }}
-            onPress={requestCloseProfileEdit}
-            class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-2.5 active:bg-(--amber-soft)"
-          >
-            <Text class="text-[15px] font-semibold text-(--ink-2)">{ME_COPY.cancel}</Text>
-          </View>
-          <View
-            testID="profile-edit-save"
-            role="button"
-            accessibilityState={{ disabled: profileSaveDisabled() }}
-            onPress={() => {
-              if (!profileSaveDisabled()) void saveProfile();
-            }}
-            class={
-              profileSaveDisabled()
-                ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-6 py-2.5"
-                : "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-6 py-2.5 shadow-amber active:bg-(--amber-deep)"
-            }
-          >
-            <Text
-              class={
-                profileSaveDisabled()
-                  ? "text-[15px] font-bold text-(--muted-foreground)"
-                  : "text-[15px] font-bold text-primary-foreground"
-              }
-            >
-              {profileSaving() ? ME_COPY.saving : ME_COPY.save}
-            </Text>
-          </View>
-        </View>
-      </Dialog>
-    );
-  }
+  const messagesScreenProps: MessagesScreenProps = {
+    route,
+    narrow,
+    session,
+    currentCityId,
+    accountNickname,
+    activityCache,
+    navigate,
+    goBack,
+    unread,
+    conversations,
+    conversationsCursor,
+    conversationsLoading,
+    conversationsLoadingMore,
+    conversationsError,
+    conversation,
+    conversationLoading,
+    conversationError,
+    conversationAccessLost,
+    conversationLostKind,
+    conversationLostActivityId,
+    messages,
+    messagesCursor,
+    messagesLoading,
+    messagesLoadingOlder,
+    messagesError,
+    directContextId,
+    directContextActivity,
+    composerText,
+    sendBusy,
+    sendError,
+    failedSend,
+    outboxItems,
+    askActivity,
+    askActivityLoading,
+    askActivityError,
+    askBody,
+    askBusy,
+    askError,
+    hasDecoration,
+    onLoadConversations: (reset) => loadConversations(reset),
+    onLoadConversation: (id) => loadConversation(id),
+    onLoadOlderMessages: loadOlderMessages,
+    onOpenAnnouncementEditor: openAnnouncementEditor,
+    onUnblockPeer: unblockPeer,
+    onRetryFailedSend: retryFailedSend,
+    onSubmitMessage: submitMessage,
+    onRetryOutbox: retryOutbox,
+    onDiscardOutbox: discardOutbox,
+    onSubmitAskHost: submitAskHost,
+    directAwaitingReply,
+    canCompose,
+  };
 
   function protectedContent(kind: "trips" | "messages" | "me", heading?: string) {
     if (session() === null) {
@@ -7454,7 +5363,7 @@ export function GoMateApp(
         </View>
       );
     }
-    if (kind === "messages") return messagesListContent();
+    if (kind === "messages") return messagesListContent(messagesScreenProps);
     if (kind === "trips") {
       return (
         <TripsScreen
@@ -7487,67 +5396,7 @@ export function GoMateApp(
         />
       );
     }
-    return meContent();
-  }
-
-  // `fill` tabs split the row evenly (narrow bottom nav); non-fill tabs keep
-  // their natural width inside the wide top bar.
-  function renderTabItems(fill: boolean) {
-    return (
-      <Each of={TABS} key={(entry) => entry.key}>
-        {(entry) => {
-          const tab = entry();
-          return (
-            <View
-              testID={`nav-${tab.key}`}
-              role="tab"
-              accessibilityState={{ selected: selectedTab() === tab.key }}
-              onPress={() => pressTab(tab.key)}
-              class={
-                fill
-                  ? selectedTab() === tab.key
-                    ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-2 py-2"
-                    : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) px-2 py-2 active:bg-(--amber-soft)"
-                  : selectedTab() === tab.key
-                    ? "min-h-11 flex-row items-center justify-center gap-1 rounded-(--radius-chip) bg-primary px-4 py-2.5"
-                    : "min-h-11 flex-row items-center justify-center gap-1 rounded-(--radius-chip) px-4 py-2.5 active:bg-(--amber-soft)"
-              }
-            >
-              <Text
-                class={
-                  selectedTab() === tab.key
-                    ? "text-sm font-bold text-primary-foreground"
-                    : fill
-                      ? "text-sm text-muted-foreground"
-                      : "text-sm text-(--ink-2)"
-                }
-              >
-                {tab.label}
-              </Text>
-              <If when={tab.key === "messages" && unread().total > 0}>
-                <View
-                  testID="nav-messages-badge"
-                  class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
-                >
-                  <Text class="text-xs font-semibold text-destructive-foreground">
-                    {unread().total > 99 ? "99+" : String(unread().total)}
-                  </Text>
-                </View>
-              </If>
-            </View>
-          );
-        }}
-      </Each>
-    );
-  }
-
-  function wideSplitRoute(): boolean {
-    const cur = route();
-    if (narrow()) return false;
-    if (cur.name === "discover" || cur.name === "places") return true;
-    if ((cur.name === "messages" || cur.name === "conversation") && session() !== null) return true;
-    if ((cur.name === "notices" || cur.name === "notice") && session() !== null) return true;
-    return false;
+    return meContent(meScreenProps);
   }
 
   const draftAccessors: DraftAccessors = {
@@ -7577,1801 +5426,302 @@ export function GoMateApp(
     onOpenLocationPicker: openLocationPicker,
   };
 
-  function pageContent() {
-    const cur = route();
-    const discoverListView = (
-      <DiscoverList
-        cityName={cityName}
-        items={discoverItems}
-        loading={discoverLoading}
-        error={discoverError}
-        cursor={discoverCursor}
-        loadingMore={discoverLoadingMore}
-        selectedId={selectedActivityId}
-        tags={tags}
-        filterState={discoverFilterState}
-        typePulse={typePulse}
-        decorations={() => appearanceResolved().decorations}
-        onRetry={() => {
-          void loadDiscover(true);
-        }}
-        onLoadMore={() => {
-          void loadDiscover(false);
-        }}
-        onPressActivity={(id) => {
-          if (narrow()) {
-            navigate({ name: "activity", id });
-          } else {
-            selectActivity(id);
-          }
-        }}
-        onClearFilters={() => applyDiscoverFilters(null, [])}
-        onPressType={pressDiscoverType}
-        onAddTag={addDiscoverTag}
-        onRemoveTag={removeDiscoverTag}
-        onOpenTagSheet={openTagSheet}
-      />
-    );
-    const placesListView = (
-      <PlacesList
-        cityName={cityName}
-        items={placesItems}
-        loading={placesLoading}
-        error={placesError}
-        cursor={placesCursor}
-        loadingMore={placesLoadingMore}
-        filterState={placesFilterState}
-        selectedId={selectedPlaceId}
-        tags={tags}
-        decorations={() => appearanceResolved().decorations}
-        searchFocused={placesSearchFocused}
-        searchInput={placesSearchInput}
-        typePulse={typePulse}
-        onSearchFocus={() => placesSearchFocused.set(true)}
-        onSearchBlur={() => placesSearchFocused.set(false)}
-        onChangeSearch={changePlacesSearch}
-        onSubmitSearch={() => commitPlacesSearch(placesSearchInput())}
-        onClearSearch={clearPlacesSearch}
-        onPressType={pressPlaceType}
-        onToggleOpenOnly={togglePlacesOpenOnly}
-        onClearFilters={clearPlaceFilters}
-        onAddTag={addPlaceTag}
-        onRemoveTag={removePlaceTag}
-        onOpenTagSheet={openPlaceTagSheet}
-        onRetry={() => {
-          void loadPlaces(true);
-        }}
-        onLoadMore={() => {
-          void loadPlaces(false);
-        }}
-        onPressPlace={(id) => {
-          if (route().name === "places" && !narrow()) {
-            selectPlace(id);
-          } else {
-            navigate({ name: "place", id });
-          }
-        }}
-      />
-    );
+  const meScreenProps: MeScreenProps = {
+    me,
+    meLoading,
+    meError,
+    session,
+    narrow,
+    profileEditing,
+    profileSaving,
+    profileError,
+    profileAvatarPicking,
+    profileAvatarGeneratedSeed,
+    profileDraftNickname,
+    profileDraftBio,
+    emailNoteIsError,
+    emailNoteText,
+    verificationLinkDisabled,
+    verificationLinkLabel,
+    accountNickname,
+    accountInitial,
+    cityName,
+    profileAvatarPreview,
+    profileAvatarResetVisible,
+    profileSaveDisabled,
+    navigate,
+    hasDecoration,
+    onOpenProfileEdit: openProfileEdit,
+    onOpenCityDialog: openCityDialog,
+    onRequestSignOut: requestSignOut,
+    onSendEmailVerification: () => {
+      void sendEmailVerification();
+    },
+    onLoadMe: () => {
+      void loadMe();
+    },
+    onPickProfileAvatar: () => {
+      void pickProfileAvatar();
+    },
+    onResetProfileAvatar: resetProfileAvatar,
+    onRollProfileAvatar: rollProfileAvatar,
+    onRequestCloseProfileEdit: requestCloseProfileEdit,
+    onSaveProfile: () => {
+      void saveProfile();
+    },
+  };
 
-    const activityDetailView = (
-      <ActivityDetailContent
-        showBack={() => route().name === "activity"}
-        detail={detail}
-        loading={loading}
-        loadError={loadError}
-        busy={busy}
-        pendingKind={pendingKind}
-        actionError={actionError}
-        notice={notice}
-        members={members}
-        membersLoading={membersLoading}
-        membersError={membersError}
-        memberTipId={memberTipId}
-        currentCityId={currentCityId}
-        navigate={navigate}
-        onBack={() => goBack(discoverRouteForBack())}
-        onRetry={() => {
-          const id = currentActivityId();
-          if (id !== null) void loadActivity(id);
-        }}
-        onRetryMembers={() => {
-          const id = detail()?.id;
-          if (id) void loadMembers(id);
-        }}
-        onShare={openShare}
-        onJoin={() => {
-          void join();
-        }}
-        onConfirmActivity={() => openConfirm({ kind: "confirm" })}
-        onCancelActivity={() => openConfirm({ kind: "cancel" })}
-        onLeave={() => openConfirm({ kind: "leave" })}
-        onRemoveMember={(userId, nickname) => openConfirm({ kind: "remove", userId, nickname })}
-        onSetMemberTip={(userId) => memberTipId.set(userId)}
-      />
-    );
-    const placeDetailView = (
-      <PlaceDetail
-        showBack={() => route().name === "place"}
-        notice={notice}
-        loading={placeLoading}
-        error={placeError}
-        place={placeDetail}
-        activities={placeActivities}
-        activitiesCursor={placeActivitiesCursor}
-        activitiesLoading={placeActivitiesLoading}
-        activitiesError={placeActivitiesError}
-        narrow={narrow}
-        onBack={() => goBack(placesRouteForBack())}
-        onShare={openPlaceShare}
-        onRetryPlace={() => {
-          const id = currentPlaceId();
-          if (id !== null) void loadPlace(id);
-        }}
-        onRetryActivities={() => {
-          const id = currentPlaceId();
-          if (id !== null) void loadPlaceActivities(id, true);
-        }}
-        onSeePlaces={() => {
-          selectedPlaceId.set(null);
-          navigate({ name: "places", cityId: currentCityId() });
-        }}
-        onSeeAll={() =>
-          navigate({
-            name: "discover",
-            cityId: currentCityId(),
-            type: null,
-            tagIds: [],
-          })
-        }
-        onLoadMoreActivities={() => {
-          const id = currentPlaceId();
-          if (id !== null && !placeActivitiesLoading()) {
-            void loadPlaceActivities(id, false);
-          }
-        }}
-        onPressActivity={(id) => navigate({ name: "activity", id })}
-      />
-    );
-    if (cur.name === "discover") {
-      if (!narrow()) {
-        return (
-          <View testID="discover-split" class="flex-1 flex-row">
-            <View
-              testID="discover-list-pane"
-              class="w-[380px] border-r border-border"
-              style={{ position: "relative" }}
-            >
-              {snowCap("festive-snow-cap-discover-list", 8, 2)}
-              <Scroll testID="discover-list-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full gap-4">{discoverListView}</View>
-              </Scroll>
-            </View>
-            <View testID="discover-detail-pane" class="flex-1" style={{ position: "relative" }}>
-              {snowCap("festive-snow-cap-discover-detail", 8, 2)}
-              <Scroll testID="discover-detail-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full max-w-[560px] self-center gap-4">
-                  <If when={selectedActivityId() === null}>
-                    <View
-                      testID="discover-guide"
-                      class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
-                    >
-                      <Text class="text-lg font-bold text-foreground">
-                        {ACTION_COPY.discoverGuideTitle}
-                      </Text>
-                      <Text class="text-sm text-muted-foreground">
-                        {ACTION_COPY.discoverGuideBody}
-                      </Text>
-                    </View>
-                  </If>
-                  <If when={selectedActivityId() !== null}>
-                    <View class="gap-4">{activityDetailView}</View>
-                  </If>
-                </View>
-              </Scroll>
-            </View>
-          </View>
-        );
-      }
-      return (
-        <Scroll testID="discover-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[640px] self-center gap-4">{discoverListView}</View>
-        </Scroll>
-      );
-    }
-    if (cur.name === "places") {
-      if (!narrow()) {
-        return (
-          <View testID="places-split" class="flex-1 flex-row">
-            <View
-              testID="places-list-pane"
-              class="w-[380px] border-r border-border"
-              style={{ position: "relative" }}
-            >
-              {snowCap("festive-snow-cap-places-list", 8, 2)}
-              <Scroll testID="places-list-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full gap-4">{placesListView}</View>
-              </Scroll>
-            </View>
-            <View testID="places-detail-pane" class="flex-1" style={{ position: "relative" }}>
-              {snowCap("festive-snow-cap-places-detail", 8, 2)}
-              <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full max-w-[560px] self-center gap-4">
-                  <If when={selectedPlaceId() === null}>
-                    <View
-                      testID="places-guide"
-                      class="gap-2 rounded-(--radius-card) border border-border bg-card p-5 shadow-card"
-                    >
-                      <Text class="text-lg font-bold text-foreground">
-                        {ACTION_COPY.placesGuideTitle}
-                      </Text>
-                      <Text class="text-sm text-muted-foreground">
-                        {ACTION_COPY.placesGuideBody}
-                      </Text>
-                    </View>
-                  </If>
-                  <If when={selectedPlaceId() !== null}>
-                    <View class="gap-4">{placeDetailView}</View>
-                  </If>
-                </View>
-              </Scroll>
-            </View>
-          </View>
-        );
-      }
-      return (
-        <Scroll testID="places-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[640px] self-center gap-4">{placesListView}</View>
-        </Scroll>
-      );
-    }
-    if (cur.name === "place") {
-      return (
-        <Scroll testID="place-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{placeDetailView}</View>
-        </Scroll>
-      );
-    }
-    if (cur.name === "activity") {
-      return (
-        <Scroll testID="activity-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{activityDetailView}</View>
-        </Scroll>
-      );
-    }
-    if (cur.name === "publish") {
-      return (
-        <PublishScreen
-          draft={draftAccessors}
-          signedIn={() => session() !== null}
-          navigate={navigate}
-          currentDraft={currentDraft}
-          step={publishStep}
-          busy={publishBusy}
-          error={publishError}
-          result={publishResult}
-          onNextStep={nextPublishStep}
-          onSubmit={() => {
-            void submitPublish();
-          }}
-          onBackToForm={() => {
-            publishError.set(null);
-            publishStep.set("form");
-          }}
-        />
-      );
-    }
-    if (cur.name === "activity_edit") {
-      return (
-        <EditScreen
-          draft={draftAccessors}
-          signedIn={() => session() !== null}
-          navigate={navigate}
-          route={route}
-          editId={editId}
-          original={editOriginal}
-          loading={editLoading}
-          loadError={editLoadError}
-          step={editStep}
-          busy={editBusy}
-          error={editError}
-          errorReload={editErrorReload}
-          keyLocked={editKeyLocked}
-          currentDraft={currentDraft}
-          onNextStep={nextEditStep}
-          onSubmit={() => {
-            void submitEdit();
-          }}
-          onReload={() => {
-            void reloadEdit();
-          }}
-          onStepForm={() => editStep.set("form")}
-          onBackToForm={() => {
-            editError.set(null);
-            editErrorReload.set(false);
-            editStep.set("form");
-          }}
-        />
-      );
-    }
-    if (cur.name === "messages" || cur.name === "conversation") {
-      if (session() === null) {
-        return (
-          <Scroll testID="messages-scroll" class="flex-1" contentClass="p-5">
-            <View class="w-full max-w-[560px] self-center gap-4">
-              {protectedContent("messages")}
-            </View>
-          </Scroll>
-        );
-      }
-      if (!narrow()) {
-        return (
-          <View testID="messages-split" class="flex-1 flex-row">
-            <View
-              testID="messages-list-pane"
-              class="w-[380px] border-r border-border"
-              style={{ position: "relative" }}
-            >
-              {snowCap("festive-snow-cap-messages-list", 8, 2)}
-              <Scroll testID="messages-list-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full gap-4">{messagesListContent()}</View>
-              </Scroll>
-            </View>
-            <View testID="messages-detail-pane" class="flex-1" style={{ position: "relative" }}>
-              {snowCap("festive-snow-cap-messages-detail", 8, 2)}
-              <Scroll testID="conversation-wide-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full max-w-[560px] self-center gap-4">
-                  <If when={cur.name !== "conversation"}>{messagesGuideContent()}</If>
-                  <If when={cur.name === "conversation"}>{conversationContent()}</If>
-                </View>
-              </Scroll>
-            </View>
-          </View>
-        );
-      }
-      if (cur.name === "conversation") {
-        return (
-          <Scroll testID="conversation-scroll" class="flex-1" contentClass="p-5">
-            <View class="w-full max-w-[560px] self-center gap-4">{conversationContent()}</View>
-          </Scroll>
-        );
-      }
-      return (
-        <Scroll testID="messages-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{messagesListContent()}</View>
-        </Scroll>
-      );
-    }
-    if (cur.name === "notices" || cur.name === "notice") {
-      if (session() === null) {
-        return (
-          <Scroll testID="notices-scroll" class="flex-1" contentClass="p-5">
-            <View class="w-full max-w-[560px] self-center gap-4">
-              {protectedContent("messages", "正式通知")}
-            </View>
-          </Scroll>
-        );
-      }
-      if (!narrow()) {
-        return (
-          <View testID="notices-split" class="flex-1 flex-row">
-            <View
-              testID="messages-list-pane"
-              class="w-[380px] border-r border-border"
-              style={{ position: "relative" }}
-            >
-              {snowCap("festive-snow-cap-messages-list", 8, 2)}
-              <Scroll testID="messages-list-scroll" class="flex-1" contentClass="p-5">
-                <View class="w-full gap-4">{messagesListContent()}</View>
-              </Scroll>
-            </View>
-            <View testID="notices-detail-pane" class="flex-1" style={{ position: "relative" }}>
-              {snowCap("festive-snow-cap-notices-detail", 8, 2)}
-              <Scroll
-                testID={cur.name === "notice" ? "notice-wide-scroll" : "notices-wide-scroll"}
-                class="flex-1"
-                contentClass="p-5"
-              >
-                <View class="w-full max-w-[560px] self-center gap-4">
-                  <If when={cur.name === "notices"}>{noticesListContent()}</If>
-                  <If when={cur.name === "notice"}>{noticeDetailContent()}</If>
-                </View>
-              </Scroll>
-            </View>
-          </View>
-        );
-      }
-      if (cur.name === "notice") {
-        return (
-          <Scroll testID="notice-scroll" class="flex-1" contentClass="p-5">
-            <View class="w-full max-w-[560px] self-center gap-4">{noticeDetailContent()}</View>
-          </Scroll>
-        );
-      }
-      return (
-        <Scroll testID="notices-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{noticesListContent()}</View>
-        </Scroll>
-      );
-    }
-    if (cur.name === "ask_host") {
-      if (session() === null) {
-        return (
-          <Scroll testID="ask-host-scroll" class="flex-1" contentClass="p-5">
-            <View class="w-full max-w-[560px] self-center gap-4">
-              {protectedContent("messages", "问发起人")}
-            </View>
-          </Scroll>
-        );
-      }
-      return (
-        <Scroll testID="ask-host-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{askHostContent()}</View>
-        </Scroll>
-      );
-    }
-    if (cur.name === "trips") {
-      return (
-        <Scroll testID="trips-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{protectedContent("trips")}</View>
-        </Scroll>
-      );
-    }
-    if (cur.name === "appearance") {
-      if (session() === null) {
-        return (
-          <Scroll testID="appearance-scroll" class="flex-1" contentClass="p-5">
-            <View class="w-full max-w-[560px] self-center gap-4">{protectedContent("me")}</View>
-          </Scroll>
-        );
-      }
-      return (
-        <Scroll testID="appearance-scroll" class="flex-1" contentClass="p-5">
-          <AppearancePage
-            campaign={appearanceResolved().campaign}
-            festiveOn={appearancePref().festive_decorations}
-            theme={appearancePref().theme}
-            mode={appearancePref().mode}
-            syncError={appearanceSyncError()}
-            onBack={() => goBack({ name: "me" })}
-            onToggleFestive={setFestiveDecorations}
-            onSelectTheme={setThemePreference}
-            onSelectMode={setModePreference}
-          />
-        </Scroll>
-      );
-    }
-    if (cur.name === "me") {
-      if (session() === null) {
-        return (
-          <Scroll testID="me-scroll" class="flex-1" contentClass="p-5">
-            <View class="w-full max-w-[560px] self-center gap-4">{protectedContent("me")}</View>
-          </Scroll>
-        );
-      }
-      return (
-        <Scroll testID="me-scroll" class="flex-1" contentClass="p-5">
-          {meContent()}
-        </Scroll>
-      );
-    }
-    return (
-      <Scroll class="flex-1" contentClass="p-5">
-        <View class="w-full max-w-[560px] self-center gap-4">
-          <Text class="text-base text-muted-foreground">页面不可用</Text>
-        </View>
-      </Scroll>
-    );
-  }
+  const dialogsProps: DialogsScreenProps = {
+    meScreenProps,
+    narrow,
+    tags,
+    decorations: () => appearanceResolved().decorations,
+    discoverFilterState,
+    discoverItems,
+    tagSheetOpen,
+    tagSheetDraft,
+    onCloseTagSheet: closeTagSheet,
+    onToggleTagSheetDraft: toggleTagSheetDraft,
+    onConfirmTagSheet: confirmTagSheet,
+    placesTagSheetOpen,
+    placesTagSheetDraft,
+    onClosePlaceTagSheet: closePlaceTagSheet,
+    onTogglePlaceTagSheetDraft: togglePlaceTagSheetDraft,
+    onConfirmPlaceTagSheet: confirmPlaceTagSheet,
+    profileEditing,
+    cityDialogOpen,
+    cityDraft,
+    cities,
+    citiesError,
+    citiesLoaded,
+    currentCityId,
+    onApplyCity: applyCity,
+    locationDialogOpen,
+    locationDraft,
+    publishLocations,
+    publishLocationsLoading,
+    publishLocationsError,
+    onApplyLocationPicker: applyLocationPicker,
+    confirmDialog,
+    confirmTitle,
+    confirmBody,
+    confirmActionLabel,
+    confirmCancelLabel,
+    onRunConfirmDialog: runConfirmDialog,
+    shareOpen,
+    shareUrl,
+    shareError,
+    canSystemShare,
+    posterEntryVisible,
+    onCopyShareLink: copyShareLink,
+    onShareSystem: shareSystem,
+    onOpenActivityPoster: openActivityPoster,
+    placeShareOpen,
+    placeShareUrlValue,
+    placeShareError,
+    onCopyPlaceLink: copyPlaceLink,
+    onSharePlaceSystem: sharePlaceSystem,
+    onOpenPlacePoster: openPlacePoster,
+    posterOpen,
+    posterState,
+    posterStatus,
+    onRunPosterAction: runPosterAction,
+    onRetryPoster: retryPoster,
+    onClosePoster: closePoster,
+    conversation,
+    announcementEditorOpen,
+    withdrawDialogOpen,
+    announcementDraft,
+    announcementBusy,
+    announcementError,
+    onCloseAnnouncementEditor: closeAnnouncementEditor,
+    onSaveAnnouncement: saveAnnouncement,
+    onAskWithdrawAnnouncement: askWithdrawAnnouncement,
+    onConfirmWithdrawAnnouncement: confirmWithdrawAnnouncement,
+    hasDecoration,
+  };
 
-  function renderLogin() {
-    const cur = route();
-    const oauthQuery = cur.name === "login" && runtime === null ? cur.oauthQuery : null;
-    const next = cur.name === "login" ? cur.next : "/";
-    const targetRoute = oauthQuery === null ? parseRoute(next) : null;
-    const targetActivity = targetRoute !== null && targetRoute.name === "activity";
-    const summary = loginSummary();
-    const isOAuth = oauthQuery !== null;
-    return (
-      <View testID="login-page" class="w-full max-w-[420px] self-center flex-1 gap-4 p-5">
-        <View
-          class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card"
-          style={{ position: "relative" }}
-        >
-          {snowCap("festive-snow-cap-login", 11, 3)}
-          <View class="flex-row items-center gap-2">
-            <BrandMark size={28} hat={hasDecoration("santa_hat")} />
-            <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
-            <If when={hasDecoration("tree")}>
-              <View class="flex-1" />
-              <ChristmasTree testID="festive-tree" size={32} />
-            </If>
-          </View>
+  const pageContentProps: PageContentScreenProps = {
+    route,
+    narrow,
+    session,
+    cityName,
+    currentCityId,
+    currentActivityId,
+    currentPlaceId,
+    goBack,
+    navigate,
+    protectedContent,
+    draftAccessors,
+    messagesScreenProps,
+    meScreenProps,
+    tags,
+    typePulse,
+    appearanceResolved,
+    appearancePref,
+    appearanceSyncError,
+    setFestiveDecorations,
+    setThemePreference,
+    setModePreference,
+    notices,
+    noticesFilter,
+    noticesUnreadCount,
+    noticesReadAllDone,
+    noticesLoading,
+    noticesError,
+    noticesCursor,
+    noticesLoadingMore,
+    noticeDetail,
+    noticeActivity,
+    noticeLoading,
+    noticeError,
+    readAllNotices,
+    loadNotices,
+    markNoticeReadById,
+    discoverItems,
+    discoverCursor,
+    discoverLoading,
+    discoverLoadingMore,
+    discoverError,
+    selectedActivityId,
+    discoverFilterState,
+    loadDiscover,
+    selectActivity,
+    applyDiscoverFilters,
+    pressDiscoverType,
+    addDiscoverTag,
+    removeDiscoverTag,
+    openTagSheet,
+    placesItems,
+    placesCursor,
+    placesLoading,
+    placesLoadingMore,
+    placesError,
+    placesFilterState,
+    selectedPlaceId,
+    placesSearchFocused,
+    placesSearchInput,
+    changePlacesSearch,
+    commitPlacesSearch,
+    clearPlacesSearch,
+    pressPlaceType,
+    togglePlacesOpenOnly,
+    clearPlaceFilters,
+    addPlaceTag,
+    removePlaceTag,
+    openPlaceTagSheet,
+    loadPlaces,
+    selectPlace,
+    placeDetail,
+    placeLoading,
+    placeError,
+    placeActivities,
+    placeActivitiesCursor,
+    placeActivitiesLoading,
+    placeActivitiesError,
+    discoverRouteForBack,
+    placesRouteForBack,
+    detail,
+    loading,
+    loadError,
+    busy,
+    pendingKind,
+    actionError,
+    notice,
+    members,
+    membersLoading,
+    membersError,
+    memberTipId,
+    loadActivity,
+    loadMembers,
+    openShare,
+    join,
+    openConfirm,
+    openPlaceShare,
+    loadPlace,
+    loadPlaceActivities,
+    currentDraft,
+    publishStep,
+    publishBusy,
+    publishError,
+    publishResult,
+    nextPublishStep,
+    submitPublish,
+    editId,
+    editOriginal,
+    editLoading,
+    editLoadError,
+    editStep,
+    editBusy,
+    editError,
+    editErrorReload,
+    editKeyLocked,
+    nextEditStep,
+    submitEdit,
+    reloadEdit,
+    hasDecoration,
+  };
 
-          <If when={isOAuth}>
-            <View class="gap-3">
-              <Text
-                testID="login-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-foreground"
-              >
-                {loginMode() === "sign-up" ? "注册 GoMate" : "登录 GoMate"}
-              </Text>
-              <Text class="text-sm text-muted-foreground">{CONSENT_COPY.loginSubtitleOAuth}</Text>
-              <Input
-                testID="email"
-                value={email()}
-                onChange={(e) => email.set(e.value)}
-                placeholder="邮箱"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-              <Input
-                testID="password"
-                value={password()}
-                onChange={(e) => password.set(e.value)}
-                placeholder="密码"
-                masked={true}
-                autoComplete={loginMode() === "sign-up" ? "new-password" : "current-password"}
-                onSubmit={() => {
-                  void submitLogin();
-                }}
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-              <If when={loginError() !== null}>
-                <Text testID="login-error" class="text-base text-destructive">
-                  {loginError() ?? ""}
-                </Text>
-              </If>
-              <View
-                testID="sign-in"
-                role="button"
-                accessibilityState={{ disabled: loginBusy() }}
-                onPress={() => {
-                  void submitLogin();
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {loginBusy()
-                    ? loginMode() === "sign-up"
-                      ? "注册中…"
-                      : "登录中…"
-                    : loginMode() === "sign-up"
-                      ? "注册"
-                      : "登录"}
-                </Text>
-              </View>
-              <View
-                testID="toggle-auth-mode"
-                role="button"
-                onPress={() => {
-                  loginError.set(null);
-                  loginMode.set(loginMode() === "sign-in" ? "sign-up" : "sign-in");
-                }}
-                class="self-start py-2"
-              >
-                <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-                  {loginMode() === "sign-in" ? "还没有账号？注册" : "已有账号？登录"}
-                </Text>
-              </View>
-              <Text testID="login-oauth-footer" class="text-sm text-muted-foreground">
-                {CONSENT_COPY.loginFooter}
-              </Text>
-            </View>
-          </If>
-
-          <If when={!isOAuth}>
-            <View class="gap-3">
-              <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-                {targetActivity ? "会话 / 保留原活动" : "登录 / 注册"}
-              </Text>
-              <Text
-                testID="login-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-foreground"
-              >
-                {loginMode() === "sign-up"
-                  ? targetActivity
-                    ? "注册后，回到这场活动"
-                    : "注册 GoMate"
-                  : targetActivity
-                    ? "登录后，回到这场活动"
-                    : "登录 GoMate"}
-              </Text>
-              <If when={targetActivity && summary !== null}>
-                <View
-                  testID="login-activity-summary"
-                  class="gap-1 rounded-(--radius-field) bg-muted p-4"
-                >
-                  <Text testID="login-activity-title" class="text-base font-bold text-foreground">
-                    {summary?.title ?? ""}
-                  </Text>
-                  <Text class="text-sm text-muted-foreground">
-                    {`${activityListTime(summary?.starts_at ?? "", summary?.timezone ?? "Asia/Shanghai")} · ${cityName()}`}
-                  </Text>
-                </View>
-              </If>
-              <Text class="text-sm text-muted-foreground">
-                {targetActivity ? ACTION_COPY.loginReturnSubtitle : ACTION_COPY.loginPlainSubtitle}
-              </Text>
-              <Input
-                testID="email"
-                value={email()}
-                onChange={(e) => email.set(e.value)}
-                placeholder="邮箱"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-              <Input
-                testID="password"
-                value={password()}
-                onChange={(e) => password.set(e.value)}
-                placeholder="密码"
-                masked={true}
-                autoComplete={loginMode() === "sign-up" ? "new-password" : "current-password"}
-                onSubmit={() => {
-                  void submitLogin();
-                }}
-                class="h-11 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-              <If when={loginError() !== null}>
-                <Text testID="login-error" class="text-base text-destructive">
-                  {loginError() ?? ""}
-                </Text>
-              </If>
-              <View
-                testID="sign-in"
-                role="button"
-                accessibilityState={{ disabled: loginBusy() }}
-                onPress={() => {
-                  void submitLogin();
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {loginBusy()
-                    ? loginMode() === "sign-up"
-                      ? "注册中…"
-                      : "登录中…"
-                    : loginMode() === "sign-up"
-                      ? "注册"
-                      : targetActivity
-                        ? ACTION_COPY.loginContinue
-                        : "登录"}
-                </Text>
-              </View>
-              <View
-                testID="toggle-auth-mode"
-                role="button"
-                onPress={() => {
-                  loginError.set(null);
-                  loginMode.set(loginMode() === "sign-in" ? "sign-up" : "sign-in");
-                }}
-                class="self-start py-2"
-              >
-                <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-                  {loginMode() === "sign-in" ? "还没有账号？注册" : "已有账号？登录"}
-                </Text>
-              </View>
-              <View
-                testID="back-to-activity"
-                role="button"
-                onPress={() => navigate(loginBackTarget(next))}
-                class="px-2 py-2"
-              >
-                <Text class="text-sm text-muted-foreground underline">
-                  {targetActivity ? ACTION_COPY.loginCancelBack : ACTION_COPY.loginBack}
-                </Text>
-              </View>
-            </View>
-          </If>
-        </View>
-      </View>
-    );
-  }
-
-  function renderPhase2Dialogs() {
-    const conv = conversation();
-    return (
-      <View>
-        <If when={announcementEditorOpen() && !withdrawDialogOpen()}>
-          <Dialog
-            testID="announcement-editor-dialog"
-            open={true}
-            role="dialog"
-            accessibilityLabel={PHASE2_COPY.announcementEditorTitle}
-            onOpenChange={(event) => {
-              if (!event.open) closeAnnouncementEditor();
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            {dialogSnow()}
-            <Text class="text-xs text-muted-foreground">
-              {PHASE2_COPY.announcementEditorEyebrow}
-            </Text>
-            <Text
-              testID="announcement-editor-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.announcementEditorTitle}
-            </Text>
-            <View class="gap-1">
-              <Text class="text-sm font-semibold text-(--ink-2)">
-                {PHASE2_COPY.announcementFieldLabel}
-              </Text>
-              <Input
-                testID="announcement-input"
-                value={announcementDraft()}
-                onChange={(e) => {
-                  announcementDraft.set(e.value);
-                  if (announcementError() !== null) announcementError.set(null);
-                }}
-                placeholder={PHASE2_COPY.announcementPlaceholder}
-                multiline={true}
-                class="min-h-28 w-full rounded-(--radius-field) border border-(--input) bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-(--ring) focus:ring-2 focus:ring-(--ring)"
-              />
-            </View>
-            <Text class="text-xs text-muted-foreground">{PHASE2_COPY.announcementHint}</Text>
-            <If when={announcementError() !== null}>
-              <Text testID="announcement-error" class="text-sm text-destructive">
-                {announcementError() ?? ""}
-              </Text>
-            </If>
-            <View class="gap-2">
-              <View
-                testID="announcement-update"
-                role="button"
-                accessibilityState={{ disabled: announcementBusy() }}
-                onPress={() => {
-                  void saveAnnouncement();
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {PHASE2_COPY.announcementUpdate}
-                </Text>
-              </View>
-              <If when={conv?.announcement !== null && conv?.announcement !== undefined}>
-                <View
-                  testID="announcement-withdraw"
-                  role="button"
-                  accessibilityState={{ disabled: announcementBusy() }}
-                  onPress={askWithdrawAnnouncement}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
-                >
-                  <Text class="text-base font-semibold text-destructive">
-                    {PHASE2_COPY.announcementWithdraw}
-                  </Text>
-                </View>
-              </If>
-              <View
-                testID="announcement-editor-cancel"
-                role="button"
-                accessibilityState={{ disabled: announcementBusy() }}
-                onPress={closeAnnouncementEditor}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
-              </View>
-            </View>
-          </Dialog>
-        </If>
-
-        <If when={withdrawDialogOpen()}>
-          <Dialog
-            testID="withdraw-dialog"
-            open={true}
-            role="dialog"
-            accessibilityLabel={PHASE2_COPY.announcementWithdrawTitle}
-            onOpenChange={(event) => {
-              if (!event.open && !announcementBusy()) withdrawDialogOpen.set(false);
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            {dialogSnow()}
-            <Text
-              testID="withdraw-dialog-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {PHASE2_COPY.announcementWithdrawTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">
-              {PHASE2_COPY.announcementWithdrawBody}
-            </Text>
-            <If when={announcementError() !== null}>
-              <Text testID="announcement-error" class="text-sm text-destructive">
-                {announcementError() ?? ""}
-              </Text>
-            </If>
-            <View class="gap-2">
-              <View
-                testID="withdraw-confirm"
-                role="button"
-                accessibilityState={{ disabled: announcementBusy() }}
-                onPress={() => {
-                  void confirmWithdrawAnnouncement();
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-destructive px-5 py-3 shadow-card"
-              >
-                <Text class="text-base font-bold text-destructive-foreground">
-                  {PHASE2_COPY.announcementWithdrawConfirm}
-                </Text>
-              </View>
-              <View
-                testID="withdraw-cancel"
-                role="button"
-                accessibilityState={{ disabled: announcementBusy() }}
-                onPress={() => {
-                  if (!announcementBusy()) withdrawDialogOpen.set(false);
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">
-                  {PHASE2_COPY.announcementWithdrawCancel}
-                </Text>
-              </View>
-            </View>
-          </Dialog>
-        </If>
-      </View>
-    );
-  }
-
-  function renderDialogs() {
-    return (
-      <View>
-        <If when={tagSheetOpen()}>
-          <DiscoverTagSheet
-            narrow={narrow}
-            tags={tags}
-            draft={tagSheetDraft}
-            filterTagIds={() => discoverFilterState().tagIds}
-            resultCount={() => discoverItems().length}
-            decorations={() => appearanceResolved().decorations}
-            onClose={closeTagSheet}
-            onToggleDraft={toggleTagSheetDraft}
-            onResetDraft={() => tagSheetDraft.set([])}
-            onConfirm={confirmTagSheet}
-          />
-        </If>
-        <If when={placesTagSheetOpen()}>
-          <PlacesTagSheet
-            narrow={narrow}
-            tags={tags}
-            draft={placesTagSheetDraft}
-            decorations={() => appearanceResolved().decorations}
-            onClose={closePlaceTagSheet}
-            onToggleDraft={togglePlaceTagSheetDraft}
-            onResetDraft={() => placesTagSheetDraft.set([])}
-            onConfirm={confirmPlaceTagSheet}
-          />
-        </If>
-        <If when={profileEditing() && !narrow()}>{profileEditDialog()}</If>
-        <If when={cityDialogOpen()}>
-          <Dialog
-            testID="city-dialog"
-            open={true}
-            role="dialog"
-            accessibilityLabel={ACTION_COPY.cityTitle}
-            onOpenChange={(event) => {
-              if (!event.open) cityDialogOpen.set(false);
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            {dialogSnow()}
-            <Text
-              testID="city-dialog-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {ACTION_COPY.cityTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{ACTION_COPY.citySubtitle}</Text>
-            <If when={citiesError() !== null}>
-              <Text testID="city-error" class="text-sm text-destructive">
-                {citiesError() ?? ""}
-              </Text>
-            </If>
-            <If when={!citiesLoaded() && citiesError() === null}>
-              <Text class="text-sm text-muted-foreground">加载中…</Text>
-            </If>
-            <View role="list" class="gap-2">
-              <Each of={cities()} key={(entry) => entry.id}>
-                {(entry) => {
-                  const city = entry();
-                  return (
-                    <View
-                      testID={`city-option-${city.id}`}
-                      role="button"
-                      accessibilityState={{ selected: cityDraft() === city.id }}
-                      onPress={() => cityDraft.set(city.id)}
-                      class={
-                        cityDraft() === city.id
-                          ? "flex-row items-center justify-between rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
-                          : "flex-row items-center justify-between rounded-(--radius-field) border border-transparent px-4 py-3"
-                      }
-                    >
-                      <Text class="text-base text-foreground">{cityDisplayName(city.name)}</Text>
-                      <If when={currentCityId() === city.id}>
-                        <Text class="text-sm text-muted-foreground">{ACTION_COPY.cityCurrent}</Text>
-                      </If>
-                    </View>
-                  );
-                }}
-              </Each>
-            </View>
-            <Text class="text-xs text-muted-foreground">{ACTION_COPY.cityNote}</Text>
-            <View class="gap-2">
-              <View
-                testID="city-apply"
-                role="button"
-                accessibilityState={{ disabled: cityDraft() === null }}
-                onPress={applyCity}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {ACTION_COPY.cityApply}
-                </Text>
-              </View>
-              <View
-                testID="city-cancel"
-                role="button"
-                onPress={() => cityDialogOpen.set(false)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
-              </View>
-            </View>
-          </Dialog>
-        </If>
-
-        <If when={locationDialogOpen()}>
-          <Dialog
-            testID="location-dialog"
-            open={true}
-            role="dialog"
-            accessibilityLabel={PUBLISH_COPY.locationDialogTitle}
-            onOpenChange={(event) => {
-              if (!event.open) locationDialogOpen.set(false);
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            {dialogSnow()}
-            <Text
-              testID="location-dialog-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {PUBLISH_COPY.locationDialogTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{PUBLISH_COPY.locationDialogBody}</Text>
-            <If when={publishLocationsLoading() && publishLocations().length === 0}>
-              <Text class="text-sm text-muted-foreground">加载中…</Text>
-            </If>
-            <If when={publishLocationsError() !== null}>
-              <Text testID="location-error" class="text-sm text-destructive">
-                {publishLocationsError() ?? ""}
-              </Text>
-            </If>
-            <If
-              when={
-                !publishLocationsLoading() &&
-                publishLocationsError() === null &&
-                publishLocations().length === 0
-              }
-            >
-              <Text testID="location-empty" class="text-sm text-muted-foreground">
-                {PUBLISH_COPY.locationEmpty}
-              </Text>
-            </If>
-            <Scroll
-              testID="location-options"
-              class="w-full flex-none"
-              contentClass="gap-2"
-              style={{ maxHeight: 320 }}
-            >
-              <View role="list" class="gap-2">
-                <Each of={publishLocations()} key={(entry) => entry.id}>
-                  {(entry) => (
-                    <View
-                      testID={`location-option-${entry().id}`}
-                      role="button"
-                      accessibilityState={{ selected: locationDraft() === entry().id }}
-                      onPress={() => locationDraft.set(entry().id)}
-                      class={
-                        locationDraft() === entry().id
-                          ? "gap-0 rounded-(--radius-field) border border-(--amber-line) bg-(--amber-soft) px-4 py-3"
-                          : "gap-0 rounded-(--radius-field) border border-transparent px-4 py-3"
-                      }
-                    >
-                      <Text class="text-base text-foreground">{entry().name}</Text>
-                      <Text class="text-xs text-muted-foreground">{entry().address}</Text>
-                    </View>
-                  )}
-                </Each>
-              </View>
-            </Scroll>
-            <View class="gap-2">
-              <View
-                testID="location-apply"
-                role="button"
-                accessibilityState={{ disabled: locationDraft() === null }}
-                onPress={applyLocationPicker}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {PUBLISH_COPY.locationApply}
-                </Text>
-              </View>
-              <View
-                testID="location-cancel"
-                role="button"
-                onPress={() => locationDialogOpen.set(false)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">取消</Text>
-              </View>
-            </View>
-          </Dialog>
-        </If>
-
-        <If when={confirmDialog() !== null}>
-          <Dialog
-            testID="confirm-dialog"
-            open={true}
-            role="alertdialog"
-            accessibilityLabel={confirmTitle()}
-            onOpenChange={(event) => {
-              if (!event.open) confirmDialog.set(null);
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            {dialogSnow()}
-            <Text
-              testID="confirm-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {confirmTitle()}
-            </Text>
-            <Text testID="confirm-body" class="text-base text-muted-foreground">
-              {confirmBody()}
-            </Text>
-            <View class="gap-2">
-              <View
-                testID="confirm-action"
-                role="button"
-                onPress={runConfirmDialog}
-                class={
-                  confirmDialog()?.kind === "leave" ||
-                  confirmDialog()?.kind === "cancel" ||
-                  confirmDialog()?.kind === "remove" ||
-                  confirmDialog()?.kind === "signout" ||
-                  confirmDialog()?.kind === "signout_unsent" ||
-                  confirmDialog()?.kind === "discard_profile"
-                    ? "min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)"
-                    : "min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-                }
-              >
-                <Text
-                  class={
-                    confirmDialog()?.kind === "leave" ||
-                    confirmDialog()?.kind === "cancel" ||
-                    confirmDialog()?.kind === "remove" ||
-                    confirmDialog()?.kind === "signout" ||
-                    confirmDialog()?.kind === "signout_unsent" ||
-                    confirmDialog()?.kind === "discard_profile"
-                      ? "text-base font-semibold text-destructive"
-                      : "text-base font-bold text-primary-foreground"
-                  }
-                >
-                  {confirmActionLabel()}
-                </Text>
-              </View>
-              <View
-                testID="confirm-cancel"
-                role="button"
-                onPress={() => confirmDialog.set(null)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">{confirmCancelLabel()}</Text>
-              </View>
-            </View>
-          </Dialog>
-        </If>
-
-        <If when={shareOpen()}>
-          <Dialog
-            testID="share-dialog"
-            open={true}
-            role="dialog"
-            accessibilityLabel={ACTION_COPY.shareTitle}
-            onOpenChange={(event) => {
-              if (!event.open) shareOpen.set(false);
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            {dialogSnow()}
-            <Text
-              testID="share-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {ACTION_COPY.shareTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{ACTION_COPY.shareBody}</Text>
-            <View class="rounded-(--radius-field) bg-muted p-3">
-              <Text testID="share-url" class="text-sm text-foreground">
-                {shareUrl()}
-              </Text>
-            </View>
-            <If when={shareError() !== null}>
-              <Text testID="share-error" class="text-sm text-destructive">
-                {shareError() ?? ""}
-              </Text>
-            </If>
-            <View class="gap-2">
-              <View
-                testID="share-copy"
-                role="button"
-                onPress={() => {
-                  void copyShareLink();
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {ACTION_COPY.shareCopy}
-                </Text>
-              </View>
-              <If when={canSystemShare()}>
-                <View
-                  testID="share-system"
-                  role="button"
-                  onPress={() => {
-                    void shareSystem();
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-base font-semibold text-(--ink-2)">
-                    {ACTION_COPY.shareSystem}
-                  </Text>
-                </View>
-              </If>
-              <If when={posterEntryVisible()}>
-                <View
-                  testID="share-poster"
-                  role="button"
-                  onPress={openActivityPoster}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-base font-semibold text-(--ink-2)">{POSTER_COPY.entry}</Text>
-                </View>
-              </If>
-              <View
-                testID="share-cancel"
-                role="button"
-                onPress={() => shareOpen.set(false)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">
-                  {ACTION_COPY.shareCancel}
-                </Text>
-              </View>
-            </View>
-          </Dialog>
-        </If>
-
-        <If when={placeShareOpen()}>
-          <Dialog
-            testID="place-share-dialog"
-            open={true}
-            role="dialog"
-            accessibilityLabel={POSTER_COPY.placeShareTitle}
-            onOpenChange={(event) => {
-              if (!event.open) placeShareOpen.set(false);
-            }}
-            class="mx-auto my-auto w-full max-w-[420px] gap-4 rounded-(--radius-panel) bg-card p-6 shadow-panel"
-            backdropClass="bg-(--overlay)"
-          >
-            {dialogSnow()}
-            <Text
-              testID="place-share-title"
-              role="header"
-              accessibilityLevel={1}
-              class="text-xl font-extrabold tracking-tight text-foreground"
-            >
-              {POSTER_COPY.placeShareTitle}
-            </Text>
-            <Text class="text-sm text-muted-foreground">{POSTER_COPY.placeShareBody}</Text>
-            <View class="rounded-(--radius-field) bg-muted p-3">
-              <Text testID="place-share-url" class="text-sm text-foreground">
-                {placeShareUrlValue()}
-              </Text>
-            </View>
-            <If when={placeShareError() !== null}>
-              <Text testID="place-share-error" class="text-sm text-destructive">
-                {placeShareError() ?? ""}
-              </Text>
-            </If>
-            <View class="gap-2">
-              <View
-                testID="place-share-copy"
-                role="button"
-                onPress={() => {
-                  void copyPlaceLink();
-                }}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-              >
-                <Text class="text-base font-bold text-primary-foreground">
-                  {POSTER_COPY.placeShareCopy}
-                </Text>
-              </View>
-              <If when={canSystemShare()}>
-                <View
-                  testID="place-share-system"
-                  role="button"
-                  onPress={() => {
-                    void sharePlaceSystem();
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-base font-semibold text-(--ink-2)">
-                    {ACTION_COPY.shareSystem}
-                  </Text>
-                </View>
-              </If>
-              <View
-                testID="place-share-poster"
-                role="button"
-                onPress={openPlacePoster}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">{POSTER_COPY.entry}</Text>
-              </View>
-              <View
-                testID="place-share-cancel"
-                role="button"
-                onPress={() => placeShareOpen.set(false)}
-                class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">
-                  {ACTION_COPY.shareCancel}
-                </Text>
-              </View>
-            </View>
-          </Dialog>
-        </If>
-
-        <If when={posterOpen()}>
-          <PosterDialog
-            state={posterState()}
-            status={posterStatus()}
-            onSave={() => {
-              void runPosterAction("save");
-            }}
-            onShare={() => {
-              void runPosterAction("share");
-            }}
-            onCopy={() => {
-              void runPosterAction("copy");
-            }}
-            onRetry={retryPoster}
-            onClose={closePoster}
-          />
-        </If>
-        {renderPhase2Dialogs()}
-      </View>
-    );
-  }
-
-  function renderShell() {
-    return (
-      <View testID="app-shell" class="flex-1">
-        <If when={!networkOnline()}>
-          <View
-            testID="offline-banner"
-            class="border-b border-(--amber-border) bg-(--amber-soft) px-4 py-2"
-          >
-            <Text class="text-xs font-semibold text-(--amber-ink)">
-              当前离线，正在显示已缓存的内容；新消息会在恢复网络后自动发送。
-            </Text>
-          </View>
-        </If>
-        <If when={narrow()}>
-          <If when={profileEditing()}>{profileEditPage()}</If>
-          <If when={!profileEditing()}>
-            <View testID="shell-narrow" class="flex-1 overflow-hidden">
-              <View
-                testID="narrow-swipe-surface"
-                class="flex-1 overflow-hidden"
-                panActivation={narrowPanActivation()}
-                {...narrowSwipeHandlers}
-              >
-                <View
-                  testID="narrow-swipe-content"
-                  class="flex-1 bg-background"
-                  style={{ translate: dragX }}
-                >
-                  <View
-                    testID="topbar-narrow"
-                    class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
-                    style={{ position: "relative" }}
-                  >
-                    <View class="flex-row items-center gap-2">
-                      <BrandMark size={24} hat={hasDecoration("santa_hat")} />
-                      <Text class="text-base font-extrabold tracking-tight text-foreground">
-                        GoMate
-                      </Text>
-                      <If when={hasDecoration("tree")}>
-                        <ChristmasTree testID="festive-tree" size={24} />
-                      </If>
-                    </View>
-                    <If when={showNarrowCitySwitch()}>
-                      <View
-                        testID="city-switch"
-                        role="button"
-                        onPress={openCityDialog}
-                        class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
-                      >
-                        <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
-                          {`${cityName()} ⌄`}
-                        </Text>
-                      </View>
-                    </If>
-                    <If when={hasDecoration("snow")}>
-                      <SnowCap
-                        testID="festive-snow-cap-topbar-narrow"
-                        placement="bottom"
-                        thickness={11}
-                        mounds={4}
-                      />
-                    </If>
-                  </View>
-                  <View class="flex-1" style={{ position: "relative" }}>
-                    <If when={hasDecoration("snow")}>
-                      <SnowCap testID="festive-snow-cap-page-narrow" thickness={8} mounds={2} />
-                    </If>
-                    {pageContent()}
-                  </View>
-                </View>
-              </View>
-              <View
-                testID="bottom-nav"
-                role="tablist"
-                class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
-                style={{ position: "relative" }}
-              >
-                <If when={hasDecoration("snow")}>
-                  <SnowDrift testID="festive-snow-drift-bottom-nav" placement="top" height={18} />
-                </If>
-                {renderTabItems(true)}
-              </View>
-            </View>
-          </If>
-        </If>
-        <If when={!narrow()}>
-          <View testID="shell-wide" class="flex-1">
-            <View
-              testID="topbar-wide"
-              class="min-h-[60px] flex-row items-center gap-3 border-b border-border bg-(--bg-soft) px-4 py-2"
-              style={{ position: "relative" }}
-            >
-              <View class="flex-row items-center gap-2">
-                <BrandMark size={24} hat={hasDecoration("santa_hat")} />
-                <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
-                <If when={hasDecoration("tree")}>
-                  <ChristmasTree testID="festive-tree" size={24} />
-                </If>
-              </View>
-              <View
-                testID="city-switch"
-                role="button"
-                onPress={openCityDialog}
-                class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
-              >
-                <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
-                  {`${cityName()} ⌄`}
-                </Text>
-              </View>
-              <View testID="wide-nav" role="tablist" class="flex-row items-center gap-1">
-                {renderTabItems(false)}
-              </View>
-              <View class="flex-1" />
-              <View testID="topbar-account" class="flex-row items-center">
-                <If when={session() === null}>
-                  <View
-                    testID="account-login"
-                    role="button"
-                    onPress={() =>
-                      navigate({
-                        name: "login",
-                        next: publicPathForLogin(),
-                        oauthQuery: null,
-                        mode: "sign-in",
-                      })
-                    }
-                    class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
-                  >
-                    <Text class="text-base font-semibold text-(--ink-2)">登录</Text>
-                  </View>
-                </If>
-                <If when={session() !== null}>
-                  <View
-                    testID="account-profile"
-                    role="button"
-                    onPress={() => navigate({ name: "me" })}
-                    class="min-h-11 flex-row items-center gap-2 rounded-(--radius-field) px-2 py-1 active:bg-(--amber-soft)"
-                  >
-                    <UserAvatar
-                      userId={session()?.id ?? null}
-                      avatarUrl={accountAvatarUrl(me(), session()?.image)}
-                      name={accountNickname()}
-                      initial={accountInitial()}
-                      sizeClass="h-8 w-8"
-                      textClass="text-sm font-bold text-primary-foreground"
-                      tone="self"
-                      hat={hasDecoration("santa_hat")}
-                    />
-                    <Text
-                      testID="account-nickname"
-                      class="max-w-[140px] text-sm font-bold text-foreground"
-                    >
-                      {accountNickname()}
-                    </Text>
-                  </View>
-                </If>
-              </View>
-              <If when={hasDecoration("snow")}>
-                <SnowCap
-                  testID="festive-snow-cap-topbar-wide"
-                  placement="bottom"
-                  thickness={14}
-                  mounds={4}
-                />
-              </If>
-            </View>
-            <View testID="shell-main" class="flex-1" style={{ position: "relative" }}>
-              <If when={hasDecoration("snow") && !wideSplitRoute()}>
-                <SnowCap testID="festive-snow-cap-page-main" thickness={9} mounds={3} />
-              </If>
-              {pageContent()}
-            </View>
-          </View>
-        </If>
-        <If when={profileNotice() !== null}>
-          <View
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: narrow() ? 84 : 24,
-              alignItems: "center",
-            }}
-          >
-            <View
-              testID="profile-toast"
-              class="flex-row items-center gap-1.5 rounded-(--radius-chip) bg-foreground px-4 py-2.5 shadow-card"
-            >
-              <Text class="text-base font-bold text-primary">✓</Text>
-              <Text testID="profile-notice" class="text-sm font-semibold text-card">
-                {profileNotice() ?? ""}
-              </Text>
-            </View>
-          </View>
-        </If>
-        {renderDialogs()}
-      </View>
-    );
-  }
-
-  function showNarrowCitySwitch(): boolean {
-    const cur = route();
-    return cur.name === "discover" || cur.name === "places" || cur.name === "place";
-  }
-
-  function renderSessionStartup() {
-    return (
-      <View
-        testID="session-startup"
-        role="status"
-        accessibilityLabel="加载中…"
-        style={{
-          flex: 1,
-          backgroundColor: guestColorsForTheme(appearanceResolved().themeId, effectiveScheme()).bg,
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 14,
-        }}
-      >
-        <BrandMark size={56} hat={hasDecoration("santa_hat")} />
-        <Text
-          style={{
-            fontSize: 14,
-            color: guestColorsForTheme(appearanceResolved().themeId, effectiveScheme()).muted,
-          }}
-        >
-          加载中…
-        </Text>
-      </View>
-    );
-  }
-
-  function renderGuestHome() {
-    return (
-      <View style={{ flex: 1 }}>
-        <GuestHome
-          narrow={narrow}
-          width={() => windowSize().width}
-          cityName={guestCityName}
-          places={guestPlaces}
-          placesLoading={guestPlacesLoading}
-          placesError={guestPlacesError}
-          activities={guestActivities}
-          activitiesLoading={guestActivitiesLoading}
-          activitiesError={guestActivitiesError}
-          drawn={guestDrawnPlace}
-          drawnK={guestDrawnK}
-          drawTick={guestDrawTick}
-          expandedActivities={guestExpandedActivities}
-          expandedPlaces={guestExpandedPlaces}
-          onOpenCity={openCityDialog}
-          onLogin={() => openGuestLogin("sign-in")}
-          onRegister={() => openGuestLogin("sign-up")}
-          onRetryPlaces={() => {
-            void loadGuestPlaces();
-          }}
-          onRetryActivities={() => {
-            void loadGuestActivities();
-          }}
-          onDraw={drawGuestPlace}
-          onToggleActivities={() => guestExpandedActivities.set(!guestExpandedActivities())}
-          onTogglePlaces={() => guestExpandedPlaces.set(!guestExpandedPlaces())}
-          onOpenPlace={(id) => navigate({ name: "place", id })}
-          onOpenActivity={(id) => navigate({ name: "activity", id })}
-          colors={() => guestColorsForTheme(appearanceResolved().themeId, effectiveScheme())}
-          decorations={() => appearanceResolved().decorations}
-          festiveCampaign={() => appearanceResolved().campaign !== null}
-          festiveOn={() => appearancePref().festive_decorations}
-          onToggleFestive={() => {
-            setFestiveDecorations(!appearancePref().festive_decorations);
-          }}
-        />
-        {renderDialogs()}
-      </View>
-    );
-  }
+  const shellProps: ShellScreenProps = {
+    route,
+    narrow,
+    session,
+    me,
+    networkOnline,
+    profileEditing,
+    profileNotice,
+    narrowPanActivation,
+    narrowSwipeHandlers,
+    dragX,
+    selectedTab,
+    pressTab,
+    unread,
+    cityName,
+    openCityDialog,
+    navigate,
+    publicPathForLogin,
+    accountNickname,
+    accountInitial,
+    pageContent: () => pageContent(pageContentProps),
+    renderDialogs: () => renderDialogs(dialogsProps),
+    profileEditPage: () => profileEditPage(meScreenProps),
+    appearanceResolved,
+    effectiveScheme,
+    appearancePref,
+    onSetFestiveDecorations: setFestiveDecorations,
+    guestCityName,
+    guestPlaces,
+    guestPlacesLoading,
+    guestPlacesError,
+    guestActivities,
+    guestActivitiesLoading,
+    guestActivitiesError,
+    guestDrawnPlace,
+    guestDrawnK,
+    guestDrawTick,
+    guestExpandedActivities,
+    guestExpandedPlaces,
+    onOpenGuestLogin: openGuestLogin,
+    onLoadGuestPlaces: loadGuestPlaces,
+    onLoadGuestActivities: loadGuestActivities,
+    onDrawGuestPlace: drawGuestPlace,
+    hasDecoration,
+  };
 
   return (
     <View class="flex-1 bg-background">
       <If when={route().name === "consent"}>
-        <View class="w-full max-w-[420px] self-center gap-4 px-5 pb-8 pt-24">
-          <View class="gap-4 rounded-(--radius-panel) border border-border bg-card p-6 shadow-card">
-            <View class="flex-row items-center gap-2">
-              <BrandMark size={28} hat={hasDecoration("santa_hat")} />
-              <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
-            </View>
-
-            <If when={consent().phase === "loading"}>
-              <Text
-                testID="consent-loading"
-                role="header"
-                accessibilityLevel={1}
-                class="text-xl font-extrabold tracking-tight text-muted-foreground"
-              >
-                {CONSENT_COPY.loading}
-              </Text>
-            </If>
-
-            <If when={consent().phase === "expired"}>
-              <Text
-                testID="consent-expired-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-foreground"
-              >
-                {CONSENT_COPY.expiredTitle}
-              </Text>
-              <Text testID="consent-expired-body" class="text-base text-muted-foreground">
-                {CONSENT_COPY.expiredBody}
-              </Text>
-              <Text class="text-sm text-muted-foreground">{CONSENT_COPY.expiredFooter}</Text>
-              <View
-                testID="consent-close"
-                role="button"
-                onPress={closeThisPage}
-                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
-              </View>
-            </If>
-
-            <If when={consent().phase === "abnormal"}>
-              <Text
-                testID="consent-abnormal-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-destructive"
-              >
-                {CONSENT_COPY.abnormalTitle}
-              </Text>
-              <Text testID="consent-abnormal-body" class="text-base text-muted-foreground">
-                {CONSENT_COPY.abnormalBody}
-              </Text>
-              <View
-                testID="consent-close"
-                role="button"
-                onPress={closeThisPage}
-                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
-              </View>
-            </If>
-
-            <If when={consent().phase === "failed"}>
-              <Text testID="consent-failed" class="text-base text-destructive">
-                {CONSENT_COPY.submitFailed}
-              </Text>
-              <View
-                testID="consent-close"
-                role="button"
-                onPress={closeThisPage}
-                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
-              </View>
-            </If>
-
-            <If when={consent().phase === "accepted" || consent().phase === "cancelled"}>
-              <Text
-                testID="consent-terminal-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-foreground"
-              >
-                {consent().phase === "accepted"
-                  ? CONSENT_COPY.terminalAllowTitle
-                  : CONSENT_COPY.terminalCancelTitle}
-              </Text>
-              <Text testID="consent-terminal-body" class="text-base text-muted-foreground">
-                {CONSENT_COPY.terminalBody}
-              </Text>
-              <View
-                testID="consent-close"
-                role="button"
-                onPress={closeThisPage}
-                class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-              >
-                <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.close}</Text>
-              </View>
-            </If>
-
-            <If when={consent().phase === "ready"}>
-              <Text
-                testID="consent-title"
-                role="header"
-                accessibilityLevel={1}
-                class="text-2xl font-extrabold tracking-tight text-foreground"
-              >
-                {consentTitle(
-                  consent().phase === "ready" ? (consent() as { appName: string }).appName : "",
-                )}
-              </Text>
-              <Text testID="consent-description" class="text-base text-muted-foreground">
-                {consentDescription(
-                  consent().phase === "ready" ? (consent() as { appName: string }).appName : "",
-                )}
-              </Text>
-
-              <View role="list" class="gap-2">
-                <If when={consentScopes().identity !== null}>
-                  <View role="row">
-                    <Text testID="consent-scope" class="text-base text-foreground">
-                      {consentScopes().identity ?? ""}
-                    </Text>
-                  </View>
-                </If>
-                <If when={consentScopes().offline}>
-                  <View role="row" class="gap-1">
-                    <Text testID="consent-scope" class="text-base text-foreground">
-                      在这台设备上保持登录（30 天）
-                    </Text>
-                    <Text testID="consent-scope-note" class="text-sm text-muted-foreground">
-                      {CONSENT_COPY.offlineNote}
-                    </Text>
-                  </View>
-                </If>
-              </View>
-
-              <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
-                <Text class="text-sm text-muted-foreground">{CONSENT_COPY.redirectLabel}</Text>
-                <Text testID="consent-redirect-uri" class="text-sm font-medium text-foreground">
-                  {consent().phase === "ready"
-                    ? (consent() as { redirectUri: string }).redirectUri
-                    : ""}
-                </Text>
-              </View>
-
-              <View class="gap-1">
-                <Text testID="consent-account" class="text-sm text-muted-foreground">
-                  {currentAccountLabel(
-                    consent().phase === "ready" ? (consent() as { account: string }).account : "",
-                  )}
-                </Text>
-                <View
-                  testID="consent-switch-account"
-                  role="button"
-                  accessibilityState={{ disabled: consentBusy() }}
-                  onPress={() => {
-                    void switchAccount();
-                  }}
-                  class="self-start py-2"
-                >
-                  <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-                    {CONSENT_COPY.switchAccount}
-                  </Text>
-                </View>
-              </View>
-
-              <If when={consentError() !== null}>
-                <Text testID="consent-error" class="text-base text-destructive">
-                  {consentError() ?? ""}
-                </Text>
-              </If>
-
-              <View class="gap-2">
-                <View
-                  testID="consent-allow"
-                  role="button"
-                  accessibilityState={{ disabled: consentBusy() }}
-                  onPress={() => {
-                    void submitConsent(true);
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
-                >
-                  <Text class="text-base font-bold text-primary-foreground">
-                    {consentBusy() && consentAction() === "accept"
-                      ? CONSENT_COPY.allowing
-                      : CONSENT_COPY.allow}
-                  </Text>
-                </View>
-                <View
-                  testID="consent-cancel"
-                  role="button"
-                  accessibilityState={{ disabled: consentBusy() }}
-                  onPress={() => {
-                    void submitConsent(false);
-                  }}
-                  class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
-                >
-                  <Text class="text-base font-semibold text-(--ink-2)">{CONSENT_COPY.cancel}</Text>
-                </View>
-              </View>
-            </If>
-          </View>
-        </View>
+        <ConsentScreen
+          consent={consent}
+          consentScopes={consentScopes}
+          consentBusy={consentBusy}
+          consentAction={consentAction}
+          consentError={consentError}
+          hasDecoration={hasDecoration}
+          onCloseThisPage={closeThisPage}
+          onSwitchAccount={switchAccount}
+          onSubmitConsent={submitConsent}
+        />
       </If>
 
       <If when={route().name === "login"}>
@@ -9382,19 +5732,59 @@ export function GoMateApp(
           {...narrowSwipeHandlers}
         >
           <View testID="login-swipe-content" class="flex-1" style={{ translate: dragX }}>
-            {renderLogin()}
+            <LoginScreen
+              route={route}
+              nativeRuntime={runtime !== null}
+              cityName={cityName}
+              email={email}
+              password={password}
+              loginMode={loginMode}
+              loginError={loginError}
+              loginBusy={loginBusy}
+              loginSummary={loginSummary}
+              hasDecoration={hasDecoration}
+              onSubmitLogin={() => {
+                void submitLogin();
+              }}
+              onBackToActivity={(nextPath) => navigate(loginBackTarget(nextPath))}
+            />
           </View>
         </View>
       </If>
 
-      <If when={route().name === "verify_email"}>{renderVerifyEmail()}</If>
+      <If when={route().name === "verify_email"}>
+        <VerifyEmailScreen
+          phase={verifyPhase}
+          route={route}
+          hasDecoration={hasDecoration}
+          onGoLogin={goToLogin}
+          onRetryVerify={(token) => {
+            void runVerifyEmail(token);
+          }}
+        />
+      </If>
 
-      <If when={route().name === "reset_password"}>{renderResetPassword()}</If>
+      <If when={route().name === "reset_password"}>
+        <ResetPasswordScreen
+          phase={resetPhase}
+          resetPasswordValue={resetPasswordValue}
+          resetConfirmValue={resetConfirmValue}
+          resetBusy={resetBusy}
+          resetError={resetError}
+          hasDecoration={hasDecoration}
+          onGoLogin={goToLogin}
+          onSubmitReset={() => {
+            void submitResetPassword();
+          }}
+        />
+      </If>
 
-      <If when={route().name === "discover" && !sessionReady()}>{renderSessionStartup()}</If>
+      <If when={route().name === "discover" && !sessionReady()}>
+        {renderSessionStartup(shellProps)}
+      </If>
 
       <If when={route().name === "discover" && sessionReady() && session() === null}>
-        {renderGuestHome()}
+        {renderGuestHome(shellProps)}
       </If>
 
       <If
@@ -9406,7 +5796,7 @@ export function GoMateApp(
           !(route().name === "discover" && (!sessionReady() || session() === null))
         }
       >
-        {renderShell()}
+        {renderShell(shellProps)}
       </If>
       <If when={appearanceResolved().showSnow}>
         <SnowLayer density={appearanceResolved().campaign?.config.params?.snow ?? "light"} />

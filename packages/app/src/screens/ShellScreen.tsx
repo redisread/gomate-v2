@@ -1,0 +1,462 @@
+import { Text, View, windowSize } from "nsh";
+import type { PanActivation, TouchProps } from "nsh";
+import {
+  guestColorsForTheme,
+  type AppearancePreference,
+  type ResolvedAppearance,
+} from "../appearance";
+import type { WebSession } from "../api";
+import { accountAvatarUrl } from "../avatar";
+import { GuestHome } from "../GuestHome";
+import { ChristmasTree, SnowCap, SnowDrift } from "../festive";
+import type { Route } from "../routes";
+import type { ActivityPublic, LocationPublic, Me, Unread } from "../types";
+import { BrandMark, UserAvatar } from "../warm-ui";
+import type { Accessor, SignalBox } from "./access";
+import type { SnowDecorationProps } from "./decorations";
+import { TABS, type TabKey } from "./tabs";
+
+type ViewElement = ReturnType<typeof View>;
+type AnimatedValue = ReturnType<typeof import("nsh").createAnimatedValue>;
+
+export interface ShellScreenProps extends SnowDecorationProps {
+  route: Accessor<Route>;
+  narrow: Accessor<boolean>;
+  session: Accessor<WebSession["user"] | null>;
+  me: Accessor<Me | null>;
+  networkOnline: Accessor<boolean>;
+  profileEditing: Accessor<boolean>;
+  profileNotice: Accessor<string | null>;
+  narrowPanActivation: () => PanActivation | undefined;
+  narrowSwipeHandlers: TouchProps;
+  dragX: AnimatedValue;
+  selectedTab: Accessor<TabKey>;
+  pressTab: (key: TabKey) => void;
+  unread: Accessor<Unread>;
+  cityName: Accessor<string>;
+  openCityDialog: () => void;
+  navigate: (input: import("../routes").RouteInput) => void;
+  publicPathForLogin: () => string;
+  accountNickname: Accessor<string>;
+  accountInitial: Accessor<string>;
+  pageContent: () => ViewElement;
+  renderDialogs: () => ViewElement;
+  profileEditPage: () => ViewElement;
+  appearanceResolved: Accessor<ResolvedAppearance>;
+  effectiveScheme: Accessor<"light" | "dark">;
+  appearancePref: Accessor<AppearancePreference>;
+  onSetFestiveDecorations: (enabled: boolean) => void;
+  guestCityName: Accessor<string>;
+  guestPlaces: Accessor<LocationPublic[]>;
+  guestPlacesLoading: Accessor<boolean>;
+  guestPlacesError: Accessor<string | null>;
+  guestActivities: Accessor<ActivityPublic[]>;
+  guestActivitiesLoading: Accessor<boolean>;
+  guestActivitiesError: Accessor<string | null>;
+  guestDrawnPlace: Accessor<LocationPublic | null>;
+  guestDrawnK: Accessor<number>;
+  guestDrawTick: Accessor<number>;
+  guestExpandedActivities: SignalBox<boolean>;
+  guestExpandedPlaces: SignalBox<boolean>;
+  onOpenGuestLogin: (mode: "sign-in" | "sign-up") => void;
+  onLoadGuestPlaces: () => Promise<void>;
+  onLoadGuestActivities: () => Promise<void>;
+  onDrawGuestPlace: () => void;
+}
+
+export function renderShell(props: ShellScreenProps) {
+  return createShellViews(props).renderShell();
+}
+
+export function renderSessionStartup(props: ShellScreenProps) {
+  return createShellViews(props).renderSessionStartup();
+}
+
+export function renderGuestHome(props: ShellScreenProps) {
+  return createShellViews(props).renderGuestHome();
+}
+
+function createShellViews(props: ShellScreenProps) {
+  const route = () => props.route();
+  const narrow = () => props.narrow();
+  const session = () => props.session();
+  const me = () => props.me();
+  const networkOnline = () => props.networkOnline();
+  const profileEditing = () => props.profileEditing();
+  const profileNotice = () => props.profileNotice();
+  const narrowPanActivation = () => props.narrowPanActivation();
+  const narrowSwipeHandlers = props.narrowSwipeHandlers;
+  const dragX = props.dragX;
+  const selectedTab = () => props.selectedTab();
+  const pressTab = (key: TabKey) => props.pressTab(key);
+  const unread = () => props.unread();
+  const hasDecoration = props.hasDecoration;
+  const cityName = () => props.cityName();
+  const openCityDialog = () => props.openCityDialog();
+  const navigate = props.navigate;
+  const publicPathForLogin = () => props.publicPathForLogin();
+  const accountNickname = () => props.accountNickname();
+  const accountInitial = () => props.accountInitial();
+  const pageContent = () => props.pageContent();
+  const renderDialogs = () => props.renderDialogs();
+  const profileEditPage = () => props.profileEditPage();
+  const appearanceResolved = () => props.appearanceResolved();
+  const effectiveScheme = () => props.effectiveScheme();
+  const appearancePref = () => props.appearancePref();
+  const setFestiveDecorations = (enabled: boolean) => props.onSetFestiveDecorations(enabled);
+  const guestCityName = () => props.guestCityName();
+  const guestPlaces = () => props.guestPlaces();
+  const guestPlacesLoading = () => props.guestPlacesLoading();
+  const guestPlacesError = () => props.guestPlacesError();
+  const guestActivities = () => props.guestActivities();
+  const guestActivitiesLoading = () => props.guestActivitiesLoading();
+  const guestActivitiesError = () => props.guestActivitiesError();
+  const guestDrawnPlace = () => props.guestDrawnPlace();
+  const guestDrawnK = () => props.guestDrawnK();
+  const guestDrawTick = () => props.guestDrawTick();
+  const guestExpandedActivities = props.guestExpandedActivities;
+  const guestExpandedPlaces = props.guestExpandedPlaces;
+  const openGuestLogin = (mode: "sign-in" | "sign-up") => props.onOpenGuestLogin(mode);
+  const loadGuestPlaces = () => props.onLoadGuestPlaces();
+  const loadGuestActivities = () => props.onLoadGuestActivities();
+  const drawGuestPlace = () => props.onDrawGuestPlace();
+
+  // `fill` tabs split the row evenly (narrow bottom nav); non-fill tabs keep
+  // their natural width inside the wide top bar.
+  function renderTabItems(fill: boolean) {
+    return (
+      <Each of={TABS} key={(entry) => entry.key}>
+        {(entry) => {
+          const tab = entry();
+          return (
+            <View
+              testID={`nav-${tab.key}`}
+              role="tab"
+              accessibilityState={{ selected: selectedTab() === tab.key }}
+              onPress={() => pressTab(tab.key)}
+              class={
+                fill
+                  ? selectedTab() === tab.key
+                    ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-2 py-2"
+                    : "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) px-2 py-2 active:bg-(--amber-soft)"
+                  : selectedTab() === tab.key
+                    ? "min-h-11 flex-row items-center justify-center gap-1 rounded-(--radius-chip) bg-primary px-4 py-2.5"
+                    : "min-h-11 flex-row items-center justify-center gap-1 rounded-(--radius-chip) px-4 py-2.5 active:bg-(--amber-soft)"
+              }
+            >
+              <Text
+                class={
+                  selectedTab() === tab.key
+                    ? "text-sm font-bold text-primary-foreground"
+                    : fill
+                      ? "text-sm text-muted-foreground"
+                      : "text-sm text-(--ink-2)"
+                }
+              >
+                {tab.label}
+              </Text>
+              <If when={tab.key === "messages" && unread().total > 0}>
+                <View
+                  testID="nav-messages-badge"
+                  class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
+                >
+                  <Text class="text-xs font-semibold text-destructive-foreground">
+                    {unread().total > 99 ? "99+" : String(unread().total)}
+                  </Text>
+                </View>
+              </If>
+            </View>
+          );
+        }}
+      </Each>
+    );
+  }
+
+  function wideSplitRoute(): boolean {
+    const cur = route();
+    if (narrow()) return false;
+    if (cur.name === "discover" || cur.name === "places") return true;
+    if ((cur.name === "messages" || cur.name === "conversation") && session() !== null) return true;
+    if ((cur.name === "notices" || cur.name === "notice") && session() !== null) return true;
+    return false;
+  }
+
+  function renderShell() {
+    return (
+      <View testID="app-shell" class="flex-1">
+        <If when={!networkOnline()}>
+          <View
+            testID="offline-banner"
+            class="border-b border-(--amber-border) bg-(--amber-soft) px-4 py-2"
+          >
+            <Text class="text-xs font-semibold text-(--amber-ink)">
+              当前离线，正在显示已缓存的内容；新消息会在恢复网络后自动发送。
+            </Text>
+          </View>
+        </If>
+        <If when={narrow()}>
+          <If when={profileEditing()}>{profileEditPage()}</If>
+          <If when={!profileEditing()}>
+            <View testID="shell-narrow" class="flex-1 overflow-hidden">
+              <View
+                testID="narrow-swipe-surface"
+                class="flex-1 overflow-hidden"
+                panActivation={narrowPanActivation()}
+                {...narrowSwipeHandlers}
+              >
+                <View
+                  testID="narrow-swipe-content"
+                  class="flex-1 bg-background"
+                  style={{ translate: dragX }}
+                >
+                  <View
+                    testID="topbar-narrow"
+                    class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
+                    style={{ position: "relative" }}
+                  >
+                    <View class="flex-row items-center gap-2">
+                      <BrandMark size={24} hat={hasDecoration("santa_hat")} />
+                      <Text class="text-base font-extrabold tracking-tight text-foreground">
+                        GoMate
+                      </Text>
+                      <If when={hasDecoration("tree")}>
+                        <ChristmasTree testID="festive-tree" size={24} />
+                      </If>
+                    </View>
+                    <If when={showNarrowCitySwitch()}>
+                      <View
+                        testID="city-switch"
+                        role="button"
+                        onPress={openCityDialog}
+                        class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+                      >
+                        <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
+                          {`${cityName()} ⌄`}
+                        </Text>
+                      </View>
+                    </If>
+                    <If when={hasDecoration("snow")}>
+                      <SnowCap
+                        testID="festive-snow-cap-topbar-narrow"
+                        placement="bottom"
+                        thickness={11}
+                        mounds={4}
+                      />
+                    </If>
+                  </View>
+                  <View class="flex-1" style={{ position: "relative" }}>
+                    <If when={hasDecoration("snow")}>
+                      <SnowCap testID="festive-snow-cap-page-narrow" thickness={8} mounds={2} />
+                    </If>
+                    {pageContent()}
+                  </View>
+                </View>
+              </View>
+              <View
+                testID="bottom-nav"
+                role="tablist"
+                class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
+                style={{ position: "relative" }}
+              >
+                <If when={hasDecoration("snow")}>
+                  <SnowDrift testID="festive-snow-drift-bottom-nav" placement="top" height={18} />
+                </If>
+                {renderTabItems(true)}
+              </View>
+            </View>
+          </If>
+        </If>
+        <If when={!narrow()}>
+          <View testID="shell-wide" class="flex-1">
+            <View
+              testID="topbar-wide"
+              class="min-h-[60px] flex-row items-center gap-3 border-b border-border bg-(--bg-soft) px-4 py-2"
+              style={{ position: "relative" }}
+            >
+              <View class="flex-row items-center gap-2">
+                <BrandMark size={24} hat={hasDecoration("santa_hat")} />
+                <Text class="text-base font-extrabold tracking-tight text-foreground">GoMate</Text>
+                <If when={hasDecoration("tree")}>
+                  <ChristmasTree testID="festive-tree" size={24} />
+                </If>
+              </View>
+              <View
+                testID="city-switch"
+                role="button"
+                onPress={openCityDialog}
+                class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+              >
+                <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
+                  {`${cityName()} ⌄`}
+                </Text>
+              </View>
+              <View testID="wide-nav" role="tablist" class="flex-row items-center gap-1">
+                {renderTabItems(false)}
+              </View>
+              <View class="flex-1" />
+              <View testID="topbar-account" class="flex-row items-center">
+                <If when={session() === null}>
+                  <View
+                    testID="account-login"
+                    role="button"
+                    onPress={() =>
+                      navigate({
+                        name: "login",
+                        next: publicPathForLogin(),
+                        oauthQuery: null,
+                        mode: "sign-in",
+                      })
+                    }
+                    class="min-h-11 items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
+                  >
+                    <Text class="text-base font-semibold text-(--ink-2)">登录</Text>
+                  </View>
+                </If>
+                <If when={session() !== null}>
+                  <View
+                    testID="account-profile"
+                    role="button"
+                    onPress={() => navigate({ name: "me" })}
+                    class="min-h-11 flex-row items-center gap-2 rounded-(--radius-field) px-2 py-1 active:bg-(--amber-soft)"
+                  >
+                    <UserAvatar
+                      userId={session()?.id ?? null}
+                      avatarUrl={accountAvatarUrl(me(), session()?.image)}
+                      name={accountNickname()}
+                      initial={accountInitial()}
+                      sizeClass="h-8 w-8"
+                      textClass="text-sm font-bold text-primary-foreground"
+                      tone="self"
+                      hat={hasDecoration("santa_hat")}
+                    />
+                    <Text
+                      testID="account-nickname"
+                      class="max-w-[140px] text-sm font-bold text-foreground"
+                    >
+                      {accountNickname()}
+                    </Text>
+                  </View>
+                </If>
+              </View>
+              <If when={hasDecoration("snow")}>
+                <SnowCap
+                  testID="festive-snow-cap-topbar-wide"
+                  placement="bottom"
+                  thickness={14}
+                  mounds={4}
+                />
+              </If>
+            </View>
+            <View testID="shell-main" class="flex-1" style={{ position: "relative" }}>
+              <If when={hasDecoration("snow") && !wideSplitRoute()}>
+                <SnowCap testID="festive-snow-cap-page-main" thickness={9} mounds={3} />
+              </If>
+              {pageContent()}
+            </View>
+          </View>
+        </If>
+        <If when={profileNotice() !== null}>
+          <View
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: narrow() ? 84 : 24,
+              alignItems: "center",
+            }}
+          >
+            <View
+              testID="profile-toast"
+              class="flex-row items-center gap-1.5 rounded-(--radius-chip) bg-foreground px-4 py-2.5 shadow-card"
+            >
+              <Text class="text-base font-bold text-primary">✓</Text>
+              <Text testID="profile-notice" class="text-sm font-semibold text-card">
+                {profileNotice() ?? ""}
+              </Text>
+            </View>
+          </View>
+        </If>
+        {renderDialogs()}
+      </View>
+    );
+  }
+
+  function showNarrowCitySwitch(): boolean {
+    const cur = route();
+    return cur.name === "discover" || cur.name === "places" || cur.name === "place";
+  }
+
+  function renderSessionStartup() {
+    return (
+      <View
+        testID="session-startup"
+        role="status"
+        accessibilityLabel="加载中…"
+        style={{
+          flex: 1,
+          backgroundColor: guestColorsForTheme(appearanceResolved().themeId, effectiveScheme()).bg,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 14,
+        }}
+      >
+        <BrandMark size={56} hat={hasDecoration("santa_hat")} />
+        <Text
+          style={{
+            fontSize: 14,
+            color: guestColorsForTheme(appearanceResolved().themeId, effectiveScheme()).muted,
+          }}
+        >
+          加载中…
+        </Text>
+      </View>
+    );
+  }
+
+  function renderGuestHome() {
+    return (
+      <View style={{ flex: 1 }}>
+        <GuestHome
+          narrow={narrow}
+          width={() => windowSize().width}
+          cityName={guestCityName}
+          places={guestPlaces}
+          placesLoading={guestPlacesLoading}
+          placesError={guestPlacesError}
+          activities={guestActivities}
+          activitiesLoading={guestActivitiesLoading}
+          activitiesError={guestActivitiesError}
+          drawn={guestDrawnPlace}
+          drawnK={guestDrawnK}
+          drawTick={guestDrawTick}
+          expandedActivities={guestExpandedActivities}
+          expandedPlaces={guestExpandedPlaces}
+          onOpenCity={openCityDialog}
+          onLogin={() => openGuestLogin("sign-in")}
+          onRegister={() => openGuestLogin("sign-up")}
+          onRetryPlaces={() => {
+            void loadGuestPlaces();
+          }}
+          onRetryActivities={() => {
+            void loadGuestActivities();
+          }}
+          onDraw={drawGuestPlace}
+          onToggleActivities={() => guestExpandedActivities.set(!guestExpandedActivities())}
+          onTogglePlaces={() => guestExpandedPlaces.set(!guestExpandedPlaces())}
+          onOpenPlace={(id) => navigate({ name: "place", id })}
+          onOpenActivity={(id) => navigate({ name: "activity", id })}
+          colors={() => guestColorsForTheme(appearanceResolved().themeId, effectiveScheme())}
+          decorations={() => appearanceResolved().decorations}
+          festiveCampaign={() => appearanceResolved().campaign !== null}
+          festiveOn={() => appearancePref().festive_decorations}
+          onToggleFestive={() => {
+            setFestiveDecorations(!appearancePref().festive_decorations);
+          }}
+        />
+        {renderDialogs()}
+      </View>
+    );
+  }
+
+  return { renderShell, renderSessionStartup, renderGuestHome };
+}
