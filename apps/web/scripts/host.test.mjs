@@ -103,6 +103,27 @@ async function withIdb(fake, fn) {
   }
 }
 
+test("nsh passes the player as the first arg without replacing page globals", async () => {
+  const fake = createFakeIdb();
+  const dataset = {};
+  const document = { documentElement: { dataset } };
+  await withIdb(fake, async () => {
+    withDocument(document, () => {
+      const host = createHost({ runtime: "nsh-player" });
+      assert.deepEqual(host.call("localStore.mark", { state: "idb", reason: "idb" }), {
+        marked: true,
+      });
+      assert.equal(dataset.gomateLocalStore, "idb");
+      assert.deepEqual(globalThis.__gomateLocalStore, { state: "idb", reason: "idb" });
+    });
+    const host = createHost({ runtime: "nsh-player" });
+    const name = "gomate-local:u-player";
+    assert.deepEqual(await host.call("idb.open", { name }), { opened: true });
+    assert.deepEqual(fake.databaseNames(), [name]);
+    await host.call("idb.destroy", { name });
+  });
+});
+
 test("idb host stores JSON values and scans with prefix, bounds, reverse and limit", async () => {
   const fake = createFakeIdb();
   await withIdb(fake, async () => {

@@ -48,7 +48,7 @@ const HANDLERS = [
 
 export function createFakeIdbHost(options: FakeIdbHostOptions = {}): FakeIdbHost {
   const fake = createFakeIdb();
-  const pageHost = createHost({
+  const pageHost = createHost(undefined, {
     indexedDB: fake.factory,
     IDBKeyRange: fake.keyRange,
     document: { documentElement: { dataset: {} } },
