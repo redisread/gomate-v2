@@ -5,6 +5,7 @@
       "entry": ["tests/**/*.test.ts"]
     },
     "apps/web": {
+      "ignoreFiles": ["scripts/fake-idb.d.mts"],
       "entry": [
         "App.tsx",
         "host.js",

@@ -24,6 +24,16 @@ const TABLES = new Set([
   "activities",
   "my_activities",
 ]);
+const LOCAL_STORE_STATES = new Set(["idb", "memory-expected", "memory-error"]);
+const LOCAL_STORE_REASON = /^[a-z0-9-]{1,40}$/;
+const MAX_DIAGNOSTIC_MESSAGE = 500;
+// `indexedDB.open` failures browsers raise when storage is blocked by policy
+// (Safari private browsing, third-party storage restrictions). The app treats
+// them as an expected fallback; every other open error is unexpected.
+const PRIVACY_ERROR_NAMES = new Set(["SecurityError", "InvalidStateError", "NotAllowedError"]);
+// Errors cross the app's `host.call` as their message only, so the class the
+// app needs to tell expected fallbacks from failures is a code in the message.
+const ERROR_PREFIX = "gomate-local-store";
 
 /** Mirrors `isAllowedCallbackUrl` in packages/app/src/oauth.ts. */
 export function isAllowedCallbackUrl(url) {
@@ -45,17 +55,17 @@ export function isAllowedCallbackUrl(url) {
   );
 }
 
-function localStoreError(message) {
-  return new Error(message);
+function localStoreError(code, message) {
+  return new Error(`${ERROR_PREFIX}:${code}: ${message}`);
 }
 
 function databaseName(args) {
   if (typeof args !== "object" || args === null) {
-    throw localStoreError("invalid local store arguments");
+    throw localStoreError("invalid-args", "invalid local store arguments");
   }
   const name = args.name;
   if (typeof name !== "string" || !name.startsWith(DB_PREFIX) || name.length === DB_PREFIX.length) {
-    throw localStoreError("invalid local store database name");
+    throw localStoreError("invalid-args", "invalid local store database name");
   }
   return name;
 }
@@ -63,19 +73,21 @@ function databaseName(args) {
 function tableName(args) {
   const table = args.table;
   if (typeof table !== "string" || !TABLES.has(table)) {
-    throw localStoreError("invalid local store table");
+    throw localStoreError("invalid-args", "invalid local store table");
   }
   return table;
 }
 
 function keyOf(value) {
-  if (typeof value !== "string") throw localStoreError("invalid local store key");
+  if (typeof value !== "string") throw localStoreError("invalid-args", "invalid local store key");
   return value;
 }
 
 function optionalString(value, field) {
   if (value === undefined) return undefined;
-  if (typeof value !== "string") throw localStoreError(`invalid local store scan ${field}`);
+  if (typeof value !== "string") {
+    throw localStoreError("invalid-args", `invalid local store scan ${field}`);
+  }
   return value;
 }
 
@@ -86,7 +98,7 @@ function isHostObject(value) {
 function indexedDbFactory() {
   const factory = globalThis.indexedDB;
   if (!isHostObject(factory) || typeof factory.open !== "function") {
-    throw localStoreError("IndexedDB is unavailable");
+    throw localStoreError("unsupported", "IndexedDB is unavailable");
   }
   return factory;
 }
@@ -94,9 +106,24 @@ function indexedDbFactory() {
 function indexedDbKeyRange() {
   const keyRange = globalThis.IDBKeyRange;
   if (!isHostObject(keyRange) || typeof keyRange.bound !== "function") {
-    throw localStoreError("IDBKeyRange is unavailable");
+    throw localStoreError("unsupported", "IDBKeyRange is unavailable");
   }
   return keyRange;
+}
+
+function openFailure(error) {
+  const name = isHostObject(error) && typeof error.name === "string" ? error.name : "";
+  const detail =
+    isHostObject(error) && typeof error.message === "string" && error.message.length > 0
+      ? error.message
+      : String(error ?? "unknown error");
+  if (PRIVACY_ERROR_NAMES.has(name)) {
+    return localStoreError("privacy-mode", `indexedDB unavailable (${name}: ${detail})`);
+  }
+  return localStoreError(
+    "open-failed",
+    `indexedDB open failed (${name ? `${name}: ` : ""}${detail})`,
+  );
 }
 
 function openDatabase(factory, name) {
@@ -105,7 +132,7 @@ function openDatabase(factory, name) {
     try {
       request = factory.open(name, DB_VERSION);
     } catch (error) {
-      reject(error);
+      reject(openFailure(error));
       return;
     }
     let settled = false;
@@ -132,23 +159,26 @@ function openDatabase(factory, name) {
       settled = true;
       resolve(request.result);
     };
-    request.onerror = () => fail(request.error ?? new Error("indexedDB open failed"));
-    request.onblocked = () => fail(new Error("indexedDB open blocked"));
+    request.onerror = () => fail(openFailure(request.error));
+    request.onblocked = () => fail(localStoreError("blocked", "indexedDB open blocked"));
   });
 }
 
 function requestResult(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("indexedDB request failed"));
+    request.onerror = () =>
+      reject(localStoreError("idb-error", request.error?.message ?? "indexedDB request failed"));
   });
 }
 
 function transactionDone(tx) {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error("indexedDB transaction failed"));
-    tx.onabort = () => reject(tx.error ?? new Error("indexedDB transaction aborted"));
+    tx.onerror = () =>
+      reject(localStoreError("idb-error", tx.error?.message ?? "indexedDB transaction failed"));
+    tx.onabort = () =>
+      reject(localStoreError("idb-error", tx.error?.message ?? "indexedDB transaction aborted"));
   });
 }
 
@@ -213,7 +243,8 @@ function createIdbHost() {
 
   async function database(name) {
     const pending = connections.get(name);
-    if (pending === undefined) throw localStoreError("local store database is not open");
+    if (pending === undefined)
+      throw localStoreError("not-open", "local store database is not open");
     return pending;
   }
 
@@ -254,7 +285,8 @@ function createIdbHost() {
       const name = databaseName(args);
       const table = tableName(args);
       const key = keyOf(args.key);
-      if (typeof args.v !== "string") throw localStoreError("invalid local store value");
+      if (typeof args.v !== "string")
+        throw localStoreError("invalid-args", "invalid local store value");
       return writeTransaction(name, (store) => {
         store.put({ ns: table, k: key, v: args.v });
       });
@@ -274,7 +306,7 @@ function createIdbHost() {
       const table = tableName(args);
       const raw = args.options === undefined || args.options === null ? {} : args.options;
       if (typeof raw !== "object" || Array.isArray(raw)) {
-        throw localStoreError("invalid local store scan options");
+        throw localStoreError("invalid-args", "invalid local store scan options");
       }
       const options = {
         prefix: optionalString(raw.prefix, "prefix"),
@@ -287,7 +319,7 @@ function createIdbHost() {
         options.limit !== undefined &&
         (typeof options.limit !== "number" || !Number.isInteger(options.limit))
       ) {
-        throw localStoreError("invalid local store scan limit");
+        throw localStoreError("invalid-args", "invalid local store scan limit");
       }
       if (options.limit !== undefined && options.limit <= 0) return { items: [] };
       const bounds = scanBounds(table, options, indexedDbKeyRange());
@@ -327,19 +359,21 @@ function createIdbHost() {
 
     async batch(args) {
       const name = databaseName(args);
-      if (!Array.isArray(args.ops)) throw localStoreError("invalid local store batch");
+      if (!Array.isArray(args.ops))
+        throw localStoreError("invalid-args", "invalid local store batch");
       const writes = args.ops.map((op) => {
         if (typeof op !== "object" || op === null) {
-          throw localStoreError("invalid local store batch op");
+          throw localStoreError("invalid-args", "invalid local store batch op");
         }
         const table = tableName(op);
         const key = keyOf(op.key);
         if (op.type === "put") {
-          if (typeof op.v !== "string") throw localStoreError("invalid local store value");
+          if (typeof op.v !== "string")
+            throw localStoreError("invalid-args", "invalid local store value");
           return { type: "put", table, key, v: op.v };
         }
         if (op.type === "delete") return { type: "delete", table, key };
-        throw localStoreError("invalid local store batch op");
+        throw localStoreError("invalid-args", "invalid local store batch op");
       });
       if (writes.length === 0) return null;
       return writeTransaction(name, (store) => {
@@ -385,11 +419,50 @@ function createIdbHost() {
           return;
         }
         request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error ?? new Error("indexedDB delete failed"));
+        request.onerror = () =>
+          reject(localStoreError("idb-error", request.error?.message ?? "indexedDB delete failed"));
       });
       return null;
     },
   };
+}
+
+/**
+ * Records how the app's local store is backed, once per mode change, where
+ * acceptance scripts and troubleshooting can read it: the root element's
+ * `data-gomate-local-store` / `data-gomate-local-store-reason` attributes and
+ * `globalThis.__gomateLocalStore`. The app has no DOM, so it reaches the page
+ * through `host.call("localStore.mark", …)`.
+ */
+function markLocalStore(args) {
+  if (!isHostObject(args) || Array.isArray(args)) {
+    throw localStoreError("invalid-args", "invalid local store mark");
+  }
+  const { state, reason, message } = args;
+  if (typeof state !== "string" || !LOCAL_STORE_STATES.has(state)) {
+    throw localStoreError("invalid-args", "invalid local store state");
+  }
+  if (typeof reason !== "string" || !LOCAL_STORE_REASON.test(reason)) {
+    throw localStoreError("invalid-args", "invalid local store reason");
+  }
+  if (
+    message !== undefined &&
+    (typeof message !== "string" || message.length > MAX_DIAGNOSTIC_MESSAGE)
+  ) {
+    throw localStoreError("invalid-args", "invalid local store message");
+  }
+  const info = message === undefined ? { state, reason } : { state, reason, message };
+  const root = globalThis.document?.documentElement;
+  let marked = false;
+  if (root && root.dataset) {
+    root.dataset.gomateLocalStore = state;
+    root.dataset.gomateLocalStoreReason = reason;
+    if (message === undefined) delete root.dataset.gomateLocalStoreMessage;
+    else root.dataset.gomateLocalStoreMessage = message;
+    marked = true;
+  }
+  globalThis.__gomateLocalStore = info;
+  return { marked };
 }
 
 export function createHost() {
@@ -421,6 +494,8 @@ export function createHost() {
           return idb.clear(args);
         case "idb.destroy":
           return idb.destroy(args);
+        case "localStore.mark":
+          return markLocalStore(args);
         default:
           throw new Error(`no host function ${name}`);
       }

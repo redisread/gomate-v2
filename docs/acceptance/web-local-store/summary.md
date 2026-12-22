@@ -72,3 +72,7 @@ esbuild 或 app 桥），通过 `createHost().call("idb.*")` 操作真实 Indexe
 构建产物抽查：`apps/web/dist/host.*.js` 含 `idb.open` / `idb.scan` 等主世界实现，
 `apps/web/dist/app.*.js` 含 `idb.open` / `idb.scan` / `idb.batch` 与 `gomate-local:`，
 `dist/index.html` 引用该 host 脚本。
+
+
+后续 task #78（回退可诊断与 LocalStore 共享契约测试）见
+[robustness.md](robustness.md)。
