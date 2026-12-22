@@ -26,6 +26,7 @@
     "./preferences": "./src/preferences.ts",
     "./local-cache": "./src/local-cache.ts",
     "./local-store": "./src/local-store/index.ts",
+    "./local-lifecycle": "./src/local-lifecycle.ts",
     "./poster": "./src/poster.ts"
   },
   "dependencies": {
