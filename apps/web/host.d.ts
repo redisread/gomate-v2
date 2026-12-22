@@ -12,4 +12,5 @@ export interface WebHostEnvironment {
   location?: { href?: string };
 }
 
-export function createHost(env?: WebHostEnvironment): WebHost;
+/** nsh Web calls `createHost(player)`; the host reads `env` (page globals by default). */
+export function createHost(player?: unknown, env?: WebHostEnvironment): WebHost;

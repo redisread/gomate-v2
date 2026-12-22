@@ -465,7 +465,7 @@ function markLocalStore(args, env = globalThis) {
   return { marked };
 }
 
-export function createHost(env = globalThis) {
+export function createHost(_player, env = globalThis) {
   const idb = createIdbHost(env);
   return {
     call(name, args) {
