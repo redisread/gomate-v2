@@ -882,13 +882,24 @@ test("null nicknames: activity detail host and members fall back by role, remova
   });
   const app = await launch("/activities/act-1", network);
   await app.waitFor("id:member-u-3");
-  const texts = app.texts();
-  expect(texts).toContain("发起人");
-  expect(texts).toContain("同行者");
+  await app.hover("id:member-u-1");
+  await app.waitFor("id:member-tip-u-1");
+  let texts = app.texts();
+  expect(texts).toContain("发起人 · 发起人");
+  expect(texts).not.toContain("null · 发起人");
   expect(texts.join("\n")).not.toContain("null");
   expect(texts.join("\n")).not.toContain("undefined");
 
-  await app.press("id:remove-member-u-3");
+  await app.hover("id:member-u-3");
+  await app.waitFor("id:member-tip-u-3");
+  texts = app.texts();
+  expect(texts).toContain("同行者");
+  expect(texts.join("\n")).not.toContain("null");
+  expect(texts.join("\n")).not.toContain("undefined");
+  await app.hover("id:member-u-1");
+  await app.waitFor("id:member-tip-u-1");
+
+  await app.press("id:member-u-3");
   await app.waitFor("id:confirm-title");
   expect(app.texts()).toContain("将同行者移出这场活动？");
   expect(app.texts()).toContain("对方将收到通知，失去群权限，也不能自行重新加入。");
@@ -896,7 +907,7 @@ test("null nicknames: activity detail host and members fall back by role, remova
   await app.waitUntil(() => !app.shows("id:confirm-title"));
   expect(removeCalls.length).toBe(0);
 
-  await app.press("id:remove-member-u-3");
+  await app.press("id:member-u-3");
   await app.waitFor("id:confirm-action");
   await app.press("id:confirm-action");
   await app.waitUntil(() => app.texts().includes("已将同行者移出活动"));
