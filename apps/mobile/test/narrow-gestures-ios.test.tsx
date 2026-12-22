@@ -124,6 +124,7 @@ function groupConversation(): Conversation {
     blocked_by_me: false,
     blocked_me: false,
     created_at: "2026-12-19T08:00:00.000Z",
+    updated_at: "2026-12-19T09:00:00.000Z",
   };
 }
 
