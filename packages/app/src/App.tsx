@@ -206,6 +206,7 @@ import {
 } from "./local-lifecycle";
 
 export { PlaceCover, UserAvatar } from "./warm-ui";
+import { GuestTabPrompt } from "./screens/GuestTabPrompt";
 import { GUEST_PAGE_LIMIT, drawPlace, fetchAllPages, readRecent, writeRecent } from "./guest-home";
 import { clearUserPreferences, getPreference, PREFERENCE_KEYS, setPreference } from "./preferences";
 import {
@@ -390,7 +391,7 @@ export function GoMateApp(
   // In-app back stack for secondary pages. Deep links and browser history
   // changes clear it; tab roots reset it.
   const backStack = signal<BackEntry[]>([]);
-  const narrow = (): boolean => windowSize().width < WIDE_BREAKPOINT;
+  const narrow = computed(() => windowSize().width < WIDE_BREAKPOINT);
   // Narrow mobile gestures (#50): the follow offset of the swipe surface.
   const dragX = createAnimatedValue(0);
 
@@ -769,7 +770,7 @@ export function GoMateApp(
 
   function currentCityId(): string | null {
     const cur = route();
-    if (cur.name === "discover" && sessionReady() && session() === null) {
+    if (isGuestHome()) {
       return guestCityFromRoute();
     }
     if (cur.name === "discover" || cur.name === "places") {
@@ -899,10 +900,10 @@ export function GoMateApp(
     }
   }
 
-  // ---- Guest home (G01/G01W) -------------------------------------------
+  // ---- Wide guest home (G01W) -------------------------------------------
 
   function isGuestHome(): boolean {
-    return route().name === "discover" && sessionReady() && session() === null;
+    return route().name === "discover" && sessionReady() && session() === null && !narrow();
   }
 
   function guestCityFromRoute(): string | null {
@@ -4253,6 +4254,7 @@ export function GoMateApp(
 
   function loginBackTarget(nextPath: string): Route {
     const target = loginDestination(nextPath);
+    if (narrow() && isTopLevelRoute(target)) return target;
     if (
       target.name === "trips" ||
       target.name === "messages" ||
@@ -4305,8 +4307,8 @@ export function GoMateApp(
       void loadPlaces(true);
       void catalog.ensureTags();
     } else if (next.name === "place") void loadPlace(next.id);
-    else if (next.name === "trips") void loadTrips(true);
-    else if (next.name === "me") void loadMe();
+    else if (next.name === "trips" && session() !== null) void loadTrips(true);
+    else if (next.name === "me" && session() !== null) void loadMe();
     else if (next.name === "login") void loadLoginSummary(next);
     else if (next.name === "consent") void loadConsent(next.oauthQuery);
     else if (next.name === "messages") {
@@ -4534,7 +4536,11 @@ export function GoMateApp(
     if (key === "discover") target = { name: "discover", cityId, type: null, tagIds: [] };
     else if (key === "places") target = normalizeRoute({ name: "places", cityId });
     else target = { name: key };
-    if ((key === "trips" || key === "messages" || key === "me") && session() === null) {
+    if (
+      !narrow() &&
+      (key === "trips" || key === "messages" || key === "me") &&
+      session() === null
+    ) {
       navigate({ name: "login", next: routeToPath(target), oauthQuery: null, mode: "sign-in" });
       return;
     }
@@ -4547,8 +4553,8 @@ export function GoMateApp(
 
   // ---- Narrow mobile gestures (#50) --------------------------------------
   // Bottom tab swipes and left-edge back swipes: native phone hosts, narrow
-  // layout, no dialog open. The Web page and desktop hosts keep their own
-  // back gestures and split panes.
+  // layout, no dialog open. Guest Web tab roots also allow swiping between
+  // tabs; the browser retains its own back gesture on detail pages.
   type SwipeLatch = "idle" | "rejected" | "claimed";
   const swipe: {
     startX: number;
@@ -4579,7 +4585,10 @@ export function GoMateApp(
   };
 
   function narrowGesturesAllowed(): boolean {
-    return runtime !== null && narrow() && (platform.os === "ios" || platform.os === "android");
+    if (!narrow()) return false;
+    if (runtime === null)
+      return platform.os === "web" && session() === null && isTopLevelRoute(route());
+    return platform.os === "ios" || platform.os === "android";
   }
 
   function narrowGestureOverlayOpen(): boolean {
@@ -4858,7 +4867,12 @@ export function GoMateApp(
 
   function publicPathForLogin(): string {
     const cur = route();
-    if (cur.name === "discover" && sessionReady() && session() === null) {
+    if (narrow() && cur.name === "places" && placesSearchTimer !== null) {
+      // A login tap can beat the debounced search URL update.
+      return routeToPath({ ...cur, q: normalizePlaceSearchQuery(placesSearchInput()) });
+    }
+    if (narrow() && isTopLevelRoute(cur)) return routeToPath(cur);
+    if (isGuestHome() && cur.name === "discover") {
       return routeToPath({ name: "discover", cityId: cur.cityId, type: null, tagIds: [] });
     }
     if (
@@ -4958,8 +4972,8 @@ export function GoMateApp(
     });
   });
 
-  // Discover data follows the route and the resolved session: D01 for
-  // signed-in members, guest pools for visitors. Runs on return and on
+  // Only wide guests use the draw pools. D01 uses paginated data for
+  // members and narrow guests. Reload on breakpoint changes, return and
   // city switches; never before the session check settles.
   effect(() => {
     const cur = route();
@@ -4967,9 +4981,9 @@ export function GoMateApp(
     const user = session();
     if (!ready) {
       // Starts on /consent, /verify-email or /reset-password never ran the
-      // session check; if the visitor then lands on discover without signing
+      // session check; if the visitor then reaches the shell without signing
       // in, run it now instead of staying on the startup state.
-      if (cur.name === "discover") {
+      if (!isIdentityRoute(cur)) {
         untracked(() => {
           void loadSession();
         });
@@ -4977,7 +4991,7 @@ export function GoMateApp(
       return;
     }
     if (cur.name !== "discover") return;
-    if (user === null) {
+    if (user === null && !narrow()) {
       untracked(() => {
         void loadGuestPlaces();
         void loadGuestActivities();
@@ -4987,6 +5001,14 @@ export function GoMateApp(
         void loadDiscover(true);
       });
     }
+  });
+
+  // A wide guest can resize with a share sheet already open.
+  effect(() => {
+    if (!narrow() || session() !== null) return;
+    shareOpen.set(false);
+    placeShareOpen.set(false);
+    if (posterOpen()) closePoster();
   });
 
   // Clear private views and caches whenever the signed-in user changes.
@@ -5003,7 +5025,11 @@ export function GoMateApp(
       void syncAccountAppearance(id);
       // A deep link opened before the session restored skipped its loader.
       const cur = route();
-      if (cur.name === "messages" && !conversationsLoading()) {
+      if (cur.name === "trips" && !tripsLoading()) {
+        void loadTrips(true);
+      } else if (cur.name === "me" && !meLoading()) {
+        void loadMe();
+      } else if (cur.name === "messages" && !conversationsLoading()) {
         void loadConversations(true);
       } else if (cur.name === "conversation" && !conversationLoading()) {
         void loadConversation(cur.id);
@@ -5334,6 +5360,15 @@ export function GoMateApp(
 
   function protectedContent(kind: "trips" | "messages" | "me", heading?: string) {
     if (session() === null) {
+      if (narrow() && route().name === kind) {
+        return (
+          <GuestTabPrompt
+            kind={kind}
+            onLogin={() => openGuestLogin("sign-in")}
+            onDiscover={() => pressTab("discover")}
+          />
+        );
+      }
       const title =
         heading ?? (kind === "trips" ? "我的行程" : kind === "messages" ? "消息" : "我的");
       return (
@@ -5781,26 +5816,17 @@ export function GoMateApp(
         />
       </If>
 
-      <If when={route().name === "discover" && !sessionReady()}>
+      <If when={!isIdentityRoute(route()) && !sessionReady()}>
         {renderSessionStartup(shellProps)}
       </If>
 
-      <If when={route().name === "discover" && sessionReady() && session() === null}>
-        {renderGuestHome(shellProps)}
-      </If>
-
-      <If when={route().name === "about" && !sessionReady()}>{renderSessionStartup(shellProps)}</If>
+      <If when={isGuestHome()}>{renderGuestHome(shellProps)}</If>
 
       <If when={route().name === "about" && sessionReady()}>{renderAboutPage(shellProps)}</If>
 
       <If
         when={
-          route().name !== "consent" &&
-          route().name !== "login" &&
-          route().name !== "verify_email" &&
-          route().name !== "reset_password" &&
-          route().name !== "about" &&
-          !(route().name === "discover" && (!sessionReady() || session() === null))
+          sessionReady() && !isIdentityRoute(route()) && route().name !== "about" && !isGuestHome()
         }
       >
         {renderShell(shellProps)}

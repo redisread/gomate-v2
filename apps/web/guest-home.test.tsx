@@ -192,7 +192,7 @@ async function launch(
 ) {
   return open("./oauth-test-entry.tsx", {
     platform: "web",
-    width: options.width ?? 390,
+    width: options.width ?? 1280,
     height: options.height ?? 844,
     host: { params: { api_base: ORIGIN, start, now: options.now ?? OFF_CAMPAIGN_NOW } },
     network,
@@ -297,7 +297,7 @@ function pos(texts: string[], value: string): number {
 test("guest home gating, startup state, session failure and signed-in D01", async () => {
   const guestApp = await launch("/", baseNetwork());
   await guestApp.waitFor("id:guest-home");
-  expect(guestApp.shows("id:guest-home-narrow")).toBe(true);
+  expect(guestApp.shows("id:guest-home-wide")).toBe(true);
   expect(guestApp.shows("id:bottom-nav")).toBe(false);
   expect(guestApp.shows("id:sidebar")).toBe(false);
   expect(guestApp.shows("id:app-shell")).toBe(false);
@@ -321,8 +321,8 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.texts()).toContain("发现有趣的地方，找到同行的人。");
   expect(guestApp.texts()).toContain("© 2026 GoMate 版权所有");
   expect(guestApp.texts()).toContain("回到顶部");
-  expect(guestApp.texts()).not.toContain("关于我们");
-  expect(guestApp.shows("id:guest-about-link")).toBe(false);
+  expect(guestApp.texts()).toContain("关于我们");
+  expect(guestApp.shows("id:guest-about-link")).toBe(true);
   expect(guestApp.shows("id:guest-back-to-top")).toBe(true);
   expect(guestApp.shows("id:guest-festive-toggle")).toBe(false);
   expect(guestApp.shows("id:guest-hero-draw")).toBe(false);
@@ -815,9 +815,9 @@ test("empty cities show the specified copy without expand entries", async () => 
   expect(app.shows("id:guest-places-toggle")).toBe(false);
 });
 
-test("layout switches live between narrow and wide without losing draw or expansion, with one H1", async () => {
+test("wide guest layout retains draw and expansion and switches to D01 below 900px", async () => {
   const app = await launch("/", baseNetwork());
-  await app.waitFor("id:guest-home-narrow");
+  await app.waitFor("id:guest-home-wide");
   await app.waitFor("id:guest-draw-count");
   await app.press("id:guest-draw-button");
   await app.waitFor("id:guest-result-card");
@@ -825,7 +825,7 @@ test("layout switches live between narrow and wide without losing draw or expans
   await app.press("id:guest-activities-toggle");
   await app.press("id:guest-places-toggle");
   await app.waitUntil(() => app.texts().includes("全部活动") && app.texts().includes("全部地点"));
-  expect(app.shows("id:guest-register")).toBe(false);
+  expect(app.shows("id:guest-register")).toBe(true);
   expect(app.shows("id:guest-login")).toBe(true);
 
   const tree = app.accessibility();
@@ -855,13 +855,17 @@ test("layout switches live between narrow and wide without losing draw or expans
   const wideTitle = app.layout("id:guest-hero-title");
   expect(wideTitle?.width ?? 0).toBeGreaterThan(400);
 
-  await app.setViewport(390, 844);
-  await app.waitFor("id:guest-home-narrow");
+  await app.setViewport(899, 844);
+  await app.waitFor("id:activity-card-act-1");
+  expect(app.shows("id:guest-home")).toBe(false);
+  expect(app.shows("id:bottom-nav")).toBe(true);
+  await app.setViewport(900, 844);
+  await app.waitFor("id:guest-home-wide");
   expect(resultName(app)).toBe(drawn);
   expect(app.texts()).toContain("全部活动");
   expect(app.texts()).toContain("全部地点");
   expect(app.shows("id:guest-activity-act-5")).toBe(true);
-  expect(app.shows("id:guest-register")).toBe(false);
+  expect(app.shows("id:guest-register")).toBe(true);
 });
 
 test("drawing still shows the result when the user prefers reduced motion", async () => {
@@ -1026,20 +1030,20 @@ test("guest result card splits tagline, clamps the description, and drops legacy
   expect(desc.y).toBeGreaterThanOrEqual(tagline.y + tagline.height);
 
   const titleStyle = app.spanStyle(`id:guest-result-name >> text:${RICH_NAME}`);
-  expect(titleStyle.fontSize).toBe(24);
+  expect(titleStyle.fontSize).toBe(28);
   expect(titleStyle.fontWeight).toBe(800);
-  expect(titleStyle.lineHeight).toBe(30);
-  expect(Math.abs(titleStyle.letterSpacing - -0.26)).toBeLessThan(0.01);
+  expect(titleStyle.lineHeight).toBe(34);
+  expect(Math.abs(titleStyle.letterSpacing - -0.42)).toBeLessThan(0.01);
 
   const taglineStyle = app.spanStyle(`id:guest-result-tagline >> text:${RICH_TAGLINE}`);
-  expect(taglineStyle.fontSize).toBe(13.5);
+  expect(taglineStyle.fontSize).toBe(14);
   expect(taglineStyle.fontWeight).toBe(600);
-  expect(taglineStyle.lineHeight).toBe(19);
+  expect(taglineStyle.lineHeight).toBe(20);
 
   const descStyle = app.spanStyle(`id:guest-result-desc >> text:${RICH_DESC}`);
-  expect(descStyle.fontSize).toBe(14);
+  expect(descStyle.fontSize).toBe(15);
   expect(descStyle.fontWeight).toBe(400);
-  expect(descStyle.lineHeight).toBe(22.5);
+  expect(descStyle.lineHeight).toBe(23);
 
   // Chips and the two actions keep their order and styles below the description.
   const count = app.layout("id:guest-result-count");
@@ -1056,7 +1060,7 @@ test("guest result card splits tagline, clamps the description, and drops legacy
 });
 
 test("guest result card omits the tagline and route for a short description", async () => {
-  const app = await launch("/", singlePlaceNetwork(shortPlace()), { width: 390, height: 844 });
+  const app = await launch("/", singlePlaceNetwork(shortPlace()), { width: 1000, height: 844 });
   await app.waitFor("id:guest-home");
   await app.press("id:guest-draw-button");
   await app.waitFor("id:guest-result-card");
@@ -1077,11 +1081,10 @@ test("guest result card omits the tagline and route for a short description", as
   expect(imagesIn(app, "guest-result-cover")).toBe(0);
 });
 
-test("guest result card stacks a full-width 16:9 cover above the content at every width", async () => {
+test("guest result card stacks a full-width 16:9 cover above the content at wide widths", async () => {
   const cases = [
-    { width: 390, height: 844, cardWidth: 316, coverHeight: 178, wide: false },
-    { width: 1000, height: 900, cardWidth: 330, coverHeight: 186, wide: true },
-    { width: 1280, height: 900, cardWidth: 474, coverHeight: 267, wide: true },
+    { width: 1000, height: 900, cardWidth: 330, coverHeight: 186 },
+    { width: 1280, height: 900, cardWidth: 474, coverHeight: 267 },
   ];
   for (const item of cases) {
     const app = await launch("/", singlePlaceNetwork(richPlace()), {
@@ -1132,14 +1135,14 @@ test("guest result card stacks a full-width 16:9 cover above the content at ever
     expect(view.x).toBeGreaterThanOrEqual(card.x);
     expect(again.x + again.width).toBeLessThanOrEqual(card.x + card.width);
 
-    // Typography follows the wide/narrow scale.
+    // Typography follows the wide scale.
     const titleStyle = app.spanStyle(`id:guest-result-name >> text:${RICH_NAME}`);
-    expect(titleStyle.fontSize).toBe(item.wide ? 28 : 24);
-    expect(titleStyle.lineHeight).toBe(item.wide ? 34 : 30);
+    expect(titleStyle.fontSize).toBe(28);
+    expect(titleStyle.lineHeight).toBe(34);
     const descStyle = app.spanStyle(`id:guest-result-desc >> text:${RICH_DESC}`);
-    expect(descStyle.fontSize).toBe(item.wide ? 15 : 14);
-    expect(descStyle.lineHeight).toBe(item.wide ? 23 : 22.5);
-    expect(desc.height).toBeLessThanOrEqual(item.wide ? 47 : 46);
+    expect(descStyle.fontSize).toBe(15);
+    expect(descStyle.lineHeight).toBe(23);
+    expect(desc.height).toBeLessThanOrEqual(47);
     // The placeholder monogram scales with the cover height.
     expect(app.spanStyle("id:guest-result-cover >> text:梅").fontSize).toBe(
       Math.round(cover.height * 0.5),
@@ -1222,11 +1225,11 @@ test("guest result card tokens follow the active dark theme", async () => {
   expect(backTopStyle?.borderColors?.some((color) => colorMatches(color, dark.amberBorder))).toBe(
     true,
   );
-  expect(app.shows("id:guest-about-link")).toBe(false);
+  expect(app.shows("id:guest-about-link")).toBe(true);
 });
 
 test("guest result card chip and action presses keep their behavior and focus", async () => {
-  const app = await launch("/", singlePlaceNetwork(richPlace()), { width: 390, height: 844 });
+  const app = await launch("/", singlePlaceNetwork(richPlace()), { width: 1000, height: 844 });
   await app.waitFor("id:guest-home");
   await app.press("id:guest-draw-button");
   await app.waitFor("id:guest-result-card");
@@ -1261,30 +1264,7 @@ test("guest result card moves focus to 再抽一个 after drawing", async () => 
   expect(resultName(app)).not.toBe(drawn);
 });
 
-test("guest footer renders brand, slogan and pills in wide and narrow layouts", async () => {
-  const narrow = await launch("/", baseNetwork(), { width: 390, height: 844 });
-  await narrow.waitFor("id:guest-home");
-  await narrow.waitFor("id:guest-footer");
-  expect(narrow.texts()).toContain("发现有趣的地方，找到同行的人。");
-  expect(narrow.texts()).toContain("© 2026 GoMate 版权所有");
-  expect(narrow.texts()).not.toContain("关于我们");
-  expect(narrow.texts()).toContain("回到顶部");
-  expect(narrow.shows("id:guest-footer-mark")).toBe(true);
-  expect(narrow.shows("id:guest-footer-brand")).toBe(true);
-  expect(narrow.shows("id:guest-about-link")).toBe(false);
-  const nFooter = narrow.layout("id:guest-footer");
-  const nSlogan = narrow.layout("id:guest-footer-slogan");
-  const nAbout = narrow.layout("id:guest-about-link");
-  const nTop = narrow.layout("id:guest-back-to-top");
-  expect(nAbout).toBeNull();
-  expectInside(nTop, nFooter, "narrow back to top");
-  expect(nTop?.height).toBe(44);
-  expect(nTop!.width).toBeGreaterThan(nFooter!.width - 10);
-  expect(nTop!.y).toBeGreaterThan((nSlogan?.y ?? 0) + (nSlogan?.height ?? 0));
-  expect(
-    narrow.spanStyle("id:guest-footer-slogan >> text:发现有趣的地方，找到同行的人。").fontSize,
-  ).toBe(13.5);
-
+test("wide guest footer renders brand, slogan and pills", async () => {
   const wide = await launch("/", baseNetwork(), { width: 1280, height: 900 });
   await wide.waitFor("id:guest-home-wide");
   await wide.waitFor("id:guest-footer");
@@ -1310,7 +1290,7 @@ test("guest footer renders brand, slogan and pills in wide and narrow layouts", 
 });
 
 test("guest back-to-top scrolls the page back to the top", async () => {
-  const app = await launch("/", baseNetwork(), { width: 390, height: 844 });
+  const app = await launch("/", baseNetwork(), { width: 1000, height: 844 });
   await app.waitFor("id:guest-home");
   await app.waitFor("id:guest-draw-count");
   await app.press("id:guest-draw-button");
@@ -1338,7 +1318,7 @@ test("guest back-to-top scrolls the page back to the top", async () => {
 
 test("guest back-to-top jumps immediately when reduced motion is preferred", async () => {
   const app = await launch("/", baseNetwork(), {
-    width: 390,
+    width: 1000,
     height: 844,
     reducedMotion: true,
   });
@@ -1358,14 +1338,14 @@ test("guest back-to-top jumps immediately when reduced motion is preferred", asy
 
 test("guest festive toggle stays in the footer bottom row", async () => {
   const festiveNow = Date.parse("2026-12-25T04:00:00.000Z");
-  const app = await launch("/", baseNetwork(), { width: 390, height: 844, now: festiveNow });
+  const app = await launch("/", baseNetwork(), { width: 1000, height: 844, now: festiveNow });
   await app.waitFor("id:guest-home");
   await app.waitFor("id:guest-festive-toggle");
   expect(app.texts()).toContain("关闭节日装饰");
   const footer = app.layout("id:guest-footer");
   const copy = app.layout("id:guest-footer-copy");
   const toggle = app.layout("id:guest-festive-toggle");
-  expectInside(toggle, footer, "festive toggle narrow");
+  expectInside(toggle, footer, "festive toggle at 1000px");
   expect(toggle!.x).toBeGreaterThan(copy!.x);
   expect(Math.abs(toggle!.y + toggle!.height / 2 - (copy!.y + copy!.height / 2))).toBeLessThan(2);
   expect(toggle!.height).toBeGreaterThanOrEqual(44);

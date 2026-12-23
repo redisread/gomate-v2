@@ -227,11 +227,15 @@ test("narrow gestures A: signed-in tab swipes walk all five tabs and stop at bot
   expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
 });
 
-test("narrow gestures A: signed-out swipe to a private tab opens login with that tab as next", async () => {
+test("narrow gestures A: signed-out swipe to a private tab shows a prompt with that tab as next", async () => {
   const app = await launch("/places", shell(), { signedIn: false });
   await app.waitFor("id:places-scroll");
 
   await flick(app, SURFACE, { x: 300, y: 320 }, -160);
+  await app.waitFor("id:guest-trips");
+  expect(app.accessibility("id:nav-trips")?.selected).toBe(true);
+  expect(app.shows("id:login-page")).toBe(false);
+  await app.press("id:require-login");
   await app.waitFor("id:login-page");
   expect(app.shows("id:places-scroll")).toBe(false);
   expect(app.shows("id:bottom-nav")).toBe(false);
@@ -335,7 +339,7 @@ test("narrow gestures A: a short slow drag rebounds; a quick flick switches", as
   expect(app.accessibility("id:nav-places")?.selected).toBe(true);
 });
 
-test("narrow gestures A: disabled on wide layouts, the web platform and desktop hosts", async () => {
+test("narrow gestures A: disabled on wide layouts, signed-in Web and desktop hosts", async () => {
   const wide = await launch("/", shell(), { width: 1280, height: 900 });
   await wide.waitFor("id:discover-split");
   await flick(wide, "id:discover-list-scroll", { x: 300, y: 320 }, -160);

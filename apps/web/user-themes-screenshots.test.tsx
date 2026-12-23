@@ -176,8 +176,8 @@ test("user-themes-screenshots: guest home across palettes and schemes", async ()
           }),
         },
       });
-      await app.waitFor("id:guest-home");
-      await app.waitFor("id:guest-activity-act-1");
+      await app.waitFor(width < 900 ? "id:guest-login" : "id:guest-home");
+      await app.waitFor(width < 900 ? "id:activity-card-act-1" : "id:guest-activity-act-1");
       await capture(app, `13-guest-${state.name}-${width}.png`);
     }
   }

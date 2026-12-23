@@ -177,7 +177,7 @@ function expectChristmasDecorations(app: App, visible: boolean): void {
   expect(app.shows("id:festive-tree")).toBe(visible);
   expect(app.shows("id:festive-santa")).toBe(visible);
   expect(app.shows("id:festive-hat-logo")).toBe(visible);
-  expect(app.shows("id:festive-snow-cap-topbar-narrow")).toBe(visible);
+  expect(app.shows("id:festive-snow-cap-topbar-wide")).toBe(visible);
   expect(app.shows("id:festive-snow-cap-draw")).toBe(visible);
   expect(app.shows("id:festive-snow-cap-tree-0")).toBe(visible);
   expect(app.shows("id:festive-snow-cap-tree-2")).toBe(visible);
@@ -197,7 +197,7 @@ function expectChristmasDecorations(app: App, visible: boolean): void {
 }
 
 test("guest home in the Christmas window shows snow, tree, Santa and hat; toggle removes them immediately and persists", async () => {
-  const app = await launch("/", guestNetwork());
+  const app = await launch("/", guestNetwork(), { width: 1280 });
   await app.waitFor("id:guest-home");
   await app.waitFor("id:guest-festive-toggle");
   expectChristmasDecorations(app, true);
@@ -217,7 +217,7 @@ test("guest home in the Christmas window shows snow, tree, Santa and hat; toggle
   });
 
   // Reopening with the cached preference keeps decorations off.
-  const reopened = await launch("/", guestNetwork(), { storage: app.storage() });
+  const reopened = await launch("/", guestNetwork(), { width: 1280, storage: app.storage() });
   await reopened.waitFor("id:guest-home");
   await reopened.waitFor("id:guest-festive-toggle");
   await reopened.waitUntil(() => !reopened.shows("id:appearance-snow"));
@@ -386,7 +386,7 @@ test("heavy and light snow use deterministic particle counts, sizes, crystals an
 });
 
 test("the campaign boundary timer switches decorations on at 16:00:00Z and off at the end + 1ms", async () => {
-  const before = await launch("/", guestNetwork(), { time: WINDOW_START - 1000 });
+  const before = await launch("/", guestNetwork(), { width: 1280, time: WINDOW_START - 1000 });
   await before.waitFor("id:guest-home");
   expect(before.shows("id:appearance-snow")).toBe(false);
   expect(before.shows("id:festive-tree")).toBe(false);
@@ -400,7 +400,7 @@ test("the campaign boundary timer switches decorations on at 16:00:00Z and off a
   // Start just before the inclusive end (waitFor advances the manual clock a
   // frame or two); the exact endsAt/endsAt+1ms boundary is unit-tested in
   // appearance-campaigns.test.ts.
-  const atEnd = await launch("/", guestNetwork(), { time: WINDOW_END - 2000 });
+  const atEnd = await launch("/", guestNetwork(), { width: 1280, time: WINDOW_END - 2000 });
   await atEnd.waitFor("id:guest-home");
   expect(atEnd.shows("id:appearance-snow")).toBe(true);
   expect(atEnd.shows("id:festive-tree")).toBe(true);
@@ -412,7 +412,7 @@ test("the campaign boundary timer switches decorations on at 16:00:00Z and off a
 });
 
 test("snow layer survives background/foreground and resumes without blocking interactions", async () => {
-  const app = await launch("/", guestNetwork());
+  const app = await launch("/", guestNetwork(), { width: 1280 });
   await app.waitFor("id:guest-home");
   await app.waitFor("id:appearance-snow");
   await app.setLifecycle("inactive");
@@ -426,13 +426,13 @@ test("snow layer survives background/foreground and resumes without blocking int
 });
 
 test("reduced motion hides snow only and keeps static decorations", async () => {
-  const app = await launch("/", guestNetwork(), { reducedMotion: true });
+  const app = await launch("/", guestNetwork(), { width: 1280, reducedMotion: true });
   await app.waitFor("id:guest-home");
   expect(app.shows("id:appearance-snow")).toBe(false);
   expect(app.shows("id:festive-tree")).toBe(true);
   expect(app.shows("id:festive-santa")).toBe(true);
   expect(app.shows("id:festive-hat-logo")).toBe(true);
-  expect(app.shows("id:festive-snow-cap-topbar-narrow")).toBe(true);
+  expect(app.shows("id:festive-snow-cap-topbar-wide")).toBe(true);
   expect(app.shows("id:festive-snow-cap-draw")).toBe(true);
   expect(app.shows("id:festive-snow-cap-tree-0")).toBe(true);
   expect(app.shows("id:festive-snow-cap-hero")).toBe(true);
@@ -444,43 +444,21 @@ test("reduced motion hides snow only and keeps static decorations", async () => 
 
 test("snow caps sit on the guest home topbar, draw panel and decorations without blocking taps", async () => {
   const narrow = await launch("/", guestNetwork());
-  await narrow.waitFor("id:guest-home");
+  await narrow.waitFor("id:guest-login");
   for (const id of [
     "festive-snow-cap-topbar-narrow",
-    "festive-snow-cap-draw",
-    "festive-snow-cap-tree-0",
-    "festive-snow-cap-tree-1",
-    "festive-snow-cap-tree-2",
-    "festive-snow-cap-hat",
-    "festive-snow-cap-hat-tip",
+    "festive-snow-cap-page-narrow",
+    "festive-snow-drift-bottom-nav",
     "festive-snow-cap-brand",
-    "festive-snow-cap-hero",
-    "festive-snow-cap-city",
-    "festive-snow-cap-deck",
-    "festive-snow-cap-places",
-    "festive-snow-cap-join",
-    "festive-snow-cap-santa-line",
-    "festive-snow-drift-tree",
-    "festive-snow-drift-santa",
-    "festive-snow-drift-guest",
+    "festive-snow-cap-tree-0",
   ]) {
-    expect(narrow.shows(`id:${id}`)).toBe(true);
     const frame = findFrame(narrow, id);
     expect(frame?.height ?? 0).toBeGreaterThan(0);
     expect(frame?.width ?? 0).toBeGreaterThan(0);
   }
-  // The draw-panel snow overhangs the card, starts above its top edge and
-  // hangs slightly into the padded header without shifting the card itself.
-  const drawSnow = findFrame(narrow, "festive-snow-cap-draw");
-  const draw = findFrame(narrow, "guest-draw");
-  expect(drawSnow).not.toBeNull();
-  expect(draw).not.toBeNull();
-  expect(drawSnow!.width).toBeGreaterThan(draw!.width);
-  expect(drawSnow!.y).toBeLessThan(draw!.y);
-  expect(drawSnow!.y + drawSnow!.height).toBeGreaterThan(draw!.y + 10);
   // The topbar eave sits on the nav's bottom edge and drips just below it.
   const navSnow = findFrame(narrow, "festive-snow-cap-topbar-narrow");
-  const nav = findFrame(narrow, "guest-topbar-narrow");
+  const nav = findFrame(narrow, "topbar-narrow");
   expect(navSnow).not.toBeNull();
   expect(nav).not.toBeNull();
   expect(navSnow!.y).toBeLessThan(nav!.y + nav!.height);
@@ -494,6 +472,15 @@ test("snow caps sit on the guest home topbar, draw panel and decorations without
   expect(wide.shows("id:festive-snow-cap-topbar-wide")).toBe(true);
   expect(wide.shows("id:festive-snow-cap-topbar-narrow")).toBe(false);
   expect(wide.shows("id:festive-snow-cap-draw")).toBe(true);
+  // The draw-panel snow overhangs the card, starts above its top edge and
+  // hangs slightly into the padded header without shifting the card itself.
+  const drawSnow = findFrame(wide, "festive-snow-cap-draw");
+  const draw = findFrame(wide, "guest-draw");
+  expect(drawSnow).not.toBeNull();
+  expect(draw).not.toBeNull();
+  expect(drawSnow!.width).toBeGreaterThan(draw!.width);
+  expect(drawSnow!.y).toBeLessThan(draw!.y);
+  expect(drawSnow!.y + drawSnow!.height).toBeGreaterThan(draw!.y + 10);
   expect(wide.shows("id:festive-snow-cap-tree-0")).toBe(true);
   expect(wide.shows("id:festive-snow-cap-brand")).toBe(true);
   const wideSnow = findFrame(wide, "festive-snow-cap-topbar-wide");
@@ -618,7 +605,7 @@ test("outside a campaign the settings page shows only the appearance section", a
 });
 
 test("guest home snow also caps the drawn result card and stays off when decorations are off", async () => {
-  const app = await launch("/", guestNetwork());
+  const app = await launch("/", guestNetwork(), { width: 1280 });
   await app.waitFor("id:guest-home");
   expect(app.shows("id:festive-snow-cap-result")).toBe(false);
   await app.press("id:guest-draw-button");
@@ -716,7 +703,7 @@ test("site-wide snow covers the app shell, split panes, me header, bottom nav, l
 
   // Login / register card top snow.
   const login = await launch("/", guestNetwork());
-  await login.waitFor("id:guest-home");
+  await login.waitFor("id:guest-login");
   await login.press("id:guest-login");
   await login.waitFor("id:login-page");
   expect(login.shows("id:festive-snow-cap-login")).toBe(true);
@@ -731,7 +718,7 @@ test("site-wide snow covers the app shell, split panes, me header, bottom nav, l
       }),
     },
   });
-  await loginOff.waitFor("id:guest-home");
+  await loginOff.waitFor("id:guest-login");
   expect(loginOff.shows("id:appearance-snow")).toBe(false);
   await loginOff.press("id:guest-login");
   await loginOff.waitFor("id:login-page");

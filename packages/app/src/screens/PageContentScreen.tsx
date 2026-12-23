@@ -399,8 +399,10 @@ export function pageContent(props: PageContentScreenProps) {
     />
   );
 
+  const narrowGuest = () => narrow() && session() === null;
   const activityDetailView = (
     <ActivityDetailContent
+      narrowGuest={narrowGuest}
       showBack={() => route().name === "activity"}
       detail={detail}
       loading={loading}
@@ -437,6 +439,7 @@ export function pageContent(props: PageContentScreenProps) {
   );
   const placeDetailView = (
     <PlaceDetail
+      narrowGuest={narrowGuest}
       showBack={() => route().name === "place"}
       notice={notice}
       loading={placeLoading}

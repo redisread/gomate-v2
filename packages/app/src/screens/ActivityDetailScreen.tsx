@@ -39,6 +39,7 @@ function detailSpotsText(current: ActivityDetail): string {
 }
 
 export interface ActivityDetailScreenProps {
+  narrowGuest: () => boolean;
   showBack: () => boolean;
   detail: () => ActivityDetail | null;
   loading: () => boolean;
@@ -67,7 +68,7 @@ export interface ActivityDetailScreenProps {
 
 export function ActivityDetailContent(props: ActivityDetailScreenProps) {
   const current = (): ActivityDetail | null => props.detail();
-  const viewer = () => current()?.viewer ?? null;
+  const viewer = () => (props.narrowGuest() ? null : (current()?.viewer ?? null));
   const lifecycle = (): string => current()?.lifecycle ?? "";
   const timezone = (): string => current()?.timezone ?? "Asia/Shanghai";
   const publicCanJoin = (): boolean => {
@@ -280,23 +281,25 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
           </If>
         </View>
 
-        <View class="flex-row items-center justify-between gap-2 rounded-(--radius-card) border border-border bg-card px-4 shadow-card">
+        <View class="min-h-11 flex-row items-center justify-between gap-2 rounded-(--radius-card) border border-border bg-card px-4 shadow-card">
           <Text testID="activity-host" class="text-sm text-(--ink-2)">
             {(() => {
               const name = displayNickname(current()?.host.nickname, "");
               return name.length > 0 ? `发起人　${name}` : "发起人";
             })()}
           </Text>
-          <View
-            testID="share-activity"
-            role="button"
-            onPress={props.onShare}
-            class="min-h-11 flex-row items-center rounded-(--radius-chip) px-3 py-1 active:bg-(--amber-soft)"
-          >
-            <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
-              分享活动 ↗
-            </Text>
-          </View>
+          <If when={!props.narrowGuest()}>
+            <View
+              testID="share-activity"
+              role="button"
+              onPress={props.onShare}
+              class="min-h-11 flex-row items-center rounded-(--radius-chip) px-3 py-1 active:bg-(--amber-soft)"
+            >
+              <Text class="text-sm font-semibold text-(--amber-ink) underline underline-offset-2">
+                分享活动 ↗
+              </Text>
+            </View>
+          </If>
         </View>
 
         <If when={viewer()?.can_view_members === true}>
@@ -457,7 +460,9 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
                 }}
                 class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
               >
-                <Text class="text-base font-bold text-primary-foreground">加入活动</Text>
+                <Text class="text-base font-bold text-primary-foreground">
+                  {props.narrowGuest() ? "登录后加入" : "加入活动"}
+                </Text>
               </View>
             </If>
             <If when={!publicCanJoin()}>

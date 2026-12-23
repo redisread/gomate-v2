@@ -318,11 +318,15 @@ test("ios gestures A: tab swipes walk all five tabs both ways and stop at both e
   expectSelected(app, "discover");
 }, 120_000);
 
-test("ios gestures A: signed-out swipe to a private tab opens login and returns to it", async () => {
+test("ios gestures A: signed-out swipe keeps the selected tab until login, then returns to it", async () => {
   const app = await launch("/places", shell(), { signedIn: false });
   await app.waitFor("id:places-scroll");
 
   await dragTab(app, -160);
+  await app.waitFor("id:guest-trips");
+  expectSelected(app, "trips");
+  expect(app.shows("id:login-page")).toBe(false);
+  await app.press("id:require-login");
   await app.waitFor("id:login-page");
   expect(app.shows("id:places-scroll")).toBe(false);
   expect(app.shows("id:bottom-nav")).toBe(false);

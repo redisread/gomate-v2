@@ -1012,5 +1012,5 @@ test("me sign-out row confirms with the new copy and signs out", async () => {
   await app.waitFor("id:require-login");
   expect(signOutCalls).toBe(1);
   expect(app.shows("id:me-account-card")).toBe(false);
-  expect(app.texts()).toContain("登录后查看。");
+  expect(app.texts()).toContain("登录后查看「我的」");
 });
