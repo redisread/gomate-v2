@@ -12,7 +12,7 @@ NSH Web 发布入口与 Cloudflare Worker（`gomate-v2-web`）：
 
 ## 命令
 
-本地需要 NSH v0.10.1（安装后 `nsh component add web`）：
+本地需要 NSH v0.11.0（安装后 `nsh component add web`）：
 
 ```bash
 cd apps/web
