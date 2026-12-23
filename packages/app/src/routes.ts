@@ -10,6 +10,8 @@ import { normalizePlaceFilters, parsePlaceFilters, type PlaceFilterState } from 
 export interface PlacesRoute extends PlaceFilterState {
   name: "places";
   cityId: string | null;
+  /** Wide-layout selected place (`?place=`), so refresh and sharing keep the detail pane. */
+  placeId: string | null;
 }
 
 export type PlacesRouteInput = {
@@ -19,7 +21,13 @@ export type PlacesRouteInput = {
   type?: string | null;
   tagIds?: string[];
   hasOpen?: boolean;
+  placeId?: string | null;
 };
+
+function normalizePlaceId(raw: string | null | undefined): string | null {
+  const id = (raw ?? "").trim();
+  return id.length > 0 ? id : null;
+}
 
 export type Route =
   | { name: "discover"; cityId: string | null; type: string | null; tagIds: string[] }
@@ -47,7 +55,12 @@ export type RouteInput = Exclude<Route, PlacesRoute> | PlacesRouteInput;
 /** Fills defaults for places navigation so older `{name:"places", cityId}` calls keep working. */
 export function normalizeRoute(route: RouteInput): Route {
   if (route.name !== "places") return route;
-  return { name: "places", cityId: route.cityId, ...normalizePlaceFilters(route) };
+  return {
+    name: "places",
+    cityId: route.cityId,
+    ...normalizePlaceFilters(route),
+    placeId: normalizePlaceId(route.placeId),
+  };
 }
 
 export const DEFAULT_ROUTE: Route = { name: "discover", cityId: null, type: null, tagIds: [] };
@@ -125,6 +138,7 @@ export function routeToPath(route: Route): string {
         ["type", route.type],
         ["tag_ids", route.tagIds.length > 0 ? route.tagIds.join(",") : null],
         ["open", route.hasOpen ? "1" : null],
+        ["place", route.placeId],
       ])}`;
     case "place":
       return `/places/${encodeURIComponent(route.id)}`;
@@ -250,6 +264,7 @@ export function parseRoute(url: string | null | undefined): Route | null {
         tagIds: parsed.searchParams.get("tag_ids"),
         open: parsed.searchParams.get("open"),
       }),
+      placeId: normalizePlaceId(parsed.searchParams.get("place")),
     };
   }
 
