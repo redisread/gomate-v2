@@ -1,5 +1,7 @@
-import { Text, View, windowSize } from "nsh";
+import { platform, Text, View, windowSize } from "nsh";
 import type { PanActivation, TouchProps } from "nsh";
+import { Icon, isAvailable, TabBar } from "nsh/mobile";
+import type { TabBarItem } from "nsh/mobile";
 import {
   guestColorsForTheme,
   type AppearancePreference,
@@ -14,6 +16,13 @@ import type { ActivityPublic, LocationPublic, Me, Unread } from "../types";
 import { BrandMark, UserAvatar } from "../warm-ui";
 import type { Accessor, SignalBox } from "./access";
 import type { SnowDecorationProps } from "./decorations";
+import {
+  isTabRootRoute,
+  messagesBadge,
+  NATIVE_TAB_ICONS,
+  shouldUseNativeTabBar,
+  tabIndexFor,
+} from "./native-tabbar";
 import { TABS, type TabKey } from "./tabs";
 
 type ViewElement = ReturnType<typeof View>;
@@ -120,6 +129,24 @@ function createShellViews(props: ShellScreenProps) {
   const loadGuestPlaces = () => props.onLoadGuestPlaces();
   const loadGuestActivities = () => props.onLoadGuestActivities();
   const drawGuestPlace = () => props.onDrawGuestPlace();
+
+  // Real iOS hosts only: the system UITabBar (Liquid Glass on iOS 26+). The
+  // Web/desktop hosts and the headless test runner keep the self-drawn bar.
+  const nativeTabBar = () => shouldUseNativeTabBar(platform, isAvailable);
+
+  function nativeTabItems(total: number): TabBarItem[] {
+    const badge = messagesBadge(total);
+    return TABS.map((tab) => {
+      const icons = NATIVE_TAB_ICONS[tab.key];
+      return {
+        title: tab.label,
+        icon: <Icon symbol={icons.icon} />,
+        selectedIcon:
+          icons.selectedIcon === undefined ? null : <Icon symbol={icons.selectedIcon} />,
+        badge: tab.key === "messages" ? badge : null,
+      };
+    });
+  }
 
   // `fill` tabs split the row evenly (narrow bottom nav); non-fill tabs keep
   // their natural width inside the wide top bar.
@@ -252,17 +279,32 @@ function createShellViews(props: ShellScreenProps) {
                   </View>
                 </View>
               </View>
-              <View
-                testID="bottom-nav"
-                role="tablist"
-                class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
-                style={{ position: "relative" }}
-              >
-                <If when={hasDecoration("snow")}>
-                  <SnowDrift testID="festive-snow-drift-bottom-nav" placement="top" height={18} />
+              <If when={nativeTabBar()}>
+                <If when={isTabRootRoute(route())}>
+                  <TabBar
+                    testID="bottom-nav"
+                    items={nativeTabItems(unread().total)}
+                    selectedIndex={tabIndexFor(selectedTab())}
+                    onChange={(event) => {
+                      const tab = TABS[event.index];
+                      if (tab !== undefined) pressTab(tab.key);
+                    }}
+                  />
                 </If>
-                {renderTabItems(true)}
-              </View>
+              </If>
+              <If when={!nativeTabBar()}>
+                <View
+                  testID="bottom-nav"
+                  role="tablist"
+                  class="flex-row items-center justify-around gap-1 border-t border-border bg-card px-2 py-2"
+                  style={{ position: "relative" }}
+                >
+                  <If when={hasDecoration("snow")}>
+                    <SnowDrift testID="festive-snow-drift-bottom-nav" placement="top" height={18} />
+                  </If>
+                  {renderTabItems(true)}
+                </View>
+              </If>
             </View>
           </If>
         </If>

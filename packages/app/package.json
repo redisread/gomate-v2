@@ -17,6 +17,7 @@
     "./types": "./src/types.ts",
     "./oauth": "./src/oauth.ts",
     "./narrow-gestures": "./src/narrow-gestures.ts",
+    "./native-tabbar": "./src/screens/native-tabbar.ts",
     "./native": "./src/native.tsx",
     "./themes": "./src/themes.ts",
     "./appearance-campaigns": "./src/appearance-campaigns.ts",

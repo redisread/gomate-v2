@@ -9,6 +9,7 @@ import type {
   Message,
   Notice,
 } from "@gomate/app/types";
+import type { TabKey } from "./native-tab-support";
 
 /**
  * Real-touch evidence for the narrow mobile gestures (#50) on the iOS
@@ -236,6 +237,21 @@ async function dragTab(app: App, dx: number) {
 // headless, so it tells the two apart.
 let headless = false;
 
+/**
+ * Asserts the bottom bar marks `tab` as selected. Headless reads the
+ * self-drawn bar's `accessibilityState.selected`; on the real simulator the
+ * native `UITabBar` items have no testIDs and are not in the app's
+ * accessibility tree (the page waits above prove which tab is showing), so it
+ * checks the native bar is on screen.
+ */
+function expectSelected(app: App, tab: TabKey): void {
+  if (headless) {
+    expect(app.accessibility(`id:nav-${tab}`)?.selected).toBe(true);
+    return;
+  }
+  expect(app.shows("id:bottom-nav")).toBe(true);
+}
+
 /** A real finger drag starting at the left edge moving right. */
 async function edgeBack(app: App, target: string) {
   await app.wait(250);
@@ -254,34 +270,34 @@ async function edgeBack(app: App, target: string) {
 test("ios gestures A: tab swipes walk all five tabs both ways and stop at both ends", async () => {
   const app = await launch("/", shell());
   await app.waitFor("id:discover-scroll");
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
 
   // Starts on the activity card in the middle of the list: the pan cancels
   // the card press and switches to 地点 instead of opening the activity.
   await dragTab(app, -160);
   await app.waitFor("id:places-scroll");
   expect(app.shows("id:activity-title")).toBe(false);
-  expect(app.accessibility("id:nav-places")?.selected).toBe(true);
+  expectSelected(app, "places");
   await capture(app, "01-tab-places.png");
 
   await dragTab(app, -160);
   await app.waitFor("id:trips-scroll");
-  expect(app.accessibility("id:nav-trips")?.selected).toBe(true);
+  expectSelected(app, "trips");
 
   await dragTab(app, -160);
   await app.waitFor("id:messages-scroll");
-  expect(app.accessibility("id:nav-messages")?.selected).toBe(true);
+  expectSelected(app, "messages");
 
   await dragTab(app, -160);
   await app.waitFor("id:me-scroll");
-  expect(app.accessibility("id:nav-me")?.selected).toBe(true);
+  expectSelected(app, "me");
   await capture(app, "02-tab-me.png");
 
   // Left swipe on 我的 (the last tab) does not wrap.
   await dragTab(app, -160);
   await app.wait(250);
   expect(app.shows("id:me-scroll")).toBe(true);
-  expect(app.accessibility("id:nav-me")?.selected).toBe(true);
+  expectSelected(app, "me");
 
   // Right swipes walk back to 发现.
   await dragTab(app, 160);
@@ -292,14 +308,14 @@ test("ios gestures A: tab swipes walk all five tabs both ways and stop at both e
   await app.waitFor("id:places-scroll");
   await dragTab(app, 160);
   await app.waitFor("id:discover-scroll");
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
 
   // Right swipe on 发现 (the first tab) does not wrap.
   await dragTab(app, 160);
   await app.wait(250);
   expect(app.shows("id:discover-scroll")).toBe(true);
   expect(app.shows("id:me-scroll")).toBe(false);
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
 }, 120_000);
 
 test("ios gestures A: signed-out swipe to a private tab opens login and returns to it", async () => {
@@ -316,7 +332,7 @@ test("ios gestures A: signed-out swipe to a private tab opens login and returns 
   await app.type("id:password", "secret123");
   await app.press("id:sign-in");
   await app.waitFor("id:trips-scroll");
-  expect(app.accessibility("id:nav-trips")?.selected).toBe(true);
+  expectSelected(app, "trips");
 }, 120_000);
 
 test("ios gestures A: vertical drag scrolls the list and filter chips still work", async () => {
@@ -339,14 +355,14 @@ test("ios gestures A: vertical drag scrolls the list and filter chips still work
   expect(after).not.toBeNull();
   expect(after!.y).toBeLessThan(before!.y - 40);
   expect(app.shows("id:activity-title")).toBe(false);
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
   await capture(app, "04-list-scrolled.png");
 
   // A tap on a filter chip still filters after scrolling.
   await app.press("id:filter-type-citywalk");
   await app.waitUntil(() => app.accessibility("id:filter-type-citywalk")?.selected === true);
   expect(app.shows("id:discover-scroll")).toBe(true);
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
 }, 120_000);
 
 test("ios gestures A: an open dialog does not switch tabs while dragged", async () => {
@@ -360,7 +376,7 @@ test("ios gestures A: an open dialog does not switch tabs while dragged", async 
   await app.wait(250);
   expect(app.shows("id:city-dialog")).toBe(true);
   expect(app.shows("id:discover-scroll")).toBe(true);
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
   await capture(app, "05-dialog-open.png");
 }, 120_000);
 
@@ -389,7 +405,7 @@ test("ios gestures A: horizontal tag row scrolls without switching tabs", async 
   await app.drag("id:discover-tag-scroll", { x: -160 });
   await app.wait(350);
   expect(app.shows("id:discover-scroll")).toBe(true);
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
   const tagAfter = app.layout("id:filter-common-tag-tag-weekend");
   expect(tagAfter).not.toBeNull();
   expect(tagAfter!.x).toBeLessThan(tagBefore!.x - 20);
@@ -413,13 +429,13 @@ test("ios gestures A: the tag sheet blocks tab swipes until closed", async () =>
   await app.wait(250);
   expect(app.shows("id:tag-sheet")).toBe(true);
   expect(app.shows("id:discover-scroll")).toBe(true);
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
   await capture(app, "05b-tag-sheet-open.png");
   await app.press("id:tag-sheet-close");
   await app.waitUntil(() => !app.shows("id:tag-sheet"));
   await dragTab(app, -160);
   await app.waitFor("id:places-scroll");
-  expect(app.accessibility("id:nav-places")?.selected).toBe(true);
+  expectSelected(app, "places");
 }, 120_000);
 
 test("ios gestures B: activity edge swipe back keeps discover filters", async () => {
@@ -440,7 +456,7 @@ test("ios gestures B: activity edge swipe back keeps discover filters", async ()
   await edgeBack(app, "id:activity-scroll");
   await app.waitFor("id:discover-scroll");
   expect(app.shows("id:activity-title")).toBe(false);
-  expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  expectSelected(app, "discover");
   expect(app.accessibility("id:filter-type-citywalk")?.selected).toBe(true);
   expect(app.accessibility("id:filter-tag-tag-1")?.selected).toBe(true);
   await capture(app, "06-activity-back-filters.png");
