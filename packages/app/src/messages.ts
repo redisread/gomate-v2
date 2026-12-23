@@ -723,6 +723,9 @@ export const PLACE_COPY = {
   filteredEmptyBody: "换个关键词，或清除筛选再试试",
   clearConditions: "清除条件",
   suitablePrefix: "适合 ",
+  resultCountAll: "共",
+  resultCountFiltered: "找到",
+  resultCountMore: "已显示",
 } as const;
 
 /** Share poster (task #63): entries, preview dialog, actions and fixed print copy. */

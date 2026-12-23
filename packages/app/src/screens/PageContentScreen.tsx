@@ -369,6 +369,7 @@ export function pageContent(props: PageContentScreenProps) {
       selectedId={selectedPlaceId}
       tags={tags}
       decorations={() => appearanceResolved().decorations}
+      compact={() => !narrow()}
       searchFocused={placesSearchFocused}
       searchInput={placesSearchInput}
       typePulse={typePulse}
@@ -541,7 +542,7 @@ export function pageContent(props: PageContentScreenProps) {
           <View testID="places-detail-pane" class="flex-1" style={{ position: "relative" }}>
             {snowCap("festive-snow-cap-places-detail", 8, 2)}
             <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
-              <View class="w-full max-w-[560px] self-center gap-4">
+              <View class="w-full max-w-[720px] self-center gap-4">
                 <If when={selectedPlaceId() === null}>
                   <View
                     testID="places-guide"

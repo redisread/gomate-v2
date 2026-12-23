@@ -384,7 +384,7 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
   ).toBe(true);
 });
 
-test("P01W wide places: list + detail pane and guide while unselected", async () => {
+test("P01W wide places: list + detail pane auto-selects the first place", async () => {
   const loc1 = location({ id: "loc-1" });
   const network = shell({
     "GET */v1/locations?*": { status: 200, body: { items: [loc1], next_cursor: null } },
@@ -398,11 +398,11 @@ test("P01W wide places: list + detail pane and guide while unselected", async ()
   const app = await launch("/places", network, { width: 1280, height: 900 });
   await app.waitFor("id:places-split");
   expect(app.texts()).toContain("地点");
-  expect(app.shows("id:places-guide")).toBe(true);
-  expect(app.texts()).toContain("在左侧选一个地点");
-  await app.press("id:location-card-loc-1");
+  // Wide places selects the first result on entry; the guide card is for an empty list.
   await app.waitFor("id:place-name");
+  expect(app.texts()).toContain("南头古城");
   expect(app.shows("id:places-guide")).toBe(false);
+  expect(app.accessibility("id:location-card-loc-1")?.selected).toBe(true);
   expect(app.shows("id:place-back")).toBe(false);
   expect(app.texts()).toContain("这里的活动");
   await app.waitFor("id:activity-card-act-1");

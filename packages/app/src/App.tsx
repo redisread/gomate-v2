@@ -512,7 +512,9 @@ export function GoMateApp(
   let placesSearchTimer: ReturnType<typeof setTimeout> | null = null;
   const placesTagSheetOpen = signal(false);
   const placesTagSheetDraft = signal<string[]>([]);
-  const selectedPlaceId = signal<string | null>(null);
+  const selectedPlaceId = signal<string | null>(
+    start.name === "places" && !narrow() ? start.placeId : null,
+  );
   const placeDetail = signal<LocationPublic | null>(null);
   const placeLoading = signal(false);
   const placeError = signal<string | null>(null);
@@ -792,6 +794,7 @@ export function GoMateApp(
       type: null,
       tagIds: [],
       hasOpen: false,
+      placeId: null,
     };
   }
 
@@ -1196,6 +1199,19 @@ export function GoMateApp(
         placesItems.set([...placesItems(), ...page.items.filter((item) => !seen.has(item.id))]);
       }
       placesCursor.set(page.next_cursor);
+      // Desktop split view: keep the selected place when it is still in the
+      // list, fall back to the first result (also covers first entry), and
+      // clear the selection when the filters match nothing (guide card shows).
+      if (reset && !narrow()) {
+        if (page.items.length === 0) {
+          if (selectedPlaceId() !== null || now.placeId !== null) clearPlaceSelection();
+        } else {
+          const selected = selectedPlaceId();
+          if (selected === null || !page.items.some((item) => item.id === selected)) {
+            selectPlace(page.items[0].id, { history: "replace" });
+          }
+        }
+      }
     } catch (error) {
       if (seq !== placesSeq) return;
       placesError.set(errorText(error));
@@ -1237,6 +1253,7 @@ export function GoMateApp(
       type: patch.type !== undefined ? patch.type : base.type,
       tagIds: patch.tagIds !== undefined ? patch.tagIds : base.tagIds,
       hasOpen: patch.hasOpen !== undefined ? patch.hasOpen : base.hasOpen,
+      placeId: narrow() ? null : selectedPlaceId(),
     });
   }
 
@@ -1396,14 +1413,48 @@ export function GoMateApp(
     }
   }
 
-  function selectPlace(id: string): void {
+  /** Drops the wide-layout selection (empty result list) and its `?place=` URL. */
+  function clearPlaceSelection(): void {
+    selectedPlaceId.set(null);
+    placeDetail.set(null);
+    placeError.set(null);
+    placeLoading.set(false);
+    placeActivities.set([]);
+    placeActivitiesCursor.set(null);
+    placeActivitiesError.set(null);
+    placeActivitiesLoading.set(false);
+    placeShareOpen.set(false);
+    placeShareError.set(null);
+    const cur = route();
+    if (cur.name === "places" && cur.placeId !== null) {
+      const next: Route = { ...cur, placeId: null };
+      route.set(next);
+      try {
+        UrlScheme.setUrl(routeToPath(next), { history: "replace" });
+      } catch {
+        // The address bar is best effort; in-app state still drives the flow.
+      }
+    }
+  }
+
+  function selectPlace(id: string, options: { history?: "push" | "replace" } = {}): void {
     selectedPlaceId.set(id);
     actionError.set(null);
     notice.set(null);
     placeShareOpen.set(false);
     placeShareError.set(null);
     closePoster();
-    void loadPlace(id);
+    const cur = route();
+    if (cur.name === "places" && cur.placeId !== id) {
+      const next: Route = { ...cur, placeId: id };
+      route.set(next);
+      try {
+        UrlScheme.setUrl(routeToPath(next), { history: options.history ?? "push" });
+      } catch {
+        // The address bar is best effort; in-app state still drives the flow.
+      }
+    }
+    if (placeDetail()?.id !== id) void loadPlace(id);
   }
 
   // ---- Activity detail --------------------------------------------------
@@ -4292,7 +4343,13 @@ export function GoMateApp(
 
   let lastCatalogPage: "discover" | "places" | null = null;
 
-  function enterRoute(next: Route): void {
+  /** Places list request key; filters and city only, never the selected place. */
+  function placesListKey(route: Route): string {
+    if (route.name !== "places") return "";
+    return JSON.stringify([route.cityId, route.q, route.type, route.tagIds, route.hasOpen]);
+  }
+
+  function enterRoute(next: Route, previous?: Route): void {
     // Show the local cities/tags cache first and refresh it at most once per
     // page entry; a failed refresh keeps the cache and is not retried here.
     const catalogPage = next.name === "discover" || next.name === "places" ? next.name : null;
@@ -4302,8 +4359,16 @@ export function GoMateApp(
     else if (next.name === "activity_edit") void loadEdit(next.id);
     else if (next.name === "publish") startPublish();
     else if (next.name === "places") {
-      void loadPlaces(true);
+      // Back/forward between two selected places on the same filtered list
+      // only swaps the detail pane; the list stays as it is.
+      const sameList =
+        previous !== undefined &&
+        previous.name === "places" &&
+        placesListKey(previous) === placesListKey(next);
+      if (!sameList || placesItems().length === 0) void loadPlaces(true);
       void catalog.ensureTags();
+      const placeId = narrow() ? null : next.placeId;
+      if (placeId !== null && placeDetail()?.id !== placeId) void loadPlace(placeId);
     } else if (next.name === "place") void loadPlace(next.id);
     else if (next.name === "trips") void loadTrips(true);
     else if (next.name === "me") void loadMe();
@@ -4422,8 +4487,26 @@ export function GoMateApp(
       selectedPlaceId.set(null);
       placeDetail.set(null);
     } else if (next.name === "places") {
-      selectedPlaceId.set(null);
-      placeDetail.set(null);
+      const nextPlaceId = narrow() ? null : next.placeId;
+      if (nextPlaceId === null) {
+        selectedPlaceId.set(null);
+        placeDetail.set(null);
+        placeError.set(null);
+        placeLoading.set(false);
+        placeActivities.set([]);
+        placeActivitiesCursor.set(null);
+        placeActivitiesError.set(null);
+        placeActivitiesLoading.set(false);
+      } else if (nextPlaceId !== selectedPlaceId()) {
+        selectedPlaceId.set(nextPlaceId);
+        placeDetail.set(null);
+        placeError.set(null);
+        placeLoading.set(false);
+        placeActivities.set([]);
+        placeActivitiesCursor.set(null);
+        placeActivitiesError.set(null);
+        placeActivitiesLoading.set(false);
+      }
     } else {
       selectedPlaceId.set(null);
       placeDetail.set(null);
@@ -4448,7 +4531,7 @@ export function GoMateApp(
         // The address bar is best effort; in-app state still drives the flow.
       }
     }
-    enterRoute(next);
+    enterRoute(next, previous);
   }
 
   function goBack(fallback: Route): void {
@@ -4464,7 +4547,11 @@ export function GoMateApp(
     const target = stack[index];
     backStack.set(stack.slice(0, index));
     navigate(target.route, true, { history: "replace", recordBack: false });
-    if (target.route.name === "places" && target.placeId !== null) {
+    if (
+      target.route.name === "places" &&
+      target.route.placeId === null &&
+      target.placeId !== null
+    ) {
       selectPlace(target.placeId);
     } else if (target.route.name === "discover" && target.activityId !== null) {
       selectActivity(target.activityId);
