@@ -280,30 +280,29 @@ const realShenzhenDescriptions: readonly string[] = [
   "海滨栈道、红树林与晨光。",
   "从城门走进青石小巷。",
   "书城门口的旧书摊，翻翻旧书，淘一本带回家。",
-  "深圳第三高峰\n\n大雁顶位于大鹏半岛七娘山系，海拔801米，是深圳第三高峰。山顶可俯瞰大鹏湾、排牙山等美景，是摄影爱好者的天堂。山势险峻，沿途风光壮丽，是户外挑战的绝佳选择。\n\n另有路线：鹿嘴山庄环线（适中/2-3h/5km）",
+  "深圳第三高峰\n\n大雁顶位于大鹏半岛七娘山系，海拔801米，是深圳第三高峰。山顶可俯瞰大鹏湾、排牙山等美景，是摄影爱好者的天堂。山势险峻，山海景色壮丽。",
   "龙华最大商业综合体\n\n壹方天地是深圳龙华区最大的商业综合体，总建筑面积超过60万平方米，分为A、B、C、D四大主题商业区。这里汇集了国际时尚、潮流数码、餐饮美食、休闲娱乐等多种业态，是龙华区最热闹的社交聚集地。商场内设有IMAX影城、大型超市、儿童游乐中心等配套设施，是年轻人聚会、家庭休闲的理想场所。",
-  "俯瞰深圳湾\n\n大南山海拔336米，位于深圳南山区。山顶可俯瞰深圳湾、香港元朗、前海自贸区等美景，是观赏城市夜景的绝佳地点。交通便捷，是市民休闲健身的热门选择。\n\n另有路线：大南山海关登山道（轻松/1-1.5h/3.5km）",
-  "城市绿肺\n\n阳台山（原名羊台山）位于深圳市西北部，是深圳八景之一。主峰海拔587.3米，是深圳西部的最高峰。这里风景秀丽，森林覆盖率高，是市民休闲健身的好去处，也是深圳市重要的生态屏障。\n\n另有路线：大小阳台山穿越（适中/3-4h/8km）；阳台山大环线（挑战/4-6h/12km）",
-  "360度观景平台\n\n梅沙尖海拔753米，是深圳第四高峰。山顶视野开阔，可360度俯瞰盐田港、大梅沙、梧桐山、七娘山等美景。山上常年云雾缭绕，如同仙境，是深圳不可多得的观景胜地。\n\n另有路线：三洲田线（适中/3-4h/6km）",
+  "俯瞰深圳湾\n\n大南山海拔336米，位于深圳南山区。山顶可俯瞰深圳湾、香港元朗、前海自贸区等美景，是观赏城市夜景的绝佳地点。交通便捷，是市民休闲健身的热门选择。",
+  "城市绿肺\n\n阳台山（原名羊台山）位于深圳市西北部，是深圳八景之一。主峰海拔587.3米，是深圳西部的最高峰。这里风景秀丽，森林覆盖率高，是市民休闲健身的好去处，也是深圳市重要的生态屏障。",
+  "360度观景平台\n\n梅沙尖海拔753米，是深圳第四高峰。山顶视野开阔，可360度俯瞰盐田港、大梅沙、梧桐山、七娘山等美景。山上常年云雾缭绕，如同仙境，是深圳不可多得的观景胜地。",
   "精品咖啡空间\n\nKuddo Coffee 是一家源自深圳的精品咖啡品牌，以其简约的工业风设计和优质的咖啡出品受到年轻人的喜爱。位于壹方天地的门店空间宽敞明亮，提供舒适的休闲环境，是商务会谈、朋友聚会、安静办公的理想场所。店内提供手冲咖啡、意式咖啡、创意特调等多种选择，还有精致的甜点和简餐搭配。",
-  "深圳第二高峰\n\n七娘山位于大鹏半岛南岛，主峰海拔869米，是深圳第二高峰。山上七座山峰错落有致，山势险峻，山中森林茂盛，保存着未经人为破坏的常绿阔叶林。这里是户外爱好者的天堂，可以俯瞰大鹏半岛的壮丽海景。\n\n另有路线：七娘山科考线（适中/3-4h/6km）",
-  "市中心绿肺\n\n莲花山海拔106米，位于深圳市中心区。山顶有邓小平铜像，可俯瞰整个福田中心区，是市民休闲健身的热门场所。地势平缓，适合老人小孩，也是放风筝的好地方。\n\n另有路线：莲花山环湖线（轻松/0.8-1.3h/3km）",
-  "深圳第一高峰\n\n梧桐山风景名胜区位于深圳东部，包括东湖公园、仙湖植物园、沙头角林场等，是国内少有的邻近市区、以滨海、山地和自然植被为景观主体的国家级风景名胜区。主峰大梧桐海拔943.7米，为深圳第一高峰。\n\n另有路线：好汉坡线路（挑战/1.5-2.5h/4km）；百年古道（轻松/2.5-3.5h/6.5km）",
-  "宝安第一山\n\n凤凰山海拔376米，被誉为宝安第一山。山上有凤岩古庙，是深圳著名的祈福圣地，也是休闲徒步的好去处。山势平缓，适合全家老少一同登山。\n\n另有路线：凤凰山大环线（轻松/1.5-2.5h/5km）",
-  "深圳最难海岸线\n\n牛奶排位于大鹏半岛最南端，是深圳难度最高的海岸线穿越路线。需要攀爬、绳降、泅渡等多种技能，被誉为深圳户外毕业线路。风景绝美但难度极高，仅限经验丰富的户外达人挑战。\n\n另有路线：牛奶排休闲观光线（适中/2-3h/3km）",
-  "深圳最大瀑布群\n\n马峦山位于深圳市东部山区，有深圳最大的瀑布群。这里谷深林茂，溪流潺潺，空气清新，是远离城市喧嚣的好去处。马峦山徒步路线平缓，适合各年龄段的户外爱好者，尤其是夏季避暑纳凉的好地方。\n\n另有路线：马峦山大环线（适中/4-5h/10km）",
+  "深圳第二高峰\n\n七娘山位于大鹏半岛南岛，主峰海拔869米，是深圳第二高峰。山上七座山峰错落有致，山势险峻，山中森林茂盛，保存着未经人为破坏的常绿阔叶林。这里是户外爱好者的天堂，可以俯瞰大鹏半岛的壮丽海景。",
+  "市中心绿肺\n\n莲花山海拔106米，位于深圳市中心区。山顶有邓小平铜像，可俯瞰整个福田中心区，是市民休闲健身的热门场所。地势平缓，适合老人小孩，也是放风筝的好地方。",
+  "深圳第一高峰\n\n梧桐山风景名胜区位于深圳东部，包括东湖公园、仙湖植物园、沙头角林场等，是国内少有的邻近市区、以滨海、山地和自然植被为景观主体的国家级风景名胜区。主峰大梧桐海拔943.7米，为深圳第一高峰。",
+  "宝安第一山\n\n凤凰山海拔376米，被誉为宝安第一山。山上有凤岩古庙，是深圳著名的祈福圣地，也是休闲徒步的好去处。山势平缓，适合全家老少一同登山。",
+  "大鹏半岛南端的礁岸\n\n牛奶排位于大鹏半岛最南端，海岸曲折，礁石林立。这里地势险峻，风浪多变，观景时请远离危险岸段。",
+  "深圳最大瀑布群\n\n马峦山位于深圳市东部山区，有深圳最大的瀑布群。这里谷深林茂，溪流潺潺，空气清新，是远离城市喧嚣的好去处。林间清凉，夏天适合避暑纳凉。",
   "创新之都\n\n深圳是中国改革开放的前沿城市，从一个小渔村发展成为国际化大都市。这里不仅有繁华的都市景观、现代化的建筑群，还有丰富的自然资源。深圳拥有众多山体公园和海岸线，如梧桐山、七娘山、东西涌等，是户外爱好者的天堂。同时，深圳也是一座充满活力的创新之城，汇集了来自全国各地的年轻人，夜生活丰富多彩，美食文化多元包容。",
-  "深圳十峰之一\n\n大笔架山位于深圳与惠州交界处，海拔717米，是深圳十峰之一。山势起伏，是深圳经典的三水线的重要组成部分。这里原始生态保持完好，是户外爱好者的挑战圣地。\n\n另有路线：大笔架山环线（适中/3-4h/6km）",
-  "中国最美八大海岸线之一\n\n东西涌海岸线位于大鹏半岛，是中国最美丽的八大海岸线之一，也是深圳最经典的海岸徒步线路。东涌到西涌的穿越路线全长约6公里，沿途可以欣赏到壮观的海蚀地貌、奇特的海岸礁石和清澈的海水。\n\n另有路线：东涌环线（轻松/1.5-2.5h/4km）",
+  "深圳十峰之一\n\n大笔架山位于深圳与惠州交界处，海拔717米，是深圳十峰之一。这里群峰起伏，山林茂密，原生植被保存完好。",
+  "中国最美八大海岸线之一\n\n东西涌海岸线位于大鹏半岛，是中国最美丽的八大海岸线之一。这里有壮观的海蚀地貌、形态各异的礁石和清澈的海水。",
 ];
 
-test("splitGuestDescription splits tagline, description body, and route paragraph", () => {
+test("splitGuestDescription splits tagline and body without rendering a legacy route", () => {
   const parts = splitGuestDescription(
     "深圳第三高峰\n\n大雁顶位于大鹏半岛七娘山系，海拔801米。\n\n另有路线：鹿嘴山庄环线（适中/2-3h/5km）",
   );
   expect(parts.tagline).toBe("深圳第三高峰");
   expect(parts.desc).toBe("大雁顶位于大鹏半岛七娘山系，海拔801米。");
-  expect(parts.route).toBe("另有路线：鹿嘴山庄环线（适中/2-3h/5km）");
   expect(parts.desc).not.toContain("深圳第三高峰");
   expect(parts.desc).not.toContain("另有路线");
 });
@@ -312,39 +311,31 @@ test("splitGuestDescription keeps descriptions without a route or a tagline inta
   const noRoute = splitGuestDescription("精品咖啡空间\n\n一家源自深圳的精品咖啡品牌。");
   expect(noRoute.tagline).toBe("精品咖啡空间");
   expect(noRoute.desc).toBe("一家源自深圳的精品咖啡品牌。");
-  expect(noRoute.route).toBe(null);
 
   // A single short paragraph is the description body, not a tagline.
   const short = splitGuestDescription("街巷里是城墙遗迹、老屋和小店。");
   expect(short.tagline).toBe(null);
   expect(short.desc).toBe("街巷里是城墙遗迹、老屋和小店。");
-  expect(short.route).toBe(null);
 
   // With more text, a long first paragraph is body copy rather than a tagline.
   const longFirst = splitGuestDescription("这是一段超过十二个字的开头\n\n后面的正文内容");
   expect(longFirst.tagline).toBe(null);
   expect(longFirst.desc).toBe("这是一段超过十二个字的开头\n后面的正文内容");
-  expect(longFirst.route).toBe(null);
 
   // A short lead with only a route paragraph stays in the description body.
   const routeOnly = splitGuestDescription("短句正文\n\n另有路线：环线（轻松/1h/2km）");
   expect(routeOnly.tagline).toBe(null);
   expect(routeOnly.desc).toBe("短句正文");
-  expect(routeOnly.route).toBe("另有路线：环线（轻松/1h/2km）");
 });
 
-test("splitGuestDescription trims, drops empty segments, and joins multiple routes", () => {
-  expect(splitGuestDescription("")).toEqual({ tagline: null, desc: "", route: null });
-  expect(splitGuestDescription("\n\n  \n")).toEqual({ tagline: null, desc: "", route: null });
+test("splitGuestDescription trims, drops empty segments, and discards multiple legacy routes", () => {
+  expect(splitGuestDescription("")).toEqual({ tagline: null, desc: "" });
+  expect(splitGuestDescription("\n\n  \n")).toEqual({ tagline: null, desc: "" });
 
   const parts = splitGuestDescription(
     "  深圳第一高峰  \n\n  梧桐山主峰大梧桐。  \n\n另有路线：好汉坡线路（挑战/1.5-2.5h/4km）\n\n另有路线：百年古道（轻松/2.5-3.5h/6.5km）",
   );
-  expect(parts.tagline).toBe("深圳第一高峰");
-  expect(parts.desc).toBe("梧桐山主峰大梧桐。");
-  expect(parts.route).toBe(
-    "另有路线：好汉坡线路（挑战/1.5-2.5h/4km）；另有路线：百年古道（轻松/2.5-3.5h/6.5km）",
-  );
+  expect(parts).toEqual({ tagline: "深圳第一高峰", desc: "梧桐山主峰大梧桐。" });
 });
 
 test("splitGuestDescription handles all 19 real Shenzhen place descriptions", () => {
@@ -353,18 +344,14 @@ test("splitGuestDescription handles all 19 real Shenzhen place descriptions", ()
   // The four seed places have only a short description body, no tagline or route.
   expect(parts.slice(0, 4).map((part) => part.tagline)).toEqual([null, null, null, null]);
   expect(parts.slice(0, 4).map((part) => part.desc)).toEqual(realShenzhenDescriptions.slice(0, 4));
-  expect(parts.slice(0, 4).map((part) => part.route)).toEqual([null, null, null, null]);
   // The 15 imported descriptions all split out their short tagline.
   expect(parts.filter((part) => part.tagline !== null).length).toBe(15);
-  expect(parts.filter((part) => part.route !== null).length).toBe(12);
   for (const part of parts) {
     expect(part.desc.length).toBeGreaterThan(0);
-    expect(part.desc.startsWith("另有路线")).toBe(false);
     expect(part.desc).not.toContain("另有路线");
     if (part.tagline !== null) {
       expect(Array.from(part.tagline).length).toBeLessThanOrEqual(12);
       expect(part.desc).not.toBe(part.tagline);
     }
-    if (part.route !== null) expect(part.route.startsWith("另有路线")).toBe(true);
   }
 });

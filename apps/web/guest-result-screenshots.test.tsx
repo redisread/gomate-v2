@@ -30,7 +30,7 @@ const COVER_SVG = encodeURIComponent(
 const COVER_URI = `data:image/svg+xml,${COVER_SVG}`;
 
 const RICH_DESCRIPTION =
-  "360度观景平台\n\n梅沙尖海拔753米，是深圳第四高峰。山顶视野开阔，可360度俯瞰盐田港、大梅沙、梧桐山、七娘山等美景。山上常年云雾缭绕，如同仙境，是深圳不可多得的观景胜地。\n\n另有路线：三洲田线（适中/3-4h/6km）";
+  "360度观景平台\n\n梅沙尖海拔753米，是深圳第四高峰。山顶视野开阔，可360度俯瞰盐田港、大梅沙、梧桐山、七娘山等美景。山上常年云雾缭绕，如同仙境，是深圳不可多得的观景胜地。";
 
 function richPlace(overrides: Partial<LocationPublic> = {}): LocationPublic {
   return makePlace("loc-meishajian", {

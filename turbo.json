@@ -25,6 +25,10 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": ["dist/**"]
     },
+    "@gomate/api#clean:place-descriptions": {
+      "cache": false,
+      "outputs": []
+    },
     "openapi:check": {
       "inputs": [
         "$TURBO_DEFAULT$",
