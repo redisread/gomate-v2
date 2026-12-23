@@ -4,12 +4,13 @@
  * Usage (from the repo root):
  *   pnpm --filter @gomate/api run oauth:seed-client -- --local
  *   pnpm --filter @gomate/api run oauth:seed-client -- --remote --env preview
+ *   pnpm --filter @gomate/api run oauth:seed-client -- --remote --env production --yes-production
  *
  * The INSERT is `INSERT OR IGNORE` on the unique `client_id`, so running it
  * again changes nothing; after writing, the row is read back and checked
  * against the expected registration. Production (`--env production`) is
- * always refused here: registering the client in production needs separate
- * confirmation and is done with the production rollout, not by this script.
+ * refused unless `--remote --env production --yes-production` is passed:
+ * registering the client in production needs explicit confirmation.
  *
  * If the shell has CLOUDFLARE_API_TOKEN without the needed scope, run with
  * `env -u CLOUDFLARE_API_TOKEN` to use the local wrangler login.
@@ -133,19 +134,73 @@ interface Options {
   target?: "local" | "remote";
   env?: string;
   config: string;
+  yesProduction: boolean;
+}
+
+export type NativeOAuthClientSeedTarget =
+  | { kind: "ok"; env: "local" | "preview" | "production"; envArgs: string[]; label: string }
+  | { kind: "refused"; message: string };
+
+/**
+ * Resolves which D1 database the CLI writes to. Production is never the
+ * default and is only allowed with `--remote --env production --yes-production`.
+ */
+export function resolveNativeOAuthClientTarget(input: {
+  target?: "local" | "remote";
+  env?: string;
+  yesProduction?: boolean;
+}): NativeOAuthClientSeedTarget {
+  if (input.target !== "remote") {
+    if (input.env !== undefined) {
+      return {
+        kind: "refused",
+        message: `Refusing --env ${input.env} with --local: only --remote accepts --env.`,
+      };
+    }
+    return { kind: "ok", env: "local", envArgs: [], label: "local D1" };
+  }
+  const env = input.env ?? "preview";
+  if (env === "preview") {
+    return {
+      kind: "ok",
+      env: "preview",
+      envArgs: ["--env", "preview"],
+      label: "preview D1 (gomate-v2-db-preview)",
+    };
+  }
+  if (env === "production") {
+    if (!input.yesProduction) {
+      return {
+        kind: "refused",
+        message:
+          "Refusing --remote --env production without --yes-production: registering the native client in production needs explicit confirmation.",
+      };
+    }
+    return {
+      kind: "ok",
+      env: "production",
+      envArgs: [],
+      label: "production D1 (gomate-v2-db)",
+    };
+  }
+  return {
+    kind: "refused",
+    message: `Refusing --env ${env}: only preview and production (with --yes-production) are allowed for this script.`,
+  };
 }
 
 function usage(): never {
   process.stderr.write(
     [
-      "Usage: pnpm --filter @gomate/api run oauth:seed-client -- (--local | --remote [--env preview]) [options]",
+      "Usage: pnpm --filter @gomate/api run oauth:seed-client -- (--local | --remote [--env preview|production]) [options]",
       "",
       "  --local             Run against the local D1 state.",
-      "  --remote            Run against a remote D1 database (only --env preview is allowed).",
-      "  --env <name>        Wrangler environment; must be preview for --remote.",
+      "  --remote            Run against a remote D1 database (default env: preview).",
+      "  --env <name>        Wrangler environment for --remote: preview (default) or production.",
+      "  --yes-production    Required together with --remote --env production.",
       "  --config <path>     Wrangler config path relative to apps/api (default: wrangler.jsonc).",
       "",
-      "Production is refused: registering the client in production needs separate confirmation.",
+      "Production is refused unless --remote --env production --yes-production is passed.",
       "",
     ].join("\n"),
   );
@@ -153,7 +208,7 @@ function usage(): never {
 }
 
 function parseArgs(argv: string[]): Options {
-  const options: Options = { config: "wrangler.jsonc" };
+  const options: Options = { config: "wrangler.jsonc", yesProduction: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
     const value = (name: string): string => {
@@ -186,6 +241,9 @@ function parseArgs(argv: string[]): Options {
         break;
       case "--config":
         options.config = value("--config");
+        break;
+      case "--yes-production":
+        options.yesProduction = true;
         break;
       default:
         process.stderr.write(`Unknown argument: ${arg}\n`);
@@ -246,17 +304,13 @@ function executeSql(sql: string, options: Options, envArgs: string[]): Record<st
 
 function main(): void {
   const options = parseArgs(process.argv.slice(2));
-  const env = options.env ?? "preview";
-  if (options.target === "remote" && env !== "preview") {
-    process.stderr.write(
-      env === "production"
-        ? "Refusing to seed production: register the native client during the production rollout with separate confirmation.\n"
-        : `Refusing --env ${env}: only preview is allowed for this script.\n`,
-    );
+  const plan = resolveNativeOAuthClientTarget(options);
+  if (plan.kind === "refused") {
+    process.stderr.write(`${plan.message}\n`);
     process.exit(2);
   }
-  const envArgs = options.target === "remote" ? ["--env", "preview"] : [];
-  const label = options.target === "remote" ? "preview D1 (gomate-v2-db-preview)" : "local D1";
+  const envArgs = plan.envArgs;
+  const label = plan.label;
 
   const before = executeSql(VERIFY_NATIVE_OAUTH_CLIENT_SQL, options, envArgs)[0];
   executeSql(SEED_NATIVE_OAUTH_CLIENT_SQL, options, envArgs);

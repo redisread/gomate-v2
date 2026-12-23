@@ -24,7 +24,7 @@ pnpm exec wrangler dev --env preview -c wrangler.jsonc -c <api-wrangler-config> 
 pnpm run deploy:preview   # wrangler deploy --env preview → gomate-v2-web-preview（需 gomate-v2-api-preview 已部署）
 ```
 
-`wrangler.jsonc` 的顶层绑定 `gomate-v2-api`（`entrypoint: "WebEntry"`）；`env.preview` 绑定 `gomate-v2-api-preview`（`entrypoint: "WebEntry"`），Worker 名为 `gomate-v2-web-preview`，与 API preview 的 `APP_URL` 一致。顶层与 `env.preview` 都设置 `workers_dev: true`（保留旧 workers.dev 回退入口）与 `observability.enabled: true`。自定义域：preview 为 `web-preview.gomate.live`（`env.preview.routes`，部署时自动挂为 Workers Custom Domain）；正式域 `app.gomate.live` 只写在顶层 `routes` 里，prod 未部署。旧 `gomate-v2-web-preview.wujiahong2013.workers.dev` 入口仍可访问，但切换 `APP_URL` 后在旧域的写操作/登录会被 Origin 校验拒绝，请使用 `https://web-preview.gomate.live`。静态资源命中时不调用 Worker，响应不带 API Worker 的 `x-request-id`；`/v1/*` 与 `/.well-known/*` 以及未命中的路径由 Worker 处理，响应带 `x-request-id`。
+`wrangler.jsonc` 的顶层绑定 `gomate-v2-api`（`entrypoint: "WebEntry"`）；`env.preview` 绑定 `gomate-v2-api-preview`（`entrypoint: "WebEntry"`），Worker 名为 `gomate-v2-web-preview`，与 API preview 的 `APP_URL` 一致。顶层与 `env.preview` 都设置 `workers_dev: true`（保留旧 workers.dev 回退入口）与 `observability.enabled: true`。自定义域：preview 为 `web-preview.gomate.live`（`env.preview.routes`，部署时自动挂为 Workers Custom Domain）；正式域 `gomate.live`（`https://gomate.live`，apex）只写在顶层 `routes` 里，由 `deploy-prod` 部署生产。旧 `gomate-v2-web-preview.wujiahong2013.workers.dev` 入口仍可访问，但切换 `APP_URL` 后在旧域的写操作/登录会被 Origin 校验拒绝，请使用 `https://web-preview.gomate.live`。静态资源命中时不调用 Worker，响应不带 API Worker 的 `x-request-id`；`/v1/*` 与 `/.well-known/*` 以及未命中的路径由 Worker 处理，响应带 `x-request-id`。
 
 ## 部署（CI 自动化）
 
@@ -35,7 +35,7 @@ pnpm run deploy:preview   # wrangler deploy --env preview → gomate-v2-web-prev
   pnpm --filter @gomate/web exec wrangler deploy --env preview --config wrangler.jsonc
   ```
   Web 也可在 `apps/web` 下执行 `pnpm run deploy:preview`（等价于 `wrangler deploy --env preview`）。
-- **Production 手动审批**：`.github/workflows/deploy-prod.yml` 仅由 `workflow_dispatch` 手动触发，绑定 GitHub Environment `production`（需在仓库 Settings → Environments 为 `production` 配置 required reviewers 才会等待审批）；按 API → Web 部署 default 配置（不带 `--env`，目标正式域 `api.gomate.live` / `app.gomate.live`）。合并 `main` 不会触发生产部署。
+- **Production 手动审批**：`.github/workflows/deploy-prod.yml` 仅由 `workflow_dispatch` 手动触发，绑定 GitHub Environment `production`（需在仓库 Settings → Environments 为 `production` 配置 required reviewers 才会等待审批）；按 API → Web 部署 default 配置（不带 `--env`，目标正式域 `https://gomate.live`（Web）/ `https://api.gomate.live`（API））。合并 `main` 不会触发生产部署。
 - **所需 GitHub Secrets**：`CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，只在部署步骤注入。当前 token（`gomate-v2-ci-preview`，无过期时间）权限范围：Account · Workers Scripts · Edit；Zone `gomate.live` · Workers Routes · Edit、DNS · Edit（Custom Domain 绑定）。
 
 ## Phase 0 (#7) 实测结论（2026-12-19，wrangler 4.176.0 本地 + 预览 API Worker）

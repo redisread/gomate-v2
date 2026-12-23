@@ -46,7 +46,7 @@ jobs:
 
       # Production uses the default wrangler configuration (no --env): the
       # default bindings point at production D1/R2/KV and the production custom
-      # domains api.gomate.live / app.gomate.live. Database migrations are not
+      # domains api.gomate.live / gomate.live. Database migrations are not
       # run here; apply and verify them separately before dispatching.
       - name: Deploy production API
         env:

@@ -162,7 +162,7 @@ test("wrangler.jsonc keeps workers.dev, selective Worker-first routing and stric
   const config = JSON.parse(raw);
   assert.equal(config.workers_dev, true);
   assert.equal(config.observability.enabled, true);
-  assert.deepEqual(config.routes, [{ pattern: "app.gomate.live", custom_domain: true }]);
+  assert.deepEqual(config.routes, [{ pattern: "gomate.live", custom_domain: true }]);
   assert.equal(config.assets.directory, "./dist");
   assert.equal(config.assets.binding, "ASSETS");
   assert.equal(config.assets.not_found_handling, "none");

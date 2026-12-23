@@ -23,7 +23,7 @@
   "routes": [{ "pattern": "api.gomate.live", "custom_domain": true }],
   "vars": {
     "ENVIRONMENT": "production",
-    "APP_URL": "https://app.gomate.live"
+    "APP_URL": "https://gomate.live"
   },
   "d1_databases": [
     {
