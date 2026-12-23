@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import type { ActivityDetail, ActivityViewer } from "@gomate/app/types";
+import { SESSION_U1 } from "./test-fixtures";
 
 const ACTIVITY_ID = "act-1";
 
@@ -198,6 +199,7 @@ test("join refreshes on plan_changed and keeps the join explicit", async () => {
     host: { params: { activity_id: ACTIVITY_ID, api_base: "https://gomate.test" } },
     network: {
       ...SHELL_ROUTES,
+      "GET */v1/auth/get-session": { status: 200, body: SESSION_U1 },
       [`GET */v1/activities/${ACTIVITY_ID}`]: {
         status: 200,
         body: detail({ viewer: viewer() }),

@@ -185,6 +185,15 @@ test("public place and activity hide sharing, login returns without joining", as
   expect(app.requests().some((r) => r.url.endsWith("/join"))).toBe(false);
 });
 
+test("guest session overrides stale join permissions from an activity response", async () => {
+  const app = await launch("/activities/act-1", {
+    "GET */v1/activities/act-1": { status: 200, body: { ...activity, viewer: makeViewer() } },
+  });
+  await app.waitFor("id:login-to-join");
+  expect(app.shows("id:join")).toBe(false);
+  expect(app.shows("id:share-activity")).toBe(false);
+});
+
 test("wide guest details keep sharing and the original sign-in gate", async () => {
   const app = await launch("/activities/act-1", {}, 900);
   await app.waitFor("id:share-activity");

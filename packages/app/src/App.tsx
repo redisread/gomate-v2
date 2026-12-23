@@ -2420,7 +2420,7 @@ export function GoMateApp(
     meError.set(null);
     try {
       const profile = await getMe();
-      if (seq !== meSeq || route().name !== "me") return;
+      if (seq !== meSeq || route().name !== "me" || session() === null) return;
       applyMe(profile);
     } catch (error) {
       if (seq !== meSeq) return;
@@ -4307,8 +4307,6 @@ export function GoMateApp(
       void loadPlaces(true);
       void catalog.ensureTags();
     } else if (next.name === "place") void loadPlace(next.id);
-    else if (next.name === "trips" && session() !== null) void loadTrips(true);
-    else if (next.name === "me" && session() !== null) void loadMe();
     else if (next.name === "login") void loadLoginSummary(next);
     else if (next.name === "consent") void loadConsent(next.oauthQuery);
     else if (next.name === "messages") {
@@ -5025,11 +5023,7 @@ export function GoMateApp(
       void syncAccountAppearance(id);
       // A deep link opened before the session restored skipped its loader.
       const cur = route();
-      if (cur.name === "trips" && !tripsLoading()) {
-        void loadTrips(true);
-      } else if (cur.name === "me" && !meLoading()) {
-        void loadMe();
-      } else if (cur.name === "messages" && !conversationsLoading()) {
+      if (cur.name === "messages" && !conversationsLoading()) {
         void loadConversations(true);
       } else if (cur.name === "conversation" && !conversationLoading()) {
         void loadConversation(cur.id);
@@ -5043,6 +5037,16 @@ export function GoMateApp(
         void loadAskHost(cur.activityId);
       }
     }
+  });
+
+  // A restored session can lack an id until /me returns. Only track whether
+  // it exists so applying the profile does not start another request.
+  const hasSession = computed(() => session() !== null);
+  effect(() => {
+    const cur = route();
+    if (!hasSession()) return;
+    if (cur.name === "me") untracked(() => void loadMe());
+    if (cur.name === "trips") untracked(() => void loadTrips(true));
   });
 
   // Foreground polling: visible pages refresh every ~20s; hidden pauses.
