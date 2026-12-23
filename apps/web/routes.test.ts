@@ -53,9 +53,18 @@ test("the root and the shell pages resolve to their routes", () => {
     type: null,
     tagIds: [],
     hasOpen: false,
+    placeId: null,
   });
   expect(
-    routeToPath({ name: "places", cityId: null, q: "", type: null, tagIds: [], hasOpen: false }),
+    routeToPath({
+      name: "places",
+      cityId: null,
+      q: "",
+      type: null,
+      tagIds: [],
+      hasOpen: false,
+      placeId: null,
+    }),
   ).toBe("/places");
   expect(parseRoute("/places/loc-1")).toEqual({ name: "place", id: "loc-1" });
   expect(routeToPath({ name: "place", id: "loc-1" })).toBe("/places/loc-1");
@@ -89,6 +98,7 @@ test("places search and filter params round-trip and parse tolerantly", () => {
     type: "citywalk",
     tagIds: ["t1", "t2"],
     hasOpen: true,
+    placeId: null,
   });
   expect(
     routeToPath({
@@ -98,6 +108,7 @@ test("places search and filter params round-trip and parse tolerantly", () => {
       type: "hiking",
       tagIds: ["t1", "t2"],
       hasOpen: true,
+      placeId: null,
     }),
   ).toBe(
     "/places?city_id=city-sz&q=%E5%8D%97%E5%A4%B4%20%E5%8F%A4%E5%9F%8E&type=hiking&tag_ids=t1%2Ct2&open=1",
@@ -110,6 +121,7 @@ test("places search and filter params round-trip and parse tolerantly", () => {
       type: null,
       tagIds: [],
       hasOpen: false,
+      placeId: null,
     }),
   ).toBe("/places?city_id=city-sz");
   // Unknown type is ignored, long q is capped, tags are trimmed/deduped, open only "1".
@@ -124,6 +136,7 @@ test("places search and filter params round-trip and parse tolerantly", () => {
     type: null,
     tagIds: ["t1", "t2"],
     hasOpen: false,
+    placeId: null,
   });
   expect(parseRoute("/places?open=true&type=travel")).toEqual({
     name: "places",
@@ -132,6 +145,39 @@ test("places search and filter params round-trip and parse tolerantly", () => {
     type: "travel",
     tagIds: [],
     hasOpen: false,
+    placeId: null,
+  });
+});
+
+test("places selected place (`place`) round-trips after the filters and treats blanks as none", () => {
+  const route = {
+    name: "places" as const,
+    cityId: "city-sz",
+    q: "",
+    type: null,
+    tagIds: [],
+    hasOpen: true,
+    placeId: "loc-2",
+  };
+  expect(routeToPath(route)).toBe("/places?city_id=city-sz&open=1&place=loc-2");
+  expect(parseRoute("/places?city_id=city-sz&open=1&place=loc-2")).toEqual(route);
+  expect(parseRoute("/places?city_id=city-sz&place=")).toEqual({
+    name: "places",
+    cityId: "city-sz",
+    q: "",
+    type: null,
+    tagIds: [],
+    hasOpen: false,
+    placeId: null,
+  });
+  expect(parseRoute("/places?place=%20%20")).toEqual({
+    name: "places",
+    cityId: null,
+    q: "",
+    type: null,
+    tagIds: [],
+    hasOpen: false,
+    placeId: null,
   });
 });
 

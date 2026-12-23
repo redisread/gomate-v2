@@ -29,7 +29,7 @@ test("messagesBadge mirrors the self-drawn badge: hidden at 0, capped at 99+", (
 test("isTabRootRoute shows the bar on the five tab roots and hides it on pushed pages", () => {
   const roots: Route[] = [
     { name: "discover", cityId: null, type: null, tagIds: [] },
-    { name: "places", cityId: null, q: "", type: null, tagIds: [], hasOpen: false },
+    { name: "places", cityId: null, q: "", type: null, tagIds: [], hasOpen: false, placeId: null },
     { name: "trips" },
     { name: "messages" },
     { name: "me" },

@@ -97,6 +97,7 @@ export interface PageContentScreenProps extends SnowDecorationProps {
   placesLoadingMore: Accessor<boolean>;
   placesError: Accessor<string | null>;
   placesFilterState: () => PlaceFilterState;
+  desktopPlaces: Accessor<boolean>;
   selectedPlaceId: SignalBox<string | null>;
   placesSearchFocused: SignalBox<boolean>;
   placesSearchInput: Accessor<string>;
@@ -367,6 +368,7 @@ export function pageContent(props: PageContentScreenProps) {
       loadingMore={placesLoadingMore}
       filterState={placesFilterState}
       selectedId={selectedPlaceId}
+      compact={props.desktopPlaces}
       tags={tags}
       decorations={() => appearanceResolved().decorations}
       searchFocused={placesSearchFocused}
@@ -441,6 +443,7 @@ export function pageContent(props: PageContentScreenProps) {
     <PlaceDetail
       narrowGuest={narrowGuest}
       showBack={() => route().name === "place"}
+      split={() => route().name === "places" && props.desktopPlaces()}
       notice={notice}
       loading={placeLoading}
       error={placeError}
@@ -533,18 +536,32 @@ export function pageContent(props: PageContentScreenProps) {
         <View testID="places-split" class="flex-1 flex-row">
           <View
             testID="places-list-pane"
-            class="w-[380px] border-r border-border"
+            class={
+              props.desktopPlaces()
+                ? "w-[420px] border-r border-border"
+                : "w-[380px] border-r border-border"
+            }
             style={{ position: "relative" }}
           >
             {snowCap("festive-snow-cap-places-list", 8, 2)}
-            <Scroll testID="places-list-scroll" class="flex-1" contentClass="p-5">
+            <Scroll
+              testID="places-list-scroll"
+              class="flex-1"
+              contentClass={props.desktopPlaces() ? "p-3" : "p-5"}
+            >
               <View class="w-full gap-4">{placesListView}</View>
             </Scroll>
           </View>
           <View testID="places-detail-pane" class="flex-1" style={{ position: "relative" }}>
             {snowCap("festive-snow-cap-places-detail", 8, 2)}
             <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
-              <View class="w-full max-w-[560px] self-center gap-4">
+              <View
+                class={
+                  props.desktopPlaces()
+                    ? "w-full max-w-[720px] self-center gap-4"
+                    : "w-full max-w-[560px] self-center gap-4"
+                }
+              >
                 <If when={selectedPlaceId() === null}>
                   <View
                     testID="places-guide"

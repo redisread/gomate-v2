@@ -102,11 +102,14 @@ export function placeSuitableText(types: readonly string[] | undefined): string 
   return labels.length > 0 ? `${PLACE_COPY.suitablePrefix}${labels.join(" · ")}` : null;
 }
 
-/** Tags shown on a place card: at most three plus the overflow count. */
-export function placeCardTags(tags: readonly Tag[] | undefined): {
+/** Tags shown on a place card: two on compact rows, three on full cards. */
+export function placeCardTags(
+  tags: readonly Tag[] | undefined,
+  limit = 3,
+): {
   visible: Tag[];
   extra: number;
 } {
   const list = tags ?? [];
-  return { visible: list.slice(0, 3), extra: Math.max(0, list.length - 3) };
+  return { visible: list.slice(0, limit), extra: Math.max(0, list.length - limit) };
 }

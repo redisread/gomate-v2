@@ -507,6 +507,9 @@ export function GoMateApp(
   const placesLoadingMore = signal(false);
   const placesError = signal<string | null>(null);
   let placesSeq = 0;
+  let placesCity: string | null = null;
+  const desktopPlaces = () =>
+    runtime === null && platform.os === "web" && !narrow() && session() !== null;
   // Search input (debounced before it reaches the route) and tag sheet (#65).
   const placesSearchInput = signal(start.name === "places" ? start.q : "");
   const placesSearchFocused = signal(false);
@@ -793,6 +796,7 @@ export function GoMateApp(
       type: null,
       tagIds: [],
       hasOpen: false,
+      placeId: null,
     };
   }
 
@@ -1155,6 +1159,7 @@ export function GoMateApp(
     if (cur.name !== "places") return;
     const seq = ++placesSeq;
     if (reset) {
+      placesCity = null;
       placesLoading.set(true);
       placesLoadingMore.set(false);
       placesError.set(null);
@@ -1178,25 +1183,27 @@ export function GoMateApp(
         placesError.set("暂无可浏览的城市");
         return;
       }
+      const cursor = reset ? null : placesCursor();
       const page = await listLocations({
         cityId,
         q: cur.q,
         type: cur.type,
         tagIds: cur.tagIds,
         hasOpen: cur.hasOpen,
-        cursor: reset ? null : placesCursor(),
+        cursor,
         limit: PAGE_LIMIT,
       });
       if (seq !== placesSeq) return;
       const now = route();
       if (now.name !== "places") return;
+      placesCity = cityId;
       if (reset) {
         placesItems.set(page.items);
       } else {
         const seen = new Set(placesItems().map((item) => item.id));
         placesItems.set([...placesItems(), ...page.items.filter((item) => !seen.has(item.id))]);
       }
-      placesCursor.set(page.next_cursor);
+      placesCursor.set(page.next_cursor === cursor ? null : page.next_cursor);
     } catch (error) {
       if (seq !== placesSeq) return;
       placesError.set(errorText(error));
@@ -1204,6 +1211,7 @@ export function GoMateApp(
       if (seq === placesSeq) {
         placesLoading.set(false);
         placesLoadingMore.set(false);
+        if (placesError() === null) reconcilePlaceSelection();
       }
     }
   }
@@ -1238,6 +1246,7 @@ export function GoMateApp(
       type: patch.type !== undefined ? patch.type : base.type,
       tagIds: patch.tagIds !== undefined ? patch.tagIds : base.tagIds,
       hasOpen: patch.hasOpen !== undefined ? patch.hasOpen : base.hasOpen,
+      placeId: desktopPlaces() ? base.placeId : null,
     });
   }
 
@@ -1336,15 +1345,26 @@ export function GoMateApp(
     return null;
   }
 
-  async function loadPlace(id: string): Promise<void> {
-    const seq = ++placeSeq;
-    placeLoading.set(true);
+  function resetPlaceDetail(): void {
+    ++placeSeq;
+    ++placeActivitiesSeq;
+    selectedPlaceId.set(null);
+    placeLoading.set(false);
     placeError.set(null);
     placeDetail.set(null);
     placeActivities.set([]);
     placeActivitiesCursor.set(null);
     placeActivitiesError.set(null);
     placeActivitiesLoading.set(false);
+    placeShareOpen.set(false);
+    placeShareError.set(null);
+  }
+
+  async function loadPlace(id: string): Promise<void> {
+    resetPlaceDetail();
+    if (route().name === "places") selectedPlaceId.set(id);
+    const seq = placeSeq;
+    placeLoading.set(true);
     try {
       const location = await getLocation(id);
       if (seq !== placeSeq || !placeShown(id)) return;
@@ -1397,14 +1417,56 @@ export function GoMateApp(
     }
   }
 
+  function writeAddress(path: string, history: "push" | "replace"): void {
+    try {
+      UrlScheme.setUrl(path, { history });
+    } catch {
+      // Some hosts have no address bar. The route remains authoritative.
+    }
+  }
+
+  function setPlaceSelection(id: string | null, history: "push" | "replace"): void {
+    const cur = route();
+    if (cur.name !== "places") return;
+    const placeId = desktopPlaces() ? id : null;
+    // Bind a city-less link to the actual list, even when the selection is
+    // already correct. A later city preference change must not retarget Back.
+    const cityId = desktopPlaces() ? (placesCity ?? cur.cityId) : cur.cityId;
+    if (placeId !== cur.placeId || cityId !== cur.cityId) {
+      const next = { ...cur, cityId, placeId };
+      route.set(next);
+      writeAddress(routeToPath(next), history);
+    }
+    if (id === selectedPlaceId()) return;
+    closePoster();
+    if (id === null) resetPlaceDetail();
+    else void loadPlace(id);
+  }
+
+  // Reconcile on list completion, reused lists (including browser history),
+  // and breakpoint changes. A missing item is unknown until the last page.
+  function reconcilePlaceSelection(): void {
+    const cur = route();
+    if (cur.name !== "places" || !sessionReady()) return;
+    if (!desktopPlaces()) {
+      if (narrow() || cur.placeId !== null) setPlaceSelection(null, "replace");
+      return;
+    }
+    if (placesCity === null || placesLoading() || placesError() !== null) return;
+    const requested = cur.placeId;
+    if (requested !== null && placesItems().some((item) => item.id === requested)) {
+      setPlaceSelection(requested, "replace");
+    } else if (requested !== null && placesCursor() !== null) {
+      if (!placesLoadingMore()) void loadPlaces(false);
+    } else {
+      setPlaceSelection(placesItems()[0]?.id ?? null, "replace");
+    }
+  }
+
   function selectPlace(id: string): void {
-    selectedPlaceId.set(id);
     actionError.set(null);
     notice.set(null);
-    placeShareOpen.set(false);
-    placeShareError.set(null);
-    closePoster();
-    void loadPlace(id);
+    setPlaceSelection(id, "push");
   }
 
   // ---- Activity detail --------------------------------------------------
@@ -4294,7 +4356,7 @@ export function GoMateApp(
 
   let lastCatalogPage: "discover" | "places" | null = null;
 
-  function enterRoute(next: Route): void {
+  function enterRoute(next: Route, previous?: Route): void {
     // Show the local cities/tags cache first and refresh it at most once per
     // page entry; a failed refresh keeps the cache and is not retried here.
     const catalogPage = next.name === "discover" || next.name === "places" ? next.name : null;
@@ -4304,7 +4366,12 @@ export function GoMateApp(
     else if (next.name === "activity_edit") void loadEdit(next.id);
     else if (next.name === "publish") startPublish();
     else if (next.name === "places") {
-      void loadPlaces(true);
+      const sameList =
+        desktopPlaces() &&
+        previous?.name === "places" &&
+        routeToPath({ ...previous, placeId: null }) === routeToPath({ ...next, placeId: null });
+      if (sameList && placesCity !== null && placesError() === null) reconcilePlaceSelection();
+      else void loadPlaces(true);
       void catalog.ensureTags();
     } else if (next.name === "place") void loadPlace(next.id);
     else if (next.name === "login") void loadLoginSummary(next);
@@ -4418,20 +4485,8 @@ export function GoMateApp(
       membersLoading.set(false);
     }
 
-    if (next.name === "place") {
-      selectedPlaceId.set(null);
-      placeDetail.set(null);
-    } else if (next.name === "places") {
-      selectedPlaceId.set(null);
-      placeDetail.set(null);
-    } else {
-      selectedPlaceId.set(null);
-      placeDetail.set(null);
-      placeError.set(null);
-      placeLoading.set(false);
-      placeActivities.set([]);
-      placeActivitiesError.set(null);
-      placeActivitiesLoading.set(false);
+    if (next.name !== "places" || !desktopPlaces() || next.placeId !== selectedPlaceId()) {
+      resetPlaceDetail();
     }
 
     if (next.name === "login") {
@@ -4441,14 +4496,8 @@ export function GoMateApp(
     }
     if (next.name !== "login") loginSummary.set(null);
 
-    if (updateAddress) {
-      try {
-        UrlScheme.setUrl(nextPath, { history: options.history ?? "push" });
-      } catch {
-        // The address bar is best effort; in-app state still drives the flow.
-      }
-    }
-    enterRoute(next);
+    if (updateAddress) writeAddress(nextPath, options.history ?? "push");
+    enterRoute(next, previous);
   }
 
   function goBack(fallback: Route): void {
@@ -4464,7 +4513,12 @@ export function GoMateApp(
     const target = stack[index];
     backStack.set(stack.slice(0, index));
     navigate(target.route, true, { history: "replace", recordBack: false });
-    if (target.route.name === "places" && target.placeId !== null) {
+    if (
+      target.route.name === "places" &&
+      !desktopPlaces() &&
+      !narrow() &&
+      target.placeId !== null
+    ) {
       selectPlace(target.placeId);
     } else if (target.route.name === "discover" && target.activityId !== null) {
       selectActivity(target.activityId);
@@ -4532,8 +4586,10 @@ export function GoMateApp(
     const cityId = currentCityId();
     let target: Route;
     if (key === "discover") target = { name: "discover", cityId, type: null, tagIds: [] };
-    else if (key === "places") target = normalizeRoute({ name: "places", cityId });
-    else target = { name: key };
+    else if (key === "places") {
+      if (desktopPlaces() && route().name === "places") return;
+      target = normalizeRoute({ name: "places", cityId });
+    } else target = { name: key };
     if (
       !narrow() &&
       (key === "trips" || key === "messages" || key === "me") &&
@@ -5191,6 +5247,16 @@ export function GoMateApp(
     return () => clearTimeout(timer);
   });
 
+  // A width change can switch layouts without navigating or fetching a list.
+  let lastPlacesLayout: boolean | undefined;
+  effect(() => {
+    if (!sessionReady()) return;
+    const compact = desktopPlaces();
+    if (lastPlacesLayout === compact) return;
+    lastPlacesLayout = compact;
+    untracked(reconcilePlaceSelection);
+  });
+
   // Follow browser back/forward and links opened while the app runs.
   try {
     const follow = ({ url }: { url: string }) => {
@@ -5640,6 +5706,7 @@ export function GoMateApp(
     placesError,
     placesFilterState,
     selectedPlaceId,
+    desktopPlaces,
     placesSearchFocused,
     placesSearchInput,
     changePlacesSearch,
