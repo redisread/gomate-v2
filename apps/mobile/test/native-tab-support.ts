@@ -3,7 +3,7 @@ import type { App } from "nsh/test";
 /**
  * Shared driver for the bottom tab bar in the iOS tests (#92).
  *
- * On a real iOS host the signed-in narrow shell renders `nsh/mobile`'s native
+ * On a real iOS host the narrow shell renders `nsh/mobile`'s native
  * `TabBar` (`UITabBar`): its items live in UIKit views that have no testIDs
  * and do not appear in the app's accessibility tree, so the simulator driver
  * taps the bar's layout at the tab's slot. Headless runs (and the Web/desktop
@@ -15,10 +15,10 @@ export type TabKey = "discover" | "places" | "trips" | "messages" | "me";
 
 const TAB_ORDER: readonly TabKey[] = ["discover", "places", "trips", "messages", "me"];
 
-/** `layoutTree()` is headless-only, so its presence tells the two drivers apart. */
+/** NSH 0.11 supports layoutTree() on iOS too. Only headless exposes work counts. */
 export function isHeadless(app: App): boolean {
   try {
-    app.layoutTree();
+    app.workCounts();
     return true;
   } catch {
     return false;
