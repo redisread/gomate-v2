@@ -182,6 +182,8 @@ import {
   type GestureTabKey,
 } from "./narrow-gestures";
 import { setAppRuntime, type AppRuntime } from "./runtime";
+import { createDiscoverLoader } from "./data/discover";
+import { createPlaceLoader, createPlacesLoader } from "./data/places";
 import { type LocalStoreClient, type LocalStoreHost, type OutboxItem } from "./local-store";
 import {
   CatalogCache,
@@ -462,16 +464,25 @@ export function GoMateApp(
   });
 
   // Discover (D01/D01W).
-  const discoverItems = signal<ActivityPublic[]>([]);
-  const discoverCursor = signal<string | null>(null);
-  const discoverLoading = signal(false);
-  const discoverLoadingMore = signal(false);
-  const discoverError = signal<string | null>(null);
+  const discoverLoader = createDiscoverLoader({
+    route,
+    catalog,
+    currentCityId,
+    listActivities,
+    errorText,
+    pageLimit: PAGE_LIMIT,
+  });
+  const {
+    items: discoverItems,
+    cursor: discoverCursor,
+    loading: discoverLoading,
+    loadingMore: discoverLoadingMore,
+    error: discoverError,
+  } = discoverLoader;
   const selectedActivityId = signal<string | null>(null);
   const tagSheetOpen = signal(false);
   const tagSheetDraft = signal<string[]>([]);
   const typePulse = createAnimatedValue(1);
-  let discoverSeq = 0;
 
   // Activity detail (A02/A03, and the wide discover detail pane).
   const detail = signal<ActivityDetail | null>(null);
@@ -499,12 +510,21 @@ export function GoMateApp(
   const activityCache: Record<string, ActivityDetail> = {};
 
   // Places (P01/P02).
-  const placesItems = signal<LocationPublic[]>([]);
-  const placesCursor = signal<string | null>(null);
-  const placesLoading = signal(false);
-  const placesLoadingMore = signal(false);
-  const placesError = signal<string | null>(null);
-  let placesSeq = 0;
+  const placesLoader = createPlacesLoader({
+    route,
+    catalog,
+    currentCityId,
+    listLocations,
+    errorText,
+    pageLimit: PAGE_LIMIT,
+  });
+  const {
+    items: placesItems,
+    cursor: placesCursor,
+    loading: placesLoading,
+    loadingMore: placesLoadingMore,
+    error: placesError,
+  } = placesLoader;
   // Search input (debounced before it reaches the route) and tag sheet (#65).
   const placesSearchInput = signal(start.name === "places" ? start.q : "");
   const placesSearchFocused = signal(false);
@@ -512,15 +532,24 @@ export function GoMateApp(
   const placesTagSheetOpen = signal(false);
   const placesTagSheetDraft = signal<string[]>([]);
   const selectedPlaceId = signal<string | null>(null);
-  const placeDetail = signal<LocationPublic | null>(null);
-  const placeLoading = signal(false);
-  const placeError = signal<string | null>(null);
-  const placeActivities = signal<ActivityPublic[]>([]);
-  const placeActivitiesCursor = signal<string | null>(null);
-  const placeActivitiesLoading = signal(false);
-  const placeActivitiesError = signal<string | null>(null);
-  let placeSeq = 0;
-  let placeActivitiesSeq = 0;
+  const placeLoader = createPlaceLoader({
+    listActivities,
+    getLocation,
+    placeShown,
+    errorText,
+    pageLimit: PAGE_LIMIT,
+  });
+  const {
+    detail: placeDetail,
+    loading: placeLoading,
+    error: placeError,
+    activities: placeActivities,
+    activitiesCursor: placeActivitiesCursor,
+    activitiesLoading: placeActivitiesLoading,
+    activitiesError: placeActivitiesError,
+    loadPlace,
+    loadPlaceActivities,
+  } = placeLoader;
 
   // Guest home (G01/G01W): places pool, activities pool, draw state.
   const guestPlaces = signal<LocationPublic[]>([]);
@@ -841,62 +870,7 @@ export function GoMateApp(
 
   // ---- Discover ---------------------------------------------------------
 
-  async function loadDiscover(reset: boolean, cityOverride?: string | null): Promise<void> {
-    const cur = route();
-    if (cur.name !== "discover") return;
-    const seq = ++discoverSeq;
-    if (reset) {
-      discoverLoading.set(true);
-      discoverLoadingMore.set(false);
-      discoverError.set(null);
-      discoverItems.set([]);
-      discoverCursor.set(null);
-    } else {
-      discoverLoadingMore.set(true);
-      discoverError.set(null);
-    }
-    try {
-      let cityId = cityOverride !== undefined ? cityOverride : cur.cityId;
-      if (!cityId) {
-        const list = await catalog.ensureCities();
-        if (seq !== discoverSeq) return;
-        cityId = currentCityId() ?? list[0]?.id ?? null;
-      } else {
-        void catalog.ensureCities().catch(() => undefined);
-      }
-      if (!cityId) {
-        if (seq !== discoverSeq) return;
-        discoverError.set("暂无可浏览的城市");
-        return;
-      }
-      const page = await listActivities({
-        cityId,
-        type: cur.type,
-        tagIds: cur.tagIds,
-        cursor: reset ? null : discoverCursor(),
-        limit: PAGE_LIMIT,
-      });
-      if (seq !== discoverSeq) return;
-      const now = route();
-      if (now.name !== "discover") return;
-      if (reset) {
-        discoverItems.set(page.items);
-      } else {
-        const seen = new Set(discoverItems().map((item) => item.id));
-        discoverItems.set([...discoverItems(), ...page.items.filter((item) => !seen.has(item.id))]);
-      }
-      discoverCursor.set(page.next_cursor);
-      void catalog.ensureTags();
-    } catch (error) {
-      if (seq !== discoverSeq) return;
-      discoverError.set(errorText(error));
-    } finally {
-      if (seq === discoverSeq) {
-        discoverLoading.set(false);
-        discoverLoadingMore.set(false);
-      }
-    }
-  }
+  const loadDiscover = discoverLoader.load;
 
   // ---- Guest home (G01/G01W) -------------------------------------------
 
@@ -1148,63 +1122,7 @@ export function GoMateApp(
 
   // ---- Places -----------------------------------------------------------
 
-  async function loadPlaces(reset: boolean, cityOverride?: string | null): Promise<void> {
-    const cur = route();
-    if (cur.name !== "places") return;
-    const seq = ++placesSeq;
-    if (reset) {
-      placesLoading.set(true);
-      placesLoadingMore.set(false);
-      placesError.set(null);
-      placesItems.set([]);
-      placesCursor.set(null);
-    } else {
-      placesLoadingMore.set(true);
-      placesError.set(null);
-    }
-    try {
-      let cityId = cityOverride !== undefined ? cityOverride : cur.cityId;
-      if (!cityId) {
-        const list = await catalog.ensureCities();
-        if (seq !== placesSeq) return;
-        cityId = currentCityId() ?? list[0]?.id ?? null;
-      } else {
-        void catalog.ensureCities().catch(() => undefined);
-      }
-      if (!cityId) {
-        if (seq !== placesSeq) return;
-        placesError.set("暂无可浏览的城市");
-        return;
-      }
-      const page = await listLocations({
-        cityId,
-        q: cur.q,
-        type: cur.type,
-        tagIds: cur.tagIds,
-        hasOpen: cur.hasOpen,
-        cursor: reset ? null : placesCursor(),
-        limit: PAGE_LIMIT,
-      });
-      if (seq !== placesSeq) return;
-      const now = route();
-      if (now.name !== "places") return;
-      if (reset) {
-        placesItems.set(page.items);
-      } else {
-        const seen = new Set(placesItems().map((item) => item.id));
-        placesItems.set([...placesItems(), ...page.items.filter((item) => !seen.has(item.id))]);
-      }
-      placesCursor.set(page.next_cursor);
-    } catch (error) {
-      if (seq !== placesSeq) return;
-      placesError.set(errorText(error));
-    } finally {
-      if (seq === placesSeq) {
-        placesLoading.set(false);
-        placesLoadingMore.set(false);
-      }
-    }
-  }
+  const loadPlaces = placesLoader.load;
 
   function placesFilterState(): PlaceFilterState {
     const cur = route();
@@ -1332,67 +1250,6 @@ export function GoMateApp(
     if (cur.name === "place") return cur.id;
     if (cur.name === "places") return selectedPlaceId();
     return null;
-  }
-
-  async function loadPlace(id: string): Promise<void> {
-    const seq = ++placeSeq;
-    placeLoading.set(true);
-    placeError.set(null);
-    placeDetail.set(null);
-    placeActivities.set([]);
-    placeActivitiesCursor.set(null);
-    placeActivitiesError.set(null);
-    placeActivitiesLoading.set(false);
-    try {
-      const location = await getLocation(id);
-      if (seq !== placeSeq || !placeShown(id)) return;
-      placeDetail.set(location);
-      void loadPlaceActivities(id, true);
-    } catch (error) {
-      if (seq !== placeSeq || !placeShown(id)) return;
-      const message =
-        error instanceof ApiError && error.code === "not_found"
-          ? "地点不存在或已不可见"
-          : errorText(error);
-      placeError.set(message);
-    } finally {
-      if (seq === placeSeq && placeShown(id)) placeLoading.set(false);
-    }
-  }
-
-  async function loadPlaceActivities(id: string, reset: boolean): Promise<void> {
-    const seq = ++placeActivitiesSeq;
-    placeActivitiesLoading.set(true);
-    if (reset) {
-      placeActivitiesError.set(null);
-      placeActivities.set([]);
-      placeActivitiesCursor.set(null);
-    } else {
-      placeActivitiesError.set(null);
-    }
-    try {
-      const page = await listActivities({
-        locationId: id,
-        cursor: reset ? null : placeActivitiesCursor(),
-        limit: PAGE_LIMIT,
-      });
-      if (seq !== placeActivitiesSeq || !placeShown(id)) return;
-      if (reset) {
-        placeActivities.set(page.items);
-      } else {
-        const seen = new Set(placeActivities().map((item) => item.id));
-        placeActivities.set([
-          ...placeActivities(),
-          ...page.items.filter((item) => !seen.has(item.id)),
-        ]);
-      }
-      placeActivitiesCursor.set(page.next_cursor);
-    } catch (error) {
-      if (seq !== placeActivitiesSeq || !placeShown(id)) return;
-      placeActivitiesError.set(errorText(error));
-    } finally {
-      if (seq === placeActivitiesSeq) placeActivitiesLoading.set(false);
-    }
   }
 
   function selectPlace(id: string): void {

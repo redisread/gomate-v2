@@ -143,13 +143,13 @@ function withQuery(path: string, params: Record<string, string | null | undefine
   return query.length === 0 ? path : `${path}?${query.join("&")}`;
 }
 
-export async function getCities(): Promise<City[]> {
-  const { data } = await apiRequest<CityList>("/v1/cities", { origin: apiOrigin() });
+export async function getCities(signal?: AbortSignal): Promise<City[]> {
+  const { data } = await apiRequest<CityList>("/v1/cities", { origin: apiOrigin(), signal });
   return Array.isArray(data?.items) ? data.items : [];
 }
 
-export async function getTags(): Promise<Tag[]> {
-  const { data } = await apiRequest<TagList>("/v1/tags", { origin: apiOrigin() });
+export async function getTags(signal?: AbortSignal): Promise<Tag[]> {
+  const { data } = await apiRequest<TagList>("/v1/tags", { origin: apiOrigin(), signal });
   return Array.isArray(data?.items) ? data.items : [];
 }
 
@@ -162,7 +162,10 @@ export interface ActivityListParams {
   limit?: number;
 }
 
-export async function listActivities(params: ActivityListParams): Promise<Paged<ActivityPublic>> {
+export async function listActivities(
+  params: ActivityListParams,
+  signal?: AbortSignal,
+): Promise<Paged<ActivityPublic>> {
   const path = withQuery("/v1/activities", {
     city_id: params.cityId ?? null,
     location_id: params.locationId ?? null,
@@ -171,7 +174,7 @@ export async function listActivities(params: ActivityListParams): Promise<Paged<
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<ActivityList>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<ActivityList>(path, { origin: apiOrigin(), signal });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -191,7 +194,10 @@ export interface LocationListParams {
   limit?: number;
 }
 
-export async function listLocations(params: LocationListParams): Promise<Paged<LocationPublic>> {
+export async function listLocations(
+  params: LocationListParams,
+  signal?: AbortSignal,
+): Promise<Paged<LocationPublic>> {
   const path = withQuery("/v1/locations", {
     city_id: params.cityId,
     q: params.q && params.q.length > 0 ? params.q : null,
@@ -201,7 +207,7 @@ export async function listLocations(params: LocationListParams): Promise<Paged<L
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<LocationList>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<LocationList>(path, { origin: apiOrigin(), signal });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -211,24 +217,29 @@ export async function listLocations(params: LocationListParams): Promise<Paged<L
   };
 }
 
-export async function getLocation(id: string): Promise<LocationPublic> {
+export async function getLocation(id: string, signal?: AbortSignal): Promise<LocationPublic> {
   const { data } = await apiRequest<LocationPublic>(`/v1/locations/${encodeURIComponent(id)}`, {
     origin: apiOrigin(),
+    signal,
   });
   return data;
 }
 
-export async function getActivity(id: string): Promise<ActivityDetail> {
+export async function getActivity(id: string, signal?: AbortSignal): Promise<ActivityDetail> {
   const { data } = await apiRequest<ActivityDetail>(`/v1/activities/${encodeURIComponent(id)}`, {
     origin: apiOrigin(),
+    signal,
   });
   return data;
 }
 
-export async function getActivityMembers(id: string): Promise<ActivityMember[]> {
+export async function getActivityMembers(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ActivityMember[]> {
   const { data } = await apiRequest<ActivityMemberList>(
     `/v1/activities/${encodeURIComponent(id)}/members`,
-    { origin: apiOrigin() },
+    { origin: apiOrigin(), signal },
   );
   return Array.isArray(data?.items) ? data.items : [];
 }
@@ -275,9 +286,10 @@ export interface WebSession {
   };
 }
 
-export async function getWebSession(): Promise<WebSession | null> {
+export async function getWebSession(signal?: AbortSignal): Promise<WebSession | null> {
   const { data } = await apiRequest<WebSession | null>("/v1/auth/get-session", {
     origin: apiOrigin(),
+    signal,
   });
   return data && typeof data === "object" && data.user ? data : null;
 }
@@ -288,10 +300,13 @@ export interface PublicOAuthClient {
   client_name?: string | null;
 }
 
-export async function getPublicOAuthClient(clientId: string): Promise<PublicOAuthClient> {
+export async function getPublicOAuthClient(
+  clientId: string,
+  signal?: AbortSignal,
+): Promise<PublicOAuthClient> {
   const { data } = await apiRequest<PublicOAuthClient>(
     `/v1/auth/oauth2/public-client?client_id=${encodeURIComponent(clientId)}`,
-    { origin: apiOrigin() },
+    { origin: apiOrigin(), signal },
   );
   return data ?? {};
 }
@@ -442,14 +457,17 @@ export interface MyActivitiesParams {
   limit?: number;
 }
 
-export async function listMyActivities(params: MyActivitiesParams): Promise<Paged<ActivityDetail>> {
+export async function listMyActivities(
+  params: MyActivitiesParams,
+  signal?: AbortSignal,
+): Promise<Paged<ActivityDetail>> {
   const path = withQuery("/v1/me/activities", {
     role: params.role ?? null,
     when: params.when ?? null,
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<MyActivityList>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<MyActivityList>(path, { origin: apiOrigin(), signal });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -459,8 +477,8 @@ export async function listMyActivities(params: MyActivitiesParams): Promise<Page
   };
 }
 
-export async function getMe(): Promise<Me> {
-  const { data } = await apiRequest<Me>("/v1/me", { origin: apiOrigin() });
+export async function getMe(signal?: AbortSignal): Promise<Me> {
+  const { data } = await apiRequest<Me>("/v1/me", { origin: apiOrigin(), signal });
   return data;
 }
 
@@ -509,8 +527,8 @@ export async function saveGeneratedAvatar(seed: string): Promise<Me> {
 
 /** Phase 2 §4–§5: messaging and formal notices. */
 
-export async function getUnread(): Promise<Unread> {
-  const { data } = await apiRequest<Unread>("/v1/me/unread", { origin: apiOrigin() });
+export async function getUnread(signal?: AbortSignal): Promise<Unread> {
+  const { data } = await apiRequest<Unread>("/v1/me/unread", { origin: apiOrigin(), signal });
   return {
     total: Number(data?.total ?? 0),
     direct: Number(data?.direct ?? 0),
@@ -533,13 +551,14 @@ export interface ConversationListPage extends Paged<Conversation> {
 
 export async function listConversations(
   params: ConversationListParams = {},
+  signal?: AbortSignal,
 ): Promise<ConversationListPage> {
   const path = withQuery("/v1/conversations", {
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
     updated_since: params.updated_since ?? null,
   });
-  const { data } = await apiRequest<ConversationList>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<ConversationList>(path, { origin: apiOrigin(), signal });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -551,9 +570,10 @@ export async function listConversations(
   };
 }
 
-export async function getConversation(id: string): Promise<Conversation> {
+export async function getConversation(id: string, signal?: AbortSignal): Promise<Conversation> {
   const { data } = await apiRequest<Conversation>(`/v1/conversations/${encodeURIComponent(id)}`, {
     origin: apiOrigin(),
+    signal,
   });
   return data;
 }
@@ -599,13 +619,14 @@ export interface MessagePageParams {
 export async function listMessages(
   conversationId: string,
   params: MessagePageParams = {},
+  signal?: AbortSignal,
 ): Promise<Paged<Message>> {
   const path = withQuery(`/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
     limit: params.limit !== undefined ? String(params.limit) : null,
     before: params.before ?? null,
     after: params.after ?? null,
   });
-  const { data } = await apiRequest<MessageList>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<MessageList>(path, { origin: apiOrigin(), signal });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -664,12 +685,15 @@ export interface NoticeListParams {
   limit?: number;
 }
 
-export async function listNotices(params: NoticeListParams = {}): Promise<NoticePage> {
+export async function listNotices(
+  params: NoticeListParams = {},
+  signal?: AbortSignal,
+): Promise<NoticePage> {
   const path = withQuery("/v1/notices", {
     cursor: params.cursor ?? null,
     limit: params.limit !== undefined ? String(params.limit) : null,
   });
-  const { data } = await apiRequest<NoticePage>(path, { origin: apiOrigin() });
+  const { data } = await apiRequest<NoticePage>(path, { origin: apiOrigin(), signal });
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     next_cursor:
@@ -680,9 +704,10 @@ export async function listNotices(params: NoticeListParams = {}): Promise<Notice
   };
 }
 
-export async function getNotice(id: string): Promise<Notice> {
+export async function getNotice(id: string, signal?: AbortSignal): Promise<Notice> {
   const { data } = await apiRequest<Notice>(`/v1/notices/${encodeURIComponent(id)}`, {
     origin: apiOrigin(),
+    signal,
   });
   return data;
 }
@@ -704,9 +729,9 @@ export async function markAllNoticesRead(): Promise<number> {
   return Number(data?.updated ?? 0);
 }
 
-export async function verifyEmailToken(token: string): Promise<void> {
+export async function verifyEmailToken(token: string, signal?: AbortSignal): Promise<void> {
   const path = withQuery("/v1/auth/verify-email", { token });
-  await apiRequest<unknown>(path, { origin: apiOrigin() });
+  await apiRequest<unknown>(path, { origin: apiOrigin(), signal });
 }
 
 export async function resetPasswordWithToken(token: string, newPassword: string): Promise<void> {
