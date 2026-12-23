@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import type { App, StubRequest, StubResponse } from "nsh/test";
+import { isHeadless, pressTab } from "./native-tab-support";
 
 /**
  * Dual-mode screenshot test: the same assertions run headless (`nsh test`) and
@@ -298,6 +299,7 @@ test("in-app login: form, password input and sign-in stay reachable with the key
 
 test("signed-in flow: discover, activity detail back, place detail back, and me", async () => {
   const app = await openShowcase("signedIn");
+  const headless = isHeadless(app);
   await app.waitFor("id:app-shell");
   await app.waitFor("id:discover-summary");
   await app.waitFor("id:activity-card-act-1");
@@ -329,7 +331,7 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   expect(app.shows("id:activity-back")).toBe(false);
 
   // #45: place detail shows a back entry and returns to the places list.
-  await app.press("id:nav-places");
+  await pressTab(app, "places", headless);
   await app.waitFor("id:location-card-loc-1");
   await app.press("id:location-card-loc-1");
   await app.waitFor("id:place-back");
@@ -343,7 +345,7 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
   await app.waitFor("id:location-card-loc-1");
   expect(app.shows("id:place-back")).toBe(false);
 
-  await app.press("id:nav-me");
+  await pressTab(app, "me", headless);
   await app.waitFor("id:me-content");
   await app.waitFor("id:me-nickname");
   await app.waitFor("id:me-email");
@@ -395,6 +397,7 @@ test("christmas guest home: decorations render and snow does not block the sign-
 
 test("christmas signed-in flow: discover, me hat, appearance page toggle and back", async () => {
   const app = await openShowcase("signedIn", CHRISTMAS_TIME);
+  const headless = isHeadless(app);
   await app.waitFor("id:app-shell");
   await app.waitFor("id:discover-summary");
   await app.waitFor("id:appearance-snow");
@@ -408,7 +411,7 @@ test("christmas signed-in flow: discover, me hat, appearance page toggle and bac
   await app.press("id:activity-back");
   await app.waitFor("id:discover-summary");
 
-  await app.press("id:nav-me");
+  await pressTab(app, "me", headless);
   await app.waitFor("id:me-account-card");
   await app.waitFor("id:festive-hat-avatar");
   await capture(app, "11-christmas-me.png");

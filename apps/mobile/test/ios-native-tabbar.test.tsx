@@ -1,14 +1,18 @@
 import { expect, open, test } from "nsh/test";
 import type { App, StubRequest, StubResponse } from "nsh/test";
+import { isHeadless, pressTab } from "./native-tab-support";
 
 /**
- * Task #92 prototype: the signed-in narrow shell's bottom tab bar becomes the
- * native `nsh/mobile` `TabBar` (UITabBar, Liquid Glass on iOS 26+) on real iOS
- * hosts; the Web, desktop and headless hosts keep the self-drawn `bottom-nav`.
+ * Task #92: the signed-in narrow shell's bottom tab bar becomes the native
+ * `nsh/mobile` `TabBar` (UITabBar, Liquid Glass on iOS 26+) on real iOS hosts;
+ * the Web, desktop and headless hosts keep the self-drawn `bottom-nav`.
  *
  * Dual-mode like `ios-simulator-screenshots.test.tsx`: headless `nsh test`
  * skips the captures and asserts the self-drawn bar; `nsh test --target ios
  * --device <UDID>` captures the real system bar into `.nsh/ios-screenshots/`.
+ * On the real simulator the native UITabBar items have no testIDs and are not
+ * in the app's accessibility tree, so tapping goes through the bar's layout
+ * (`pressTab`) and the native badge/selection are checked through screenshots.
  */
 
 const FIXTURE = "./fixtures/ios-simulator-showcase.tsx";
@@ -100,7 +104,7 @@ function header(request: StubRequest, name: string): string | null {
   return key ? (headers[key] ?? null) : null;
 }
 
-function network() {
+function network(unread: () => number = () => 3) {
   return {
     "GET */v1/me": (request: StubRequest) =>
       header(request, "authorization") === `Bearer ${ACCESS_TOKEN}`
@@ -116,7 +120,10 @@ function network() {
           },
     "GET */v1/cities": ok({ items: [CITY] }),
     "GET */v1/tags": ok({ items: [TAG_1] }),
-    "GET */v1/me/unread": ok({ total: 3, direct: 2, activity_group: 1, notices: 0 }),
+    "GET */v1/me/unread": () => {
+      const total = unread();
+      return ok({ total, direct: total, activity_group: 0, notices: 0 });
+    },
     "GET */v1/me/activities?*": ok({ items: [], next_cursor: null }),
     "GET */v1/activities?*": ok({ items: [ACTIVITY_1], next_cursor: null }),
     "GET */v1/activities/act-1": ok({ ...ACTIVITY_1, viewer: VIEWER }),
@@ -141,14 +148,18 @@ async function capture(app: App, name: string): Promise<void> {
 
 function openMode(
   mode: "guest" | "signedIn",
-  colorScheme: "light" | "dark" = "light",
+  options: { colorScheme?: "light" | "dark"; unread?: () => number } = {},
 ): Promise<App> {
   return open(FIXTURE, {
-    colorScheme,
+    colorScheme: options.colorScheme ?? "light",
     host: { params: { mode } },
-    network: network(),
+    network: network(options.unread),
     storage: {},
   });
+}
+
+function unreadRequests(app: App): number {
+  return app.requests().filter((request) => request.url.includes("/v1/me/unread")).length;
 }
 
 test("guest home keeps no bottom bar", async () => {
@@ -159,14 +170,13 @@ test("guest home keeps no bottom bar", async () => {
   await capture(app, "92-native-01-guest.png");
 }, 120_000);
 
-function isHeadless(app: App): boolean {
-  try {
-    app.layoutTree();
-    return true;
-  } catch {
-    return false;
-  }
-}
+test("guest home dark appearance keeps no bottom bar", async () => {
+  const app = await openMode("guest", { colorScheme: "dark" });
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-activity-act-1");
+  expect(app.shows("id:bottom-nav")).toBe(false);
+  await capture(app, "92-native-13-guest-dark.png");
+}, 120_000);
 
 test("signed-in discover: bottom bar on the tab root, hidden on a pushed page", async () => {
   const app = await openMode("signedIn");
@@ -237,15 +247,7 @@ test("tapping the native tab switches pages and a pushed place hides the bar", a
 
   // The native UITabBar takes a tap at the second tab's point (the test
   // engine cannot name its items); the self-drawn bar takes its own testID.
-  if (headless) {
-    await app.press("id:nav-places");
-  } else {
-    const bar = app.layout("id:bottom-nav");
-    expect(bar !== null).toBe(true);
-    await app.press("id:bottom-nav", {
-      position: { x: Math.round((bar?.width ?? 0) * 0.3), y: Math.round((bar?.height ?? 0) / 2) },
-    });
-  }
+  await pressTab(app, "places", headless);
   await app.waitFor("id:places-scroll");
   await app.waitFor("id:location-card-loc-1");
   expect(app.shows("id:bottom-nav")).toBe(true);
@@ -261,14 +263,94 @@ test("tapping the native tab switches pages and a pushed place hides the bar", a
   await app.waitFor("id:location-card-loc-1");
   expect(app.shows("id:bottom-nav")).toBe(true);
 
-  if (headless) {
-    await app.press("id:nav-messages");
-  } else {
-    const bar = app.layout("id:bottom-nav");
-    await app.press("id:bottom-nav", {
-      position: { x: Math.round((bar?.width ?? 0) * 0.7), y: Math.round((bar?.height ?? 0) / 2) },
-    });
-  }
+  await pressTab(app, "messages", headless);
   await app.waitFor("id:messages-scroll");
   await capture(app, "92-native-12-messages-tapped.png");
+}, 120_000);
+
+test("a pushed page hides the bar and returning keeps the selected tab", async () => {
+  const app = await openMode("signedIn");
+  const headless = isHeadless(app);
+  await app.waitFor("id:discover-summary");
+  await app.waitFor("id:activity-card-act-1");
+  await pressTab(app, "me", headless);
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:me-settings-row");
+  expect(app.shows("id:bottom-nav")).toBe(true);
+  if (headless) expect(app.accessibility("id:nav-me")?.selected).toBe(true);
+
+  await app.press("id:me-settings-row");
+  await app.waitFor("id:appearance-page");
+  expect(app.shows("id:bottom-nav")).toBe(headless);
+  await capture(app, "92-native-14-appearance-pushed.png");
+
+  await app.press("id:appearance-back");
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:me-settings-row");
+  expect(app.shows("id:bottom-nav")).toBe(true);
+  if (headless) expect(app.accessibility("id:nav-me")?.selected).toBe(true);
+  await capture(app, "92-native-15-appearance-back.png");
+}, 120_000);
+
+test("messages badge follows unread changes, capping at 99+", async () => {
+  let total = 3;
+  const app = await openMode("signedIn", { unread: () => total });
+  const headless = isHeadless(app);
+  await app.waitFor("id:discover-summary");
+  await app.waitFor("id:activity-card-act-1");
+  await app.waitUntil(() => unreadRequests(app) >= 1);
+  await app.wait(400);
+  if (headless) expect(app.shows("id:nav-messages-badge")).toBe(true);
+  await capture(app, "92-native-16-badge-3.png");
+
+  // Entering 消息 triggers refreshUnread; with the server reporting 0 the
+  // badge clears.
+  total = 0;
+  await pressTab(app, "messages", headless);
+  await app.waitFor("id:messages-scroll");
+  await app.waitUntil(() => unreadRequests(app) >= 2);
+  await app.wait(400);
+  if (headless) expect(app.shows("id:nav-messages-badge")).toBe(false);
+  await capture(app, "92-native-17-badge-0.png");
+
+  // Back to 发现 and into 消息 again with a large total: the bar shows 99+.
+  await pressTab(app, "discover", headless);
+  await app.waitFor("id:discover-summary");
+  total = 120;
+  await pressTab(app, "messages", headless);
+  await app.waitFor("id:messages-scroll");
+  await app.waitUntil(() => unreadRequests(app) >= 3);
+  await app.wait(400);
+  if (headless) {
+    expect(app.shows("id:nav-messages-badge")).toBe(true);
+    expect(app.texts()).toContain("99+");
+  }
+  await capture(app, "92-native-18-badge-99plus.png");
+}, 120_000);
+
+test("signing out leaves the guest home without a bar; signing back in starts on discover", async () => {
+  const app = await openMode("signedIn");
+  const headless = isHeadless(app);
+  await app.waitFor("id:discover-summary");
+  await app.waitFor("id:activity-card-act-1");
+  await pressTab(app, "me", headless);
+  await app.waitFor("id:me-content");
+  await app.waitFor("id:sign-out");
+  await app.press("id:sign-out");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-action");
+  await app.waitFor("id:guest-home");
+  expect(app.shows("id:bottom-nav")).toBe(false);
+  await capture(app, "92-native-19-after-signout.png");
+
+  await app.press("id:guest-login");
+  await app.waitFor("id:login-page");
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
+  await app.waitFor("id:discover-summary");
+  await app.waitFor("id:activity-card-act-1");
+  expect(app.shows("id:bottom-nav")).toBe(true);
+  if (headless) expect(app.accessibility("id:nav-discover")?.selected).toBe(true);
+  await capture(app, "92-native-20-signed-back-in.png");
 }, 120_000);
