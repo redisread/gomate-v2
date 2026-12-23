@@ -45,7 +45,7 @@ const IMPORTED_LOCATION_IDS = IMPORTED_LOCATIONS.map((location) => location.id);
 const IMPORTED_TAG_IDS = IMPORTED_TAGS.map((tag) => tag.id);
 const IMPORTED_ACTIVITY_IDS = IMPORTED_ACTIVITIES.map((activity) => activity.id);
 
-function sqlString(value: string): string {
+export function sqlString(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
@@ -387,7 +387,7 @@ export function resolveShenzhenLegacyImportTarget(input: {
       return {
         kind: "refused",
         message:
-          "Refusing --remote --env production without --yes-production: the legacy Shenzhen import needs explicit production confirmation.",
+          "Refusing --remote --env production without --yes-production: this Shenzhen catalog command needs explicit production confirmation.",
       };
     }
     return {
@@ -403,10 +403,10 @@ export function resolveShenzhenLegacyImportTarget(input: {
   };
 }
 
-function usage(): never {
+function usage(command: string): never {
   process.stderr.write(
     [
-      "Usage: pnpm --filter @gomate/api run import:shenzhen-legacy -- (--local | --remote [--env preview|production]) [options]",
+      `Usage: pnpm --filter @gomate/api run ${command} -- (--local | --remote [--env preview|production]) [options]`,
       "",
       "  --local             Run against the local D1 state.",
       "  --remote            Run against a remote D1 database (default env: preview).",
@@ -421,7 +421,7 @@ function usage(): never {
   process.exit(2);
 }
 
-function parseArgs(argv: string[]): Options {
+export function shenzhenCommand(command: string, argv = process.argv.slice(2)) {
   const options: Options = { config: "wrangler.jsonc", yesProduction: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
@@ -429,7 +429,7 @@ function parseArgs(argv: string[]): Options {
       const next = argv[i + 1];
       if (!next || next.startsWith("--")) {
         process.stderr.write(`Missing value for ${name}\n`);
-        usage();
+        usage(command);
       }
       i += 1;
       return next;
@@ -440,14 +440,14 @@ function parseArgs(argv: string[]): Options {
         break;
       case "--help":
       case "-h":
-        usage();
+        usage(command);
         break;
       case "--local":
-        if (options.target === "remote") usage();
+        if (options.target === "remote") usage(command);
         options.target = "local";
         break;
       case "--remote":
-        if (options.target === "local") usage();
+        if (options.target === "local") usage(command);
         options.target = "remote";
         break;
       case "--env":
@@ -461,12 +461,17 @@ function parseArgs(argv: string[]): Options {
         break;
       default:
         process.stderr.write(`Unknown argument: ${arg}\n`);
-        usage();
+        usage(command);
     }
   }
-  if (!options.target) usage();
-  if (options.target === "local" && options.env !== undefined) usage();
-  return options;
+  if (!options.target) usage(command);
+  if (options.target === "local" && options.env !== undefined) usage(command);
+  const plan = resolveShenzhenLegacyImportTarget(options);
+  if (plan.kind === "refused") {
+    process.stderr.write(`${plan.message}\n`);
+    process.exit(2);
+  }
+  return { options, envArgs: plan.envArgs, label: plan.label };
 }
 
 interface WranglerResultSet {
@@ -522,7 +527,11 @@ function executeSql(sql: string, options: Options, envArgs: string[]): WranglerR
   return sets as WranglerResultSet[];
 }
 
-function queryRows(sql: string, options: Options, envArgs: string[]): Record<string, unknown>[] {
+export function queryRows(
+  sql: string,
+  options: Options,
+  envArgs: string[],
+): Record<string, unknown>[] {
   return executeSql(sql, options, envArgs)[0]?.results ?? [];
 }
 
@@ -600,14 +609,7 @@ function readSnapshot(options: Options, envArgs: string[]): ShenzhenLegacyImport
 }
 
 function main(): void {
-  const options = parseArgs(process.argv.slice(2));
-  const plan = resolveShenzhenLegacyImportTarget(options);
-  if (plan.kind === "refused") {
-    process.stderr.write(`${plan.message}\n`);
-    process.exit(2);
-  }
-  const envArgs = plan.envArgs;
-  const label = plan.label;
+  const { options, envArgs, label } = shenzhenCommand("import:shenzhen-legacy");
 
   const before = queryRows(countSql(), options, envArgs)[0];
   const region = queryRows(
