@@ -30,12 +30,11 @@
 - `packages/app/src/warm-ui.tsx`：`UserAvatar` 基于 NSH `<Avatar>`，以 `avatar_url` 或生成 URL 作为 `src`；`fallback` 保留暖色首字圆圈（按 `docs/design-warm-theme.md` 头像圆规则：普通用户 `bg-muted` + `text-foreground`，本人 `tone="self"` 为 `bg-primary` + `text-primary-foreground`）。图片加载失败或无 `user_id` 时显示首字。
 - 替换 5 处：活动成员列表（h-8）、私聊会话行（h-10，群聊保留「群」字圆圈）、屏蔽列表（h-9）、我的页资料卡（h-10，self）、宽屏侧栏账户区（h-8，self）。尺寸沿用原样式。
 - 我的页 / 侧栏的本人头像：`userId = profile.user_id ?? session.id`，`avatarUrl = profile.avatar_url ?? session.image`。
-- origin：Web 上 `apiOrigin()` 是页面同源（`/v1` 由 Web Worker 代理到 API），原生为 `api_base`（desktop/mobile `nsh.json` 的 `capabilities.network.hosts` 已含 preview API 域名）。原生界面目前没有用户头像槽位。
+- Web 上 `apiOrigin()` 取页面源，`/v1` 由 Web Worker 代理到 API。桌面与手机默认使用 `https://api.gomate.live`，两个宿主的 `capabilities.network.hosts` 均允许该域名。
 
 ## 4. CSP
 
-- `apps/web/static/_headers` 的 `img-src` 加入 preview API origin `https://gomate-v2-api-preview.wujiahong2013.workers.dev`。Web 上默认头像走同源 `/v1` 代理，`'self'` 已覆盖；这一项是给将来远端的 `avatar_url` 图片用的。
-- 生产 API 域名固定后在这里追加生产 origin。
+- Web 默认头像走同源 `/v1/avatars/`，由 `apps/web/static/_headers` 的 `img-src 'self'` 覆盖。跨域 `avatar_url` 可使用 `https://api.gomate.live`，预览 API 域名和 `workers.dev` 不在跨域图片白名单内。
 
 ## 5. 不做（v1）
 

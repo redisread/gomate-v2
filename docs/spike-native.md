@@ -2,6 +2,10 @@
 
 状态：spike 完成，待 Steve 验收。对应契约 §8、`docs/design-oauth-consent.md`。
 
+> **现行客户端配置（#103）** 下文记录 #8 当时的实现。桌面与手机现通过 `https://api.gomate.live` 在 App 内登录、注册和访问业务接口。刷新、撤销与分享链接默认使用 `https://gomate.live`。两个宿主的 `network.hosts` 只允许这两个域名和封面来源 `cos.gomate.live`、`images.unsplash.com`。测试可通过 `host.params.auth_base` 和 `host.params.api_base` 显式指定地址。
+>
+> `SecureStore` 按最终生效的 Web 与 API 源组合保存刷新令牌。启动恢复、401 刷新与退出都只操作该组合的条目。旧版 `refresh_token` 留在钥匙串中，客户端不读取或迁移它，预览用户升级后需重新登录。
+
 ## 1. 交付内容
 
 - **Vendored `nsh-oauth2` 0.4.0**（`vendor/nsh-oauth2`，Apache-2.0，上游 commit `75ae25463ac6184dee7323d38231a83d2ab46da7`，仅依赖 NSH 0.11，已适配 0.11.0）：桌面与移动端经 `nsh.json` `dependencies` 以 `--path` 方式引用；`VENDORED.md` 记录来源与移除条件。

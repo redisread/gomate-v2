@@ -2,7 +2,7 @@
  * Offline fixture for `test/narrow-gestures-ios.test.tsx` (#50): the narrow
  * phone layout of the shared `GoMateApp` on the iOS simulator with real
  * touches. The fake runtime and `host.params` keep it off real modules, the
- * preview API and D1; `network` responses come from the test file.
+ * live API and D1. The test file supplies `network` responses.
  */
 
 import { host, mount, safeArea, View } from "nsh";
@@ -16,11 +16,8 @@ function narrowGesturesShowcase() {
   const start = typeof params?.start === "string" ? params.start : "/";
   let user: typeof USER | null = params?.signedIn === false ? null : USER;
   const runtime = {
-    apiBase:
-      typeof params?.api_base === "string"
-        ? params.api_base
-        : "https://gomate-v2-api-preview.wujiahong2013.workers.dev",
-    webBase: "https://gomate-v2-api-preview.wujiahong2013.workers.dev",
+    apiBase: typeof params?.api_base === "string" ? params.api_base : "https://api.gomate.live",
+    webBase: "https://gomate.live",
     accessToken: () => (user === null ? null : "test-access-token"),
     refreshAccessToken: async () => null,
     onUnauthorized: () => {

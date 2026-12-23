@@ -1,8 +1,10 @@
 import { expect, open, test } from "nsh/test";
 import type { StubRequest, StubResponse } from "nsh/test";
 
-const AUTH = "https://gomate-v2-web-preview.wujiahong2013.workers.dev";
-const API = "https://gomate-v2-api-preview.wujiahong2013.workers.dev";
+// The mobile host runs without origin overrides. All requests use network stubs.
+const AUTH = "https://gomate.live";
+const API = "https://api.gomate.live";
+const TOKEN_KEY = `refresh_token:${AUTH}|${API}`;
 const CITY = { id: "city-sz", name: "深圳" };
 const TAG = { id: "tag-1", name: "古建" };
 const ME = {
@@ -162,12 +164,31 @@ function launch(
 ) {
   return open("./App.tsx", {
     platform: "ios",
-    host: { params: { auth_base: AUTH, api_base: API } },
     modules: store.modules,
     network,
     storage: storage ?? null,
   });
 }
+
+test("native defaults ignore preview tokens and share production Web links", async () => {
+  const store = fakeStore({
+    refresh_token: "rt-legacy",
+    "refresh_token:https://web-preview.gomate.live|https://api-preview.gomate.live": "rt-preview",
+  });
+  const app = await launch(store, {
+    ...apiRoutes(),
+    [`GET ${API}/v1/activities/act-1`]: { status: 200, body: { ...ACTIVITY, viewer: null } },
+  });
+  await app.waitFor("id:guest-login");
+  expect(store.calls).toEqual([{ op: "get", key: TOKEN_KEY }]);
+  expect(app.requests().some((request) => request.url.includes("/oauth2/"))).toBe(false);
+
+  await app.openWithUrl("gomate:///activities/act-1");
+  await app.waitFor("id:share-activity");
+  await app.press("id:share-activity");
+  await app.waitFor("id:share-url");
+  expect(app.texts()).toContain(`${AUTH}/activities/act-1`);
+});
 
 test("guest sign-in opens the in-app login page, posts credentials to the native API, and keeps only the refresh token", async () => {
   const store = fakeStore();
@@ -216,7 +237,7 @@ test("guest sign-in opens the in-app login page, posts credentials to the native
   ).toBe(true);
   expect(app.requests().some((r) => r.url.includes("/oauth2/"))).toBe(false);
   expect(app.openedUrls().length).toBe(0);
-  expect(store.data.get("refresh_token")).toBe("rt-m1");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-m1");
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-m1");
 
@@ -272,7 +293,7 @@ test("switching the in-app form to sign-up posts to the native sign-up endpoint 
   await app.waitUntil(() => app.texts().includes("南头古城巷弄散步"));
   expect(signUpBodies).toEqual([{ email: "new@example.com", password: "secret123" }]);
   expect(app.requests().some((r) => r.url.endsWith("/v1/auth/native/sign-in"))).toBe(false);
-  expect(store.data.get("refresh_token")).toBe("rt-new");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-new");
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-new");
   const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
@@ -371,7 +392,7 @@ test("native credential failures map rate limits, inactive accounts, validation 
 });
 
 test("restore rotates the stored refresh token and signs into discover; an invalid one returns to guest home", async () => {
-  const store = fakeStore({ refresh_token: "rt-old" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-old" });
   const app = await launch(store, {
     ...apiRoutes(),
     [`POST ${AUTH}/v1/auth/oauth2/token`]: (request: StubRequest) => {
@@ -382,11 +403,11 @@ test("restore rotates the stored refresh token and signs into discover; an inval
   });
   await app.waitFor("id:app-shell");
   await app.waitUntil(() => app.texts().includes("南头古城巷弄散步"));
-  expect(store.data.get("refresh_token")).toBe("rt-r");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-r");
   const meRequest = app.requests().find((r) => r.url === `${API}/v1/me`);
   expect(header(meRequest as Req, "authorization")).toBe("Bearer at-r");
 
-  const dead = fakeStore({ refresh_token: "rt-dead" });
+  const dead = fakeStore({ [TOKEN_KEY]: "rt-dead" });
   const app2 = await launch(dead, {
     ...apiRoutes(),
     [`POST ${AUTH}/v1/auth/oauth2/token`]: {
@@ -397,7 +418,7 @@ test("restore rotates the stored refresh token and signs into discover; an inval
   await app2.waitFor("id:guest-login");
   await app2.waitFor("id:native-error");
   expect(app2.texts()).toContain("登录已失效，请重新登录");
-  expect(dead.data.has("refresh_token")).toBe(false);
+  expect(dead.data.has(TOKEN_KEY)).toBe(false);
 });
 
 test("mobile revokes the newly issued refresh token when the keychain write fails", async () => {
@@ -433,7 +454,7 @@ test("mobile revokes the newly issued refresh token when the keychain write fail
 });
 
 test("401 rotates the refresh token once for concurrent requests and retries with the new token", async () => {
-  const store = fakeStore({ refresh_token: "rt-old" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-old" });
   const tokenBodies: Record<string, string>[] = [];
   let unreadAttempts = 0;
   let citiesAttempts = 0;
@@ -471,7 +492,7 @@ test("401 rotates the refresh token once for concurrent requests and retries wit
   const refreshes = tokenBodies.filter((body) => body["grant_type"] === "refresh_token");
   // Restore rotation (rt-old → rt-mid) plus one shared rotation for the two 401s.
   expect(refreshes.map((body) => body["refresh_token"])).toEqual(["rt-old", "rt-mid"]);
-  expect(store.data.get("refresh_token")).toBe("rt-new");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-new");
   expect(unreadAttempts).toBe(2);
   expect(citiesAttempts).toBe(2);
   const retried = app.requests().filter((r) => r.url.endsWith("/v1/me/unread"));
@@ -479,7 +500,7 @@ test("401 rotates the refresh token once for concurrent requests and retries wit
 });
 
 test("a failed refresh signs out: guest home shows the notice and the keychain entry is cleared", async () => {
-  const store = fakeStore({ refresh_token: "rt-old" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-old" });
   const app = await launch(store, {
     ...apiRoutes(),
     [`GET */v1/me`]: (request: StubRequest) => {
@@ -496,14 +517,12 @@ test("a failed refresh signs out: guest home shows the notice and the keychain e
   await app.waitFor("id:guest-login");
   await app.waitFor("id:native-error");
   expect(app.texts()).toContain("登录已失效，请重新登录");
-  expect(store.data.has("refresh_token")).toBe(false);
-  expect(store.calls.some((call) => call.op === "delete" && call.key === "refresh_token")).toBe(
-    true,
-  );
+  expect(store.data.has(TOKEN_KEY)).toBe(false);
+  expect(store.calls.some((call) => call.op === "delete" && call.key === TOKEN_KEY)).toBe(true);
 });
 
 test("signing out from 我的 revokes both tokens, clears the keychain, and returns to the guest home", async () => {
-  const store = fakeStore({ refresh_token: "rt-1" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   const revokeBodies: Record<string, string>[] = [];
   const events: string[] = [];
   const deleteSpy = store.modules["gomate-native"]["SecureStore.delete"];
@@ -539,13 +558,13 @@ test("signing out from 我的 revokes both tokens, clears the keychain, and retu
   ]);
   expect(store.data.size).toBe(0);
   expect(events.indexOf("revoke:refresh_token")).toBeLessThan(
-    events.indexOf("delete:refresh_token"),
+    events.indexOf(`delete:${TOKEN_KEY}`),
   );
   expect(app.shows("id:app-shell")).toBe(false);
 });
 
 test("signed-in discover reads the stored city and a city switch persists it through Storage", async () => {
-  const store = fakeStore({ refresh_token: "rt-1" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   const cities = { items: [{ id: "city-sh", name: "上海" }, CITY] };
   const app = await launch(
     store,
@@ -609,7 +628,7 @@ test("guest recent places round-trip through nsh Storage", async () => {
 });
 
 test("the verification email action calls the native bearer endpoint and reports success", async () => {
-  const store = fakeStore({ refresh_token: "rt-1" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   let verificationCalls = 0;
   let verificationAuth: string | null = null;
   let verificationMethod: string | null = null;
@@ -636,7 +655,7 @@ test("the verification email action calls the native bearer endpoint and reports
 });
 
 test("already-verified verification response refreshes the profile so 我的 shows 已验证", async () => {
-  const store = fakeStore({ refresh_token: "rt-1" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   let verified = false;
   let meCalls = 0;
   const app = await launch(store, {
@@ -674,7 +693,7 @@ test("already-verified verification response refreshes the profile so 我的 sho
 });
 
 test("a 429 with Retry-After shows the throttle note and honors the retry delay", async () => {
-  const store = fakeStore({ refresh_token: "rt-1" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   const app = await launch(store, {
     ...apiRoutes(),
     [`POST ${API}/v1/me/verification-email`]: {
@@ -705,7 +724,7 @@ test("a 429 with Retry-After shows the throttle note and honors the retry delay"
 });
 
 test("returning to the foreground re-reads the session and profile after email verification", async () => {
-  const store = fakeStore({ refresh_token: "rt-1" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   let verified = false;
   let meCalls = 0;
   const app = await launch(store, {
@@ -752,11 +771,11 @@ test("an identity deep link opens the in-app login page and keeps next", async (
   await app.waitFor("id:me-content");
   await app.waitFor("id:me-email");
   expect(app.texts()).toContain("linmo@example.com");
-  expect(store.data.get("refresh_token")).toBe("rt-me");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-me");
 });
 
 test("a 403 account_inactive is not treated as a refreshable 401", async () => {
-  const store = fakeStore({ refresh_token: "rt-1" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   const tokenBodies: Record<string, string>[] = [];
   const app = await launch(store, {
     ...apiRoutes(),
@@ -793,7 +812,7 @@ test("native avatar upload sends multipart with the bearer, refreshes once on 40
     return new Uint8Array(out);
   })();
   const STORED = "/v1/media/avatars/u-1/0123456789abcdef.png";
-  const store = fakeStore({ refresh_token: "rt-old" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-old" });
   let avatarUrl: string | null = null;
   let avatarCalls = 0;
   const avatarAuth: (string | null)[] = [];
@@ -843,14 +862,14 @@ test("native avatar upload sends multipart with the bearer, refreshes once on 40
       .filter((body) => body["grant_type"] === "refresh_token")
       .map((body) => body["refresh_token"]),
   ).toEqual(["rt-old", "rt-1"]);
-  expect(store.data.get("refresh_token")).toBe("rt-2");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-2");
   expect(app.requests().some((r) => r.url.includes("/v1/me/avatar") && r.method === "PATCH")).toBe(
     false,
   );
 });
 
 test("native random avatar saves the generated seed as JSON with the bearer and updates Me", async () => {
-  const store = fakeStore({ refresh_token: "rt-old", access_token: "at-1" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-old", access_token: "at-1" });
   let avatarUrl: string | null = null;
   const generated: StubRequest[] = [];
   const app = await launch(store, {

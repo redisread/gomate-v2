@@ -167,7 +167,7 @@
 
 **地点封面**：Phase 1 的 `LocationPublic.images` 目前均为空数组，本期**不引入远程图片**（CSP `img-src` 也不动）。封面用确定性占位插画：按地点 `id` 哈希从一组暖色渐变里固定选一组（同一地点每次一样），叠一个大号半透明地名首字和两三个柔和圆形装饰；地点卡与热门地点缩略图共用，只变尺寸。以后有真实封面图时再接 `images[0]`（另开任务，同时调整 CSP）。
 
-> 2026-12-20 补注：默认头像任务（#31）之后 CSP `img-src` 已加入 preview API origin（供将来远端的 `avatar_url` 图片），见 `docs/design-default-avatar.md`；游客首页与地点封面本身仍不加载远程图片。
+> 默认头像（#31、#103）走 Web 同源 `/v1` 代理，CSP `img-src` 允许来自 `https://api.gomate.live` 的头像图片，见 `docs/design-default-avatar.md`。
 >
 > 2026-12-20 补注（任务 #39，方案 B，临时）：地点有 `images[0]` 时 `PlaceCover` 在渐变占位之上叠真实封面（`<Avatar>` 加载，加载中/失败仍露出占位）；发现页/地点页共用的活动卡以 `primary_location.cover_image` 在卡片顶部显示同一封面（`null`/失败回退渐变+首字占位），种子地点 `images: []` 仍为占位。CSP `img-src` 临时放行 `https://cos.gomate.live` 与 `https://images.unsplash.com`，旧图迁到自有 R2 后再收窄。
 

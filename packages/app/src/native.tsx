@@ -26,7 +26,7 @@ import {
   NativeAuthError,
   parseCredentialTokenSet,
   parseTokenSet,
-  REFRESH_TOKEN_KEY,
+  refreshTokenKey,
   resolveNativeConfig,
   type NativeConfig,
   type NativeSecureStore,
@@ -66,7 +66,7 @@ async function postForm(url: string, fields: Record<string, string>): Promise<Fo
 
 export interface GoMateNativeProps {
   secureStore: NativeSecureStore;
-  /** Overrides the preview origins; tests and other builds pass `host.params`. */
+  /** Overrides the origins resolved from `host.params` and production defaults. */
   config?: Partial<NativeConfig>;
   /** The SQLite `LocalDb` native module used for the per-user local cache. */
   localDb?: LocalDbModule;
@@ -93,6 +93,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     apiBase: props.config?.apiBase ?? fromHost.apiBase,
   };
 
+  const tokenKey = refreshTokenKey(config);
   const localStore: LocalStoreHost | null =
     props.localDb !== undefined && typeof props.dataDir === "string" && props.dataDir.length > 0
       ? createNativeLocalStoreHost(props.localDb, props.dataDir)
@@ -177,10 +178,10 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     // Rotation invalidates the old refresh token immediately
     // (`refreshTokenReuseInterval: 0`): persist the new one before using it.
     try {
-      await secureStore.set(REFRESH_TOKEN_KEY, next.refreshToken);
+      await secureStore.set(tokenKey, next.refreshToken);
     } catch {
       try {
-        await secureStore.delete(REFRESH_TOKEN_KEY);
+        await secureStore.delete(tokenKey);
       } catch {
         // Best effort: the rotated value is already unusable.
       }
@@ -192,7 +193,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
 
   async function storedRefreshToken(): Promise<string | null> {
     try {
-      return await secureStore.get(REFRESH_TOKEN_KEY);
+      return await secureStore.get(tokenKey);
     } catch {
       return null;
     }
@@ -212,7 +213,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       } catch (err) {
         if (err instanceof NativeAuthError && err.code === "invalid_grant") {
           try {
-            await secureStore.delete(REFRESH_TOKEN_KEY);
+            await secureStore.delete(tokenKey);
           } catch {
             // Already unusable.
           }
@@ -260,7 +261,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       if (err instanceof NativeAuthError) {
         if (err.code === "invalid_grant") {
           try {
-            await secureStore.delete(REFRESH_TOKEN_KEY);
+            await secureStore.delete(tokenKey);
           } catch {
             // Already unusable.
           }
@@ -288,7 +289,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     });
     const tokens = parseCredentialTokenSet(data, status);
     try {
-      await secureStore.set(REFRESH_TOKEN_KEY, tokens.refreshToken);
+      await secureStore.set(tokenKey, tokens.refreshToken);
     } catch {
       // The refresh token could not be stored securely: never leave it
       // usable, revoke it with the server before giving up.
@@ -318,7 +319,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       if (accessToken) await revokeToken(accessToken, "access_token");
     } finally {
       try {
-        await secureStore.delete(REFRESH_TOKEN_KEY);
+        await secureStore.delete(tokenKey);
       } catch {
         // Best effort; nothing else can be done from here.
       }
