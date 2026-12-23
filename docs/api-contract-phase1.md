@@ -589,7 +589,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 - 客户端：access token 只放内存；refresh token 进自建 keychain nshm（`SecureStore.get/set/delete`）；登出先 `/oauth2/revoke` 再删 keychain；桌面等待浏览器授权界面必须提供 Cancel。
 - 增量 schema：插件新增 7 张表（`oauthClient`、`oauthAccessToken`、`oauthRefreshToken`、`oauthConsent`、`oauthResource`、`oauthClientResource`、`oauthClientAssertion`），不改 `users/accounts/sessions/verifications` 四表、不改 `users.id`；账号注销流程须先删 OAuth 相关行（外键 restrict）。
 - 部署要点（#6/#7 验收）：`baseURL` 为应用域；Service Binding 原样转发 `Request` 并 `redirect: "manual"`；不跨域 Cookie（host-only，`HttpOnly; Secure; SameSite=Lax`）；`trustedOrigins` 由 baseURL 覆盖，不开 `crossSubDomainCookies`。
-- nsh-oauth2 使用仓库内 `vendor/nsh-oauth2/`（Apache-2.0，仅 Cargo.toml 升 NSH 0.10，上游 0.4.0 发布后切回正式版）。
+- nsh-oauth2 使用仓库内 `vendor/nsh-oauth2/`（Apache-2.0，仅 Cargo.toml 升 NSH 0.11，上游兼容 0.11 的版本发布后切回正式版）。
 - 本节中 Better Auth 插件的行为（opaque token 存储与校验、7 张增量表、refresh 轮换、无 `openid` 时 `userinfo` 行为）以 #6 在 preview 实测为准；实测与本节不符时先改本节再改实现。
 - #6 实测确认的行为（2026-12-19，已写入契约）：
   - `GET /v1/auth/oauth2/userinfo` 在未请求 `openid` 时返回 400 `{"error":"invalid_scope"}`；客户端不使用 userinfo，用户资料走业务 `/v1/me`。
