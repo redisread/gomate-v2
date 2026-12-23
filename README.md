@@ -47,7 +47,13 @@ pnpm build
 
 所有改动统一通过 Stamp 推送分支、创建 PR、审查/批准与合并；分支命名 `agent/<name>/<short-kebab-slug>`。详见 [AGENTS.md](AGENTS.md)。
 
-## 云端资源（预览）
+## 客户端域名
+
+- 桌面与手机默认通过 `https://api.gomate.live` 登录、注册和访问业务接口，通过 `https://gomate.live` 刷新或撤销令牌，并生成活动和地点分享链接。两个宿主的 `network.hosts` 仅允许 `gomate.live`、`api.gomate.live`、`cos.gomate.live` 和 `images.unsplash.com`。
+- 原生端按 Web 与 API 地址组合隔离钥匙串中的刷新令牌。升级前使用预览版的用户需要重新登录，客户端不会读取旧的 `refresh_token` 条目。
+- Web 请求始终走当前站点同源的 `/v1` 代理，分享链接使用当前站点域名。图片来源限制见 [Web 说明](apps/web/README.md)。
+
+## 云端资源
 
 | 资源 | 名称 |
 |---|---|
@@ -56,6 +62,6 @@ pnpm build
 | R2 | `gomate-v2-media` |
 | KV | `gomate-v2-config` |
 
-预览与生产使用各自独立的绑定与密钥。Web 预览地址为 `https://web-preview.gomate.live`（API 自定义域 `https://api-preview.gomate.live`，主要给原生/桌面端直连）；旧的 `gomate-v2-web-preview.wujiahong2013.workers.dev` / `gomate-v2-api-preview.wujiahong2013.workers.dev` 保留作回退，但切换自定义域后其写操作/登录会因 Origin 不匹配失效。正式域 `https://gomate.live`（Web）/ `https://api.gomate.live`（API）只写在 `wrangler.jsonc` 的 default 配置里，由 `deploy-prod` 手动审批部署生产。
+预览与生产使用各自独立的绑定与密钥。预览环境的 Web 和 API 地址分别为 `https://web-preview.gomate.live` 和 `https://api-preview.gomate.live`。旧的 `workers.dev` 入口保留作部署回退，但切换自定义域后其写操作和登录会因 Origin 不匹配失效。生产部署使用 `wrangler.jsonc` 的 default 配置，由 `deploy-prod` 手动审批。
 
 公开只读列表（`/v1/cities`、`/v1/tags`、`/v1/locations` 列表、`/v1/activities` 列表）由 API 专用缓存入口 `PublicCache` 承载：`default` / `WebEntry` 网关把 4 条公开只读 `GET` 经 `ctx.exports.PublicCache.fetch` 转交，命中 Cloudflare Workers Cache；这些响应下发边缘专用 `Cloudflare-CDN-Cache-Control: public, max-age=…, stale-while-revalidate=…` 与 `Cache-Tag`，浏览器收到的仍是 `Cache-Control: no-store`；其余 `/v1` 响应（详情、登录态、`/v1/auth/*`、消息会话、错误）一律 `no-store`。API Worker 已开启 observability；Web 静态资源由边缘直出，Worker 只先处理 `/v1/*` 与 `/.well-known/*`（未命中资源的路径仍由 Worker 做严格 SPA 回退/404）。TTL 与细节见 [apps/api/README.md](apps/api/README.md) 与 [apps/web/README.md](apps/web/README.md)。

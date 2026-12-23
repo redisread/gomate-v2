@@ -16,13 +16,13 @@ import type { TabKey } from "./native-tab-support";
  * Simulator (and the same assertions headless): bottom-tab swipes, left-edge
  * back swipes, vertical scrolling, and no mis-trigger with a dialog open.
  * Everything is offline: a fake runtime in the fixture and fixed `network`
- * stubs below; no preview API, real account, or D1 row is touched.
+ * stubs below. No live API, real account, or D1 row is touched.
  */
 
 const CITY = { id: "city-sz", name: "深圳" };
 const TAG_1 = { id: "tag-1", name: "古建" };
 const TAG_2 = { id: "tag-2", name: "摄影" };
-const ORIGIN = "https://gomate-v2-api-preview.wujiahong2013.workers.dev";
+const ORIGIN = "https://api.gomate.live";
 const PEER = { user_id: "u-2", nickname: "小满", avatar_url: null };
 const ME = {
   user_id: "u-me",

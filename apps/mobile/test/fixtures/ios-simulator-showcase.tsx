@@ -2,7 +2,7 @@
  * Offline showcase fixture for `test/ios-simulator-screenshots.test.tsx`.
  *
  * Mounts the shared `GoMateApp` with a fake runtime so the screenshot test
- * never reaches real native modules, the preview API, or D1. The test file
+ * never reaches real native modules, a live API, or D1. The test file
  * supplies fixed API responses through `open(..., { network })`; `host.params`
  * selects whether the fixture starts signed in or as a guest, and the fake
  * sign-in flips the in-memory session without touching the network.
@@ -34,8 +34,8 @@ function showcase() {
   let signedIn = mode !== "guest";
 
   const runtime = {
-    apiBase: "https://gomate-v2-api-preview.wujiahong2013.workers.dev",
-    webBase: "https://gomate-v2-web-preview.wujiahong2013.workers.dev",
+    apiBase: "https://api.gomate.live",
+    webBase: "https://gomate.live",
     accessToken: () => (signedIn ? ACCESS_TOKEN : null),
     refreshAccessToken: async () => (signedIn ? ACCESS_TOKEN : null),
     onUnauthorized: () => undefined,

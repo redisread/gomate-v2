@@ -185,9 +185,31 @@ test("static/_headers keeps manifest revalidated and hashed icons immutable", ()
   const headers = readFileSync(join(webDir, "static", "_headers"), "utf8");
   assert.match(headers, /\/manifest\.webmanifest\n {2}Cache-Control: no-cache/);
   assert.match(headers, /\/icons\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/);
-  assert.match(
-    headers,
-    /img-src 'self' blob: data: https:\/\/api-preview\.gomate\.live https:\/\/api\.gomate\.live /,
-  );
-  assert.match(headers, /connect-src 'self'/);
+});
+
+test("Web CSP limits remote images and keeps /v1 requests same-origin", () => {
+  const headers = readFileSync(join(webDir, "static", "_headers"), "utf8");
+  const csp = headers.match(/^  Content-Security-Policy: (.+)$/m)?.[1];
+  assert.ok(csp);
+  assert.deepEqual(csp.match(/img-src ([^;]+)/)?.[1].split(/\s+/), [
+    "'self'",
+    "blob:",
+    "data:",
+    "https://api.gomate.live",
+    "https://cos.gomate.live",
+    "https://images.unsplash.com",
+  ]);
+  assert.deepEqual(csp.match(/connect-src [^;]+/g), ["connect-src 'self'"]);
+});
+
+test("mobile and desktop allow only the production Web, API and cover image hosts", () => {
+  for (const app of ["mobile", "desktop"]) {
+    const manifest = JSON.parse(readFileSync(join(webDir, "..", app, "nsh.json"), "utf8"));
+    assert.deepEqual(manifest.capabilities.network.hosts, [
+      "gomate.live",
+      "api.gomate.live",
+      "cos.gomate.live",
+      "images.unsplash.com",
+    ]);
+  }
 });

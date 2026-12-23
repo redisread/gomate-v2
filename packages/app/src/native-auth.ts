@@ -7,17 +7,20 @@
 import { ApiError } from "@gomate/api-client";
 
 export const NATIVE_CLIENT_ID = "gomate-native";
-/** Key under which the refresh token lives in the OS keychain (`SecureStore`). */
-export const REFRESH_TOKEN_KEY = "refresh_token";
 
-/** The OAuth refresh/revoke endpoints live on the application domain (Web Worker; contract §8). */
-export const DEFAULT_AUTH_BASE = "https://web-preview.gomate.live";
+/** Public share links and the OAuth refresh/revoke endpoints use the Web origin. */
+export const DEFAULT_AUTH_BASE = "https://gomate.live";
 /** Business requests and native credential sign-in go to the public API domain. */
-export const DEFAULT_API_BASE = "https://api-preview.gomate.live";
+export const DEFAULT_API_BASE = "https://api.gomate.live";
 
 export interface NativeConfig {
   authBase: string;
   apiBase: string;
+}
+
+/** Never fall back to the unscoped `refresh_token` left by preview builds. */
+export function refreshTokenKey(config: NativeConfig): string {
+  return `refresh_token:${config.authBase}|${config.apiBase}`;
 }
 
 export interface NativeSecureStore {

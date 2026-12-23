@@ -1,8 +1,10 @@
 import { expect, open, test } from "nsh/test";
 import type { StubRequest, StubResponse } from "nsh/test";
 
-const AUTH = "https://gomate-v2-web-preview.wujiahong2013.workers.dev";
-const API = "https://gomate-v2-api-preview.wujiahong2013.workers.dev";
+// Distinct stub origins exercise explicit host.params on the allowed hosts.
+const AUTH = "https://gomate.live:8443";
+const API = "https://api.gomate.live:8443";
+const TOKEN_KEY = `refresh_token:${AUTH}|${API}`;
 const CITY = { id: "city-sz", name: "深圳" };
 const ME = {
   user_id: "u-1",
@@ -135,7 +137,7 @@ function launch(store: ReturnType<typeof fakeStore>, network: StubNet) {
 }
 
 test("restore rotates the stored refresh token and uses the access token in memory only", async () => {
-  const store = fakeStore({ refresh_token: "rt-old" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-old" });
   let refreshBody: Record<string, string> | null = null;
   const meAuth: string[] = [];
   const app = await launch(store, {
@@ -159,9 +161,9 @@ test("restore rotates the stored refresh token and uses the access token in memo
   // One GET /v1/me comes from the native restore, one from the shared app's
   // session-start appearance sync; both carry the rotated in-memory token.
   expect(meAuth).toEqual(["Bearer at-new", "Bearer at-new"]);
-  expect(store.data.get("refresh_token")).toBe("rt-new");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-new");
   expect(store.calls.filter((call) => call.op === "set")).toEqual([
-    { op: "set", key: "refresh_token", value: "rt-new" },
+    { op: "set", key: TOKEN_KEY, value: "rt-new" },
   ]);
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-new");
@@ -221,7 +223,7 @@ test("in-app sign-in posts credentials, stores only the refresh token, and logou
   expect(app.requests().some((r) => r.url.includes("/oauth2/"))).toBe(false);
   expect(app.openedUrls().length).toBe(0);
   expect(meAuth).toBe("Bearer at-1");
-  expect(store.data.get("refresh_token")).toBe("rt-1");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-1");
   expect(store.data.size).toBe(1);
   expect(JSON.stringify(store.calls)).not.toContain("at-1");
 
@@ -236,9 +238,9 @@ test("in-app sign-in posts credentials, stores only the refresh token, and logou
     { token: "rt-1", token_type_hint: "refresh_token", client_id: "gomate-native" },
     { token: "at-1", token_type_hint: "access_token", client_id: "gomate-native" },
   ]);
-  expect(store.data.has("refresh_token")).toBe(false);
+  expect(store.data.has(TOKEN_KEY)).toBe(false);
   expect(events.indexOf("revoke:refresh_token")).toBeLessThan(
-    events.indexOf("delete:refresh_token"),
+    events.indexOf(`delete:${TOKEN_KEY}`),
   );
   const meRequests = app.requests().filter((r) => r.url.endsWith("/v1/me"));
   expect(meRequests.length).toBeGreaterThanOrEqual(1);
@@ -268,7 +270,7 @@ test("desktop sign-up lands signed in and credential errors render the login pag
   await signupApp.press("id:sign-in");
   await signupApp.waitFor("id:app-shell");
   expect(signUpBodies).toEqual([{ email: "new@example.com", password: "secret123" }]);
-  expect(signupStore.data.get("refresh_token")).toBe("rt-new");
+  expect(signupStore.data.get(TOKEN_KEY)).toBe("rt-new");
 
   const wrongStore = fakeStore();
   const wrongApp = await launch(wrongStore, {
@@ -328,11 +330,11 @@ test("a login deep link opens the in-app form with no browser waiting card", asy
   await app.waitFor("id:app-shell");
   await app.waitFor("id:me-content");
   expect(app.texts()).toContain("linmo@example.com");
-  expect(store.data.get("refresh_token")).toBe("rt-1");
+  expect(store.data.get(TOKEN_KEY)).toBe("rt-1");
 });
 
 test("restore with an invalid_grant removes the unusable keychain entry", async () => {
-  const store = fakeStore({ refresh_token: "rt-dead" });
+  const store = fakeStore({ [TOKEN_KEY]: "rt-dead" });
   const app = await launch(store, {
     ...apiRoutes(),
     [`POST ${AUTH}/v1/auth/oauth2/token`]: {
@@ -344,10 +346,8 @@ test("restore with an invalid_grant removes the unusable keychain entry", async 
   await app.waitFor("id:guest-login");
   await app.waitFor("id:native-error");
   expect(app.texts()).toContain("登录已失效，请重新登录");
-  expect(store.data.has("refresh_token")).toBe(false);
-  expect(store.calls.some((call) => call.op === "delete" && call.key === "refresh_token")).toBe(
-    true,
-  );
+  expect(store.data.has(TOKEN_KEY)).toBe(false);
+  expect(store.calls.some((call) => call.op === "delete" && call.key === TOKEN_KEY)).toBe(true);
 });
 
 test("a keychain write failure after native sign-in revokes the refresh token and does not sign in", async () => {
