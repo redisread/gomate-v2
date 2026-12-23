@@ -12,6 +12,7 @@ import {
   signal,
   Text,
   View,
+  type ScrollRef,
   type TextStyle,
   type ViewRef,
   type ViewStyle,
@@ -61,6 +62,7 @@ export interface GuestHomeProps {
   onOpenCity: () => void;
   onLogin: () => void;
   onRegister: () => void;
+  onAbout: () => void;
   onRetryPlaces: () => void;
   onRetryActivities: () => void;
   onDraw: () => void;
@@ -130,6 +132,28 @@ function ArrowRightIcon(props: { color: string }) {
       <IconBar color={props.color} x1={3} y1={8} x2={12} y2={8} />
       <IconBar color={props.color} x1={8.5} y1={4.5} x2={12} y2={8} />
       <IconBar color={props.color} x1={8.5} y1={11.5} x2={12} y2={8} />
+    </View>
+  );
+}
+
+function FooterArrowRightIcon(props: { color: string }) {
+  const thickness = 2.4;
+  return (
+    <View style={{ width: 14, height: 14, position: "relative", flexShrink: 0 }}>
+      <IconBar color={props.color} thickness={thickness} x1={2.5} y1={7} x2={11.5} y2={7} />
+      <IconBar color={props.color} thickness={thickness} x1={8} y1={3.5} x2={11.5} y2={7} />
+      <IconBar color={props.color} thickness={thickness} x1={8} y1={10.5} x2={11.5} y2={7} />
+    </View>
+  );
+}
+
+function FooterArrowUpIcon(props: { color: string }) {
+  const thickness = 2.4;
+  return (
+    <View style={{ width: 14, height: 14, position: "relative", flexShrink: 0 }}>
+      <IconBar color={props.color} thickness={thickness} x1={7} y1={11.5} x2={7} y2={2.5} />
+      <IconBar color={props.color} thickness={thickness} x1={3} y1={6.5} x2={7} y2={2.5} />
+      <IconBar color={props.color} thickness={thickness} x1={11} y1={6.5} x2={7} y2={2.5} />
     </View>
   );
 }
@@ -237,6 +261,7 @@ export function GuestHome(props: GuestHomeProps) {
     decorations().includes(decoration);
   const resultMotion = createMotion();
   const wantFocus = signal(false);
+  let scrollRef: ScrollRef | null = null;
   let hotRef: ViewRef | null = null;
   let againRef: ViewRef | null = null;
 
@@ -263,6 +288,10 @@ export function GuestHome(props: GuestHomeProps) {
 
   function scrollToHot(): void {
     hotRef?.reveal({ vertical: "start", animated: !reduceMotion() });
+  }
+
+  function scrollToTop(): void {
+    scrollRef?.scrollTo({ y: 0, animated: !reduceMotion() });
   }
 
   function drawDisabled(): boolean {
@@ -1977,53 +2006,164 @@ export function GuestHome(props: GuestHomeProps) {
   }
 
   function footer() {
+    const wide = !props.narrow();
+    const pillBase: ViewStyle = {
+      ...PRESSABLE,
+      height: 44,
+      paddingHorizontal: wide ? 18 : 14,
+      borderRadius: 999,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+    };
     return (
       <View
+        testID="guest-footer"
         style={{
-          paddingTop: props.narrow() ? 26 : 30,
-          paddingBottom: props.narrow() ? 40 : 34,
-          alignItems: "center",
+          marginTop: wide ? 52 : 40,
+          paddingTop: wide ? 34 : 26,
+          paddingBottom: wide ? 44 : 40,
+          paddingHorizontal: wide ? 4 : 2,
+          borderTopWidth: 1,
+          borderTopColor: C().line,
         }}
       >
-        <Text
+        <View
           style={{
-            fontSize: props.narrow() ? 12.5 : 13,
-            color: C().muted,
-            textAlign: "center",
+            flexDirection: wide ? "row" : "column",
+            alignItems: wide ? "flex-end" : "flex-start",
+            justifyContent: "space-between",
+            gap: wide ? 24 : 0,
           }}
         >
-          GoMate · 把周末想出去走走的人凑到一起
-        </Text>
-        <If when={props.festiveCampaign?.() === true && props.onToggleFestive !== undefined}>
-          <View
-            testID="guest-festive-toggle"
-            role="button"
-            onPress={props.onToggleFestive}
-            style={{
-              ...PRESSABLE,
-              minHeight: 44,
-              marginTop: 4,
-              paddingHorizontal: 14,
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 999,
-            }}
-            hoverStyle={{ backgroundColor: C().amberSoft }}
-            activeStyle={{ opacity: 0.7 }}
-            focusVisibleStyle={FOCUS_RING()}
-          >
+          <View style={{ flexGrow: wide ? 1 : 0, flexShrink: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: wide ? 10 : 9 }}>
+              <BrandMark testID="guest-footer-mark" size={wide ? 36 : 30} />
+              <Text
+                testID="guest-footer-brand"
+                style={{
+                  fontSize: wide ? 22 : 19,
+                  fontWeight: 800,
+                  letterSpacing: -0.3,
+                  color: C().ink,
+                }}
+              >
+                GoMate
+              </Text>
+            </View>
             <Text
+              testID="guest-footer-slogan"
               style={{
-                fontSize: 13,
-                fontWeight: 700,
-                color: C().amberInk,
-                textDecorationLine: "underline",
+                marginTop: wide ? 10 : 8,
+                fontSize: wide ? 14.5 : 13.5,
+                lineHeight: wide ? 24 : 22,
+                color: C().ink2,
+                letterSpacing: 0.1,
               }}
             >
-              {props.festiveOn?.() === false ? "开启节日装饰" : "关闭节日装饰"}
+              发现有趣的地方，找到同行的人。
             </Text>
           </View>
-        </If>
+          <View
+            style={{
+              marginTop: wide ? 0 : 18,
+              width: wide ? undefined : "100%",
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              flexShrink: 0,
+            }}
+          >
+            <If when={wide}>
+              <View
+                testID="guest-about-link"
+                role="button"
+                onPress={props.onAbout}
+                style={[
+                  pillBase,
+                  {
+                    backgroundColor: "transparent",
+                    borderWidth: 1,
+                    borderColor: C().line,
+                  },
+                ]}
+                hoverStyle={{ backgroundColor: C().amberSoft }}
+                activeStyle={{ opacity: 0.72 }}
+                focusVisibleStyle={FOCUS_RING()}
+              >
+                <Text style={{ fontSize: 14, fontWeight: 700, color: C().ink2 }}>关于我们</Text>
+                <FooterArrowRightIcon color={C().ink2} />
+              </View>
+            </If>
+            <View
+              testID="guest-back-to-top"
+              role="button"
+              onPress={scrollToTop}
+              style={[
+                pillBase,
+                {
+                  width: wide ? undefined : "100%",
+                  backgroundColor: C().amberSoft,
+                  borderWidth: 1,
+                  borderColor: C().amberBorder,
+                },
+              ]}
+              hoverStyle={{ backgroundColor: C().amberBorder }}
+              activeStyle={{ opacity: 0.72 }}
+              focusVisibleStyle={FOCUS_RING()}
+            >
+              <Text style={{ fontSize: 14, fontWeight: 700, color: C().amberInk }}>回到顶部</Text>
+              <FooterArrowUpIcon color={C().amberInk} />
+            </View>
+          </View>
+        </View>
+        <View
+          style={{
+            marginTop: wide ? 26 : 20,
+            paddingTop: wide ? 16 : 14,
+            borderTopWidth: 1,
+            borderTopColor: C().line2,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Text
+            testID="guest-footer-copy"
+            style={{ fontSize: 12.5, color: C().muted, letterSpacing: 0.2 }}
+          >
+            © 2026 GoMate 版权所有
+          </Text>
+          <If when={props.festiveCampaign?.() === true && props.onToggleFestive !== undefined}>
+            <View
+              testID="guest-festive-toggle"
+              role="button"
+              onPress={props.onToggleFestive}
+              style={{
+                ...PRESSABLE,
+                minHeight: 44,
+                paddingHorizontal: 4,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              hoverStyle={{ backgroundColor: C().amberSoft }}
+              activeStyle={{ opacity: 0.7 }}
+              focusVisibleStyle={FOCUS_RING()}
+            >
+              <Text
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: C().amberInk,
+                  textDecorationLine: "underline",
+                }}
+              >
+                {props.festiveOn?.() === false ? "开启节日装饰" : "关闭节日装饰"}
+              </Text>
+            </View>
+          </If>
+        </View>
       </View>
     );
   }
@@ -2035,7 +2175,13 @@ export function GuestHome(props: GuestHomeProps) {
       <If when={props.narrow()}>
         <View testID="guest-home-narrow" style={{ flex: 1 }}>
           {topbarNarrow()}
-          <Scroll testID="guest-scroll" style={{ flex: 1 }}>
+          <Scroll
+            testID="guest-scroll"
+            ref={(node) => {
+              scrollRef = node;
+            }}
+            style={{ flex: 1 }}
+          >
             <View style={narrowContainerStyle()}>
               {heroCopy()}
               {drawPanel()}
@@ -2050,7 +2196,13 @@ export function GuestHome(props: GuestHomeProps) {
       <If when={!props.narrow()}>
         <View testID="guest-home-wide" style={{ flex: 1 }}>
           {topbarWide()}
-          <Scroll testID="guest-scroll" style={{ flex: 1 }}>
+          <Scroll
+            testID="guest-scroll"
+            ref={(node) => {
+              scrollRef = node;
+            }}
+            style={{ flex: 1 }}
+          >
             <View style={wideContainerStyle()}>
               <View
                 style={{

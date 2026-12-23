@@ -187,13 +187,14 @@ async function launch(
     reducedMotion?: boolean;
     storage?: Record<string, string>;
     colorScheme?: "light" | "dark";
+    now?: number;
   } = {},
 ) {
   return open("./oauth-test-entry.tsx", {
     platform: "web",
     width: options.width ?? 390,
     height: options.height ?? 844,
-    host: { params: { api_base: ORIGIN, start, now: OFF_CAMPAIGN_NOW } },
+    host: { params: { api_base: ORIGIN, start, now: options.now ?? OFF_CAMPAIGN_NOW } },
     network,
     reducedMotion: options.reducedMotion ?? false,
     colorScheme: options.colorScheme ?? "light",
@@ -317,8 +318,13 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
     "登录后可以加入活动、发起自己的行程、和同行者聊天。只是逛逛的话，不用登录。",
   );
   expect(guestApp.texts()).toContain("登录后进入你的「发现」页：行程、消息都在那里。");
-  expect(guestApp.texts()).toContain("GoMate · 把周末想出去走走的人凑到一起");
-  expect(guestApp.texts()).not.toContain("关于");
+  expect(guestApp.texts()).toContain("发现有趣的地方，找到同行的人。");
+  expect(guestApp.texts()).toContain("© 2026 GoMate 版权所有");
+  expect(guestApp.texts()).toContain("回到顶部");
+  expect(guestApp.texts()).not.toContain("关于我们");
+  expect(guestApp.shows("id:guest-about-link")).toBe(false);
+  expect(guestApp.shows("id:guest-back-to-top")).toBe(true);
+  expect(guestApp.shows("id:guest-festive-toggle")).toBe(false);
   expect(guestApp.shows("id:guest-hero-draw")).toBe(false);
   expect(guestApp.shows("id:guest-result-card")).toBe(false);
   const hero = guestApp.accessibility("id:guest-hero-title");
@@ -1216,6 +1222,24 @@ test("guest result card tokens follow the active dark theme", async () => {
   ).toBe(true);
   const cardStyle = app.viewStyle("id:guest-result-card");
   expect(cardStyle?.borderColors?.some((color) => colorMatches(color, dark.line))).toBe(true);
+  expect(
+    colorMatches(
+      app.spanStyle("id:guest-footer-slogan >> text:发现有趣的地方，找到同行的人。").color,
+      dark.ink2,
+    ),
+  ).toBe(true);
+  expect(
+    colorMatches(
+      app.spanStyle("id:guest-footer-copy >> text:© 2026 GoMate 版权所有").color,
+      dark.muted,
+    ),
+  ).toBe(true);
+  const backTopStyle = app.viewStyle("id:guest-back-to-top");
+  expect(colorMatches(backTopStyle?.backgroundColor, dark.amberSoft)).toBe(true);
+  expect(backTopStyle?.borderColors?.some((color) => colorMatches(color, dark.amberBorder))).toBe(
+    true,
+  );
+  expect(app.shows("id:guest-about-link")).toBe(false);
 });
 
 test("guest result card chip and action presses keep their behavior and focus", async () => {
@@ -1252,4 +1276,125 @@ test("guest result card moves focus to 再抽一个 after drawing", async () => 
   await app.keyboard.press("Enter");
   await app.waitUntil(() => app.texts().some((text) => text.includes("已避开最近 1 个")));
   expect(resultName(app)).not.toBe(drawn);
+});
+
+test("guest footer renders brand, slogan and pills in wide and narrow layouts", async () => {
+  const narrow = await launch("/", baseNetwork(), { width: 390, height: 844 });
+  await narrow.waitFor("id:guest-home");
+  await narrow.waitFor("id:guest-footer");
+  expect(narrow.texts()).toContain("发现有趣的地方，找到同行的人。");
+  expect(narrow.texts()).toContain("© 2026 GoMate 版权所有");
+  expect(narrow.texts()).not.toContain("关于我们");
+  expect(narrow.texts()).toContain("回到顶部");
+  expect(narrow.shows("id:guest-footer-mark")).toBe(true);
+  expect(narrow.shows("id:guest-footer-brand")).toBe(true);
+  expect(narrow.shows("id:guest-about-link")).toBe(false);
+  const nFooter = narrow.layout("id:guest-footer");
+  const nSlogan = narrow.layout("id:guest-footer-slogan");
+  const nAbout = narrow.layout("id:guest-about-link");
+  const nTop = narrow.layout("id:guest-back-to-top");
+  expect(nAbout).toBeNull();
+  expectInside(nTop, nFooter, "narrow back to top");
+  expect(nTop?.height).toBe(44);
+  expect(nTop!.width).toBeGreaterThan(nFooter!.width - 10);
+  expect(nTop!.y).toBeGreaterThan((nSlogan?.y ?? 0) + (nSlogan?.height ?? 0));
+  expect(
+    narrow.spanStyle("id:guest-footer-slogan >> text:发现有趣的地方，找到同行的人。").fontSize,
+  ).toBe(13.5);
+
+  const wide = await launch("/", baseNetwork(), { width: 1280, height: 900 });
+  await wide.waitFor("id:guest-home-wide");
+  await wide.waitFor("id:guest-footer");
+  const wFooter = wide.layout("id:guest-footer");
+  const wSlogan = wide.layout("id:guest-footer-slogan");
+  const wBrand = wide.layout("id:guest-footer-brand");
+  const wAbout = wide.layout("id:guest-about-link");
+  const wTop = wide.layout("id:guest-back-to-top");
+  expectInside(wAbout, wFooter, "wide about");
+  expectInside(wTop, wFooter, "wide back to top");
+  expect(wAbout?.height).toBe(44);
+  expect(wTop?.height).toBe(44);
+  expect(Math.abs((wAbout?.y ?? 0) - (wTop?.y ?? 0))).toBeLessThan(1);
+  expect(wTop!.x - (wAbout!.x + wAbout!.width)).toBeGreaterThan(8);
+  expect(wAbout!.x).toBeGreaterThan((wBrand?.x ?? 0) + (wBrand?.width ?? 0));
+  expect(
+    Math.abs(wAbout!.y + wAbout!.height - ((wSlogan?.y ?? 0) + (wSlogan?.height ?? 0))),
+  ).toBeLessThan(2);
+  expect(wTop!.x + wTop!.width).toBeLessThanOrEqual(1280);
+  expect(
+    wide.spanStyle("id:guest-footer-slogan >> text:发现有趣的地方，找到同行的人。").fontSize,
+  ).toBe(14.5);
+});
+
+test("guest back-to-top scrolls the page back to the top", async () => {
+  const app = await launch("/", baseNetwork(), { width: 390, height: 844 });
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-draw-count");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+  const drawn = resultName(app);
+  const heroTop = app.layout("id:guest-hero-title");
+  if (heroTop === null) throw new Error("hero title missing");
+  await app.scroll("id:guest-scroll", 4000);
+  await app.waitUntil(() => {
+    const hero = app.layout("id:guest-hero-title");
+    return hero !== null && hero.y < heroTop.y;
+  });
+  const backTop = app.layout("id:guest-back-to-top");
+  expect(backTop).not.toBeNull();
+  expect(backTop?.clipped).toBe(false);
+  await app.press("id:guest-back-to-top");
+  await app.waitUntil(() => {
+    const hero = app.layout("id:guest-hero-title");
+    return hero !== null && Math.abs(hero.y - heroTop.y) < 1;
+  });
+  expect(app.shows("id:guest-home")).toBe(true);
+  expect(app.shows("id:guest-result-card")).toBe(true);
+  expect(resultName(app)).toBe(drawn);
+});
+
+test("guest back-to-top jumps immediately when reduced motion is preferred", async () => {
+  const app = await launch("/", baseNetwork(), {
+    width: 390,
+    height: 844,
+    reducedMotion: true,
+  });
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-draw-count");
+  const heroTop = app.layout("id:guest-hero-title");
+  if (heroTop === null) throw new Error("hero title missing");
+  await app.scroll("id:guest-scroll", 4000);
+  await app.waitUntil(() => {
+    const hero = app.layout("id:guest-hero-title");
+    return hero !== null && hero.y < heroTop.y;
+  });
+  await app.press("id:guest-back-to-top");
+  const hero = app.layout("id:guest-hero-title");
+  expect(Math.abs((hero?.y ?? -1) - heroTop.y)).toBeLessThan(1);
+});
+
+test("guest festive toggle stays in the footer bottom row", async () => {
+  const festiveNow = Date.parse("2026-12-25T04:00:00.000Z");
+  const app = await launch("/", baseNetwork(), { width: 390, height: 844, now: festiveNow });
+  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-festive-toggle");
+  expect(app.texts()).toContain("关闭节日装饰");
+  const footer = app.layout("id:guest-footer");
+  const copy = app.layout("id:guest-footer-copy");
+  const toggle = app.layout("id:guest-festive-toggle");
+  expectInside(toggle, footer, "festive toggle narrow");
+  expect(toggle!.x).toBeGreaterThan(copy!.x);
+  expect(Math.abs(toggle!.y + toggle!.height / 2 - (copy!.y + copy!.height / 2))).toBeLessThan(2);
+  expect(toggle!.height).toBeGreaterThanOrEqual(44);
+
+  await app.setViewport(1280, 900);
+  await app.waitFor("id:guest-home-wide");
+  const wideFooter = app.layout("id:guest-footer");
+  const wideCopy = app.layout("id:guest-footer-copy");
+  const wideToggle = app.layout("id:guest-festive-toggle");
+  expectInside(wideToggle, wideFooter, "festive toggle wide");
+  expect(wideToggle!.x).toBeGreaterThan(wideCopy!.x);
+  expect(
+    Math.abs(wideToggle!.y + wideToggle!.height / 2 - (wideCopy!.y + wideCopy!.height / 2)),
+  ).toBeLessThan(2);
 });

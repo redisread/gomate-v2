@@ -9,6 +9,7 @@ import {
 } from "../appearance";
 import type { WebSession } from "../api";
 import { accountAvatarUrl } from "../avatar";
+import { AboutPage } from "../AboutPage";
 import { GuestHome } from "../GuestHome";
 import { ChristmasTree, SnowCap, SnowDrift } from "../festive";
 import type { Route } from "../routes";
@@ -83,6 +84,10 @@ export function renderSessionStartup(props: ShellScreenProps) {
 
 export function renderGuestHome(props: ShellScreenProps) {
   return createShellViews(props).renderGuestHome();
+}
+
+export function renderAboutPage(props: ShellScreenProps) {
+  return createShellViews(props).renderAboutPage();
 }
 
 function createShellViews(props: ShellScreenProps) {
@@ -476,6 +481,7 @@ function createShellViews(props: ShellScreenProps) {
           onOpenCity={openCityDialog}
           onLogin={() => openGuestLogin("sign-in")}
           onRegister={() => openGuestLogin("sign-up")}
+          onAbout={() => navigate({ name: "about" })}
           onRetryPlaces={() => {
             void loadGuestPlaces();
           }}
@@ -500,5 +506,19 @@ function createShellViews(props: ShellScreenProps) {
     );
   }
 
-  return { renderShell, renderSessionStartup, renderGuestHome };
+  function renderAboutPage() {
+    return (
+      <AboutPage
+        narrow={narrow}
+        colors={() => guestColorsForTheme(appearanceResolved().themeId, effectiveScheme())}
+        signedIn={() => session() !== null}
+        onBackHome={() => navigate({ name: "discover", cityId: null, type: null, tagIds: [] })}
+        onLogin={() => openGuestLogin("sign-in")}
+        onRegister={() => openGuestLogin("sign-up")}
+        hasSnow={() => hasDecoration("snow")}
+      />
+    );
+  }
+
+  return { renderShell, renderSessionStartup, renderGuestHome, renderAboutPage };
 }
