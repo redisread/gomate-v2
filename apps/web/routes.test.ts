@@ -67,6 +67,11 @@ test("the root and the shell pages resolve to their routes", () => {
   expect(routeToPath({ name: "messages" })).toBe("/messages");
   expect(routeToPath({ name: "me" })).toBe("/me");
 
+  expect(parseRoute("/about")).toEqual({ name: "about" });
+  expect(parseRoute("/about/")).toEqual({ name: "about" });
+  expect(parseRoute("/about?from=home#team")).toEqual({ name: "about" });
+  expect(routeToPath({ name: "about" })).toBe("/about");
+
   expect(parseRoute("/activities/new")).toEqual({ name: "publish" });
   expect(routeToPath({ name: "publish" })).toBe("/activities/new");
   expect(parseRoute("/activities/act-1/edit")).toEqual({ name: "activity_edit", id: "act-1" });

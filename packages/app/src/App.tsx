@@ -126,6 +126,7 @@ import type { DraftAccessors } from "./screens/PublishEditScreen";
 import { TripsScreen } from "./screens/TripsScreen";
 import { pageContent, type PageContentScreenProps } from "./screens/PageContentScreen";
 import {
+  renderAboutPage,
   renderGuestHome,
   renderSessionStartup,
   renderShell,
@@ -4873,7 +4874,8 @@ export function GoMateApp(
       cur.name === "login" ||
       cur.name === "consent" ||
       cur.name === "verify_email" ||
-      cur.name === "reset_password"
+      cur.name === "reset_password" ||
+      cur.name === "about"
     ) {
       return "/";
     }
@@ -5787,12 +5789,17 @@ export function GoMateApp(
         {renderGuestHome(shellProps)}
       </If>
 
+      <If when={route().name === "about" && !sessionReady()}>{renderSessionStartup(shellProps)}</If>
+
+      <If when={route().name === "about" && sessionReady()}>{renderAboutPage(shellProps)}</If>
+
       <If
         when={
           route().name !== "consent" &&
           route().name !== "login" &&
           route().name !== "verify_email" &&
           route().name !== "reset_password" &&
+          route().name !== "about" &&
           !(route().name === "discover" && (!sessionReady() || session() === null))
         }
       >

@@ -38,6 +38,7 @@ export type Route =
   | { name: "reset_password"; token: string | null }
   | { name: "me" }
   | { name: "appearance" }
+  | { name: "about" }
   | { name: "login"; next: string; oauthQuery: string | null; mode: "sign-in" | "sign-up" }
   | { name: "consent"; oauthQuery: string | null };
 
@@ -157,6 +158,8 @@ export function routeToPath(route: Route): string {
       return "/me";
     case "appearance":
       return "/me/appearance";
+    case "about":
+      return "/about";
     case "login": {
       const mode = route.mode === "sign-up" ? "&mode=sign-up" : "";
       if (route.oauthQuery !== null) {
@@ -274,6 +277,7 @@ export function parseRoute(url: string | null | undefined): Route | null {
     const token = parsed.searchParams.get("token");
     return { name: "reset_password", token: token && token.length > 0 ? token : null };
   }
+  if (parsed.pathname === "/about" || parsed.pathname === "/about/") return { name: "about" };
   if (parsed.pathname === "/me/appearance" || parsed.pathname === "/me/appearance/") {
     return { name: "appearance" };
   }
