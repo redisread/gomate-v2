@@ -32,6 +32,7 @@ type AnimatedValue = ReturnType<typeof import("nsh").createAnimatedValue>;
 export interface ShellScreenProps extends SnowDecorationProps {
   route: Accessor<Route>;
   narrow: Accessor<boolean>;
+  mobileGuest: Accessor<boolean>;
   session: Accessor<WebSession["user"] | null>;
   me: Accessor<Me | null>;
   networkOnline: Accessor<boolean>;
@@ -103,7 +104,7 @@ function createShellViews(props: ShellScreenProps) {
   const dragX = props.dragX;
   const selectedTab = () => props.selectedTab();
   const pressTab = (key: TabKey) => props.pressTab(key);
-  const unread = () => props.unread();
+  const unreadTotal = () => (session() === null ? 0 : props.unread().total);
   const hasDecoration = props.hasDecoration;
   const cityName = () => props.cityName();
   const openCityDialog = () => props.openCityDialog();
@@ -187,13 +188,13 @@ function createShellViews(props: ShellScreenProps) {
               >
                 {tab.label}
               </Text>
-              <If when={tab.key === "messages" && unread().total > 0}>
+              <If when={tab.key === "messages" && unreadTotal() > 0}>
                 <View
                   testID="nav-messages-badge"
                   class="min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5"
                 >
                   <Text class="text-xs font-semibold text-destructive-foreground">
-                    {unread().total > 99 ? "99+" : String(unread().total)}
+                    {unreadTotal() > 99 ? "99+" : String(unreadTotal())}
                   </Text>
                 </View>
               </If>
@@ -243,26 +244,53 @@ function createShellViews(props: ShellScreenProps) {
                 >
                   <View
                     testID="topbar-narrow"
-                    class="flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
+                    class={
+                      props.mobileGuest()
+                        ? "flex-row items-center gap-2 border-b border-border bg-(--bg-soft) px-3 py-3"
+                        : "flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
+                    }
                     style={{ position: "relative" }}
                   >
+                    <If when={props.mobileGuest()}>
+                      <View
+                        testID="guest-login"
+                        role="button"
+                        onPress={() => openGuestLogin("sign-in")}
+                        class="h-9 items-center justify-center rounded-(--radius-chip) bg-primary px-3 active:bg-(--amber-deep)"
+                      >
+                        <Text class="text-sm font-bold text-primary-foreground">登录 / 注册</Text>
+                      </View>
+                    </If>
                     <View class="flex-row items-center gap-2">
                       <BrandMark size={24} hat={hasDecoration("santa_hat")} />
                       <Text class="text-base font-extrabold tracking-tight text-foreground">
                         GoMate
                       </Text>
-                      <If when={hasDecoration("tree")}>
+                      <If
+                        when={
+                          hasDecoration("tree") &&
+                          (!props.mobileGuest() || windowSize().width >= 375)
+                        }
+                      >
                         <ChristmasTree testID="festive-tree" size={24} />
                       </If>
                     </View>
+                    <If when={props.mobileGuest()}>
+                      <View class="flex-1" />
+                    </If>
                     <If when={showNarrowCitySwitch()}>
                       <View
                         testID="city-switch"
                         role="button"
                         onPress={openCityDialog}
                         class="flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+                        style={{ flexShrink: 1, minWidth: 0 }}
                       >
-                        <Text testID="city-name" class="text-sm font-medium text-(--ink-2)">
+                        <Text
+                          testID="city-name"
+                          style={{ numberOfLines: 1, textOverflow: "ellipsis", flexShrink: 1 }}
+                          class="text-sm font-medium text-(--ink-2)"
+                        >
                           {`${cityName()} ⌄`}
                         </Text>
                       </View>
@@ -288,7 +316,7 @@ function createShellViews(props: ShellScreenProps) {
                 <If when={isTabRootRoute(route())}>
                   <TabBar
                     testID="bottom-nav"
-                    items={nativeTabItems(unread().total)}
+                    items={nativeTabItems(unreadTotal())}
                     selectedIndex={tabIndexFor(selectedTab())}
                     onChange={(event) => {
                       const tab = TABS[event.index];

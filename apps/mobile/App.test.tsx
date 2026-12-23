@@ -178,13 +178,23 @@ test("native defaults ignore preview tokens and share production Web links", asy
   const app = await launch(store, {
     ...apiRoutes(),
     [`GET ${API}/v1/activities/act-1`]: { status: 200, body: { ...ACTIVITY, viewer: null } },
+    [`POST ${API}/v1/auth/native/sign-in`]: () => tokens("at-1", "rt-1"),
   });
   await app.waitFor("id:guest-login");
   expect(store.calls).toEqual([{ op: "get", key: TOKEN_KEY }]);
   expect(app.requests().some((request) => request.url.includes("/oauth2/"))).toBe(false);
 
   await app.openWithUrl("gomate:///activities/act-1");
+  await app.waitFor("id:login-to-join");
+  expect(app.shows("id:share-activity")).toBe(false);
+  expect(app.texts()).toContain("登录后加入");
+  await app.press("id:login-to-join");
+  await app.waitFor("id:login-page");
+  await app.type("id:email", "linmo@example.com");
+  await app.type("id:password", "secret123");
+  await app.press("id:sign-in");
   await app.waitFor("id:share-activity");
+  expect(app.requests().some((request) => request.url.endsWith("/join"))).toBe(false);
   await app.press("id:share-activity");
   await app.waitFor("id:share-url");
   expect(app.texts()).toContain(`${AUTH}/activities/act-1`);
@@ -204,7 +214,7 @@ test("guest sign-in opens the in-app login page, posts credentials to the native
     [`POST ${AUTH}/v1/auth/oauth2/revoke`]: { status: 200, body: {} },
   });
 
-  // Signed out: the shared guest home renders and its public lists load from the API origin.
+  // Signed out: the shared discover page and its public activities load from the API origin.
   await app.waitFor("id:guest-login");
   await app.waitFor("text:南头古城巷弄散步");
 
@@ -521,7 +531,7 @@ test("a failed refresh signs out: guest home shows the notice and the keychain e
   expect(store.calls.some((call) => call.op === "delete" && call.key === TOKEN_KEY)).toBe(true);
 });
 
-test("signing out from 我的 revokes both tokens, clears the keychain, and returns to the guest home", async () => {
+test("signing out from 我的 revokes both tokens, clears the keychain, and returns to guest discover", async () => {
   const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   const revokeBodies: Record<string, string>[] = [];
   const events: string[] = [];
@@ -560,7 +570,11 @@ test("signing out from 我的 revokes both tokens, clears the keychain, and retu
   expect(events.indexOf("revoke:refresh_token")).toBeLessThan(
     events.indexOf(`delete:${TOKEN_KEY}`),
   );
-  expect(app.shows("id:app-shell")).toBe(false);
+  await app.waitFor("id:discover-summary");
+  expect(app.shows("id:bottom-nav")).toBe(true);
+  expect(app.shows("id:nav-messages-badge")).toBe(false);
+  expect(app.shows("id:me-content")).toBe(false);
+  expect(app.texts()).not.toContain("linmo@example.com");
 });
 
 test("signed-in discover reads the stored city and a city switch persists it through Storage", async () => {
@@ -600,31 +614,31 @@ test("signed-in discover reads the stored city and a city switch persists it thr
   );
 });
 
-test("guest recent places round-trip through nsh Storage", async () => {
-  const store = fakeStore();
-  const places = [LOCATION, { ...LOCATION, id: "loc-2", name: "深圳湾公园" }];
+test("guest tabs browse places and keep private prompts inline without fetching account data", async () => {
   const app = await launch(
-    store,
+    fakeStore(),
     apiRoutes({
-      "GET */v1/locations?*": { status: 200, body: { items: places, next_cursor: null } },
+      "GET */v1/locations/loc-1": { status: 200, body: LOCATION },
     }),
-    { "gm:guest-recent-places": JSON.stringify(["loc-1"]) },
   );
-
-  await app.waitFor("id:guest-login");
-  await app.waitFor("id:guest-draw-button");
-  await app.press("id:guest-draw-button");
-  // The stored recent place is avoided while another candidate remains.
-  await app.waitUntil(() => {
-    try {
-      const recent = JSON.parse(app.storage()["gm:guest-recent-places"] ?? "[]");
-      return Array.isArray(recent) && recent.length === 2 && recent[1] === "loc-2";
-    } catch {
-      return false;
-    }
-  });
-  expect(JSON.parse(app.storage()["gm:guest-recent-places"] ?? "[]")).toEqual(["loc-1", "loc-2"]);
-  expect(app.texts()).toContain("深圳湾公园");
+  await app.waitFor("id:activity-card-act-1");
+  expect(app.shows("id:guest-home")).toBe(false);
+  await app.press("id:nav-places");
+  await app.waitFor("id:location-card-loc-1");
+  await app.press("id:location-card-loc-1");
+  await app.waitFor("id:place-name");
+  expect(app.shows("id:place-share")).toBe(false);
+  await app.press("id:place-back");
+  for (const key of ["trips", "messages", "me"]) {
+    await app.press(`id:nav-${key}`);
+    await app.waitFor(`id:guest-${key}`);
+    expect(app.accessibility(`id:nav-${key}`)?.selected).toBe(true);
+    expect(app.shows("id:city-switch")).toBe(false);
+    expect(app.shows("id:nav-messages-badge")).toBe(false);
+  }
+  expect(app.requests().some((r) => /\/v1\/(me|conversations|notices)\b/.test(r.url))).toBe(false);
+  await app.press("id:guest-go-discover");
+  await app.waitFor("id:discover-summary");
 });
 
 test("the verification email action calls the native bearer endpoint and reports success", async () => {

@@ -396,6 +396,7 @@ test("wide viewport lays the four palettes out in two columns", async () => {
 
 test("guest home follows a cached non-warm dark theme on first paint", async () => {
   const app = await launch("/", guestNetwork(), {
+    width: 1000,
     colorScheme: "light",
     storage: {
       "gm:appearance": JSON.stringify({
@@ -411,6 +412,7 @@ test("guest home follows a cached non-warm dark theme on first paint", async () 
 
 test("guest home in system mode follows device scheme changes", async () => {
   const app = await launch("/", guestNetwork(), {
+    width: 1000,
     colorScheme: "dark",
     storage: {
       "gm:appearance": JSON.stringify({

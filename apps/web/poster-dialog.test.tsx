@@ -1,3 +1,4 @@
+import { SESSION_U1 } from "./test-fixtures";
 import { expect, open, test } from "nsh/test";
 import type { ActivityDetail, LocationPublic } from "@gomate/app/types";
 import { ACTION_COPY, POSTER_COPY } from "@gomate/app/messages";
@@ -69,7 +70,7 @@ function place(overrides: Partial<LocationPublic> = {}): LocationPublic {
 
 function shell(overrides: Record<string, unknown> = {}): Net {
   return {
-    "GET */v1/auth/get-session": { status: 200, body: null },
+    "GET */v1/auth/get-session": { status: 200, body: SESSION_U1 },
     "GET */v1/cities": { status: 200, body: { items: [CITY] } },
     "GET */v1/tags": { status: 200, body: { items: [TAG] } },
     "GET */v1/me/unread": {

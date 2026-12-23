@@ -3,7 +3,7 @@ import type { App, StubRequest, StubResponse } from "nsh/test";
 import { isHeadless, pressTab } from "./native-tab-support";
 
 /**
- * Task #92: the signed-in narrow shell's bottom tab bar becomes the native
+ * Task #92: the narrow shell's bottom tab bar becomes the native
  * `nsh/mobile` `TabBar` (UITabBar, Liquid Glass on iOS 26+) on real iOS hosts;
  * the Web, desktop and headless hosts keep the self-drawn `bottom-nav`.
  *
@@ -162,19 +162,29 @@ function unreadRequests(app: App): number {
   return app.requests().filter((request) => request.url.includes("/v1/me/unread")).length;
 }
 
-test("guest home keeps no bottom bar", async () => {
+test("guest discover keeps the bar and switches to private prompts", async () => {
   const app = await openMode("guest");
-  await app.waitFor("id:guest-home");
-  await app.waitFor("id:guest-activity-act-1");
-  expect(app.shows("id:bottom-nav")).toBe(false);
+  await app.waitFor("id:guest-login");
+  await app.waitFor("id:activity-card-act-1");
+  expect(app.shows("id:bottom-nav")).toBe(true);
   await capture(app, "92-native-01-guest.png");
+  const headless = isHeadless(app);
+  for (const key of ["places", "trips", "messages", "me"] as const) {
+    await pressTab(app, key, headless);
+    await app.waitFor(key === "places" ? "id:location-card-loc-1" : `id:guest-${key}`);
+    expect(app.shows("id:bottom-nav")).toBe(true);
+    expect(app.shows("id:guest-login")).toBe(true);
+    if (headless) expect(app.accessibility(`id:nav-${key}`)?.selected).toBe(true);
+    await capture(app, `104-guest-${key}.png`);
+  }
+  expect(unreadRequests(app)).toBe(0);
 }, 120_000);
 
-test("guest home dark appearance keeps no bottom bar", async () => {
+test("dark guest discover keeps the bottom bar", async () => {
   const app = await openMode("guest", { colorScheme: "dark" });
-  await app.waitFor("id:guest-home");
-  await app.waitFor("id:guest-activity-act-1");
-  expect(app.shows("id:bottom-nav")).toBe(false);
+  await app.waitFor("id:guest-login");
+  await app.waitFor("id:activity-card-act-1");
+  expect(app.shows("id:bottom-nav")).toBe(true);
   await capture(app, "92-native-13-guest-dark.png");
 }, 120_000);
 
@@ -328,7 +338,7 @@ test("messages badge follows unread changes, capping at 99+", async () => {
   await capture(app, "92-native-18-badge-99plus.png");
 }, 120_000);
 
-test("signing out leaves the guest home without a bar; signing back in starts on discover", async () => {
+test("signing out keeps the guest bar; signing back in starts on discover", async () => {
   const app = await openMode("signedIn");
   const headless = isHeadless(app);
   await app.waitFor("id:discover-summary");
@@ -339,8 +349,8 @@ test("signing out leaves the guest home without a bar; signing back in starts on
   await app.press("id:sign-out");
   await app.waitFor("id:confirm-dialog");
   await app.press("id:confirm-action");
-  await app.waitFor("id:guest-home");
-  expect(app.shows("id:bottom-nav")).toBe(false);
+  await app.waitFor("id:guest-login");
+  expect(app.shows("id:bottom-nav")).toBe(true);
   await capture(app, "92-native-19-after-signout.png");
 
   await app.press("id:guest-login");

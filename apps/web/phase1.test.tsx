@@ -371,9 +371,7 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
   await emptyApp.press("id:location-card-loc-2");
   await emptyApp.waitFor("id:place-empty");
   await emptyApp.press("id:place-see-all");
-  // Guests land on the guest home for discover and still load the city's public activities.
-  await emptyApp.waitFor("id:guest-home");
-  await emptyApp.waitFor("id:guest-activity-act-1");
+  await emptyApp.waitFor("id:activity-card-act-1");
   expect(
     emptyApp
       .requests()
@@ -838,10 +836,8 @@ test("anonymous full activity shows the blocked state and leads to other activit
   expect(app.texts()).toContain("这场已满，未能加入。");
   expect(app.shows("id:login-to-join")).toBe(false);
   await app.press("id:see-other-activities");
-  // Anonymous visitors return to the guest home, which lists the city's public activities.
-  await app.waitFor("id:guest-home");
-  await app.waitFor("id:guest-activity-act-9");
-  expect(app.texts()).toContain("热门活动");
+  await app.waitFor("id:activity-card-act-9");
+  expect(app.shows("id:discover-summary")).toBe(true);
   expect(app.texts()).toContain("别的活动");
 });
 
@@ -1000,7 +996,7 @@ test("busy join disables the button and a second press sends no second request",
 });
 
 test("A03 share dialog copies the public activity link and shows the notice", async () => {
-  const network = shell({
+  const network = signedIn({
     "GET */v1/activities/act-1": { status: 200, body: detail({ viewer: null }) },
   });
   const app = await launch("/activities/act-1", network);
@@ -1172,7 +1168,7 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
   expect(app.openedUrls()).toEqual([]);
   expect(app.requests().some((request) => request.url.includes("evil.example"))).toBe(false);
 
-  // Guests see the guest home (public activities, no shell tabs); protected pages ask to sign in first.
+  // Guests browse public activities in the narrow shell.
   const guestNetwork = shell({
     "GET */v1/activities?*": {
       status: 200,
@@ -1205,10 +1201,9 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
     },
   });
   const guestApp = await launch("/", guestNetwork);
-  await guestApp.waitFor("id:guest-home");
-  await guestApp.waitFor("id:guest-activity-act-1");
-  expect(guestApp.shows("id:bottom-nav")).toBe(false);
-  expect(guestApp.shows("id:discover-summary")).toBe(false);
+  await guestApp.waitFor("id:activity-card-act-1");
+  expect(guestApp.shows("id:bottom-nav")).toBe(true);
+  expect(guestApp.shows("id:discover-summary")).toBe(true);
   await guestApp.press("id:guest-login");
   await guestApp.waitFor("id:login-title");
   await guestApp.type("id:email", "linmo@example.com");

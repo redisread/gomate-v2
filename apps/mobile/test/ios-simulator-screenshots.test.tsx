@@ -258,14 +258,13 @@ async function capture(app: App, name: string): Promise<void> {
 
 test("guest home: safe areas, public lists, and sign-in entry render", async () => {
   const app = await openShowcase("guest");
-  await app.waitFor("id:guest-home");
-  await app.waitFor("id:guest-hero-title");
-  await app.waitFor("id:guest-activity-act-1");
-  await app.waitFor("id:guest-place-loc-1");
+  await app.waitFor("id:guest-login");
+  await app.waitFor("id:discover-summary");
+  await app.waitFor("id:activity-card-act-1");
 
   expect(app.shows("id:guest-login")).toBe(true);
-  expect(app.shows("id:bottom-nav")).toBe(false);
-  expect(app.shows("id:app-shell")).toBe(false);
+  expect(app.shows("id:bottom-nav")).toBe(true);
+  expect(app.shows("id:app-shell")).toBe(true);
   expect(app.texts()).toContain("南头古城巷弄散步");
   expect(app.texts().some((text) => text.includes("深圳"))).toBe(true);
 
@@ -274,7 +273,7 @@ test("guest home: safe areas, public lists, and sign-in entry render", async () 
 
 test("in-app login: form, password input and sign-in stay reachable with the keyboard", async () => {
   const app = await openShowcase("guest");
-  await app.waitFor("id:guest-home");
+  await app.waitFor("id:guest-login");
   await app.press("id:guest-login");
   await app.waitFor("id:login-page");
   await app.waitFor("id:login-title");
@@ -369,13 +368,12 @@ test("signed-in flow: discover, activity detail back, place detail back, and me"
 // simulator and the headless engine both render the festive skin.
 test("christmas guest home: decorations render and snow does not block the sign-in button", async () => {
   const app = await openShowcase("guest", CHRISTMAS_TIME);
-  await app.waitFor("id:guest-home");
-  await app.waitFor("id:guest-festive-toggle");
+  await app.waitFor("id:guest-login");
+  await app.waitFor("id:festive-snow-cap-topbar-narrow");
   await app.waitFor("id:appearance-snow");
   expect(app.shows("id:festive-tree")).toBe(true);
-  expect(app.shows("id:festive-santa")).toBe(true);
   expect(app.shows("id:festive-hat-logo")).toBe(true);
-  expect(app.texts()).toContain("关闭节日装饰");
+  expect(app.shows("id:guest-footer")).toBe(false);
   await capture(app, "08-christmas-guest.png");
 
   // Tapping the top-bar button under the full-screen snow layer proves
@@ -384,15 +382,6 @@ test("christmas guest home: decorations render and snow does not block the sign-
   await app.waitFor("id:login-page");
   await app.waitFor("id:festive-tree");
   await capture(app, "09-christmas-login.png");
-
-  const reopened = await openShowcase("guest", CHRISTMAS_TIME);
-  await reopened.waitFor("id:guest-home");
-  await reopened.waitFor("id:guest-festive-toggle");
-  await reopened.press("id:guest-festive-toggle");
-  await reopened.waitUntil(() => !reopened.shows("id:appearance-snow"));
-  expect(reopened.shows("id:festive-tree")).toBe(false);
-  await reopened.press("id:guest-login");
-  await reopened.waitFor("id:login-page");
 }, 120_000);
 
 test("christmas signed-in flow: discover, me hat, appearance page toggle and back", async () => {

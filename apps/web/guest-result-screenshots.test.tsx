@@ -137,16 +137,16 @@ async function draw(app: App): Promise<void> {
   await app.waitFor("id:guest-result-card");
 }
 
-test("guest-result-screenshots: light 390 / 1000 / 1280 and dark 390, plus short no-image", async () => {
-  for (const width of [390, 1000, 1280]) {
-    const app = await launch(width, width >= 900 ? 1000 : 1100, networkFor(richPlace()), {
+test("guest-result-screenshots: light 900 / 1000 / 1280 and dark 900, plus short no-image", async () => {
+  for (const width of [900, 1000, 1280]) {
+    const app = await launch(width, 1000, networkFor(richPlace()), {
       colorScheme: "light",
     });
     await draw(app);
     await capture(app, `guest-result-light-${width}.png`);
   }
 
-  const dark = await launch(390, 1100, networkFor(richPlace({ images: [] })), {
+  const dark = await launch(900, 1100, networkFor(richPlace({ images: [] })), {
     colorScheme: "dark",
     storage: {
       "gm:appearance": JSON.stringify({
@@ -157,9 +157,9 @@ test("guest-result-screenshots: light 390 / 1000 / 1280 and dark 390, plus short
     },
   });
   await draw(dark);
-  await capture(dark, "guest-result-dark-390.png");
+  await capture(dark, "guest-result-dark-900.png");
 
-  const short = await launch(390, 1100, networkFor(shortPlace()), { colorScheme: "light" });
+  const short = await launch(900, 1100, networkFor(shortPlace()), { colorScheme: "light" });
   await draw(short);
-  await capture(short, "guest-result-short-390.png");
+  await capture(short, "guest-result-short-900.png");
 }, 240_000);

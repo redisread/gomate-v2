@@ -9,7 +9,7 @@ import type {
   Message,
   Notice,
 } from "@gomate/app/types";
-import type { TabKey } from "./native-tab-support";
+import { isHeadless, type TabKey } from "./native-tab-support";
 
 /**
  * Real-touch evidence for the narrow mobile gestures (#50) on the iOS
@@ -215,12 +215,6 @@ async function launch(
     network,
     storage: {},
   });
-  try {
-    app.layoutTree();
-    headless = true;
-  } catch {
-    headless = false;
-  }
   await app.wait(300);
   return app;
 }
@@ -231,12 +225,6 @@ async function dragTab(app: App, dx: number) {
   await app.drag(SURFACE, { x: dx });
 }
 
-// Headless runs take raw touches at coordinates via `app.touch`; a real
-// device/simulator does not support `app.touch` and instead drives the
-// fixture's left-edge anchor with `app.drag`. `layoutTree()` only exists
-// headless, so it tells the two apart.
-let headless = false;
-
 /**
  * Asserts the bottom bar marks `tab` as selected. Headless reads the
  * self-drawn bar's `accessibilityState.selected`; on the real simulator the
@@ -245,7 +233,7 @@ let headless = false;
  * checks the native bar is on screen.
  */
 function expectSelected(app: App, tab: TabKey): void {
-  if (headless) {
+  if (isHeadless(app)) {
     expect(app.accessibility(`id:nav-${tab}`)?.selected).toBe(true);
     return;
   }
@@ -255,7 +243,7 @@ function expectSelected(app: App, tab: TabKey): void {
 /** A real finger drag starting at the left edge moving right. */
 async function edgeBack(app: App, target: string) {
   await app.wait(250);
-  if (!headless) {
+  if (!isHeadless(app)) {
     await app.drag(EDGE, { x: 240 });
     return;
   }
@@ -318,11 +306,15 @@ test("ios gestures A: tab swipes walk all five tabs both ways and stop at both e
   expectSelected(app, "discover");
 }, 120_000);
 
-test("ios gestures A: signed-out swipe to a private tab opens login and returns to it", async () => {
+test("ios gestures A: signed-out swipe keeps the selected tab until login, then returns to it", async () => {
   const app = await launch("/places", shell(), { signedIn: false });
   await app.waitFor("id:places-scroll");
 
   await dragTab(app, -160);
+  await app.waitFor("id:guest-trips");
+  expectSelected(app, "trips");
+  expect(app.shows("id:login-page")).toBe(false);
+  await app.press("id:require-login");
   await app.waitFor("id:login-page");
   expect(app.shows("id:places-scroll")).toBe(false);
   expect(app.shows("id:bottom-nav")).toBe(false);

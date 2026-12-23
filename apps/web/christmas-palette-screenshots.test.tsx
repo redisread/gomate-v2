@@ -137,8 +137,8 @@ test("christmas-palette-screenshots: light and dark home, discover, detail and l
         colorScheme: scheme,
         storage,
       });
-      await guest.waitFor("id:guest-home");
-      await guest.waitFor("id:guest-activity-act-1");
+      await guest.waitFor(width < 900 ? "id:guest-login" : "id:guest-home");
+      await guest.waitFor(width < 900 ? "id:activity-card-act-1" : "id:guest-activity-act-1");
       await guest.waitFor("id:appearance-snow");
       await capture(guest, `01-christmas-${scheme}-home-${width}.png`, 600);
 
@@ -180,8 +180,8 @@ test("christmas-palette-screenshots: four existing themes home for shadow regres
           }),
         },
       });
-      await app.waitFor("id:guest-home");
-      await app.waitFor("id:guest-activity-act-1");
+      await app.waitFor(width < 900 ? "id:guest-login" : "id:guest-home");
+      await app.waitFor(width < 900 ? "id:activity-card-act-1" : "id:guest-activity-act-1");
       await capture(app, `05-theme-${theme}-home-${width}.png`, 300);
     }
   }

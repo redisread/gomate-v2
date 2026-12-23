@@ -107,37 +107,39 @@ function launch(
 test("christmas-screenshots: guest home at 390 and 1280, plus decorations off", async () => {
   for (const width of [390, 1280]) {
     const app = await launch("/", width, guestNetwork(), { now: FESTIVE_TIME });
-    await app.waitFor("id:guest-home");
-    await app.waitFor("id:guest-activity-act-1");
+    await app.waitFor(width < 900 ? "id:guest-login" : "id:guest-home");
+    await app.waitFor(width < 900 ? "id:activity-card-act-1" : "id:guest-activity-act-1");
     await app.waitFor("id:appearance-snow");
     expect(app.shows("id:festive-tree")).toBe(true);
-    expect(app.shows("id:festive-santa")).toBe(true);
-    expect(app.shows("id:festive-hat-logo")).toBe(true);
-    expect(
-      app.shows(
-        width >= 900 ? "id:festive-snow-cap-topbar-wide" : "id:festive-snow-cap-topbar-narrow",
-      ),
-    ).toBe(true);
-    expect(app.shows("id:festive-snow-cap-draw")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-tree-0")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-hat")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-brand")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-hero")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-city")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-deck")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-places")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-join")).toBe(true);
-    expect(app.shows("id:festive-snow-drift-guest")).toBe(true);
-    expect(app.shows("id:festive-snow-drift-tree")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-santa-line")).toBe(true);
-    expect(app.shows("id:festive-snow-drift-santa")).toBe(true);
-    expect(app.shows("id:festive-snow-cap-hat-tip")).toBe(true);
+    if (width < 900) {
+      expect(app.shows("id:festive-snow-cap-topbar-narrow")).toBe(true);
+      expect(app.shows("id:festive-snow-drift-bottom-nav")).toBe(true);
+      expect(app.shows("id:guest-login")).toBe(true);
+    } else {
+      expect(app.shows("id:festive-santa")).toBe(true);
+      expect(app.shows("id:festive-hat-logo")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-topbar-wide")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-draw")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-tree-0")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-hat")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-brand")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-hero")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-city")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-deck")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-places")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-join")).toBe(true);
+      expect(app.shows("id:festive-snow-drift-guest")).toBe(true);
+      expect(app.shows("id:festive-snow-drift-tree")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-santa-line")).toBe(true);
+      expect(app.shows("id:festive-snow-drift-santa")).toBe(true);
+      expect(app.shows("id:festive-snow-cap-hat-tip")).toBe(true);
+    }
     await capture(app, `01-christmas-guest-${width}.png`);
   }
 
-  for (const width of [390, 1280]) {
+  for (const width of [900, 1280]) {
     const off = await launch("/", width, guestNetwork(), { now: FESTIVE_TIME });
-    await off.waitFor("id:guest-home");
+    await off.waitFor(width < 900 ? "id:guest-login" : "id:guest-home");
     await off.waitFor("id:guest-festive-toggle");
     await off.press("id:guest-festive-toggle");
     await off.waitUntil(() => !off.shows("id:appearance-snow"));
@@ -199,7 +201,7 @@ test("christmas-screenshots: signed-in discover, messages, me and appearance pag
 
   for (const width of [390, 1280]) {
     const guest = await launch("/", width, guestNetwork(), { now: FESTIVE_TIME });
-    await guest.waitFor("id:guest-home");
+    await guest.waitFor(width < 900 ? "id:guest-login" : "id:guest-home");
     await guest.press("id:guest-login");
     await guest.waitFor("id:login-page");
     expect(guest.shows("id:festive-snow-cap-login")).toBe(true);

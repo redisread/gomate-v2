@@ -797,6 +797,7 @@ interface PlaceDetailProps {
   activitiesError: () => string | null;
   narrow: () => boolean;
   onBack: () => void;
+  narrowGuest: () => boolean;
   onShare: () => void;
   onRetryPlace: () => void;
   onRetryActivities: () => void;
@@ -847,7 +848,11 @@ export function PlaceDetail(props: PlaceDetailProps) {
               <Text class="text-sm text-muted-foreground">{ACTION_COPY.back}</Text>
             </View>
           </If>
-          <If when={!props.loading() && props.error() === null && place() !== null}>
+          <If
+            when={
+              !props.narrowGuest() && !props.loading() && props.error() === null && place() !== null
+            }
+          >
             {shareButton()}
           </If>
         </View>

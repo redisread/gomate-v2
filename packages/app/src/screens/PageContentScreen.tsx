@@ -43,6 +43,7 @@ type ViewElement = ReturnType<typeof View>;
 export interface PageContentScreenProps extends SnowDecorationProps {
   route: Accessor<Route>;
   narrow: Accessor<boolean>;
+  mobileGuest: Accessor<boolean>;
   session: Accessor<WebSession["user"] | null>;
   cityName: Accessor<string>;
   currentCityId: Accessor<string | null>;
@@ -403,6 +404,7 @@ export function pageContent(props: PageContentScreenProps) {
 
   const activityDetailView = (
     <ActivityDetailContent
+      narrowGuest={props.mobileGuest}
       showBack={() => route().name === "activity"}
       detail={detail}
       loading={loading}
@@ -439,6 +441,7 @@ export function pageContent(props: PageContentScreenProps) {
   );
   const placeDetailView = (
     <PlaceDetail
+      narrowGuest={props.mobileGuest}
       showBack={() => route().name === "place"}
       split={() => route().name === "places" && props.desktopPlaces()}
       notice={notice}
