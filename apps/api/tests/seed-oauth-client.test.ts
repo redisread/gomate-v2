@@ -6,6 +6,7 @@ import {
   SEED_NATIVE_OAUTH_CLIENT_SQL,
   VERIFY_NATIVE_OAUTH_CLIENT_SQL,
   nativeOAuthClientProblems,
+  resolveNativeOAuthClientTarget,
 } from "../src/scripts/seed-oauth-client";
 
 async function seed(): Promise<void> {
@@ -94,5 +95,66 @@ describe("native OAuth client seed", () => {
         (problem) => problem.includes("client_credentials_scopes"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("native OAuth client seed target guard", () => {
+  it("keeps local and preview as the defaults", () => {
+    expect(resolveNativeOAuthClientTarget({ target: "local" })).toEqual({
+      kind: "ok",
+      env: "local",
+      envArgs: [],
+      label: "local D1",
+    });
+    expect(resolveNativeOAuthClientTarget({ target: "remote" })).toEqual({
+      kind: "ok",
+      env: "preview",
+      envArgs: ["--env", "preview"],
+      label: "preview D1 (gomate-v2-db-preview)",
+    });
+    expect(
+      resolveNativeOAuthClientTarget({ target: "remote", env: "preview", yesProduction: true }),
+    ).toEqual({
+      kind: "ok",
+      env: "preview",
+      envArgs: ["--env", "preview"],
+      label: "preview D1 (gomate-v2-db-preview)",
+    });
+    expect(resolveNativeOAuthClientTarget({ target: "local", yesProduction: true })).toEqual({
+      kind: "ok",
+      env: "local",
+      envArgs: [],
+      label: "local D1",
+    });
+  });
+
+  it("refuses production unless --remote --env production --yes-production are all given", () => {
+    const refused = resolveNativeOAuthClientTarget({ target: "remote", env: "production" });
+    expect(refused.kind).toBe("refused");
+    if (refused.kind === "refused") expect(refused.message).toContain("--yes-production");
+
+    for (const options of [
+      { target: "local" as const, env: "production" },
+      { target: "local" as const, env: "production", yesProduction: true },
+      { target: "local" as const, env: "preview" },
+    ]) {
+      expect(resolveNativeOAuthClientTarget(options)).toMatchObject({ kind: "refused" });
+    }
+
+    expect(resolveNativeOAuthClientTarget({ target: "remote", env: "staging" })).toMatchObject({
+      kind: "refused",
+    });
+    expect(
+      resolveNativeOAuthClientTarget({ target: "remote", env: "staging", yesProduction: true }),
+    ).toMatchObject({ kind: "refused" });
+
+    expect(
+      resolveNativeOAuthClientTarget({ target: "remote", env: "production", yesProduction: true }),
+    ).toEqual({
+      kind: "ok",
+      env: "production",
+      envArgs: [],
+      label: "production D1 (gomate-v2-db)",
+    });
   });
 });

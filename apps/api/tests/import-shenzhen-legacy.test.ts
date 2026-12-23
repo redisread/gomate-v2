@@ -1,7 +1,10 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { describe, expect, it } from "vitest";
 import { api, testEnv } from "./helpers";
-import { SHENZHEN_LEGACY_IMPORT_STATEMENTS } from "../src/scripts/import-shenzhen-legacy";
+import {
+  SHENZHEN_LEGACY_IMPORT_STATEMENTS,
+  resolveShenzhenLegacyImportTarget,
+} from "../src/scripts/import-shenzhen-legacy";
 import {
   IMPORTED_ACTIVITIES,
   IMPORTED_LOCATIONS,
@@ -336,5 +339,70 @@ describe("legacy Shenzhen catalog import", () => {
       expect(activity.description).toContain("集合地点：");
       expect(activity.description).toContain("注意事项：");
     }
+  });
+});
+
+describe("legacy Shenzhen import target guard", () => {
+  it("keeps local and preview as the defaults", () => {
+    expect(resolveShenzhenLegacyImportTarget({ target: "local" })).toEqual({
+      kind: "ok",
+      env: "local",
+      envArgs: [],
+      label: "local D1",
+    });
+    expect(resolveShenzhenLegacyImportTarget({ target: "remote" })).toEqual({
+      kind: "ok",
+      env: "preview",
+      envArgs: ["--env", "preview"],
+      label: "preview D1 (gomate-v2-db-preview)",
+    });
+    expect(
+      resolveShenzhenLegacyImportTarget({ target: "remote", env: "preview", yesProduction: true }),
+    ).toEqual({
+      kind: "ok",
+      env: "preview",
+      envArgs: ["--env", "preview"],
+      label: "preview D1 (gomate-v2-db-preview)",
+    });
+    expect(resolveShenzhenLegacyImportTarget({ target: "local", yesProduction: true })).toEqual({
+      kind: "ok",
+      env: "local",
+      envArgs: [],
+      label: "local D1",
+    });
+  });
+
+  it("refuses production unless --remote --env production --yes-production are all given", () => {
+    const refused = resolveShenzhenLegacyImportTarget({ target: "remote", env: "production" });
+    expect(refused.kind).toBe("refused");
+    if (refused.kind === "refused") expect(refused.message).toContain("--yes-production");
+
+    for (const options of [
+      { target: "local" as const, env: "production" },
+      { target: "local" as const, env: "production", yesProduction: true },
+      { target: "local" as const, env: "preview" },
+    ]) {
+      expect(resolveShenzhenLegacyImportTarget(options)).toMatchObject({ kind: "refused" });
+    }
+
+    expect(resolveShenzhenLegacyImportTarget({ target: "remote", env: "staging" })).toMatchObject({
+      kind: "refused",
+    });
+    expect(
+      resolveShenzhenLegacyImportTarget({ target: "remote", env: "staging", yesProduction: true }),
+    ).toMatchObject({ kind: "refused" });
+
+    expect(
+      resolveShenzhenLegacyImportTarget({
+        target: "remote",
+        env: "production",
+        yesProduction: true,
+      }),
+    ).toEqual({
+      kind: "ok",
+      env: "production",
+      envArgs: [],
+      label: "production D1 (gomate-v2-db)",
+    });
   });
 });

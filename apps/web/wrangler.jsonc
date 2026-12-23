@@ -8,9 +8,9 @@
   "observability": {
     "enabled": true
   },
-  // Production custom domain: written for a future prod deploy, not attached
-  // by preview (routes are not inherited by envs).
-  "routes": [{ "pattern": "app.gomate.live", "custom_domain": true }],
+  // Production custom domain (the apex https://gomate.live): attached only by
+  // a prod deploy; preview never inherits it (routes are not inherited by envs).
+  "routes": [{ "pattern": "gomate.live", "custom_domain": true }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
