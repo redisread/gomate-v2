@@ -32,6 +32,7 @@ type AnimatedValue = ReturnType<typeof import("nsh").createAnimatedValue>;
 export interface ShellScreenProps extends SnowDecorationProps {
   route: Accessor<Route>;
   narrow: Accessor<boolean>;
+  mobileGuest: Accessor<boolean>;
   session: Accessor<WebSession["user"] | null>;
   me: Accessor<Me | null>;
   networkOnline: Accessor<boolean>;
@@ -244,13 +245,13 @@ function createShellViews(props: ShellScreenProps) {
                   <View
                     testID="topbar-narrow"
                     class={
-                      session() === null
+                      props.mobileGuest()
                         ? "flex-row items-center gap-2 border-b border-border bg-(--bg-soft) px-3 py-3"
                         : "flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
                     }
                     style={{ position: "relative" }}
                   >
-                    <If when={session() === null}>
+                    <If when={props.mobileGuest()}>
                       <View
                         testID="guest-login"
                         role="button"
@@ -267,13 +268,14 @@ function createShellViews(props: ShellScreenProps) {
                       </Text>
                       <If
                         when={
-                          hasDecoration("tree") && (session() !== null || windowSize().width >= 375)
+                          hasDecoration("tree") &&
+                          (!props.mobileGuest() || windowSize().width >= 375)
                         }
                       >
                         <ChristmasTree testID="festive-tree" size={24} />
                       </If>
                     </View>
-                    <If when={session() === null}>
+                    <If when={props.mobileGuest()}>
                       <View class="flex-1" />
                     </If>
                     <If when={showNarrowCitySwitch()}>

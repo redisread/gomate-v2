@@ -437,6 +437,11 @@ export function GoMateApp(
   // Session and shell data.
   const session = signal<WebSession["user"] | null>(null);
   const sessionReady = signal(false);
+  // A narrow native desktop window keeps the original landing page.
+  const mobileGuest = () =>
+    session() === null &&
+    narrow() &&
+    (platform.os === "web" || platform.os === "ios" || platform.os === "android");
   // Cities/tags hydrate synchronously from the local SWR cache so the first
   // frame can render offline; a background refresh runs once per page entry.
   const cachedCities = readLocalCache<City>(CITIES_CACHE_KEY, decodeCityCacheItem, {
@@ -904,10 +909,10 @@ export function GoMateApp(
     }
   }
 
-  // ---- Wide guest home (G01W) -------------------------------------------
+  // ---- Guest landing page (G01/G01W) -------------------------------------------
 
   function isGuestHome(): boolean {
-    return route().name === "discover" && sessionReady() && session() === null && !narrow();
+    return route().name === "discover" && sessionReady() && session() === null && !mobileGuest();
   }
 
   function guestCityFromRoute(): string | null {
@@ -4316,7 +4321,7 @@ export function GoMateApp(
 
   function loginBackTarget(nextPath: string): Route {
     const target = loginDestination(nextPath);
-    if (narrow() && isTopLevelRoute(target)) return target;
+    if (mobileGuest() && isTopLevelRoute(target)) return target;
     if (
       target.name === "trips" ||
       target.name === "messages" ||
@@ -4591,7 +4596,7 @@ export function GoMateApp(
       target = normalizeRoute({ name: "places", cityId });
     } else target = { name: key };
     if (
-      !narrow() &&
+      !mobileGuest() &&
       (key === "trips" || key === "messages" || key === "me") &&
       session() === null
     ) {
@@ -4921,11 +4926,11 @@ export function GoMateApp(
 
   function publicPathForLogin(): string {
     const cur = route();
-    if (narrow() && cur.name === "places" && placesSearchTimer !== null) {
+    if (mobileGuest() && cur.name === "places" && placesSearchTimer !== null) {
       // A login tap can beat the debounced search URL update.
       return routeToPath({ ...cur, q: normalizePlaceSearchQuery(placesSearchInput()) });
     }
-    if (narrow() && isTopLevelRoute(cur)) return routeToPath(cur);
+    if (mobileGuest() && isTopLevelRoute(cur)) return routeToPath(cur);
     if (isGuestHome() && cur.name === "discover") {
       return routeToPath({ name: "discover", cityId: cur.cityId, type: null, tagIds: [] });
     }
@@ -5026,13 +5031,12 @@ export function GoMateApp(
     });
   });
 
-  // Only wide guests use the draw pools. D01 uses paginated data for
+  // Desktop guests use the draw pools. D01 uses paginated data for
   // members and narrow guests. Reload on breakpoint changes, return and
   // city switches; never before the session check settles.
   effect(() => {
     const cur = route();
     const ready = sessionReady();
-    const user = session();
     if (!ready) {
       // Starts on /consent, /verify-email or /reset-password never ran the
       // session check; if the visitor then reaches the shell without signing
@@ -5045,7 +5049,7 @@ export function GoMateApp(
       return;
     }
     if (cur.name !== "discover") return;
-    if (user === null && !narrow()) {
+    if (isGuestHome()) {
       untracked(() => {
         void loadGuestPlaces();
         void loadGuestActivities();
@@ -5059,10 +5063,12 @@ export function GoMateApp(
 
   // A wide guest can resize with a share sheet already open.
   effect(() => {
-    if (!narrow() || session() !== null) return;
-    shareOpen.set(false);
-    placeShareOpen.set(false);
-    if (posterOpen()) closePoster();
+    if (!mobileGuest()) return;
+    untracked(() => {
+      if (shareOpen()) shareOpen.set(false);
+      if (placeShareOpen()) placeShareOpen.set(false);
+      if (posterOpen()) closePoster();
+    });
   });
 
   // Clear private views and caches whenever the signed-in user changes.
@@ -5430,7 +5436,7 @@ export function GoMateApp(
 
   function protectedContent(kind: "trips" | "messages" | "me", heading?: string) {
     if (session() === null) {
-      if (narrow() && route().name === kind) {
+      if (mobileGuest() && route().name === kind) {
         return (
           <GuestTabPrompt
             kind={kind}
@@ -5651,6 +5657,7 @@ export function GoMateApp(
   const pageContentProps: PageContentScreenProps = {
     route,
     narrow,
+    mobileGuest,
     session,
     cityName,
     currentCityId,
@@ -5773,6 +5780,7 @@ export function GoMateApp(
   const shellProps: ShellScreenProps = {
     route,
     narrow,
+    mobileGuest,
     session,
     me,
     networkOnline,

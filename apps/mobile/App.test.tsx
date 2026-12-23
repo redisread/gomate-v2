@@ -531,7 +531,7 @@ test("a failed refresh signs out: guest home shows the notice and the keychain e
   expect(store.calls.some((call) => call.op === "delete" && call.key === TOKEN_KEY)).toBe(true);
 });
 
-test("signing out from 我的 revokes both tokens, clears the keychain, and returns to the guest home", async () => {
+test("signing out from 我的 revokes both tokens, clears the keychain, and returns to guest discover", async () => {
   const store = fakeStore({ [TOKEN_KEY]: "rt-1" });
   const revokeBodies: Record<string, string>[] = [];
   const events: string[] = [];
@@ -570,7 +570,11 @@ test("signing out from 我的 revokes both tokens, clears the keychain, and retu
   expect(events.indexOf("revoke:refresh_token")).toBeLessThan(
     events.indexOf(`delete:${TOKEN_KEY}`),
   );
-  expect(app.shows("id:app-shell")).toBe(false);
+  await app.waitFor("id:discover-summary");
+  expect(app.shows("id:bottom-nav")).toBe(true);
+  expect(app.shows("id:nav-messages-badge")).toBe(false);
+  expect(app.shows("id:me-content")).toBe(false);
+  expect(app.texts()).not.toContain("linmo@example.com");
 });
 
 test("signed-in discover reads the stored city and a city switch persists it through Storage", async () => {
