@@ -249,39 +249,31 @@ export function placeCoverSrc(images: readonly string[] | null | undefined): str
 export interface GuestDescriptionParts {
   /** Short lead-in shown above the description body, or `null` when absent. */
   tagline: string | null;
-  /** Description body only (never the tagline or route line). */
+  /** Description body only (never the tagline). */
   desc: string;
-  /** Route paragraph(s), or `null` when absent. */
-  route: string | null;
 }
 
 /**
  * Splits a place's stored `description` into the guest result card's
- * tagline, description body, and route bar (docs/design-guest-home.md §3):
- * paragraphs are separated by newlines; paragraphs starting with「另有路线」
- * become the route (joined with「；」when several); otherwise a leading
- * paragraph of at most 12 characters followed by more text is the tagline.
+ * tagline and description body (docs/design-guest-home.md §3): paragraphs
+ * are separated by newlines; a leading paragraph of at most 12 characters
+ * followed by more text is the tagline. Legacy rows that still carry a
+ * route paragraph (starting with「另有路线」) have it dropped so route
+ * information never shows up in the description.
  */
 export function splitGuestDescription(description: string): GuestDescriptionParts {
   const segments = description
     .split(/\n+/)
     .map((segment) => segment.trim())
-    .filter((segment) => segment.length > 0);
-  const routeSegments: string[] = [];
-  const contentSegments: string[] = [];
-  for (const segment of segments) {
-    if (segment.startsWith("另有路线")) routeSegments.push(segment);
-    else contentSegments.push(segment);
-  }
+    .filter((segment) => segment.length > 0 && !segment.startsWith("另有路线"));
   let tagline: string | null = null;
-  let bodySegments = contentSegments;
-  if (contentSegments.length >= 2 && Array.from(contentSegments[0]!).length <= 12) {
-    tagline = contentSegments[0]!;
-    bodySegments = contentSegments.slice(1);
+  let bodySegments = segments;
+  if (segments.length >= 2 && Array.from(segments[0]!).length <= 12) {
+    tagline = segments[0]!;
+    bodySegments = segments.slice(1);
   }
   return {
     tagline,
     desc: bodySegments.join("\n"),
-    route: routeSegments.length > 0 ? routeSegments.join("；") : null,
   };
 }

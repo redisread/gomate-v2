@@ -996,7 +996,7 @@ test("a non-session start path reaching discover resolves the session instead of
   expect(memberApp.shows("id:guest-home")).toBe(false);
 });
 
-test("guest result card splits tagline, clamps the description, and shows the route bar", async () => {
+test("guest result card splits tagline, clamps the description, and drops legacy route text", async () => {
   const app = await launch("/", singlePlaceNetwork(richPlace()));
   await app.waitFor("id:guest-home");
   await app.press("id:guest-draw-button");
@@ -1004,14 +1004,14 @@ test("guest result card splits tagline, clamps the description, and shows the ro
 
   expect(app.shows("id:guest-result-cover")).toBe(true);
   expect(app.shows("id:guest-result-tagline")).toBe(true);
-  expect(app.shows("id:guest-result-route")).toBe(true);
+  expect(app.shows("id:guest-result-route")).toBe(false);
   const texts = app.texts();
   expect(texts).toContain(RICH_TAGLINE);
   expect(texts).toContain(RICH_DESC);
-  expect(texts).toContain(RICH_ROUTE);
+  expect(texts).not.toContain(RICH_ROUTE);
   expect(texts.filter((text) => text === RICH_DESC).length).toBe(1);
 
-  // The narrowed descriptions stay in the description body, never the tagline/route.
+  // The narrowed descriptions stay in the description body, never the tagline.
   const desc = app.layout("id:guest-result-desc");
   if (desc === null) throw new Error("missing description layout");
   expect(desc.height).toBeGreaterThan(30);
@@ -1019,12 +1019,9 @@ test("guest result card splits tagline, clamps the description, and shows the ro
 
   const title = app.layout("id:guest-result-name");
   const tagline = app.layout("id:guest-result-tagline");
-  const route = app.layout("id:guest-result-route");
-  if (title === null || tagline === null || route === null)
-    throw new Error("missing result layout");
+  if (title === null || tagline === null) throw new Error("missing result layout");
   expect(tagline.y).toBeGreaterThanOrEqual(title.y + title.height);
   expect(desc.y).toBeGreaterThanOrEqual(tagline.y + tagline.height);
-  expect(route.y).toBeGreaterThanOrEqual(desc.y + desc.height);
 
   const titleStyle = app.spanStyle(`id:guest-result-name >> text:${RICH_NAME}`);
   expect(titleStyle.fontSize).toBe(24);
@@ -1042,21 +1039,12 @@ test("guest result card splits tagline, clamps the description, and shows the ro
   expect(descStyle.fontWeight).toBe(400);
   expect(descStyle.lineHeight).toBe(22.5);
 
-  const routeStyle = app.spanStyle(`id:guest-result-route >> text:${RICH_ROUTE}`);
-  expect(routeStyle.fontSize).toBe(12);
-  expect(routeStyle.fontWeight).toBe(600);
-  expect(routeStyle.lineHeight).toBe(18);
-  expect(colorMatches(routeStyle.color, GUEST_COLORS.amberInk)).toBe(true);
-  expect(
-    colorMatches(app.viewStyle("id:guest-result-route")?.backgroundColor, GUEST_COLORS.amberSoft),
-  ).toBe(true);
-
-  // Chips and the two actions keep their order and styles below the route bar.
+  // Chips and the two actions keep their order and styles below the description.
   const count = app.layout("id:guest-result-count");
   const view = app.layout("id:guest-result-view");
   const again = app.layout("id:guest-result-again");
   if (count === null || view === null || again === null) throw new Error("missing action layout");
-  expect(count.y).toBeGreaterThanOrEqual(route.y + route.height);
+  expect(count.y).toBeGreaterThanOrEqual(desc.y + desc.height);
   expect(view.y).toBeGreaterThanOrEqual(count.y + count.height);
   expect(Math.abs(view.y - again.y)).toBeLessThan(1);
   expect(view.width).toBeGreaterThan(again.width);
@@ -1065,7 +1053,7 @@ test("guest result card splits tagline, clamps the description, and shows the ro
   ).toBe(true);
 });
 
-test("guest result card omits the tagline and route for a short description", async () => {
+test("guest result card omits the tagline for a short description", async () => {
   const app = await launch("/", singlePlaceNetwork(shortPlace()), { width: 390, height: 844 });
   await app.waitFor("id:guest-home");
   await app.press("id:guest-draw-button");
@@ -1107,7 +1095,6 @@ test("guest result card stacks a full-width 16:9 cover above the content at ever
     const name = app.layout("id:guest-result-name");
     const tagline = app.layout("id:guest-result-tagline");
     const desc = app.layout("id:guest-result-desc");
-    const route = app.layout("id:guest-result-route");
     const view = app.layout("id:guest-result-view");
     const again = app.layout("id:guest-result-again");
     if (
@@ -1116,7 +1103,6 @@ test("guest result card stacks a full-width 16:9 cover above the content at ever
       name === null ||
       tagline === null ||
       desc === null ||
-      route === null ||
       view === null ||
       again === null
     ) {
@@ -1136,10 +1122,8 @@ test("guest result card stacks a full-width 16:9 cover above the content at ever
     expect(name.y).toBeGreaterThanOrEqual(cover.y + cover.height);
     expect(tagline.y).toBeGreaterThanOrEqual(name.y + name.height);
     expect(desc.y).toBeGreaterThanOrEqual(tagline.y + tagline.height);
-    expect(route.y).toBeGreaterThanOrEqual(desc.y + desc.height);
     expect(name.width).toBeGreaterThan(card.width * 0.8);
     expect(desc.width).toBeGreaterThan(card.width * 0.8);
-    expect(route.width).toBeGreaterThan(card.width * 0.8);
     expect(Math.abs(view.y - again.y)).toBeLessThan(1);
     expect(view.x).toBeGreaterThanOrEqual(card.x);
     expect(again.x + again.width).toBeLessThanOrEqual(card.x + card.width);
@@ -1197,9 +1181,6 @@ test("guest result card tokens follow the active dark theme", async () => {
     true,
   );
   expect(
-    colorMatches(app.viewStyle("id:guest-result-route")?.backgroundColor, dark.amberSoft),
-  ).toBe(true);
-  expect(
     colorMatches(app.viewStyle("id:guest-result-count")?.backgroundColor, dark.amberSoft),
   ).toBe(true);
   expect(colorMatches(app.viewStyle("id:guest-result-view")?.backgroundColor, dark.amber)).toBe(
@@ -1213,9 +1194,6 @@ test("guest result card tokens follow the active dark theme", async () => {
   ).toBe(true);
   expect(
     colorMatches(app.spanStyle(`id:guest-result-desc >> text:${RICH_DESC}`).color, dark.ink2),
-  ).toBe(true);
-  expect(
-    colorMatches(app.spanStyle(`id:guest-result-route >> text:${RICH_ROUTE}`).color, dark.amberInk),
   ).toBe(true);
   expect(
     colorMatches(app.spanStyle("id:guest-result-view >> text:查看地点").color, dark.amberText),

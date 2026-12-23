@@ -91,6 +91,19 @@ pnpm --filter @gomate/api run import:shenzhen-legacy -- --remote --env preview
 - `activity`：由 5 个旧 team 映射，保留旧 UUID 与 `starts_at/ends_at/capacity/recruitment_status(open→1, closed→0)/formed_at→confirmed_at/cancelled_at/version→plan_revision`，`timezone=Asia/Shanghai`、`is_multi_stop=0`；类型 `hiking→hiking`、`travel→travel`、`explore→citywalk`、`leisure→other`；`meeting_point` 与 `requirements` 以“集合地点：/注意事项：”追加到 description；`activity_member` / `activity_tag` 无旧数据。
 - 不导入任何旧用户、会话、消息、报名或个人数据。5 个旧 team 挂到合成占位账号 `legacy-import-gomate`（昵称“旧 GoMate 活动”、邮箱 `legacy-import@gomate.invalid`、`email_verified=0`、`status=active`），不创建 account/password/session，无法登录或收发消息。
 
+### 清理既有地点描述里的路线信息
+
+地点描述（`shenzhen-legacy-data.ts`）不再包含「另有路线…」段落及正文里的路线名称、里程、耗时。导入是 `INSERT OR IGNORE`，所以先前的 preview / production D1 仍有旧描述；`src/scripts/clean-place-route-descriptions.ts` 把 12 个受影响的地点改回当前源数据的描述（按已知地点 id `UPDATE`，描述已一致则跳过，可重复执行；不改 `updated_at`）。
+
+```bash
+# 本地 D1（测试：apps/api/tests/place-description-cleanup.test.ts）
+pnpm --filter @gomate/api run clean:place-descriptions -- --local
+# preview D1
+pnpm --filter @gomate/api run clean:place-descriptions -- --remote --env preview
+# production D1（需 Victor 明确确认后再执行）
+pnpm --filter @gomate/api run clean:place-descriptions -- --remote --env production --yes-production
+```
+
 ## 认证节流（跨 isolate）
 
 - `migrations/0003_request_throttle.sql`：D1 计数表 `request_throttle`（`bucket` 为 `action/scope/identifier` 的 SHA-256，不存原始 IP/邮箱/用户 id）。

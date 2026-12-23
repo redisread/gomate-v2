@@ -158,39 +158,6 @@ function FooterArrowUpIcon(props: { color: string }) {
   );
 }
 
-function RouteIcon(props: { color: string }) {
-  const stroke = 2.2;
-  return (
-    <View style={{ width: 13, height: 13, position: "relative", flexShrink: 0 }}>
-      <IconBar color={props.color} thickness={stroke} x1={3} y1={10} x2={5.4} y2={7.6} />
-      <IconBar color={props.color} thickness={stroke} x1={5.4} y1={7.6} x2={7.2} y2={6.2} />
-      <IconBar color={props.color} thickness={stroke} x1={7.2} y1={6.2} x2={9.6} y2={3.8} />
-      <View
-        style={{
-          position: "absolute",
-          left: 1.4,
-          top: 8.4,
-          width: 3.2,
-          height: 3.2,
-          borderRadius: 1.6,
-          backgroundColor: props.color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          left: 8.4,
-          top: 1.4,
-          width: 3.2,
-          height: 3.2,
-          borderRadius: 1.6,
-          backgroundColor: props.color,
-        }}
-      />
-    </View>
-  );
-}
-
 function CompassIllustration(props: { colors: GuestColorPalette }) {
   const C = props.colors;
   return (
@@ -1022,41 +989,6 @@ export function GuestHome(props: GuestHomeProps) {
                       >
                         {parts().desc}
                       </Text>
-                      <If when={parts().route}>
-                        {(route) => (
-                          <View
-                            testID="guest-result-route"
-                            style={{
-                              marginTop: 8,
-                              flexDirection: "row",
-                              alignItems: "flex-start",
-                              gap: 6,
-                              borderRadius: 10,
-                              paddingVertical: 6,
-                              paddingHorizontal: 10,
-                              backgroundColor: C().amberSoft,
-                            }}
-                          >
-                            <View style={{ marginTop: 2.5 }}>
-                              <RouteIcon color={C().amberInk} />
-                            </View>
-                            <Text
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                fontSize: wide ? 12.5 : 12,
-                                lineHeight: 18,
-                                fontWeight: 600,
-                                color: C().amberInk,
-                                numberOfLines: 2,
-                                textOverflow: "ellipsis",
-                              }}
-                            >
-                              {route()}
-                            </Text>
-                          </View>
-                        )}
-                      </If>
                       <View
                         style={{
                           marginTop: 10,

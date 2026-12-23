@@ -13,7 +13,8 @@
     "openapi:check": "tsx src/scripts/check-openapi.ts",
     "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts",
     "oauth:seed-client": "tsx src/scripts/seed-oauth-client.ts",
-    "import:shenzhen-legacy": "tsx src/scripts/import-shenzhen-legacy.ts"
+    "import:shenzhen-legacy": "tsx src/scripts/import-shenzhen-legacy.ts",
+    "clean:place-descriptions": "tsx src/scripts/clean-place-route-descriptions.ts"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.31",
