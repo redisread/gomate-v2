@@ -392,7 +392,13 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
       path: "/healthz",
       responses: {
         200: jsonResponse(
-          z.object({ ok: z.literal(true), service: z.string(), environment: z.string() }),
+          z.object({
+            ok: z.literal(true),
+            service: z.string(),
+            environment: z.string(),
+            version: z.string(),
+            commit: z.string(),
+          }),
           "Service health",
         ),
       },
@@ -402,6 +408,8 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
         ok: true as const,
         service: "gomate-v2-api",
         environment: c.env.ENVIRONMENT ?? "unknown",
+        version: c.env.RELEASE_VERSION ?? "dev",
+        commit: c.env.RELEASE_COMMIT ?? "unknown",
       }),
   );
 

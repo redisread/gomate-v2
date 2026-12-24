@@ -11,6 +11,8 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   /** Deployment label: production | preview | test. */
   ENVIRONMENT?: string;
+  RELEASE_VERSION?: string;
+  RELEASE_COMMIT?: string;
   /** Resend API key; optional so local/test/identity flows degrade cleanly. */
   RESEND_API_KEY?: string;
   /** Envelope sender; defaults to GoMate <no-reply@gomate.live>. */

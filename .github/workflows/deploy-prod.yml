@@ -1,61 +1,108 @@
 name: Deploy production
-
-# Production deployment is manual only: pushing to main or opening a pull
-# request can never reach it. The `production` GitHub Environment must be
-# protected with required reviewers; the job waits there for approval before
-# it receives Cloudflare credentials. Preview deployment lives in `ci.yml`.
 on:
+  workflow_call:
+    inputs:
+      component:
+        type: string
+        required: true
+      ref:
+        type: string
+        required: true
+      bump:
+        type: string
+        default: ''
   workflow_dispatch:
+    inputs:
+      component:
+        description: Redeploy published versions from main
+        type: choice
+        required: true
+        options: [api, web, both]
+      ref:
+        description: Published tag (for both use api-vX.Y.Z,web-vX.Y.Z)
+        type: string
+        required: true
 
 permissions:
   contents: read
 
+# Hold one lock through planning, both Workers, recovery and publication.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
+  queue: max
 
 jobs:
-  deploy-prod:
-    name: deploy prod (API -> Web)
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: production
-    permissions:
-      contents: read
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.plan.outputs.api }}
+      web: ${{ steps.plan.outputs.web }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
-          cache: pnpm
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve pinned commits, version increments and frozen migrations
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENT: ${{ inputs.component }}
+          REF: ${{ inputs.ref }}
+          BUMP: ${{ inputs.bump }}
+          BEFORE: ${{ github.event.before }}
+        run: node .github/scripts/release.mjs plan
 
-      - name: Set up NSH
-        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+  api:
+    needs: plan
+    if: needs.plan.outputs.api != ''
+    uses: ./.github/workflows/deploy-worker.yml
+    with:
+      component: api
+      target: ${{ needs.plan.outputs.api }}
+
+  web:
+    needs: [plan, api]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web != '' &&
+      (needs.plan.outputs.api == '' || needs.api.result == 'success')
+    uses: ./.github/workflows/deploy-worker.yml
+    with:
+      component: web
+      target: ${{ needs.plan.outputs.web }}
+
+  # If Web failed after a successful API rollout, restore API too. A failed
+  # Worker handles its own smoke rollback before it returns a failure.
+  restore-api:
+    needs: [plan, api, web]
+    if: ${{ !cancelled() && needs.api.result == 'success' && needs.web.result == 'failure' }}
+    uses: ./.github/workflows/deploy-worker.yml
+    with:
+      component: api
+      target: ${{ needs.plan.outputs.api }}
+      restore: ${{ needs.api.outputs.prior }}
+
+  publish:
+    needs: [plan, api, web]
+    if: >-
+      !cancelled() && inputs.bump != '' && needs.plan.result == 'success' &&
+      (needs.plan.outputs.api != '' || needs.plan.outputs.web != '') &&
+      (needs.plan.outputs.api == '' || needs.api.result == 'success') &&
+      (needs.plan.outputs.web == '' || needs.web.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          version: v0.11.0
-          components: web
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build web
-        run: pnpm --filter @gomate/web run build
-
-      # Production uses the default wrangler configuration (no --env): the
-      # default bindings point at production D1/R2/KV and the production custom
-      # domains api.gomate.live / gomate.live. Database migrations are not
-      # run here; apply and verify them separately before dispatching.
-      - name: Deploy production API
+          persist-credentials: false
+      - name: Record verified releases (no packages)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm --filter @gomate/api exec wrangler deploy --config wrangler.jsonc
-
-      - name: Deploy production Web
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm --filter @gomate/web exec wrangler deploy --config wrangler.jsonc
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ needs.plan.outputs.api }}
+          WEB: ${{ needs.plan.outputs.web }}
+          BOOKMARK: ${{ needs.api.outputs.bookmark }}
+        run: node .github/scripts/release.mjs publish

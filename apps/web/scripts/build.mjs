@@ -16,6 +16,8 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { brotliCompressSync, gzipSync } from "node:zlib";
+
 export const WARM_BACKGROUND = "#FBF4E5";
 export const WARM_DARK_BACKGROUND = "#1A1612";
 export const HTML_LANG = "zh-CN";
@@ -35,7 +37,13 @@ const IOS_HEAD_META = [
  * app background. Everything else (manifest/favicon/apple-touch-icon links,
  * script and stylesheet digests) stays exactly as packaged.
  */
-export function finalizeIndexHtml(html) {
+export function finalizeIndexHtml(html, version = "dev", commit = "unknown") {
+  if (
+    !/^(?:dev|\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.test(version) ||
+    !/^(?:unknown|[a-f0-9]{40})$/.test(commit)
+  ) {
+    throw new Error("Invalid Web release metadata");
+  }
   if (!/<html\b[^>]*\blang="[^"]*"/.test(html)) {
     throw new Error("index.html: missing <html lang> attribute");
   }
@@ -50,6 +58,7 @@ export function finalizeIndexHtml(html) {
   // browser's own controls and canvas follow the system appearance. All head
   // metas this script owns are stripped and re-inserted as one block so
   // running it twice is stable.
+  out = out.replace(/\n?<meta name="gomate-(?:version|commit)"[^>]*>/g, "");
   out = out.replace(/\n?<meta name="color-scheme"[^>]*>/g, "");
   out = out.replace(/\n?<meta name="theme-color"[^>]*>/g, "");
   out = out.replace(
@@ -58,7 +67,9 @@ export function finalizeIndexHtml(html) {
   );
   out = out.replace(
     /<\/head>/,
-    `<meta name="color-scheme" content="light dark">\n` +
+    `<meta name="gomate-version" content="${version}">\n` +
+      `<meta name="gomate-commit" content="${commit}">\n` +
+      `<meta name="color-scheme" content="light dark">\n` +
       `<meta name="theme-color" content="${WARM_BACKGROUND}" media="(prefers-color-scheme: light)">\n` +
       `<meta name="theme-color" content="${WARM_DARK_BACKGROUND}" media="(prefers-color-scheme: dark)">\n` +
       `${IOS_HEAD_META}\n</head>`,
@@ -247,7 +258,15 @@ function run() {
 
   const indexPath = join(distDir, "index.html");
   const manifestPath = join(distDir, "manifest.webmanifest");
-  writeFileSync(indexPath, finalizeIndexHtml(readFileSync(indexPath, "utf8")));
+  const html = finalizeIndexHtml(
+    readFileSync(indexPath, "utf8"),
+    process.env.RELEASE_VERSION,
+    process.env.RELEASE_COMMIT,
+  );
+  writeFileSync(indexPath, html);
+  // NSH precompresses the original shell before we add the release markers.
+  writeFileSync(`${indexPath}.br`, brotliCompressSync(html));
+  writeFileSync(`${indexPath}.gz`, gzipSync(html));
   writeFileSync(manifestPath, finalizeManifest(readFileSync(manifestPath, "utf8")));
   const summary = verifyWebBuild(distDir);
 

@@ -19,7 +19,13 @@ describe("public API entry", () => {
     const res = await api("/healthz", { headers: { "x-request-id": "req_client_supplied" } });
     expect(res.status).toBe(200);
     expect(res.headers.get("x-request-id")).toBe("req_client_supplied");
-    expect(await res.json()).toMatchObject({ ok: true, service: "gomate-v2-api" });
+    expect(await res.json()).toEqual({
+      ok: true,
+      service: "gomate-v2-api",
+      environment: testEnv.ENVIRONMENT ?? "unknown",
+      version: "dev",
+      commit: "unknown",
+    });
   });
 
   it("generates a request id when none is supplied", async () => {

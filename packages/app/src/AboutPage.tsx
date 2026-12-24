@@ -5,7 +5,18 @@
  * the bottom when the Christmas skin is on.
  */
 
-import { openUrl, reduceMotion, Scroll, Text, View, type ScrollRef, type ViewStyle } from "nsh";
+import {
+  host,
+  platform,
+  signal,
+  openUrl,
+  reduceMotion,
+  Scroll,
+  Text,
+  View,
+  type ScrollRef,
+  type ViewStyle,
+} from "nsh";
 import type { GuestColorPalette } from "./appearance";
 import { SnowDrift } from "./festive";
 import { GUEST_COLORS, hexToRgba } from "./guest-home";
@@ -934,6 +945,17 @@ export function AboutPage(props: AboutPageProps) {
     );
   }
 
+  const buildLabel = signal("");
+  if (platform.os === "web") {
+    // NSH runs in an isolated context. Only the browser host can read the shell.
+    void host
+      .call("web.build", {})
+      .then((result) => {
+        if (typeof result === "string") buildLabel.set(result);
+      })
+      .catch(() => {});
+  }
+
   function footer() {
     const isWide = wide();
     return (
@@ -949,12 +971,19 @@ export function AboutPage(props: AboutPageProps) {
           justifyContent: "space-between",
         }}
       >
-        <Text
-          testID="about-footer-copy"
-          style={{ fontSize: 12.5, color: C().muted, letterSpacing: 0.2 }}
-        >
-          © 2026 GoMate 版权所有
-        </Text>
+        <View style={{ flexShrink: 1, gap: 4 }}>
+          <Text
+            testID="about-footer-copy"
+            style={{ fontSize: 12.5, color: C().muted, letterSpacing: 0.2 }}
+          >
+            © 2026 GoMate 版权所有
+          </Text>
+          <If when={buildLabel() !== ""}>
+            <Text testID="about-web-version" style={{ color: C().muted, fontSize: 12 }}>
+              {buildLabel()}
+            </Text>
+          </If>
+        </View>
         <View
           testID="about-back-to-top"
           role="button"

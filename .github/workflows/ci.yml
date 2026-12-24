@@ -1,20 +1,15 @@
 name: CI
 
 on:
+  workflow_call:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Pull request runs cancel superseded commits. Main runs never cancel an
-  # in-progress run: preview deployment must finish before the next main run
-  # starts (GitHub keeps at most one pending run per group and replaces older
-  # pending ones, so main runs stay serialized in commit order).
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Docs-only changes (`*.md`, `docs/**`) skip the macOS native job below;
@@ -32,6 +27,20 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      - name: Lint GitHub workflows
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
+          printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$archive" | sha256sum -c -
+          tar xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          # v1.7.12 predates GitHub's queue: max. Keep every other syntax check.
+          "$RUNNER_TEMP/actionlint" -ignore 'unexpected key "queue" for "concurrency" section' -shellcheck= -pyflakes=
+      - run: bash .github/scripts/install-age.sh
+      - name: Test release checks
+        run: |
+          node --test .github/scripts/*.test.mjs
+          bash .github/scripts/backup.test.sh
+
       - name: Test docs-only filter
         run: bash .github/scripts/native-needed.test.sh
 
@@ -44,6 +53,10 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: |
+          if [ "$EVENT_NAME" != pull_request ]; then
+            echo 'native=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           native="$(bash .github/scripts/native-needed.sh || true)"
           if [ "$native" != "false" ]; then
             native=true
@@ -108,6 +121,7 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
             filters+=("--filter=...[${BASE_SHA}]" "--filter=//")
           fi
+          if [ "$EVENT_NAME" != pull_request ]; then filters+=(--force); fi
           pnpm exec turbo run typecheck lint test build knip \
             "${filters[@]}" \
             --filter='!@gomate/desktop' \
@@ -296,15 +310,33 @@ jobs:
         run: |
           "${SCCACHE_PATH:-sccache}" --show-stats
 
-  # Preview deployment runs only after a push to main has passed `changes` and
-  # `workspace`. It deliberately does not wait for `native`: native checks are
-  # independent of the deployed Workers and must not block preview. Pull
-  # requests never reach this job and never receive Cloudflare credentials.
-  # The unsigned iOS smoke package runs nightly in `native-nightly.yml`.
+  check:
+    name: check
+    needs: [changes, workspace, native]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every planned check
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WORKSPACE: ${{ needs.workspace.result }}
+          EXPECT_NATIVE: ${{ needs.changes.outputs.native }}
+          NATIVE: ${{ needs.native.result }}
+        run: |
+          [[ "$CHANGES" == success && "$WORKSPACE" == success ]]
+          [[ "$NATIVE" == success || ( "$EXPECT_NATIVE" == false && "$NATIVE" == skipped ) ]]
+
+  # Only same-repository PRs can enter the shared preview environment.
   deploy-preview:
     name: deploy preview (API -> Web)
-    needs: [changes, workspace]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    environment: preview
+    concurrency:
+      group: deploy-preview
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -329,6 +361,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build web
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
         run: pnpm --filter @gomate/web run build
 
       - name: Deploy preview API
@@ -337,7 +371,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -o pipefail
-          pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.jsonc 2>&1 | tee "$RUNNER_TEMP/deploy-api.log"
+          pnpm --filter @gomate/api exec wrangler deploy --env preview --config wrangler.jsonc --var "RELEASE_VERSION:dev" --var "RELEASE_COMMIT:$GITHUB_SHA" 2>&1 | tee "$RUNNER_TEMP/deploy-api.log"
 
       - name: Deploy preview Web
         env:
@@ -363,7 +397,7 @@ jobs:
                 });
                 if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
                 const body = await res.json();
-                if (body?.ok !== true || body?.environment !== "preview") {
+                if (body?.ok !== true || body?.environment !== "preview" || body.commit !== process.env.GITHUB_SHA) {
                   throw new Error(`unexpected health body: ${JSON.stringify(body)}`);
                 }
               },
@@ -377,7 +411,7 @@ jobs:
                 });
                 if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
                 const html = await res.text();
-                if (!/<html\b/i.test(html) || !/gomate/i.test(html)) {
+                if (!html.includes(`<meta name="gomate-commit" content="${process.env.GITHUB_SHA}">`)) {
                   throw new Error("response is not GoMate HTML");
                 }
               },
@@ -456,3 +490,19 @@ jobs:
               fi
             done
           } >> "$GITHUB_STEP_SUMMARY"
+
+  preview-comment:
+    needs: deploy-preview
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Link the checked shared preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "共享预览已通过冒烟检查（${GITHUB_SHA:0:8}）。[Web](https://web-preview.gomate.live) · [API](https://api-preview.gomate.live/healthz) · [运行记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)。后续 PR 会覆盖此环境。"

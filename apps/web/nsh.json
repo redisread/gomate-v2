@@ -19,6 +19,7 @@
     "clipboard": true,
     "picker": true,
     "host": [
+      "web.build",
       "navigate.top",
       "idb.open",
       "idb.get",

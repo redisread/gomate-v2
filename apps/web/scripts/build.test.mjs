@@ -35,6 +35,17 @@ const NSH_HTML = `<!doctype html>
 </html>
 `;
 
+test("release markers are unique, deterministic and safe in HTML", () => {
+  const commit = "a".repeat(40);
+  const html = finalizeIndexHtml(finalizeIndexHtml(NSH_HTML), "0.1.0-rc.1", commit);
+  assert.ok(html.includes('<meta name="gomate-version" content="0.1.0-rc.1">'));
+  assert.ok(html.includes(`<meta name="gomate-commit" content="${commit}">`));
+  assert.equal(html.match(/name="gomate-version"/g).length, 1);
+  assert.equal(finalizeIndexHtml(html, "0.1.0-rc.1", commit), html);
+  assert.throws(() => finalizeIndexHtml(NSH_HTML, '"><script>'));
+  assert.throws(() => finalizeIndexHtml(NSH_HTML, "0.1.0", "short"));
+});
+
 const NSH_MANIFEST = JSON.stringify({
   id: "com.gomate.web",
   name: "GoMate",

@@ -1280,6 +1280,9 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "commit": {
+                      "type": "string"
+                    },
                     "environment": {
                       "type": "string"
                     },
@@ -1291,12 +1294,17 @@
                     },
                     "service": {
                       "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "ok",
                     "service",
-                    "environment"
+                    "environment",
+                    "version",
+                    "commit"
                   ],
                   "type": "object"
                 }
