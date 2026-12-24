@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 
 const ORIGIN = "https://gomate.test";
 const CITY = { id: "city-sz", name: "深圳市" };

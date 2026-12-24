@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreWorkspaces": ["apps/desktop"],
   "workspaces": {
     "apps/api": {
       "entry": ["tests/**/*.test.ts"]
@@ -16,10 +17,6 @@
         "worker/*.ts",
         "scripts/*.mjs"
       ]
-    },
-    "apps/desktop": {
-      "entry": ["App.tsx", "*.test.tsx"],
-      "ignoreDependencies": ["gomate-native", "nsh-extra"]
     },
     "apps/mobile": {
       "entry": [

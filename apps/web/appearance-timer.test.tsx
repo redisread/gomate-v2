@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 
 const ORIGIN = "https://gomate.test";
 const OFF_CAMPAIGN = Date.parse("2026-06-01T04:00:00.000Z");

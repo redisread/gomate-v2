@@ -56,7 +56,6 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "$TURBO_ROOT$/apps/mobile/nsh.json",
-        "$TURBO_ROOT$/apps/desktop/nsh.json",
         "$TURBO_ROOT$/packages/app/**",
         "$TURBO_ROOT$/packages/api-client/**"
       ],

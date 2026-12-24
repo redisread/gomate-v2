@@ -1,6 +1,7 @@
 import type { App } from "nsh/test";
 import type { TouchAction } from "nsh/test";
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "../test-fixtures";
 import type {
   ActivityDetail,
   ActivityPublic,

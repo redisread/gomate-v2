@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 import { guestColorsForTheme } from "@gomate/app/appearance";
 import {
   OFF_CAMPAIGN_NOW,

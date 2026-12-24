@@ -132,6 +132,17 @@ export function baseShell(
   };
 }
 
+/**
+ * Keep ordinary headless tests independent from real-world animation delays.
+ * Tests that need a different date or an advancing clock pass an explicit clock.
+ */
+export function openDeterministic(entry: string, options: OpenOptions = {}) {
+  return open(entry, {
+    ...options,
+    clock: options.clock ?? { time: OFF_CAMPAIGN_NOW },
+  });
+}
+
 export function openTestApp(
   start: string,
   network: Net,
@@ -153,7 +164,7 @@ export function openTestApp(
       ...(options.handlers === undefined ? {} : { handlers: options.handlers }),
     },
     network,
-    ...(options.manualClock ? { clock: {} } : {}),
+    clock: options.manualClock ? {} : { time: OFF_CAMPAIGN_NOW },
   });
 }
 
