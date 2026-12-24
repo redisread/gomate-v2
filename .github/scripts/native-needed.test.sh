@@ -59,6 +59,12 @@ esac
 run_case "pull_request: mixed change runs native" true pull_request 7 "" "" \
   $'README.md\napps/web/App.tsx\n' 0
 
+run_case "pull_request: desktop-only skips mobile native" false pull_request 7 "" "" \
+  $'apps/desktop/App.tsx\napps/desktop/nsh.json\n' 0
+
+run_case "pull_request: desktop and mobile changes run native" true pull_request 7 "" "" \
+  $'apps/desktop/App.tsx\napps/mobile/App.tsx\n' 0
+
 run_case "pull_request: empty file list runs native" true pull_request 7 "" "" \
   '' 0
 

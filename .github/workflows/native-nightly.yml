@@ -69,9 +69,10 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: nsh-rust-ios-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/native-nightly.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
+          key: nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
           restore-keys: |
-            nsh-rust-ios-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+            nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+            nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
@@ -88,6 +89,32 @@ jobs:
           # component; declaring it lets setup-nsh install and cache it.
           components: ios
 
+      - name: Read NSH version
+        id: nsh-version
+        run: echo "version=$(nsh --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache nsh build targets
+        id: target-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: nsh-target-cache.tar.zst
+          key: nsh-target-mobile-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
+          restore-keys: |
+            nsh-target-mobile-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
+            nsh-target-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
+
+      - name: Restore nsh build targets
+        run: |
+          if [ ! -f nsh-target-cache.tar.zst ]; then
+            echo "No cached nsh build targets"
+            exit 0
+          fi
+          unzstd -c nsh-target-cache.tar.zst | /opt/homebrew/bin/gtar -xf - -P --delay-directory-restore
+          rm -f nsh-target-cache.tar.zst
+          for dir in apps/mobile/.nsh/rust apps/mobile/target ext/gomate-native/target; do
+            if [ -d "$dir" ]; then find "$dir" -type f -exec touch {} +; fi
+          done
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -99,6 +126,17 @@ jobs:
       # `icon` and NSH silently emits an icon-less bundle).
       - name: Verify iOS package icon
         run: pnpm --filter @gomate/mobile exec node scripts/verify-ios-package.mjs
+
+      - name: Archive nsh build targets
+        if: steps.target-cache.outputs.cache-hit != 'true' && success()
+        run: |
+          dirs=()
+          for dir in apps/mobile/.nsh/rust apps/mobile/target ext/gomate-native/target; do
+            if [ -d "$dir" ]; then dirs+=("$dir"); fi
+          done
+          test "${#dirs[@]}" -gt 0
+          /opt/homebrew/bin/gtar -cf - -P "${dirs[@]}" | zstd -T0 -3 -q -f -o nsh-target-cache.tar.zst
+          ls -lh nsh-target-cache.tar.zst
 
       # Packaging may resolve nshm versions and rewrite `apps/mobile/nsh.lock`;
       # a lockfile drift must be committed, not hidden.

@@ -1,0 +1,252 @@
+name: Release app
+
+on:
+  push:
+    tags:
+      - app-v*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-app-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  metadata:
+    name: validate app tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      sha: ${{ steps.meta.outputs.sha }}
+      version: ${{ steps.meta.outputs.version }}
+      build: ${{ steps.meta.outputs.build }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate tag and main ancestry
+        id: meta
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^app-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Unsupported app tag: $TAG" >&2
+            exit 1
+          fi
+          git fetch origin main --no-tags
+          commit="$(git rev-parse "$SHA^{commit}")"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "Tag $TAG does not point to a commit reachable from main" >&2
+            exit 1
+          fi
+          version="${TAG#app-v}"
+          prerelease=false
+          if [[ "$version" == *-* ]]; then prerelease=true; fi
+          {
+            printf 'tag=%s\n' "$TAG"
+            printf 'sha=%s\n' "$commit"
+            printf 'version=%s\n' "$version"
+            printf 'build=%s\n' "$BUILD"
+            printf 'prerelease=%s\n' "$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: verify full CI
+    needs: metadata
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/ci.yml
+    with:
+      native: true
+
+  draft:
+    name: create draft Release
+    needs: [metadata, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create or reuse draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.metadata.outputs.tag }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+          BUILD: ${{ needs.metadata.outputs.build }}
+          SHA: ${{ needs.metadata.outputs.sha }}
+          PRERELEASE: ${{ needs.metadata.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<EOF
+          # GoMate app $VERSION
+
+          - Version: \`$VERSION\`
+          - Build: \`$BUILD\`
+          - Source commit: \`$SHA\`
+          - Signature status: iOS is unsigned. Android uses the NSH default debug key because the Android packaging tool requires an APK signature. No production signing credentials were used.
+
+          ## Platforms
+
+          - Android: APK with the NSH default debug key, no production signing
+          - iOS: unsigned `.app` archive
+
+          The aggregate SHA-256 manifest is \`SHA256SUMS\`.
+          EOF
+          flags=(--draft --latest=false)
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+            [[ "$is_draft" == true ]] || { echo "A non-draft Release already exists for $TAG" >&2; exit 1; }
+          else
+            gh release create "$TAG" --verify-tag --title "GoMate app $VERSION" --notes-file release-notes.md "${flags[@]}"
+          fi
+
+  package-mobile:
+    name: package mobile (${{ matrix.platform }})
+    needs: [metadata, verify, draft]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-latest
+            target: android
+            rust_target: aarch64-linux-android armv7-linux-androideabi
+            package: '@gomate/mobile'
+            components: ''
+          - platform: ios
+            os: macos-15
+            target: ios
+            rust_target: aarch64-apple-ios
+            package: '@gomate/mobile'
+            components: ios
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.metadata.outputs.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.0.4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Set up Java for Android
+        if: matrix.target == 'android'
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Android SDK and NDK
+        if: matrix.target == 'android'
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root" && test -d "$sdk_root"
+          sdkmanager="$(command -v sdkmanager || true)"
+          if [[ -z "$sdkmanager" ]]; then
+            for candidate in "$sdk_root/cmdline-tools/latest/bin/sdkmanager" "$sdk_root/tools/bin/sdkmanager"; do
+              if [[ -x "$candidate" ]]; then sdkmanager="$candidate"; break; fi
+            done
+          fi
+          test -n "$sdkmanager" && test -x "$sdkmanager"
+          build_tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          ndk="$(find "$sdk_root/ndk" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          test -n "$build_tools" && test -n "$ndk"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "$build_tools" >> "$GITHUB_PATH"
+          "$sdkmanager" --list >/dev/null
+          printf 'Android SDK: %s\nAndroid build tools: %s\nAndroid NDK: %s\n' "$sdk_root" "$build_tools" "$ndk"
+      - name: Install Rust targets
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          rustup default stable
+          read -r -a targets <<< "$RUST_TARGET"
+          rustup target add "${targets[@]}"
+          rustc --version
+          rustup target list --installed
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: v0.11.0
+          components: ${{ matrix.components }}
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Package ${{ matrix.platform }}
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+          PACKAGE: ${{ matrix.package }}
+          APP_VERSION: ${{ needs.metadata.outputs.version }}
+          APP_BUILD: ${{ needs.metadata.outputs.build }}
+        run: bash .github/scripts/package-app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-${{ matrix.platform }}
+          path: package-assets/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    name: publish app Release
+    needs: [metadata, draft, package-mobile]
+    if: >-
+      needs.metadata.result == 'success' &&
+      needs.draft.result == 'success' &&
+      needs.package-mobile.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: app-*
+          path: assets
+          merge-multiple: true
+      - name: Validate package checksums and write aggregate manifest
+        run: |
+          set -euo pipefail
+          cd assets
+          expected=(
+            GoMate-android.apk
+            GoMate-ios.tar.gz
+          )
+          for asset in "${expected[@]}"; do
+            test -s "$asset"
+            test -s "$asset.sha256"
+            sha256sum -c "$asset.sha256"
+          done
+          sha256sum "${expected[@]}" > SHA256SUMS
+          rm -f ./*.sha256
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload verified assets to draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.metadata.outputs.tag }}
+        run: |
+          gh release upload "$TAG" \
+            assets/GoMate-android.apk \
+            assets/GoMate-ios.tar.gz \
+            assets/SHA256SUMS \
+            --clobber
+      - name: Publish Release after draft validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.metadata.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false --latest=false

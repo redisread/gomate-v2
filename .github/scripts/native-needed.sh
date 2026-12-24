@@ -2,10 +2,10 @@
 # Decide whether the macOS `native` CI job is needed for this event.
 #
 # Prints "true" or "false" on stdout and explains the decision on stderr.
-# Only documentation changes (`*.md`, `docs/**`) skip the native job. Anything
-# else — a mixed change, an empty file list, an unknown event, a push range
-# that cannot be compared, or a GitHub API failure — conservatively prints
-# "true" so the native checks still run.
+# Documentation changes (`*.md`, `docs/**`) and desktop-only changes skip the
+# mobile native job. Anything else — a mixed change, an empty file list, an
+# unknown event, a push range that cannot be compared, or a GitHub API failure —
+# conservatively prints "true" so the mobile native checks still run.
 #
 # Environment (set from the workflow event):
 #   GITHUB_REPOSITORY  owner/repo
@@ -67,7 +67,7 @@ while IFS= read -r file; do
   [ -n "$file" ] || continue
   log "changed: $file"
   case "$file" in
-    *.md | docs/*) ;;
+    *.md | docs/* | apps/desktop/*) ;;
     *) native=true ;;
   esac
 done <<< "$files"
