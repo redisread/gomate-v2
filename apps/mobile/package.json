@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "check": "nsh check",
-    "test": "nsh test $(find . -type f \\( -name '*.test.tsx' -o -name '*.test.ts' \\) ! -name '*-screenshots.test.tsx' -print) && node --test scripts/verify-ios-package.test.mjs",
-    "test:screenshots": "nsh test $(find . -type f -name '*-screenshots.test.tsx' -print)",
+    "test": "nsh test $(find . \\( -path './node_modules' -o -path './.nsh' -o -path './target' -o -path './dist' \\) -prune -o -type f \\( -name '*.test.tsx' -o -name '*.test.ts' \\) ! -name '*-screenshots.test.tsx' -print | sort) && node --test scripts/verify-ios-package.test.mjs",
+    "test:screenshots": "nsh test $(find . \\( -path './node_modules' -o -path './.nsh' -o -path './target' -o -path './dist' \\) -prune -o -type f -name '*-screenshots.test.tsx' -print | sort)",
     "typecheck": "nsh check"
   },
   "dependencies": {
