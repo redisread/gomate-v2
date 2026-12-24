@@ -111,6 +111,7 @@ jobs:
   api:
     needs: [plan, verify]
     if: >-
+      !cancelled() && needs.plan.result == 'success' &&
       needs.plan.outputs.api != '' &&
       (github.event_name != 'workflow_call' || needs.verify.result == 'success')
     uses: ./.github/workflows/deploy-worker.yml
