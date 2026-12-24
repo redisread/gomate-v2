@@ -244,10 +244,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: nsh-target-cache.tar.zst
-          key: nsh-app-target-${{ matrix.target }}-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('.github/workflows/release-app.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
-          restore-keys: |
-            nsh-app-target-${{ matrix.target }}-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
-            nsh-target-mobile-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
+          key: nsh-app-target-${{ matrix.target }}-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/Cargo.lock', 'ext/gomate-native/src/**') }}
       - name: Restore nsh build targets
         run: |
           # Normalize tracked Rust inputs before either a cache restore or a
