@@ -78,6 +78,7 @@ jobs:
       - name: Create or reuse draft Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.metadata.outputs.tag }}
           VERSION: ${{ needs.metadata.outputs.version }}
           BUILD: ${{ needs.metadata.outputs.build }}
@@ -85,12 +86,12 @@ jobs:
           PRERELEASE: ${{ needs.metadata.outputs.prerelease }}
         run: |
           set -euo pipefail
-          cat > release-notes.md <<EOF
-          # GoMate app $VERSION
+          cat > release-notes.md <<'EOF'
+          # GoMate app @VERSION@
 
-          - Version: \`$VERSION\`
-          - Build: \`$BUILD\`
-          - Source commit: \`$SHA\`
+          - Version: `@VERSION@`
+          - Build: `@BUILD@`
+          - Source commit: `@SHA@`
           - Signature status: iOS is unsigned. Android uses the NSH default debug key because the Android packaging tool requires an APK signature. No production signing credentials were used.
 
           ## Platforms
@@ -98,15 +99,21 @@ jobs:
           - Android: APK with the NSH default debug key, no production signing
           - iOS: unsigned `.app` archive
 
-          The aggregate SHA-256 manifest is \`SHA256SUMS\`.
+          The aggregate SHA-256 manifest is `SHA256SUMS`.
           EOF
+          sed -i.bak \
+            -e "s|@VERSION@|$VERSION|g" \
+            -e "s|@BUILD@|$BUILD|g" \
+            -e "s|@SHA@|$SHA|g" \
+            release-notes.md
+          rm -f release-notes.md.bak
           flags=(--draft --latest=false)
           if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            is_draft="$(gh release view "$TAG" --repo "$GH_REPO" --json isDraft --jq .isDraft)"
             [[ "$is_draft" == true ]] || { echo "A non-draft Release already exists for $TAG" >&2; exit 1; }
           else
-            gh release create "$TAG" --verify-tag --title "GoMate app $VERSION" --notes-file release-notes.md "${flags[@]}"
+            gh release create "$TAG" --repo "$GH_REPO" --verify-tag --title "GoMate app $VERSION" --notes-file release-notes.md "${flags[@]}"
           fi
 
   package-mobile:
@@ -238,9 +245,11 @@ jobs:
       - name: Upload verified assets to draft Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.metadata.outputs.tag }}
         run: |
           gh release upload "$TAG" \
+            --repo "$GH_REPO" \
             assets/GoMate-android.apk \
             assets/GoMate-ios.tar.gz \
             assets/SHA256SUMS \
@@ -248,5 +257,6 @@ jobs:
       - name: Publish Release after draft validation
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.metadata.outputs.tag }}
-        run: gh release edit "$TAG" --draft=false --latest=false
+        run: gh release edit "$TAG" --repo "$GH_REPO" --draft=false --latest=false
