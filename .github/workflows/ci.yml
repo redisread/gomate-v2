@@ -2,6 +2,12 @@ name: CI
 
 on:
   workflow_call:
+    inputs:
+      native:
+        description: Run the macOS native job for non-PR callers
+        required: false
+        type: boolean
+        default: true
   pull_request:
 
 permissions:
@@ -52,9 +58,14 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
+          NATIVE_INPUT: ${{ inputs.native }}
         run: |
           if [ "$EVENT_NAME" != pull_request ]; then
-            echo 'native=true' >> "$GITHUB_OUTPUT"
+            if [ "${NATIVE_INPUT:-true}" = false ]; then
+              echo 'native=false' >> "$GITHUB_OUTPUT"
+            else
+              echo 'native=true' >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           native="$(bash .github/scripts/native-needed.sh || true)"

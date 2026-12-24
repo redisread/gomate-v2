@@ -64,6 +64,7 @@ jobs:
     with:
       component: api
       target: ${{ needs.plan.outputs.api }}
+    secrets: inherit
 
   web:
     needs: [plan, api]
@@ -74,6 +75,7 @@ jobs:
     with:
       component: web
       target: ${{ needs.plan.outputs.web }}
+    secrets: inherit
 
   # If Web failed after a successful API rollout, restore API too. A failed
   # Worker handles its own smoke rollback before it returns a failure.
@@ -85,6 +87,7 @@ jobs:
       component: api
       target: ${{ needs.plan.outputs.api }}
       restore: ${{ needs.api.outputs.prior }}
+    secrets: inherit
 
   publish:
     needs: [plan, api, web]

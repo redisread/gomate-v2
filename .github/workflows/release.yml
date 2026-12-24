@@ -34,6 +34,8 @@ jobs:
       pull-requests: write
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
+    with:
+      native: false
   release:
     needs: verify
     permissions:
@@ -44,3 +46,4 @@ jobs:
       component: ${{ inputs.component || 'auto' }}
       ref: ${{ github.sha }}
       bump: ${{ inputs.bump || 'patch' }}
+    secrets: inherit
