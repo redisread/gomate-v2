@@ -112,76 +112,6 @@ jobs:
             gh release create "$TAG" --verify-tag --title "GoMate app $VERSION" --notes-file release-notes.md "${flags[@]}"
           fi
 
-  package-desktop:
-    name: package desktop (${{ matrix.platform }})
-    needs: [metadata, verify, draft]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos
-            os: macos-15
-            target: macos
-            rust_target: aarch64-apple-darwin
-            package: '@gomate/desktop'
-            components: ''
-          - platform: linux
-            os: ubuntu-latest
-            target: linux
-            rust_target: x86_64-unknown-linux-gnu
-            package: '@gomate/desktop'
-            components: ''
-          - platform: windows
-            os: windows-latest
-            target: windows
-            rust_target: x86_64-pc-windows-msvc
-            package: '@gomate/desktop'
-            components: ''
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ needs.metadata.outputs.sha }}
-          persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.0.4
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install Rust target
-        env:
-          RUST_TARGET: ${{ matrix.rust_target }}
-        run: |
-          rustup default stable
-          rustup target add "$RUST_TARGET"
-          rustc --version
-          rustup target list --installed
-      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
-        with:
-          version: v0.11.0
-          components: ${{ matrix.components }}
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Package ${{ matrix.platform }}
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          TARGET: ${{ matrix.target }}
-          PACKAGE: ${{ matrix.package }}
-          APP_VERSION: ${{ needs.metadata.outputs.version }}
-          APP_BUILD: ${{ needs.metadata.outputs.build }}
-        run: bash .github/scripts/package-app.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-${{ matrix.platform }}
-          path: package-assets/*
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-
   package-mobile:
     name: package mobile (${{ matrix.platform }})
     needs: [metadata, verify, draft]
@@ -277,11 +207,10 @@ jobs:
 
   publish:
     name: publish app Release
-    needs: [metadata, draft, package-desktop, package-mobile]
+    needs: [metadata, draft, package-mobile]
     if: >-
       needs.metadata.result == 'success' &&
       needs.draft.result == 'success' &&
-      needs.package-desktop.result == 'success' &&
       needs.package-mobile.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -298,9 +227,6 @@ jobs:
           set -euo pipefail
           cd assets
           expected=(
-            GoMate-macos.tar.gz
-            GoMate-linux.tar.gz
-            GoMate-windows.zip
             GoMate-android.apk
             GoMate-ios.tar.gz
           )
@@ -318,9 +244,6 @@ jobs:
           TAG: ${{ needs.metadata.outputs.tag }}
         run: |
           gh release upload "$TAG" \
-            assets/GoMate-macos.tar.gz \
-            assets/GoMate-linux.tar.gz \
-            assets/GoMate-windows.zip \
             assets/GoMate-android.apk \
             assets/GoMate-ios.tar.gz \
             assets/SHA256SUMS \

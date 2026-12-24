@@ -47,22 +47,7 @@ case "$PLATFORM" in
     [[ -n "$source" ]] || { echo 'Android package was not produced' >&2; exit 1; }
     cp "$source" "$asset"
     ;;
-  linux)
-    asset="$OUTPUT_DIR/GoMate-linux.tar.gz"
-    source="$(first_file '*.tar.gz')"
-    if [[ -n "$source" ]]; then
-      cp "$source" "$asset"
-    else
-      tar -czf "$asset" -C "$raw" .
-    fi
-    ;;
-  windows)
-    asset="$OUTPUT_DIR/GoMate-windows.zip"
-    source="$(first_file '*.zip')"
-    [[ -n "$source" ]] || { echo 'Windows package was not produced' >&2; exit 1; }
-    cp "$source" "$asset"
-    ;;
-  ios|macos)
+  ios)
     asset="$OUTPUT_DIR/GoMate-$PLATFORM.tar.gz"
     source="$(first_directory '*.app')"
     [[ -n "$source" ]] || { echo "$PLATFORM app bundle was not produced" >&2; exit 1; }

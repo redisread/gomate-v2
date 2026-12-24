@@ -20,9 +20,7 @@ done
 mkdir -p "$out"
 case "$target" in
   android) printf apk > "$out/GoMate.apk" ;;
-  linux) printf tarball > "$out/GoMate.tar.gz" ;;
-  windows) printf zip > "$out/GoMate.zip" ;;
-  ios|macos) mkdir -p "$out/GoMate.app"; printf bundle > "$out/GoMate.app/Info.plist" ;;
+  ios) mkdir -p "$out/GoMate.app"; printf bundle > "$out/GoMate.app/Info.plist" ;;
   *) exit 1 ;;
 esac
 MOCK
@@ -41,9 +39,6 @@ check_package() {
   (cd "$output" && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$expected.sha256"; else shasum -a 256 -c "$expected.sha256"; fi)
 }
 
-check_package macos macos GoMate-macos.tar.gz
-check_package linux linux GoMate-linux.tar.gz
-check_package windows windows GoMate-windows.zip
 check_package android android GoMate-android.apk
 check_package ios ios GoMate-ios.tar.gz
 

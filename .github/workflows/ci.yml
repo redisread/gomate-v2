@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Docs-only changes (`*.md`, `docs/**`) skip the macOS native job below;
+  # Docs-only and desktop-only changes skip the mobile native job below;
   # everything else runs it. An empty file list, an unknown push range or a
   # GitHub API failure also runs it (conservative default).
   changes:
@@ -160,15 +160,15 @@ jobs:
         run: pnpm exec turbo run openapi:check --filter='@gomate/api' --filter='@gomate/api-client'
 
   native:
-    name: native (macos-arm64)
+    name: native mobile (macos-arm64)
     needs: changes
     if: needs.changes.outputs.native == 'true'
     # Public-repo arm64 macOS runner (free tier; `macos-15` is arm64 and
-    # `macos-14` is retired). Every Rust build here compiles `nsh-core`, the
-    # nshm crates and the headless runners into Cargo target directories.
-    # Compilation is cached with sccache (GitHub Actions cache backend), the
-    # nsh and cargo caches below, and a single exact-key archive of the nsh
-    # target directories (`.nsh/rust`, `apps/*/target`, `ext/gomate-native/target`).
+    # `macos-14` is retired). This job checks the mobile host only. Every Rust
+    # build here compiles `nsh-core`, the nshm crates and the headless runner
+    # into Cargo target directories. Compilation is cached with sccache
+    # (GitHub Actions cache backend), the nsh and cargo caches below, and a
+    # single exact-key archive of the mobile target directories.
     # The archive key includes the rustc and nsh
     # versions plus all Rust inputs, so any Rust or config change misses and
     # rebuilds, while an unchanged tree restores fingerprints and linked
@@ -182,7 +182,7 @@ jobs:
       - name: Install Rust targets and rustfmt
         run: |
           rustup default stable
-          rustup target add aarch64-apple-darwin aarch64-apple-ios
+          rustup target add aarch64-apple-ios
           rustup component add rustfmt
           RUSTFMT="$(command -v rustfmt)"
           test -n "$RUSTFMT"
@@ -248,7 +248,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/desktop/nsh.json', 'apps/desktop/nsh.lock', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
+          key: nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
           restore-keys: |
             nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
 
@@ -263,7 +263,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: nsh-target-cache.tar.zst
-          key: nsh-target-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/desktop/nsh.json', 'apps/desktop/nsh.lock', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
+          key: nsh-target-mobile-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
 
       - name: Restore nsh build targets
         if: steps.target-cache.outputs.cache-hit == 'true'
@@ -273,10 +273,10 @@ jobs:
           rm -f nsh-target-cache.tar.zst
           # Generated workspace sources are inputs; touch them first so the
           # build outputs in target/ end up newest.
-          for dir in apps/desktop/.nsh/rust apps/mobile/.nsh/rust; do
+          for dir in apps/mobile/.nsh/rust; do
             if [ -d "$dir" ]; then find "$dir" -type f -exec touch {} +; fi
           done
-          for dir in apps/desktop/target apps/mobile/target ext/gomate-native/target; do
+          for dir in apps/mobile/target ext/gomate-native/target; do
             if [ -d "$dir" ]; then find "$dir" -type f -exec touch {} +; fi
           done
 
@@ -286,21 +286,17 @@ jobs:
       - name: Keychain nshm tests (macOS keychain)
         run: cargo test --manifest-path ext/gomate-native/Cargo.toml
 
-      - name: Check native hosts
-        run: |
-          pnpm --filter @gomate/desktop run check
-          pnpm --filter @gomate/mobile run check
+      - name: Check mobile native host
+        run: pnpm --filter @gomate/mobile run check
 
-      - name: Test native hosts
-        run: |
-          pnpm --filter @gomate/desktop run test
-          pnpm --filter @gomate/mobile run test
+      - name: Test mobile native host
+        run: pnpm --filter @gomate/mobile run test
 
       - name: Archive nsh build targets
         if: steps.target-cache.outputs.cache-hit != 'true' && success()
         run: |
           dirs=()
-          for dir in apps/desktop/.nsh/rust apps/mobile/.nsh/rust apps/desktop/target apps/mobile/target ext/gomate-native/target; do
+          for dir in apps/mobile/.nsh/rust apps/mobile/target ext/gomate-native/target; do
             if [ -d "$dir" ]; then dirs+=("$dir"); fi
           done
           test "${#dirs[@]}" -gt 0
