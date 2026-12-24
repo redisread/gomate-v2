@@ -30,6 +30,17 @@ export function parseTag(component, tag) {
   return match[2];
 }
 
+// Only the PR merged into main at this exact SHA can select the increment.
+// An API error must fail the run rather than silently releasing a patch.
+export function mergedBump(pulls, sha) {
+  const labels = pulls
+    .filter((pr) => pr.merged_at && pr.base.ref === "main" && pr.merge_commit_sha === sha)
+    .flatMap((pr) => pr.labels.map((label) => label.name));
+  const bumps = ["major", "minor"].filter((name) => labels.includes(`release:${name}`));
+  if (bumps.length > 1) throw new Error("Conflicting release:minor and release:major labels");
+  return bumps[0] ?? "patch";
+}
+
 export function increment(version, bump) {
   if (!["major", "minor", "patch"].includes(bump)) throw new Error("Unknown version increment");
   if (!version) return "0.1.0";
@@ -151,11 +162,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const rows = JSON.parse(
       gh("api", "--paginate", "--slurp", `${endpoint}/releases?per_page=100`),
     ).flat();
+    let bump = env.BUMP;
+    if (env.COMPONENT === "auto") {
+      const pulls = JSON.parse(
+        gh(
+          "api",
+          "--paginate",
+          "--slurp",
+          `${endpoint}/commits/${env.GITHUB_SHA}/pulls?per_page=100`,
+        ),
+      ).flat();
+      bump = mergedBump(pulls, env.GITHUB_SHA);
+      console.log(`Merged PR version increment: ${bump}`);
+    }
     const result = plan(
       {
         component: env.COMPONENT,
         ref: env.REF,
-        bump: env.BUMP,
+        bump,
         sha: env.GITHUB_SHA,
         before: env.BEFORE,
       },

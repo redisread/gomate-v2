@@ -6,7 +6,14 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import test from "node:test";
 import { checkAddition, checkMigrations } from "./migrations.mjs";
-import { affected, increment, parseTag, plan, published as resolvePublished } from "./release.mjs";
+import {
+  affected,
+  increment,
+  mergedBump,
+  parseTag,
+  plan,
+  published as resolvePublished,
+} from "./release.mjs";
 import { smoke } from "./smoke.mjs";
 
 const tag = "api-v1.2.3";
@@ -31,6 +38,36 @@ test("tags are component-specific and prereleases never masquerade as stable", (
   ]) {
     assert.throws(() => parseTag("api", invalid));
   }
+});
+
+test("only the matching merged main PR can override patch", () => {
+  const pr = {
+    merged_at: "2026-01-01",
+    base: { ref: "main" },
+    merge_commit_sha: "abc",
+    labels: [{ name: "release:minor" }],
+  };
+  const major = { ...pr, labels: [{ name: "release:major" }] };
+  assert.equal(mergedBump([], "abc"), "patch");
+  assert.equal(mergedBump([{ ...pr, labels: [] }], "abc"), "patch");
+  assert.equal(mergedBump([pr], "abc"), "minor");
+  assert.equal(mergedBump([major], "abc"), "major");
+  assert.equal(
+    mergedBump(
+      [
+        pr,
+        { ...major, merged_at: null },
+        { ...major, base: { ref: "topic" } },
+        { ...major, merge_commit_sha: "other" },
+      ],
+      "abc",
+    ),
+    "minor",
+  );
+  assert.throws(
+    () => mergedBump([{ ...pr, labels: [...pr.labels, ...major.labels] }], "abc"),
+    /Conflicting/,
+  );
 });
 
 test("per-line patch and manual increments start at 0.1.0", () => {
