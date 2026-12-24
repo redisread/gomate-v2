@@ -1,0 +1,36 @@
+# API 与 Web 发布和回滚
+
+## 哪些操作会改变线上环境
+
+| 入口 | 检查与目标 | 版本记录 |
+| --- | --- | --- |
+| fork PR | 只运行检查 | 无 |
+| 同仓 PR | `changes`、`workspace`、按需 `native` 汇总为 `check`。审批 `preview` 后更新共享环境，先 API 后 Web | `dev` 和本次 PR 合并测试提交，评论附共享地址 |
+| 合入 `main` | `Release` 调用全量 `CI`，按改动选择生产 Worker，无第二次人工审批 | 每条线首次为 `0.1.0`，之后默认 patch 加一 |
+| 手动 `Release` | 在 `main` 选择 `api`、`web` 或 `both`，指定 patch、minor 或 major，执行全量 CI | 从各自最新的已发布稳定版本递增 |
+| 手动 `Deploy production` | 在 `main` 选择组件，`ref` 填已发布的 `api-v0.1.0`、`web-v0.1.0` 或按 API 在前填写 `api-v0.1.0,web-v0.1.0` | 恢复旧版本，不创建新 tag 或 Release |
+
+合并前由发布负责人选择版本。无标签默认 patch。`release:minor` 用于新增兼容功能，`release:major` 用于有兼容计划的破坏性变更。标签作用于本次受影响的版本线。流水线只读取合并到 `main` 且合并 SHA 完全匹配的 PR。两个标签同时存在或查询失败会在部署前停止，修正后重新运行。首版固定 `0.1.0`。服务端不自动发布实验版本，`app-vX.Y.Z-rc.N` 由客户端另行管理。
+
+`apps/api` 和 `packages/api-client/contract` 影响 API。`apps/web`、`packages/app` 和 `packages/api-client` 影响 Web。根依赖、锁文件、工作区或共享 TypeScript 配置变更会选中两端。仅改 Markdown、`docs/`、工作流或原生宿主不发布 Worker。`app-v*` 打包单独安排。推送 tag 不会触发 Worker 部署。
+
+## 权限和发布前检查
+
+- 保护 `main`，要求经 PR、独立批准、对话解决和 `check` 成功。发布和回滚都从 `main` 启动。允许工作流创建 `api-v*` 和 `web-v*`，限制改写和删除。检查主分支 CI 前不要通过管理员方式跳过保护。
+- 在 `preview`、`production` 和 `production-web` 各自配置 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`，从仓库级移除。两个生产环境只允许 `main`。`preview` 需要审批，审批前检查本次提交、安装脚本、Worker 和工作流。尽量分别使用最小权限令牌。共享预览可能已被其他 PR 覆盖，验收时核对提交号。
+- `production` 另需支持 D1 迁移查询、Time Travel 和导出的 secret `D1_BACKUP_TOKEN`，以及由运维离线保管私钥对应的 age 公钥变量 `D1_BACKUP_RECIPIENT`。CI 校验官方 age 1.4.0 的 SHA-256，支持混合公钥。不要把私钥放入 Actions。
+- API 的兼容声明应列明最低可用的 Web 和客户端版本、兼容截止日。Web 应注明兼容 API 范围。仅自动发布向后兼容的变更。必要时在合入前调整发布说明和兼容策略，确保旧客户端和旧 API 仍可使用。
+
+## 部署与恢复
+
+`release-main` 串行运行全量验证。`deploy-production` 串行覆盖版本选择、部署、回退和发布记录。两处均使用 GitHub `queue: max`，最多可排队 100 项。`actionlint` 1.7.12 还不认识此键，CI 只忽略这一条语法诊断。
+
+1. 以同一版本线最近发布的稳定版为基准。API 比较 Git blob，历史迁移不可修改、删除或重编号。首次使用此前生产提交 `c17f5a44`。新增迁移仅接受顺序追加的建表、普通索引或可空列。脚本是保守的语法检查，评审时还需验证旧版查询、写入与数据语义。存在未应用迁移时发布停止，单独获批并应用后重跑。工作流不执行迁移。
+2. API 部署前取 D1 时间书签，再通过命名管道把 `wrangler d1 export` 直接交给 age。公开仓库的 Actions artifact 只包含 `<bookmark>.sql.age`，保留 7 天。备份失败阻断部署。导出可能短暂影响查询。恢复前在受控环境离线验证备份，数据库恢复需要单独授权。
+3. 先部署 API，核对 `https://api.gomate.live/healthz` 的环境、版本和完整 SHA。再部署 Web，对照本地构建核对 `/`、`/about` 的版本、提交和打包脚本内容。边缘传播允许重试。Web 关于页显示版本和短提交号，HTML 中 `gomate-version` 与 `gomate-commit` 保存完整值。
+4. 冒烟失败时重部署该线上一已发布 tag 对应的提交并复验。没有上一 tag、手动回退失败或重建恢复失败时，使用部署前记录的 Worker ID。两端联发中 Web 失败也会恢复本次已成功的 API。原运行保留失败，检查恢复日志和线上版本。代码回退不撤销数据库变更。
+5. 全部选中组件都成功后，在同一运行创建指向已验证 SHA 的 tag 和仅含说明的 GitHub Release。API 占用 Latest 并记录书签。Web 明确关闭 Latest。若发布记录阶段失败，先比对实际 Worker、tag 与 Release 再处理，两个 GitHub 写操作不具备原子性。遇到已占用的 tag 会停止，不强推、不覆盖。
+
+## 本地验证
+
+在仓库根目录运行 `node --test .github/scripts/*.test.mjs` 和 `bash .github/scripts/backup.test.sh`（需 age）。测试使用临时 Git 对象、模拟 HTTP、模拟 D1 和一次性密钥，不触碰在线数据。正式故障演练需另行安排。

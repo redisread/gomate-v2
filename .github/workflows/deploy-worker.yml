@@ -1,0 +1,134 @@
+name: Deploy one Worker
+on:
+  workflow_call:
+    inputs:
+      component:
+        type: string
+        required: true
+      target:
+        type: string
+        required: true
+      restore:
+        description: Prior Worker ID when recovering a successful API after Web failed
+        type: string
+        default: ''
+    outputs:
+      prior:
+        value: ${{ jobs.deploy.outputs.prior }}
+      bookmark:
+        value: ${{ jobs.deploy.outputs.bookmark }}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.component == 'api' && 'production' || 'production-web' }}
+    outputs:
+      prior: ${{ steps.prior.outputs.id }}
+      bookmark: ${{ steps.backup.outputs.bookmark }}
+    env:
+      COMPONENT: ${{ inputs.component }}
+      RELEASE_COMMIT: ${{ fromJSON(inputs.target).sha }}
+      RELEASE_VERSION: ${{ fromJSON(inputs.target).version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        if: inputs.component == 'web'
+        with:
+          version: v0.11.0
+          components: web
+      - run: pnpm install --frozen-lockfile
+      - if: inputs.component == 'web'
+        run: pnpm --filter @gomate/web run build
+      - if: inputs.component == 'api' && inputs.restore == ''
+        run: bash .github/scripts/install-age.sh
+      - name: Block pending migrations and encrypt D1 export
+        if: inputs.component == 'api' && inputs.restore == ''
+        id: backup
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.D1_BACKUP_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_BACKUP_RECIPIENT: ${{ vars.D1_BACKUP_RECIPIENT }}
+        run: bash .github/scripts/backup.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.backup.outcome == 'success'
+        with:
+          name: d1-${{ env.RELEASE_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backup/*.age
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Save live Worker ID for recovery
+        if: inputs.restore == ''
+        id: prior
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          id=$(pnpm --filter "@gomate/$COMPONENT" exec wrangler deployments list --json | jq -er 'max_by(.created_on).versions | select(length == 1) | .[0] | select(.percentage == 100) | .version_id | select(test("^[a-f0-9-]{36}$"))')
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Deploy selected Worker
+        if: inputs.restore == ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash .github/scripts/deploy.sh
+      - name: Verify live version, commit and content
+        if: inputs.restore == ''
+        id: smoke
+        run: node .github/scripts/smoke.mjs "$COMPONENT"
+      # Keep the original failure red even if recovery succeeds. Manual
+      # redeploys and first releases have no known previous release tag.
+      - name: Check out the last published tag for recovery
+        id: previous
+        if: >-
+          !cancelled() && (inputs.restore != '' || steps.smoke.outcome == 'failure') &&
+          fromJSON(inputs.target).previous.sha != ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ fromJSON(inputs.target).previous.sha }}
+          persist-credentials: false
+      - name: Prepare previous build
+        id: rebuild
+        if: ${{ !cancelled() && steps.previous.outcome == 'success' }}
+        env:
+          RELEASE_COMMIT: ${{ fromJSON(inputs.target).previous.sha }}
+          RELEASE_VERSION: ${{ fromJSON(inputs.target).previous.version }}
+        run: |
+          pnpm install --frozen-lockfile
+          if [ "$COMPONENT" = web ]; then pnpm --filter @gomate/web run build; fi
+          echo "RELEASE_COMMIT=$RELEASE_COMMIT" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION=$RELEASE_VERSION" >> "$GITHUB_ENV"
+      - name: Redeploy previous release
+        id: redeploy
+        if: ${{ !cancelled() && steps.rebuild.outcome == 'success' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash .github/scripts/deploy.sh
+      - name: Verify recovery
+        id: recovery
+        if: ${{ !cancelled() && steps.redeploy.outcome == 'success' }}
+        run: node .github/scripts/smoke.mjs "$COMPONENT"
+      - name: Restore saved Worker if no tag or recovery failed
+        if: >-
+          !cancelled() && (inputs.restore != '' || steps.smoke.outcome == 'failure') &&
+          steps.recovery.outcome != 'success'
+        env:
+          PRIOR: ${{ inputs.restore || steps.prior.outputs.id }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm --filter "@gomate/$COMPONENT" exec wrangler rollback "$PRIOR" --yes --message 'Release recovery'
+          pnpm --filter "@gomate/$COMPONENT" exec wrangler deployments list --json | jq -e --arg id "$PRIOR" 'max_by(.created_on).versions | any(.version_id == $id and .percentage == 100)'

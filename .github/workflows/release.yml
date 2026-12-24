@@ -1,0 +1,46 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Workers to release from main
+        required: true
+        type: choice
+        options: [api, web, both]
+      bump:
+        description: Version increment
+        type: choice
+        required: true
+        options: [patch, minor, major]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# Serialize verification as well as deployment so a slow build cannot overtake
+# a newer main revision. Independent manual rollbacks use the deployment lock.
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  verify:
+    # The reusable workflow declares this only for the PR-only comment job.
+    permissions:
+      contents: read
+      pull-requests: write
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: verify
+    permissions:
+      contents: write
+      pull-requests: read
+    uses: ./.github/workflows/deploy-prod.yml
+    with:
+      component: ${{ inputs.component || 'auto' }}
+      ref: ${{ github.sha }}
+      bump: ${{ inputs.bump || 'patch' }}

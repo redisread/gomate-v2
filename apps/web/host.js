@@ -470,6 +470,15 @@ export function createHost(_player, env = globalThis) {
   return {
     call(name, args) {
       switch (name) {
+        case "web.build": {
+          const meta = (key) =>
+            env.document?.querySelector?.(`meta[name="gomate-${key}"]`)?.content;
+          const version = meta("version");
+          const commit = meta("commit");
+          return version
+            ? `Web ${version}${commit && commit !== "unknown" ? ` · ${commit.slice(0, 8)}` : ""}`
+            : "";
+        }
         case "navigate.top": {
           const url = typeof args === "object" && args !== null ? args.url : null;
           if (!isAllowedCallbackUrl(url)) throw new Error("disallowed callback URL");

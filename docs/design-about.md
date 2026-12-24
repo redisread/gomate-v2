@@ -83,6 +83,8 @@
 
 ### 2.4 页脚
 
+Web 在版权下方显示当前 HTML 携带的版本和提交号前 8 位，例如 `Web 0.1.0 · 1234abcd`（`about-web-version`，12 `muted`）。由浏览器宿主读取，无网络请求。旧页面无标记时和原生端均隐藏这一行。
+
 顶部 1px `line` 分隔线；距上内容宽 56 / 窄 44，内边距上宽 20 / 窄 18、下宽 44 / 窄 40；横向 space-between、垂直居中。左 `© 2026 GoMate 版权所有`（`about-footer-copy`，12.5 `muted`，字距 0.2）；右文字按钮「回到顶部 ↑」（`about-back-to-top`，13/700 `amberInk` 下划线 + 14 上箭头，minHeight 44，role button）。不放首页页脚那套品牌 / 标语 / 关于我们 / 节日开关。
 
 ## 3. 交互与无障碍

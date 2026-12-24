@@ -1,0 +1,64 @@
+import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+
+const site = "https://gomate.live";
+const dist = "apps/web/dist";
+
+async function get(url, accept) {
+  const response = await fetch(url, {
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+    headers: { accept, "cache-control": "no-cache" },
+  });
+  if (response.status !== 200) throw new Error(`${url}: HTTP ${response.status}`);
+  return response;
+}
+
+export async function smoke(component, version, commit, read = readFileSync) {
+  if (!version || !commit) throw new Error("Missing release identity");
+  if (component === "api") {
+    const body = await (await get("https://api.gomate.live/healthz", "application/json")).json();
+    if (
+      body.ok !== true ||
+      body.service !== "gomate-v2-api" ||
+      body.environment !== "production" ||
+      body.version !== version ||
+      body.commit !== commit
+    )
+      throw new Error("Unexpected API build");
+    return;
+  }
+  if (component !== "web") throw new Error("Unknown Worker");
+  const bundle = read(`${dist}/index.html`, "utf8").match(/\/app\.[a-f0-9]+\.js\b/)?.[0];
+  if (!bundle) throw new Error("Missing local Web bundle");
+  for (const route of ["/", "/about"]) {
+    const html = await (await get(site + route, "text/html")).text();
+    if (
+      !html.includes(`<meta name="gomate-version" content="${version}">`) ||
+      !html.includes(`<meta name="gomate-commit" content="${commit}">`) ||
+      !html.includes(bundle)
+    )
+      throw new Error(`Unexpected Web build on ${route}`);
+  }
+  const bytes = await (await get(site + bundle, "application/javascript")).arrayBuffer();
+  if (!read(dist + bundle).equals(Buffer.from(bytes)))
+    throw new Error("Web bundle content mismatch");
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const end = Date.now() + 90000;
+  for (;;) {
+    try {
+      await smoke(process.argv[2], process.env.RELEASE_VERSION, process.env.RELEASE_COMMIT);
+      console.log(
+        `Verified ${process.argv[2]} ${process.env.RELEASE_VERSION} ${process.env.RELEASE_COMMIT}`,
+      );
+      break;
+    } catch (error) {
+      if (Date.now() + 5000 >= end) throw error;
+      console.warn(error.message);
+      await delay(5000);
+    }
+  }
+}

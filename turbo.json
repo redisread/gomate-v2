@@ -63,6 +63,7 @@
       "outputs": []
     },
     "@gomate/web#build": {
+      "env": ["RELEASE_VERSION", "RELEASE_COMMIT"],
       "dependsOn": ["typecheck", "test"],
       "inputs": [
         "$TURBO_DEFAULT$",

@@ -48,6 +48,7 @@ async function launch(
   options: {
     width?: number;
     height?: number;
+    build?: string;
     reducedMotion?: boolean;
     now?: number;
     storage?: Record<string, string>;
@@ -57,7 +58,10 @@ async function launch(
     platform: "web",
     width: options.width ?? 390,
     height: options.height ?? 844,
-    host: { params: { api_base: ORIGIN, start, now: options.now ?? OFF_CAMPAIGN_NOW } },
+    host: {
+      handlers: { "web.build": options.build ?? "" },
+      params: { api_base: ORIGIN, start, now: options.now ?? OFF_CAMPAIGN_NOW },
+    },
     network,
     reducedMotion: options.reducedMotion ?? false,
     ...(options.storage === undefined ? {} : { storage: options.storage }),
@@ -122,6 +126,13 @@ function expectTexts(app: TestApp): void {
     expect(hasText(app, text)).toBe(true);
   }
 }
+
+test("about shows the version of the loaded Web build", async () => {
+  const build = "Web 0.1.0-rc.1 · 01234567";
+  const app = await launch("/about", baseNet(), { width: 320, build });
+  await app.waitFor("id:about-web-version");
+  expect(hasText(app, build)).toBe(true);
+});
 
 test("about page renders all sections in narrow and wide layouts", async () => {
   const narrow = await launch("/about", baseNet(), { width: 390, height: 844 });

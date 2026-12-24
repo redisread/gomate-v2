@@ -65,10 +65,12 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            commit: string;
                             environment: string;
                             /** @enum {boolean} */
                             ok: true;
                             service: string;
+                            version: string;
                         };
                     };
                 };

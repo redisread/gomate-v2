@@ -7,7 +7,10 @@ export interface WebHost {
 export interface WebHostEnvironment {
   indexedDB?: unknown;
   IDBKeyRange?: unknown;
-  document?: { documentElement?: { dataset?: Record<string, string> } };
+  document?: {
+    querySelector?: (selector: string) => { content: string } | null;
+    documentElement?: { dataset?: Record<string, string> };
+  };
   __gomateLocalStore?: unknown;
   location?: { href?: string };
 }

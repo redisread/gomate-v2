@@ -33,6 +33,14 @@ function fakeLocation() {
   };
 }
 
+test("web.build reads version and short revision from the active shell", () => {
+  const document = {
+    querySelector: (key) => ({ content: key.includes("version") ? "0.1.0-rc.1" : "0123456789" }),
+  };
+  assert.equal(createHost(null, { document }).call("web.build"), "Web 0.1.0-rc.1 · 01234567");
+  assert.equal(createHost(null, {}).call("web.build"), "");
+});
+
 test("navigate.top assigns the GoMate callback to the top-level location", () => {
   const location = fakeLocation();
   const result = withLocation(location, () => createHost().call("navigate.top", { url: CALLBACK }));
