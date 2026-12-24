@@ -295,9 +295,10 @@ jobs:
 
   publish:
     name: publish app Release
-    needs: [metadata, draft, package-mobile]
+    needs: [metadata, verify, draft, package-mobile]
     if: >-
       needs.metadata.result == 'success' &&
+      needs.verify.result == 'success' &&
       needs.draft.result == 'success' &&
       needs.package-mobile.result == 'success'
     runs-on: ubuntu-latest

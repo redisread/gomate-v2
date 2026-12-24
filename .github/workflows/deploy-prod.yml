@@ -69,6 +69,42 @@ jobs:
     with:
       native: false
 
+  # Build Web assets while API verification and deployment run. The deploy job
+  # downloads this immutable artifact only after the API rollout succeeds.
+  web-build:
+    needs: plan
+    if: needs.plan.outputs.web != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RELEASE_COMMIT: ${{ fromJSON(needs.plan.outputs.web).sha }}
+      RELEASE_VERSION: ${{ fromJSON(needs.plan.outputs.web).version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ fromJSON(needs.plan.outputs.web).sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.0.4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: v0.11.0
+          components: web
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gomate/web run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
   api:
     needs: [plan, verify]
     if: needs.plan.outputs.api != '' && needs.verify.result == 'success'
@@ -79,22 +115,27 @@ jobs:
     secrets: inherit
 
   web:
-    needs: [plan, verify, api]
+    needs: [plan, verify, api, web-build]
     if: >-
       !cancelled() && needs.plan.result == 'success' && needs.verify.result == 'success' &&
+      needs['web-build'].result == 'success' &&
       needs.plan.outputs.web != '' &&
       (needs.plan.outputs.api == '' || needs.api.result == 'success')
     uses: ./.github/workflows/deploy-worker.yml
     with:
       component: web
       target: ${{ needs.plan.outputs.web }}
+      web_artifact: web-dist
     secrets: inherit
 
-  # If Web failed after a successful API rollout, restore API too. A failed
-  # Worker handles its own smoke rollback before it returns a failure.
+  # If Web build or deployment failed after a successful API rollout, restore
+  # API too. A failed Worker handles its own smoke rollback before it returns a
+  # failure.
   restore-api:
-    needs: [plan, verify, api, web]
-    if: ${{ !cancelled() && needs.api.result == 'success' && needs.web.result == 'failure' }}
+    needs: [plan, verify, api, web, web-build]
+    if: >-
+      !cancelled() && needs.api.result == 'success' &&
+      (needs.web.result == 'failure' || needs['web-build'].result == 'failure')
     uses: ./.github/workflows/deploy-worker.yml
     with:
       component: api

@@ -12,6 +12,10 @@ on:
         description: Prior Worker ID when recovering a successful API after Web failed
         type: string
         default: ''
+      web_artifact:
+        description: Prebuilt Web dist artifact from deploy-prod
+        type: string
+        default: ''
     outputs:
       prior:
         value: ${{ jobs.deploy.outputs.prior }}
@@ -49,7 +53,13 @@ jobs:
           version: v0.11.0
           components: web
       - run: pnpm install --frozen-lockfile
-      - if: inputs.component == 'web'
+      - name: Download prebuilt Web assets
+        if: inputs.component == 'web' && inputs.web_artifact != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ inputs.web_artifact }}
+          path: apps/web/dist
+      - if: inputs.component == 'web' && inputs.web_artifact == ''
         run: pnpm --filter @gomate/web run build
       - if: inputs.component == 'api' && inputs.restore == ''
         run: bash .github/scripts/install-age.sh
