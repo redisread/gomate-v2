@@ -13,17 +13,29 @@ const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 
 /** Independent, unchunked RFC 4648 base64 encoder. */
 function referenceBase64(bytes: Uint8Array): string {
-  let out = "";
+  const chars = new Array<string>(Math.ceil(bytes.length / 3) * 4);
+  let o = 0;
   for (let i = 0; i < bytes.length; i += 3) {
     const b0 = bytes[i]!;
     const b1 = bytes[i + 1];
     const b2 = bytes[i + 2];
-    out += ALPHABET[b0 >> 2]!;
-    out += ALPHABET[((b0 & 3) << 4) | ((b1 ?? 0) >> 4)]!;
-    out += b1 === undefined ? "=" : ALPHABET[((b1 & 15) << 2) | ((b2 ?? 0) >> 6)]!;
-    out += b2 === undefined ? "=" : ALPHABET[b2 & 63]!;
+    chars[o++] = ALPHABET[b0 >> 2]!;
+    chars[o++] = ALPHABET[((b0 & 3) << 4) | ((b1 ?? 0) >> 4)]!;
+    chars[o++] = b1 === undefined ? "=" : ALPHABET[((b1 & 15) << 2) | ((b2 ?? 0) >> 6)]!;
+    chars[o++] = b2 === undefined ? "=" : ALPHABET[b2 & 63]!;
   }
-  return out;
+  return chars.join("");
+}
+
+const DECODE_VALUES = new Int16Array(128);
+DECODE_VALUES.fill(-1);
+for (let i = 0; i < ALPHABET.length; i += 1) {
+  DECODE_VALUES[ALPHABET.charCodeAt(i)] = i;
+}
+
+function decodeValue(text: string, index: number): number {
+  const code = text.charCodeAt(index);
+  return code < DECODE_VALUES.length ? DECODE_VALUES[code]! : -1;
 }
 
 /**
@@ -35,7 +47,7 @@ function strictDecodeBase64(text: string): Uint8Array {
   const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
   const dataLength = text.length - padding;
   for (let i = 0; i < dataLength; i += 1) {
-    if (ALPHABET.indexOf(text[i]!) < 0) {
+    if (decodeValue(text, i) < 0) {
       throw new Error(`invalid base64 character at ${i}: ${JSON.stringify(text[i])}`);
     }
   }
@@ -46,10 +58,10 @@ function strictDecodeBase64(text: string): Uint8Array {
   let o = 0;
   for (let i = 0; i < text.length; i += 4) {
     const pad = i + 4 === text.length ? padding : 0;
-    const c0 = ALPHABET.indexOf(text[i]!);
-    const c1 = ALPHABET.indexOf(text[i + 1]!);
-    const c2 = pad >= 2 ? 0 : ALPHABET.indexOf(text[i + 2]!);
-    const c3 = pad >= 1 ? 0 : ALPHABET.indexOf(text[i + 3]!);
+    const c0 = decodeValue(text, i);
+    const c1 = decodeValue(text, i + 1);
+    const c2 = pad >= 2 ? 0 : decodeValue(text, i + 2);
+    const c3 = pad >= 1 ? 0 : decodeValue(text, i + 3);
     if (pad === 2 && (c1 & 15) !== 0) throw new Error("non-zero unused bits before ==");
     if (pad === 1 && (c2 & 3) !== 0) throw new Error("non-zero unused bits before =");
     const value = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
@@ -100,23 +112,30 @@ test("bytesToBase64: RFC 4648 vectors for 0–6 bytes round-trip through a stric
   }
 });
 
+function expectEncodedRoundTrip(length: number): void {
+  const bytes = patternBytes(length);
+  const out = bytesToBase64(bytes);
+  const reference = referenceBase64(bytes);
+  expect(out.length).toBe(reference.length);
+  expect(out === reference).toBe(true);
+  // Padding only in the final one or two characters.
+  const eq = out.indexOf("=");
+  expect(eq === -1 || eq >= out.length - 2).toBe(true);
+  expectSameBytes(strictDecodeBase64(out), bytes);
+}
+
 test("bytesToBase64: inputs around the 32KB chunk boundary encode like the reference with no interior padding", () => {
   const lengths = [
     3, 6, 300, 32736, 32739, 32766, 32767, 32768, 32769, 32770, 32771, 32772, 65469, 65472, 65473,
-    100000, 400000, 450001,
   ];
-  for (const length of lengths) {
-    const bytes = patternBytes(length);
-    const out = bytesToBase64(bytes);
-    const reference = referenceBase64(bytes);
-    expect(out.length).toBe(reference.length);
-    expect(out === reference).toBe(true);
-    // Padding only in the final one or two characters.
-    const eq = out.indexOf("=");
-    expect(eq === -1 || eq >= out.length - 2).toBe(true);
-    expectSameBytes(strictDecodeBase64(out), bytes);
-  }
+  for (const length of lengths) expectEncodedRoundTrip(length);
 });
+
+for (const length of [100000, 400000, 450001]) {
+  test(`bytesToBase64: ${length}-byte payload matches the reference and strict decoder`, () => {
+    expectEncodedRoundTrip(length);
+  });
+}
 
 test("bytesToBase64: a 32768-byte payload does not pad at the old chunk boundary", () => {
   const bytes = patternBytes(32768);
