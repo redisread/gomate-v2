@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 import type { LocationPublic, Tag } from "@gomate/app/types";
 import { PLACE_COPY } from "@gomate/app/messages";
 import { OFF_CAMPAIGN_NOW, ORIGIN, makePlace } from "./test-fixtures";

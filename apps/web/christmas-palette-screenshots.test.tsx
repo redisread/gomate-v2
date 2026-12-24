@@ -1,4 +1,5 @@
-import { open, test } from "nsh/test";
+import { test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 import type { ActivityDetail } from "@gomate/app/types";
 import { ACTIVITIES, CITY_SZ, LOCATIONS, SESSION_USER, appearanceProfile } from "./test-fixtures";
 

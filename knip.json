@@ -17,10 +17,6 @@
         "scripts/*.mjs"
       ]
     },
-    "apps/desktop": {
-      "entry": ["App.tsx", "*.test.tsx"],
-      "ignoreDependencies": ["gomate-native", "nsh-extra"]
-    },
     "apps/mobile": {
       "entry": [
         "App.tsx",

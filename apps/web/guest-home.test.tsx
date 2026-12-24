@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 import type { AccessibilityNode } from "nsh/test";
 import type { ActivityDetail, ActivityPublic, LocationPublic } from "@gomate/app/types";
 import { guestColorsForTheme } from "@gomate/app/appearance";

@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 
 // Not about appearance: pin the campaign clock outside the Christmas window so
 // the suite stays deterministic while the real wall clock is inside it.

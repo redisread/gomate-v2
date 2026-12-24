@@ -213,8 +213,8 @@ test("Web CSP limits remote images and keeps /v1 requests same-origin", () => {
   assert.deepEqual(csp.match(/connect-src [^;]+/g), ["connect-src 'self'"]);
 });
 
-test("mobile and desktop allow only the production Web, API and cover image hosts", () => {
-  for (const app of ["mobile", "desktop"]) {
+test("mobile allows only the production Web, API and cover image hosts", () => {
+  for (const app of ["mobile"]) {
     const manifest = JSON.parse(readFileSync(join(webDir, "..", app, "nsh.json"), "utf8"));
     assert.deepEqual(manifest.capabilities.network.hosts, [
       "gomate.live",

@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "../test-fixtures";
 
 /**
  * Regression guard for the #51 iOS bug: with a real native canvas, re-encoding

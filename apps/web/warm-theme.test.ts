@@ -2,12 +2,11 @@ import { expect, test } from "nsh/test";
 import { GUEST_COLORS } from "@gomate/app/guest-home";
 import themeFile from "../../packages/app/theme.json";
 import mobileConfig from "../mobile/nsh.json";
-import desktopConfig from "../desktop/nsh.json";
 import webConfig from "./nsh.json";
 
 /**
  * Anti-drift checks for docs/design-warm-theme.md §3.4 / §8: the guest home
- * palette stays identical to packages/app/theme.json, and the three app
+ * palette stays identical to packages/app/theme.json, and the Web/Mobile app
  * manifests point at the same theme with the same Tailwind shadows.
  * `GUEST_COLORS.focus` is deliberately outside the theme token set.
  */
@@ -74,15 +73,13 @@ test("GUEST_COLORS matches the mapped light theme tokens", () => {
   expect(GUEST_COLORS.focus).toBe("#D69C2A");
 });
 
-test("three app manifests share the same theme path and Tailwind shadows", () => {
+test("Web and Mobile manifests share the same theme path and Tailwind shadows", () => {
   const web = webConfig as NshConfig;
-  const desktop = desktopConfig as NshConfig;
   const mobile = mobileConfig as NshConfig;
-  for (const config of [web, desktop, mobile]) {
+  for (const config of [web, mobile]) {
     expect(config.theme).toBe("../../packages/app/theme.json");
     expect(config.tailwind?.shadow).toEqual(EXPECTED_SHADOW);
   }
-  expect(desktop.tailwind?.shadow).toEqual(web.tailwind?.shadow);
   expect(mobile.tailwind?.shadow).toEqual(web.tailwind?.shadow);
 });
 

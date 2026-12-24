@@ -1,5 +1,6 @@
 import { SESSION_U1 } from "./test-fixtures";
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 import type { ActivityDetail, LocationPublic } from "@gomate/app/types";
 import { ACTION_COPY, POSTER_COPY } from "@gomate/app/messages";
 

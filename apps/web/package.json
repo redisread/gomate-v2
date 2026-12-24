@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "check": "nsh check",
-    "test": "nsh test && node --test worker/worker.test.mjs scripts/build.test.mjs scripts/host.test.mjs scripts/source.test.mjs",
+    "test": "nsh test $(find . -type f \\( -name '*.test.tsx' -o -name '*.test.ts' \\) ! -name '*-screenshots.test.tsx' -print) && node --test worker/worker.test.mjs scripts/build.test.mjs scripts/host.test.mjs scripts/source.test.mjs",
+    "test:screenshots": "nsh test $(find . -type f -name '*-screenshots.test.tsx' -print)",
     "typecheck": "nsh check",
     "build": "node scripts/build.mjs",
     "dev": "wrangler dev",

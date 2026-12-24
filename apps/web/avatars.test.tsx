@@ -1,4 +1,5 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
+import { openDeterministic as open } from "./test-fixtures";
 import type { Conversation } from "@gomate/app/types";
 
 const ORIGIN = "https://gomate.test";

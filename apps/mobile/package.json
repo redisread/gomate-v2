@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "check": "nsh check",
-    "test": "nsh test && node --test scripts/verify-ios-package.test.mjs",
+    "test": "nsh test $(find . -type f \\( -name '*.test.tsx' -o -name '*.test.ts' \\) ! -name '*-screenshots.test.tsx' -print) && node --test scripts/verify-ios-package.test.mjs",
+    "test:screenshots": "nsh test $(find . -type f -name '*-screenshots.test.tsx' -print)",
     "typecheck": "nsh check"
   },
   "dependencies": {
