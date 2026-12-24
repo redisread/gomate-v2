@@ -62,7 +62,7 @@ jobs:
     needs: metadata
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
     uses: ./.github/workflows/ci.yml
     with:
       native: true
@@ -88,9 +88,9 @@ jobs:
           cat > release-notes.md <<EOF
           # GoMate app $VERSION
 
-          - Version: \\`$VERSION\\`
-          - Build: \\`$BUILD\\`
-          - Source commit: \\`$SHA\\`
+          - Version: \`$VERSION\`
+          - Build: \`$BUILD\`
+          - Source commit: \`$SHA\`
           - Signature status: unsigned release artifacts. Android uses the NSH default debug key because the Android packaging tool requires an APK signature. No production signing credentials were used.
 
           ## Platforms
@@ -101,7 +101,7 @@ jobs:
           - Android: APK with the NSH default debug key, no production signing
           - iOS: unsigned `.app` archive
 
-          The aggregate SHA-256 manifest is \\`SHA256SUMS\\`.
+          The aggregate SHA-256 manifest is \`SHA256SUMS\`.
           EOF
           flags=(--draft --latest=false)
           if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
@@ -124,16 +124,19 @@ jobs:
           - platform: macos
             os: macos-15
             target: macos
+            rust_target: aarch64-apple-darwin
             package: '@gomate/desktop'
             components: ''
           - platform: linux
             os: ubuntu-latest
             target: linux
+            rust_target: x86_64-unknown-linux-gnu
             package: '@gomate/desktop'
             components: ''
           - platform: windows
             os: windows-latest
             target: windows
+            rust_target: x86_64-pc-windows-msvc
             package: '@gomate/desktop'
             components: ''
     defaults:
@@ -149,6 +152,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Install Rust target
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          rustup default stable
+          rustup target add "$RUST_TARGET"
+          rustc --version
+          rustup target list --installed
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
           version: v0.11.0
@@ -183,11 +194,13 @@ jobs:
           - platform: android
             os: ubuntu-latest
             target: android
+            rust_target: aarch64-linux-android armv7-linux-androideabi
             package: '@gomate/mobile'
             components: ''
           - platform: ios
             os: macos-15
             target: ios
+            rust_target: aarch64-apple-ios
             package: '@gomate/mobile'
             components: ios
     defaults:
@@ -209,6 +222,37 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Prepare Android SDK and NDK
+        if: matrix.target == 'android'
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root" && test -d "$sdk_root"
+          sdkmanager="$(command -v sdkmanager || true)"
+          if [[ -z "$sdkmanager" ]]; then
+            for candidate in "$sdk_root/cmdline-tools/latest/bin/sdkmanager" "$sdk_root/tools/bin/sdkmanager"; do
+              if [[ -x "$candidate" ]]; then sdkmanager="$candidate"; break; fi
+            done
+          fi
+          test -n "$sdkmanager" && test -x "$sdkmanager"
+          build_tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          ndk="$(find "$sdk_root/ndk" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          test -n "$build_tools" && test -n "$ndk"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "$build_tools" >> "$GITHUB_PATH"
+          "$sdkmanager" --list >/dev/null
+          printf 'Android SDK: %s\nAndroid build tools: %s\nAndroid NDK: %s\n' "$sdk_root" "$build_tools" "$ndk"
+      - name: Install Rust targets
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          rustup default stable
+          read -r -a targets <<< "$RUST_TARGET"
+          rustup target add "${targets[@]}"
+          rustc --version
+          rustup target list --installed
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
           version: v0.11.0
