@@ -98,25 +98,33 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: nsh-target-cache.tar.zst
-          key: nsh-target-mobile-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
-          restore-keys: |
-            nsh-target-mobile-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
-            nsh-target-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
+          key: nsh-app-target-ios-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/Cargo.lock', 'ext/gomate-native/src/**') }}
 
       - name: Restore nsh build targets
         run: |
+          # Normalize tracked Rust inputs before either a cache restore or a
+          # cold compile so archived Cargo fingerprints see the same mtime on
+          # both runs.
+          while IFS= read -r -d '' file; do
+            touch -t 200001010000 "$file"
+          done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
           if [ ! -f nsh-target-cache.tar.zst ]; then
             echo "No cached nsh build targets"
             exit 0
           fi
           unzstd -c nsh-target-cache.tar.zst | /opt/homebrew/bin/gtar -xf - -P --delay-directory-restore
           rm -f nsh-target-cache.tar.zst
-          for dir in apps/mobile/.nsh/rust apps/mobile/target ext/gomate-native/target; do
-            if [ -d "$dir" ]; then find "$dir" -type f -exec touch {} +; fi
-          done
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Configure lean native profiles
+        run: |
+          {
+            echo "CARGO_PROFILE_DEV_DEBUG=0"
+            echo "CARGO_PROFILE_TEST_DEBUG=0"
+            echo "CARGO_PROFILE_RELEASE_DEBUG=0"
+          } >> "$GITHUB_ENV"
 
       - name: Smoke-package iOS host (unsigned)
         run: pnpm --filter @gomate/mobile exec nsh package --target ios

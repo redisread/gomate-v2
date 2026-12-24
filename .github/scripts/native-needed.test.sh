@@ -56,8 +56,26 @@ case "$(cat "$tmp/log")" in
   *) check "pull_request: reads the PR files API" yes no ;;
 esac
 
-run_case "pull_request: mixed change runs native" true pull_request 7 "" "" \
+run_case "pull_request: web-only skips native" false pull_request 7 "" "" \
   $'README.md\napps/web/App.tsx\n' 0
+
+run_case "pull_request: API-only skips native" false pull_request 7 "" "" \
+  $'apps/api/src/http/app.ts\napps/api/tests/health.test.ts\n' 0
+
+run_case "pull_request: release workflow-only skips native" false pull_request 7 "" "" \
+  $'.github/workflows/release.yml\n.github/scripts/release.mjs\n' 0
+
+run_case "pull_request: mobile change runs native" true pull_request 7 "" "" \
+  $'apps/mobile/App.tsx\n' 0
+
+run_case "pull_request: shared app change runs native" true pull_request 7 "" "" \
+  $'packages/app/src/App.tsx\n' 0
+
+run_case "pull_request: API client change runs native" true pull_request 7 "" "" \
+  $'packages/api-client/src/client.ts\n' 0
+
+run_case "pull_request: root dependency change runs native" true pull_request 7 "" "" \
+  $'pnpm-lock.yaml\n' 0
 
 run_case "pull_request: desktop-only skips mobile native" false pull_request 7 "" "" \
   $'apps/desktop/App.tsx\napps/desktop/nsh.json\n' 0

@@ -2,10 +2,10 @@
 # Decide whether the macOS `native` CI job is needed for this event.
 #
 # Prints "true" or "false" on stdout and explains the decision on stderr.
-# Documentation changes (`*.md`, `docs/**`) and desktop-only changes skip the
-# mobile native job. Anything else — a mixed change, an empty file list, an
-# unknown event, a push range that cannot be compared, or a GitHub API failure —
-# conservatively prints "true" so the mobile native checks still run.
+# Only mobile/shared-native inputs need the mobile native job. API, Web,
+# release/deploy workflow, documentation, and desktop-only changes skip it.
+# An empty file list, an unknown event, a push range that cannot be compared, or
+# a GitHub API failure conservatively prints "true" so native checks still run.
 #
 # Environment (set from the workflow event):
 #   GITHUB_REPOSITORY  owner/repo
@@ -67,8 +67,12 @@ while IFS= read -r file; do
   [ -n "$file" ] || continue
   log "changed: $file"
   case "$file" in
-    *.md | docs/* | apps/desktop/*) ;;
-    *) native=true ;;
+    apps/mobile/* | ext/gomate-native/* | packages/app/* | packages/api-client/* \
+    | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | tsconfig.base.json \
+    | .github/workflows/ci.yml | .github/scripts/native-needed.sh)
+      native=true
+      ;;
+    *) ;;
   esac
 done <<< "$files"
 
