@@ -24,9 +24,11 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     testTimeout: 30_000,
     hookTimeout: 60_000,
-    // 首个 worker 之后 Vitest 会带上 fsModuleCache 命中的整张模块图一次性
-    // 发给 workerd（vitest-plugin 的 inlineCachedModules），引入 @winkfold/avatars
-    // 后超过 workerd WebSocket 单条消息上限，后续 worker 全部崩溃；关闭缓存改为逐模块加载。
+    // Keep a single workerd worker and its module graph for the whole suite.
+    // The database reset in tests/setup.ts provides per-test state isolation.
+    isolate: false,
+    maxWorkers: 2,
+    // @winkfold/avatars exceeds workerd's inline module-cache message limit.
     fsModuleCache: false,
   },
 });

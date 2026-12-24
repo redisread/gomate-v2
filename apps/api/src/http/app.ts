@@ -443,12 +443,14 @@ export function createApp(mode: EntryMode, deps: AppDeps = {}) {
         400: problemResponse("Validation failed"),
       },
     }),
-    (c) =>
-      c.body(renderDefaultAvatarSvg(c.req.valid("param").seed), 200, {
+    async (c) => {
+      const svg = await renderDefaultAvatarSvg(c.req.valid("param").seed);
+      return c.body(svg, 200, {
         "Content-Type": "image/svg+xml; charset=utf-8",
         "Cache-Control": "public, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
-      }),
+      });
+    },
   );
 
   // -------------------------------------------------------------------------

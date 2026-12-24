@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "wrangler dev --config wrangler.jsonc --local",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build": "wrangler deploy --config wrangler.jsonc --dry-run --outdir dist",
     "openapi:export": "tsx src/scripts/export-openapi.ts",
