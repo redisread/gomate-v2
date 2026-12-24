@@ -17,7 +17,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: write
 
 # Serialize verification as well as deployment so a slow build cannot overtake
 # a newer main revision. Independent manual rollbacks use the deployment lock.
@@ -27,20 +27,12 @@ concurrency:
   queue: max
 
 jobs:
-  verify:
-    # The reusable workflow declares this only for the PR-only comment job.
-    permissions:
-      contents: read
-      pull-requests: write
-    if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/ci.yml
-    with:
-      native: false
+  # deploy-prod plans first and runs verification only when API or Web changes
+  # require a production release. This keeps no-op main pushes fast.
   release:
-    needs: verify
     permissions:
       contents: write
-      pull-requests: read
+      pull-requests: write
     uses: ./.github/workflows/deploy-prod.yml
     with:
       component: ${{ inputs.component || 'auto' }}
