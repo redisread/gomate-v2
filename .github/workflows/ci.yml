@@ -46,6 +46,7 @@ jobs:
         run: |
           node --test .github/scripts/*.test.mjs
           bash .github/scripts/backup.test.sh
+          bash .github/scripts/package-app.test.sh
 
       - name: Test docs-only filter
         run: bash .github/scripts/native-needed.test.sh

@@ -9,12 +9,19 @@
 | 合入 `main` | `Release` 调用 workspace CI 和发布前检查，跳过依赖公开 macOS runner 的 native job，按改动选择生产 Worker，无第二次人工审批 | 每条线首次为 `0.1.0`，之后默认 patch 加一 |
 | 手动 `Release` | 在 `main` 选择 `api`、`web` 或 `both`，指定 patch、minor 或 major，执行 workspace CI 和发布前检查 | 从各自最新的已发布稳定版本递增 |
 | 手动 `Deploy production` | 在 `main` 选择组件，`ref` 填已发布的 `api-v0.1.0`、`web-v0.1.0` 或按 API 在前填写 `api-v0.1.0,web-v0.1.0` | 恢复旧版本，不创建新 tag 或 Release |
+| `app-vX.Y.Z[-rc.N]` tag | 仅接受 `main` 祖先上的手动 tag，先跑全量 CI，再并行打包五端，校验 SHA-256 后创建非 Latest Release | 版本和构建号注入客户端产物，失败不发布正式 Release |
 
 合并前由发布负责人选择版本。无标签默认 patch。`release:minor` 用于新增兼容功能，`release:major` 用于有兼容计划的破坏性变更。标签作用于本次受影响的版本线。流水线只读取合并到 `main` 且合并 SHA 完全匹配的 PR。两个标签同时存在或查询失败会在部署前停止，修正后重新运行。首版固定 `0.1.0`。服务端不自动发布实验版本，`app-vX.Y.Z-rc.N` 由客户端另行管理。
 
 PR 校验仍按改动范围运行 native job 并将其纳入 `check`。`main` 发布与手动 `Release` 通过 `native: false` 跳过这个公开 macOS runner 依赖，native 覆盖由 PR 和 nightly 工作流承担。
 
 `apps/api` 和 `packages/api-client/contract` 影响 API。`apps/web`、`packages/app` 和 `packages/api-client` 影响 Web。根依赖、锁文件、工作区或共享 TypeScript 配置变更会选中两端。仅改 Markdown、`docs/`、工作流或原生宿主不发布 Worker。`app-v*` 打包单独安排。推送 tag 不会触发 Worker 部署。
+
+## 客户端打包 Release
+
+推送 `app-vX.Y.Z` 或 `app-vX.Y.Z-rc.N` tag 会启动 `.github/workflows/release-app.yml`。工作流先确认 tag 格式和提交属于 `main` 历史，再调用全量 CI。五个平台随后并行打包，均使用 `nsh package --app-version` 和 `--build` 注入版本信息，不修改源文件中的版本号。
+
+产物为 macOS、Linux、Windows、Android 和 iOS 五个归档，并附 `SHA256SUMS`。macOS 与 iOS 不传签名参数，产出 unsigned `.app` 归档。Linux 和 Windows 产出 unsigned 归档。Android 工具链要求 APK 有签名，使用 NSH 默认 debug key，Release notes 和产物说明均标注未使用生产签名。发布只在五端构建和 checksum 校验均成功后执行，先创建 draft，再转为正式 Release。带 prerelease 后缀的 tag 创建 prerelease，所有 app Release 都显式关闭 Latest。构建失败或正式化失败时保留 draft 状态，不会创建生产 Worker 发布。
 
 ## 权限和发布前检查
 
