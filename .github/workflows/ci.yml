@@ -250,6 +250,7 @@ jobs:
             ~/.cargo/git/db
           key: nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
           restore-keys: |
+            nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
             nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
 
       # Actions cache globbing drops hidden paths such as Cargo's
@@ -264,9 +265,12 @@ jobs:
         with:
           path: nsh-target-cache.tar.zst
           key: nsh-target-mobile-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
+          restore-keys: |
+            nsh-target-mobile-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
+            nsh-target-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
 
       - name: Restore nsh build targets
-        if: steps.target-cache.outputs.cache-hit == 'true'
+        if: steps.target-cache.outputs.cache-matched-key != ''
         run: |
           test -f nsh-target-cache.tar.zst
           unzstd -c nsh-target-cache.tar.zst | /opt/homebrew/bin/gtar -xf - -P --delay-directory-restore

@@ -91,13 +91,10 @@ jobs:
           - Version: \`$VERSION\`
           - Build: \`$BUILD\`
           - Source commit: \`$SHA\`
-          - Signature status: unsigned release artifacts. Android uses the NSH default debug key because the Android packaging tool requires an APK signature. No production signing credentials were used.
+          - Signature status: iOS is unsigned. Android uses the NSH default debug key because the Android packaging tool requires an APK signature. No production signing credentials were used.
 
           ## Platforms
 
-          - macOS: unsigned `.app` archive
-          - Linux: unsigned `.tar.gz`
-          - Windows: unsigned `.zip`
           - Android: APK with the NSH default debug key, no production signing
           - iOS: unsigned `.app` archive
 
