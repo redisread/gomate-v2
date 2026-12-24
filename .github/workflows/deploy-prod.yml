@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 # Hold one lock through planning, both Workers, recovery and publication.
 concurrency:
@@ -61,7 +62,9 @@ jobs:
   # reusable CI verification and all deployment jobs.
   verify:
     needs: plan
-    if: needs.plan.outputs.api != '' || needs.plan.outputs.web != ''
+    if: >-
+      github.event_name == 'workflow_call' &&
+      (needs.plan.outputs.api != '' || needs.plan.outputs.web != '')
     permissions:
       contents: read
       pull-requests: write
@@ -107,7 +110,9 @@ jobs:
 
   api:
     needs: [plan, verify]
-    if: needs.plan.outputs.api != '' && needs.verify.result == 'success'
+    if: >-
+      needs.plan.outputs.api != '' &&
+      (github.event_name != 'workflow_call' || needs.verify.result == 'success')
     uses: ./.github/workflows/deploy-worker.yml
     with:
       component: api
@@ -117,7 +122,8 @@ jobs:
   web:
     needs: [plan, verify, api, web-build]
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.verify.result == 'success' &&
+      !cancelled() && needs.plan.result == 'success' &&
+      (github.event_name != 'workflow_call' || needs.verify.result == 'success') &&
       needs['web-build'].result == 'success' &&
       needs.plan.outputs.web != '' &&
       (needs.plan.outputs.api == '' || needs.api.result == 'success')
@@ -147,7 +153,7 @@ jobs:
     needs: [plan, verify, api, web]
     if: >-
       !cancelled() && inputs.bump != '' && needs.plan.result == 'success' &&
-      needs.verify.result == 'success' &&
+      (github.event_name != 'workflow_call' || needs.verify.result == 'success') &&
       (needs.plan.outputs.api != '' || needs.plan.outputs.web != '') &&
       (needs.plan.outputs.api == '' || needs.api.result == 'success') &&
       (needs.plan.outputs.web == '' || needs.web.result == 'success')

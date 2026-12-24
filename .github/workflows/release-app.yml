@@ -247,8 +247,15 @@ jobs:
           key: nsh-app-target-${{ matrix.target }}-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('.github/workflows/release-app.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
           restore-keys: |
             nsh-app-target-${{ matrix.target }}-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
+            nsh-target-mobile-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
       - name: Restore nsh build targets
         run: |
+          # Normalize tracked Rust inputs before either a cache restore or a
+          # cold compile so archived Cargo fingerprints see the same mtime on
+          # both runs.
+          while IFS= read -r -d '' file; do
+            touch -t 200001010000 "$file"
+          done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
           if [ ! -f nsh-target-cache.tar.zst ]; then
             echo "No cached nsh build targets"
             exit 0
@@ -257,9 +264,6 @@ jobs:
           if command -v gtar >/dev/null 2>&1; then tar_bin=gtar; fi
           unzstd -c nsh-target-cache.tar.zst | "$tar_bin" -xf - -P --delay-directory-restore
           rm -f nsh-target-cache.tar.zst
-          while IFS= read -r -d '' file; do
-            touch -t 200001010000 "$file"
-          done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Package ${{ matrix.platform }}

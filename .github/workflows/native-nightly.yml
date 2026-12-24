@@ -98,23 +98,24 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: nsh-target-cache.tar.zst
-          key: nsh-target-mobile-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
+          key: nsh-target-mobile-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/src/**') }}
           restore-keys: |
             nsh-target-mobile-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
 
       - name: Restore nsh build targets
         run: |
+          # Normalize tracked Rust inputs before either a cache restore or a
+          # cold compile so archived Cargo fingerprints see the same mtime on
+          # both runs.
+          while IFS= read -r -d '' file; do
+            touch -t 200001010000 "$file"
+          done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
           if [ ! -f nsh-target-cache.tar.zst ]; then
             echo "No cached nsh build targets"
             exit 0
           fi
           unzstd -c nsh-target-cache.tar.zst | /opt/homebrew/bin/gtar -xf - -P --delay-directory-restore
           rm -f nsh-target-cache.tar.zst
-          # Preserve target/fingerprint mtimes; normalize only tracked Rust
-          # inputs so checkout mtimes do not force a full Cargo rebuild.
-          while IFS= read -r -d '' file; do
-            touch -t 200001010000 "$file"
-          done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
