@@ -46,3 +46,4 @@ jobs:
       component: ${{ inputs.component || 'auto' }}
       ref: ${{ github.sha }}
       bump: ${{ inputs.bump || 'patch' }}
+    secrets: inherit
