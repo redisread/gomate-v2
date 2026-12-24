@@ -270,9 +270,11 @@ jobs:
             nsh-target-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-
 
       - name: Restore nsh build targets
-        if: steps.target-cache.outputs.cache-matched-key != ''
         run: |
-          test -f nsh-target-cache.tar.zst
+          if [ ! -f nsh-target-cache.tar.zst ]; then
+            echo "No cached nsh build targets"
+            exit 0
+          fi
           unzstd -c nsh-target-cache.tar.zst | /opt/homebrew/bin/gtar -xf - -P --delay-directory-restore
           rm -f nsh-target-cache.tar.zst
           # Generated workspace sources are inputs; touch them first so the
