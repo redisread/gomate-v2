@@ -3,7 +3,7 @@ import { GoMateApp } from "@gomate/app";
 import { createWebLocalStoreHost } from "@gomate/app/local-store";
 import { createPlatformHost, type PlatformOs } from "@gomate/app/platform";
 import { bootstrapAppearance } from "@gomate/app/appearance";
-import { resolvePreferenceStorage } from "@gomate/app/preferences";
+import { resolvePreferenceStorage } from "@gomate/app/core";
 
 // Apply the synchronously cached appearance (Web Storage) before the first
 // frame so a saved dark or non-warm theme does not flash warm paper while the

@@ -1,5 +1,5 @@
 import { Text, View } from "nsh";
-import { activityDateLine, activityTimeRange } from "../format";
+import { activityDateLine, activityTimeRange } from "../core/format";
 import {
   noticeDetailBody,
   noticeDetailLead,
@@ -8,8 +8,8 @@ import {
   noticeRowSubtitle,
   noticeRowTitle,
   PHASE2_COPY,
-} from "../messages";
-import type { ActivityDetail, Notice } from "../types";
+} from "../core/messages";
+import type { ActivityDetail, Notice } from "../core/types";
 import type { Accessor } from "./access";
 
 export interface NoticesListProps {

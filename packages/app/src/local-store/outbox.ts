@@ -9,8 +9,8 @@
  * FIFO order.
  */
 
-import { newRequestKey } from "../activity-form";
-import type { Message } from "../types";
+import { newRequestKey } from "../core/activity-form";
+import type { Message } from "../core/types";
 import {
   backoffDelayMs,
   classifySendFailure,

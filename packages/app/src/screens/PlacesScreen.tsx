@@ -1,9 +1,9 @@
 import { openUrl, Scroll, signal, Text, token, View, WebView, windowSize } from "nsh";
 import { Dialog, Input } from "nsh/base";
-import { discoverTypeEmoji } from "../discover-filters";
-import type { FestiveDecoration } from "../appearance-campaigns";
-import { ChristmasTree, SnowCap } from "../festive";
-import { ACTION_COPY, ACTIVITY_TYPES, PLACE_COPY, POSTER_COPY } from "../messages";
+import { discoverTypeEmoji } from "../places/discover-filters";
+import type { FestiveDecoration } from "../appearance/appearance-campaigns";
+import { ChristmasTree, SnowCap } from "../appearance/festive";
+import { ACTION_COPY, ACTIVITY_TYPES, PLACE_COPY, POSTER_COPY } from "../core/messages";
 import {
   commonDiscoverTags,
   discoverTagEmoji,
@@ -14,10 +14,10 @@ import {
   placeSuitableText,
   selectedDiscoverTags,
   type PlaceFilterState,
-} from "../place-filters";
-import type { ActivityPublic, LocationPublic, Tag } from "../types";
-import { placeExternalMapUrl, placeMapUrl } from "../place-map";
-import { PlaceCover } from "../warm-ui";
+} from "../places/place-filters";
+import type { ActivityPublic, LocationPublic, Tag } from "../core/types";
+import { placeExternalMapUrl, placeMapUrl } from "../places/place-map";
+import { PlaceCover } from "../appearance/warm-ui";
 import { ActivityCard } from "./ActivityCard";
 import { discoverTagGroupTone } from "./DiscoverScreen";
 import { CloseIcon, SearchIcon } from "./icons";

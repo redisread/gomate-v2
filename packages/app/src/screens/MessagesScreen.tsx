@@ -1,14 +1,19 @@
 import { Input } from "nsh/base";
 import { Text, View } from "nsh";
-import type { WebSession } from "../api";
-import { ChristmasTree } from "../festive";
-import { activityListTime } from "../format";
+import type { WebSession } from "../app/api";
+import { ChristmasTree } from "../appearance/festive";
+import { activityListTime } from "../core/format";
 import type { OutboxAskHostItem, OutboxItem, OutboxMessageItem } from "../local-store";
-import { directChatTitle, errorMessage, groupAnnouncementLabel, PHASE2_COPY } from "../messages";
-import { displayNickname } from "../people";
-import type { Route, RouteInput } from "../routes";
-import type { ActivityDetail, Conversation } from "../types";
-import { UserAvatar } from "../warm-ui";
+import {
+  directChatTitle,
+  errorMessage,
+  groupAnnouncementLabel,
+  PHASE2_COPY,
+} from "../core/messages";
+import { displayNickname } from "../profile/people";
+import type { Route, RouteInput } from "../navigation/routes";
+import type { ActivityDetail, Conversation } from "../core/types";
+import { UserAvatar } from "../appearance/warm-ui";
 import type { Accessor } from "./access";
 import type { MessagingStore } from "../stores/messaging";
 import type { SnowDecorationProps } from "./decorations";

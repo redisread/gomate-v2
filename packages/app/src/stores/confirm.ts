@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import { ACTION_COPY, actionCopy, ME_COPY } from "../messages";
+import { ACTION_COPY, actionCopy, ME_COPY } from "../core/messages";
 
 export type ConfirmDialog =
   | { kind: "leave" }

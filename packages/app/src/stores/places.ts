@@ -1,12 +1,12 @@
 import { signal } from "nsh";
-import type { ActivityPublic, LocationPublic, Paged } from "../types";
-import type { Route } from "../routes";
+import type { ActivityPublic, LocationPublic, Paged } from "../core/types";
+import type { Route } from "../navigation/routes";
 import {
   isPlaceFilterType,
   normalizePlaceSearchQuery,
   type PlaceFilterState,
-} from "../place-filters";
-import { toggleDiscoverTagId } from "../discover-filters";
+} from "../places/place-filters";
+import { toggleDiscoverTagId } from "../places/discover-filters";
 import { createRequestSequence } from "./sequence";
 
 export interface PlacesSearchOptions {

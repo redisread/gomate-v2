@@ -1,8 +1,8 @@
 import { createAnimatedValue, signal } from "nsh";
 import type { LocalStoreClient } from "../local-store";
-import type { StateSignal } from "../local-lifecycle";
-import { toggleDiscoverTagId } from "../place-filters";
-import type { ActivityDetail, ActivityMember, ActivityPublic, Paged } from "../types";
+import type { StateSignal } from "../local/local-lifecycle";
+import { toggleDiscoverTagId } from "../places/place-filters";
+import type { ActivityDetail, ActivityMember, ActivityPublic, Paged } from "../core/types";
 import { createRequestSequence } from "./sequence";
 
 export interface DiscoverLoadOptions {

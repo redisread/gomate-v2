@@ -1,21 +1,21 @@
 import { Scroll, Text, View, windowSize } from "nsh";
 import { Dialog } from "nsh/base";
-import type { FestiveDecoration } from "../appearance-campaigns";
+import type { FestiveDecoration } from "../appearance/appearance-campaigns";
 import {
   discoverActiveFilterLabel,
   discoverTagSheetConfirmLabel,
   discoverTypeEmoji,
   type DiscoverTagGroupId,
-} from "../discover-filters";
-import { ChristmasTree, SantaLineArt, SnowCap } from "../festive";
-import { ACTION_COPY, ACTIVITY_TYPES } from "../messages";
+} from "../places/discover-filters";
+import { ChristmasTree, SantaLineArt, SnowCap } from "../appearance/festive";
+import { ACTION_COPY, ACTIVITY_TYPES } from "../core/messages";
 import {
   commonDiscoverTags,
   discoverTagEmoji,
   groupDiscoverTags,
   selectedDiscoverTags,
-} from "../place-filters";
-import type { ActivityPublic, Tag } from "../types";
+} from "../places/place-filters";
+import type { ActivityPublic, Tag } from "../core/types";
 import { ActivityCard } from "./ActivityCard";
 import { CloseIcon } from "./icons";
 

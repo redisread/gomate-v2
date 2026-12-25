@@ -14,7 +14,14 @@
  *   (or a full notice refresh) is fetched again.
  */
 
-import type { ActivityDetail, Conversation, Message, Notice, NoticePage, Paged } from "../types";
+import type {
+  ActivityDetail,
+  Conversation,
+  Message,
+  Notice,
+  NoticePage,
+  Paged,
+} from "../core/types";
 import type { MyActivitiesFilter } from "./keys";
 import { compareNumericIds, normalizeMessage } from "./merge";
 import type { LocalRepository } from "./repository";

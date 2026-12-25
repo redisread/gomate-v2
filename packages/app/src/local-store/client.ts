@@ -6,7 +6,7 @@
  * refresh notifications) live in one place.
  */
 
-import type { ActivityDetail, Conversation, Message, Notice } from "../types";
+import type { ActivityDetail, Conversation, Message, Notice } from "../core/types";
 import { createMemoryStore } from "./memory-store";
 import { createNativeLocalStore, type LocalDbModule } from "./native-store";
 import { Outbox, type OutboxApi, type OutboxFlushResult } from "./outbox";

@@ -9,11 +9,11 @@ import {
   verifyEmailToken,
   type AuthResult,
   type WebSession,
-} from "../api";
-import { errorMessage, PHASE2_COPY } from "../messages";
-import type { AppRuntime, SessionUser } from "../runtime";
-import { parseRoute, type Route } from "../routes";
-import type { ActivityPublic } from "../types";
+} from "../app/api";
+import { errorMessage, PHASE2_COPY } from "../core/messages";
+import type { AppRuntime, SessionUser } from "../app/runtime";
+import { parseRoute, type Route } from "../navigation/routes";
+import type { ActivityPublic } from "../core/types";
 
 export type VerifyPhase = "loading" | "success" | "expired" | "invalid" | "missing" | "network";
 export type ResetPhase = "missing" | "form" | "success" | "expired" | "invalid";

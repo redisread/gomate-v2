@@ -1,7 +1,7 @@
 /** Publish and edit activity form state and request orchestration. */
 
 import { signal } from "nsh";
-import type { PatchActivityInput, PublishActivityInput } from "../api";
+import type { PatchActivityInput, PublishActivityInput } from "../app/api";
 import {
   buildActivityPatch,
   changedFieldLabels,
@@ -11,9 +11,9 @@ import {
   validateActivityDraft,
   type ActivityDraft,
   type DraftError,
-} from "../activity-form";
-import { EDIT_COPY, errorMessage, PUBLISH_COPY } from "../messages";
-import type { ActivityDetail, City, LocationPublic, Paged } from "../types";
+} from "../core/activity-form";
+import { EDIT_COPY, errorMessage, PUBLISH_COPY } from "../core/messages";
+import type { ActivityDetail, City, LocationPublic, Paged } from "../core/types";
 import { createRequestSequence } from "./sequence";
 
 export interface ActivityFormStoreOptions {

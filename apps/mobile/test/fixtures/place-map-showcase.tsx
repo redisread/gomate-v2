@@ -1,6 +1,6 @@
 import { mount, host, View } from "nsh";
 import { PlaceDetail } from "@gomate/app/place-detail";
-import type { ActivityPublic, LocationPublic } from "@gomate/app/types";
+import type { ActivityPublic, LocationPublic } from "@gomate/app/core";
 
 const params = host.params as Record<string, unknown> | undefined;
 const withCoordinates = params?.withCoordinates !== false;
