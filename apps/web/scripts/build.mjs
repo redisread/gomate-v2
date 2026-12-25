@@ -131,7 +131,7 @@ const MAP_CSP =
   "connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:";
 
 export function verifyMapBuild(distDir) {
-  const required = ["map/index.html", "map/map.css", "map/map.js", "map/map-worker.js"];
+  const required = ["map/index.html", "map/map.css", "map/map.js", "map/map-worker.cjs"];
   const problems = required
     .filter((path) => !existsSync(resolveDistPath(distDir, path)))
     .map((path) => `missing /${path}`);
@@ -140,7 +140,7 @@ export function verifyMapBuild(distDir) {
   }
   const html = readFileSync(resolveDistPath(distDir, "map/index.html"), "utf8");
   const bundle = readFileSync(resolveDistPath(distDir, "map/map.js"), "utf8");
-  if (statSync(resolveDistPath(distDir, "map/map-worker.js")).size === 0) {
+  if (statSync(resolveDistPath(distDir, "map/map-worker.cjs")).size === 0) {
     problems.push("map worker is empty");
   }
   if (!bundle.includes("tiles.openfreemap.org/styles/liberty")) {
@@ -150,7 +150,8 @@ export function verifyMapBuild(distDir) {
     problems.push("map bundle is missing the dark OpenFreeMap style");
   }
   if (!bundle.includes("webgl2")) problems.push("map bundle is missing WebGL2 fallback detection");
-  if (!bundle.includes("/map/map-worker.js")) problems.push("map bundle is missing its worker URL");
+  if (!bundle.includes("/map/map-worker.cjs"))
+    problems.push("map bundle is missing its worker URL");
   if (!html.includes('src="/map/map.js"')) problems.push("map page is missing its bundled script");
   if (!html.includes('href="/map/map.css"')) problems.push("map page is missing its stylesheet");
   if (problems.length > 0) {
@@ -191,7 +192,7 @@ function buildMapAssets(webDir, distDir) {
       bundle: true,
       minify: true,
       format: "iife",
-      outfile: join(mapDistDir, "map-worker.js"),
+      outfile: join(mapDistDir, "map-worker.cjs"),
       logLevel: "info",
     });
   } catch (error) {
