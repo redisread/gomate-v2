@@ -66,6 +66,10 @@ body {
   content: "";
 }
 
+:root[data-theme="dark"] .map-fallback {
+  background: #2c241d;
+}
+
 .map-fallback {
   display: flex;
   width: 100%;

@@ -808,6 +808,7 @@ interface PlaceDetailProps {
   onSeeAll: () => void;
   onLoadMoreActivities: () => void;
   onPressActivity: (id: string) => void;
+  effectiveScheme: () => "light" | "dark";
 }
 
 export function PlaceDetail(props: PlaceDetailProps) {
@@ -826,7 +827,7 @@ export function PlaceDetail(props: PlaceDetailProps) {
   const mapErrorUrl = signal<string | null>(null);
   const mapUrl = (): string | null => {
     const current = place();
-    return current === null ? null : placeMapUrl(current);
+    return current === null ? null : placeMapUrl(current, undefined, props.effectiveScheme());
   };
   const mapFailed = (): boolean => {
     const url = mapUrl();

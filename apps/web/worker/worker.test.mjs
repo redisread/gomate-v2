@@ -133,9 +133,12 @@ test("/map and /map/* stay on static assets with an isolated map CSP", async () 
   for (const path of ["/map", "/map/", "/map/map.js"]) {
     const { response, calls } = await fetchWorker(path, {}, { assets });
     assert.equal(response.status, 200, path);
-    assert.match(response.headers.get("content-security-policy") ?? "", /default-src 'none'/);
-    assert.match(response.headers.get("content-security-policy") ?? "", /tiles\.openfreemap\.org/);
+    const csp = response.headers.get("content-security-policy") ?? "";
+    assert.match(csp, /default-src 'none'/);
+    assert.match(csp, /frame-ancestors 'self'/);
+    assert.match(csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org/);
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("cache-control"), path === "/map/map.js" ? null : "no-cache");
     assert.equal(calls.api.length, 0);
   }
   assert.deepEqual(

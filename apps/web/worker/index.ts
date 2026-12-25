@@ -35,10 +35,10 @@ const DOMAIN_ASSOCIATION_PATHS = new Set([
 
 const PROBLEM_JSON = "application/problem+json";
 const MAP_CSP =
-  "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
+  "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; " +
   "script-src 'self'; style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob: https://tiles.openfreemap.org; " +
-  "connect-src https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:";
+  "connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:";
 
 function requestIdFor(request: Request): string {
   return request.headers.get("x-request-id") ?? `req_${crypto.randomUUID()}`;
@@ -136,6 +136,9 @@ async function serveMapAsset(
   if (!asset.ok) return problem(404, "not_found", "Not found", requestId);
   const headers = new Headers(asset.headers);
   headers.set("content-security-policy", MAP_CSP);
+  if (pathname === "/map" || pathname === "/map/" || pathname === "/map/index.html") {
+    headers.set("cache-control", "no-cache");
+  }
   headers.set("x-content-type-options", "nosniff");
   headers.set("x-request-id", headers.get("x-request-id") ?? requestId);
   return new Response(asset.body, { status: asset.status, headers });

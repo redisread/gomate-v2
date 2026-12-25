@@ -227,7 +227,10 @@ test("the self-hosted map artifact has an independent entry page and bundle cont
       join(dist, "map", "map.js"),
       "https://tiles.openfreemap.org/styles/liberty https://tiles.openfreemap.org/styles/dark webgl2",
     );
-    assert.deepEqual(verifyMapBuild(dist).files, ["map/index.html", "map/map.css", "map/map.js"]);
+    const mapBuild = verifyMapBuild(dist);
+    assert.deepEqual(mapBuild.files, ["map/index.html", "map/map.css", "map/map.js"]);
+    assert.match(mapBuild.csp, /frame-ancestors 'self'/);
+    assert.match(mapBuild.csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org/);
     rmSync(join(dist, "map", "map.js"));
     assert.throws(() => verifyMapBuild(dist), /missing \/map\/map\.js/);
   } finally {
@@ -248,10 +251,14 @@ test("Web CSP limits remote images and keeps /v1 requests same-origin", () => {
     "https://images.unsplash.com",
   ]);
   assert.deepEqual(csp.match(/connect-src [^;]+/g), ["connect-src 'self'"]);
+  assert.match(headers, /\/map\n  Content-Security-Policy: .*frame-ancestors 'self'/);
   assert.match(
     headers,
-    /\/map\/\*\n  Content-Security-Policy: .*connect-src https:\/\/tiles\.openfreemap\.org/,
+    /\/map\/\*\n  Content-Security-Policy: .*frame-ancestors 'self';.*connect-src 'self' https:\/\/tiles\.openfreemap\.org/,
   );
+  assert.match(headers, /\/\*\n  X-Content-Type-Options:[\s\S]*frame-ancestors 'none'/);
+  assert.match(headers, /\/map\n(?:.*\n)*  Cache-Control: no-cache/);
+  assert.match(headers, /\/map\/index\.html\n  Cache-Control: no-cache/);
 });
 
 test("mobile allows only the production Web, API and cover image hosts", () => {

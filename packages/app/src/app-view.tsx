@@ -122,6 +122,7 @@ export interface AppViewOptions {
   appearance: {
     store: AppearanceStore;
     typePulse: ReturnType<typeof createAnimatedValue>;
+    effectiveScheme: Accessor<"light" | "dark">;
     appearanceResolved: Accessor<ResolvedAppearance>;
     appearancePref: Accessor<AppearancePreference>;
     appearanceSyncError: Accessor<string | null>;
@@ -234,6 +235,7 @@ export function renderAppViewFromController(input: AppViewCompositionOptions) {
       store: appearance.store,
       typePulse: appearance.typePulse,
       appearanceResolved: appearance.store.appearanceResolved,
+      effectiveScheme: appearance.store.effectiveScheme,
       appearancePref: appearance.store.appearancePref,
       appearanceSyncError: appearance.store.appearanceSyncError,
       setFestiveDecorations: appearance.store.setFestiveDecorations,
@@ -511,6 +513,7 @@ export function renderAppView(options: AppViewOptions) {
     catalog: { tags: catalog.tags },
     appearance: {
       typePulse: appearance.typePulse,
+      effectiveScheme: appearance.effectiveScheme,
       appearanceResolved: appearance.appearanceResolved,
       appearancePref: appearance.appearancePref,
       appearanceSyncError: appearance.appearanceSyncError,

@@ -76,6 +76,7 @@ function testEntry() {
         onSeeAll={() => {}}
         onLoadMoreActivities={() => {}}
         onPressActivity={() => {}}
+        effectiveScheme={() => "light"}
       />
     );
   }

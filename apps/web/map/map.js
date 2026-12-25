@@ -15,8 +15,12 @@ function escapeHtml(value) {
 
 function readInput() {
   const query = new URLSearchParams(window.location.search);
-  const latitude = Number(query.get("lat"));
-  const longitude = Number(query.get("lng"));
+  const rawLatitude = query.get("lat");
+  const rawLongitude = query.get("lng");
+  if (rawLatitude === null || rawLatitude.trim() === "") return null;
+  if (rawLongitude === null || rawLongitude.trim() === "") return null;
+  const latitude = Number(rawLatitude);
+  const longitude = Number(rawLongitude);
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
   if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
   return {
@@ -56,6 +60,7 @@ function start(input) {
     input.theme === "dark"
       ? "https://tiles.openfreemap.org/styles/dark"
       : "https://tiles.openfreemap.org/styles/liberty";
+  let loaded = false;
   try {
     map = new Map({
       container: mapRoot,

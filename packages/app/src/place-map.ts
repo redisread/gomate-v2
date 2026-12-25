@@ -13,12 +13,13 @@ export function placeMapCoordinates(
   ) {
     return null;
   }
-  return wgs84ToGcj02(place.latitude, place.longitude);
+  return { latitude: place.latitude, longitude: place.longitude };
 }
 
 export function placeMapUrl(
   place: Pick<LocationPublic, "name" | "address" | "latitude" | "longitude">,
   origin = webOrigin(),
+  theme: "light" | "dark" = "light",
 ): string | null {
   const coordinates = placeMapCoordinates(place);
   if (coordinates === null) return null;
@@ -27,22 +28,17 @@ export function placeMapUrl(
   url.searchParams.set("lat", coordinates.latitude.toFixed(6));
   url.searchParams.set("lng", coordinates.longitude.toFixed(6));
   url.searchParams.set("name", place.name);
+  url.searchParams.set("theme", theme);
   if (place.address) url.searchParams.set("address", place.address);
   return url.toString();
 }
 
 export function placeExternalMapUrl(
-  place: Pick<LocationPublic, "latitude" | "longitude">,
+  place: Pick<LocationPublic, "name" | "latitude" | "longitude">,
 ): string | null {
-  if (
-    typeof place.latitude !== "number" ||
-    typeof place.longitude !== "number" ||
-    !Number.isFinite(place.latitude) ||
-    !Number.isFinite(place.longitude)
-  ) {
-    return null;
-  }
-  const latitude = place.latitude.toFixed(6);
-  const longitude = place.longitude.toFixed(6);
-  return `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
+  const coordinates = placeMapCoordinates(place);
+  if (coordinates === null) return null;
+  const gcj = wgs84ToGcj02(coordinates.latitude, coordinates.longitude);
+  const position = `${gcj.longitude.toFixed(6)},${gcj.latitude.toFixed(6)}`;
+  return `https://uri.amap.com/marker?position=${position}&name=${encodeURIComponent(place.name)}&src=gomate&coordinate=gaode&callnative=1`;
 }

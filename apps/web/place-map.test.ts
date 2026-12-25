@@ -24,17 +24,18 @@ test("WGS-84 coordinates inside mainland China are converted to GCJ-02", () => {
   expect(converted.longitude).toBeLessThan(115);
 });
 
-test("place map URL contains converted coordinates and escaped place context", () => {
-  const converted = placeMapCoordinates(SHENZHEN);
-  const url = placeMapUrl(SHENZHEN, "https://gomate.live");
-  expect(converted).not.toBe(null);
+test("place map URL keeps WGS-84 coordinates and carries the requested theme", () => {
+  const coordinates = placeMapCoordinates(SHENZHEN);
+  const url = placeMapUrl(SHENZHEN, "https://gomate.live", "dark");
+  expect(coordinates).toEqual({ latitude: SHENZHEN.latitude, longitude: SHENZHEN.longitude });
   expect(url).not.toBe(null);
   const parsed = new URL(url ?? "");
   expect(parsed.pathname).toBe("/map");
   expect(parsed.searchParams.get("name")).toBe(SHENZHEN.name);
   expect(parsed.searchParams.get("address")).toBe(SHENZHEN.address);
-  expect(parsed.searchParams.get("lat")).toBe(converted?.latitude.toFixed(6));
-  expect(parsed.searchParams.get("lng")).toBe(converted?.longitude.toFixed(6));
+  expect(parsed.searchParams.get("lat")).toBe(SHENZHEN.latitude.toFixed(6));
+  expect(parsed.searchParams.get("lng")).toBe(SHENZHEN.longitude.toFixed(6));
+  expect(parsed.searchParams.get("theme")).toBe("dark");
 });
 
 test("places without both coordinates hide map links", () => {
@@ -46,11 +47,20 @@ test("places without both coordinates hide map links", () => {
   expect(placeExternalMapUrl(withoutLongitude)).toBe(null);
 });
 
-test("external map action uses the original WGS-84 coordinates", () => {
+test("external map action uses GCJ-02 coordinates with the AMap marker URL", () => {
   const url = placeExternalMapUrl(SHENZHEN);
-  expect(url).toBe(
-    "https://www.openstreetmap.org/?mlat=22.543096&mlon=114.057865#map=17/22.543096/114.057865",
+  const converted = wgs84ToGcj02(SHENZHEN.latitude, SHENZHEN.longitude);
+  expect(url).not.toBe(null);
+  const parsed = new URL(url ?? "");
+  expect(parsed.origin).toBe("https://uri.amap.com");
+  expect(parsed.pathname).toBe("/marker");
+  expect(parsed.searchParams.get("position")).toBe(
+    `${converted.longitude.toFixed(6)},${converted.latitude.toFixed(6)}`,
   );
+  expect(parsed.searchParams.get("name")).toBe(SHENZHEN.name);
+  expect(parsed.searchParams.get("src")).toBe("gomate");
+  expect(parsed.searchParams.get("coordinate")).toBe("gaode");
+  expect(parsed.searchParams.get("callnative")).toBe("1");
 });
 
 test("Web PlaceDetail renders the map card and map action with complete coordinates", async () => {

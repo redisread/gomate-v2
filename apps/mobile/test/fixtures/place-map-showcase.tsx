@@ -42,6 +42,7 @@ mount(() => (
       onSeeAll={() => {}}
       onLoadMoreActivities={() => {}}
       onPressActivity={() => {}}
+      effectiveScheme={() => "light"}
     />
   </View>
 ));
