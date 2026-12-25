@@ -3,9 +3,9 @@
 // verifies the packaged icons/manifest, and lays the output plus static host
 // files (_headers, /.well-known) into apps/web/dist.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cpSync,
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -127,55 +127,97 @@ function resolveDistPath(distDir, webPath) {
 const MAP_CSP =
   "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; " +
   "script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: blob: https://tiles.openfreemap.org; " +
-  "connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:";
+  "img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; " +
+  "font-src 'self' data:";
+
+const MAP_HASH_LENGTH = 10;
+const MAP_HASHED_SCRIPT = new RegExp(`^map\\.([0-9a-f]{${MAP_HASH_LENGTH}})\\.js$`);
+const MAP_HASHED_STYLE = new RegExp(`^map\\.([0-9a-f]{${MAP_HASH_LENGTH}})\\.css$`);
+const MAP_HASHED_WORKER = new RegExp(`^map-worker\\.([0-9a-f]{${MAP_HASH_LENGTH}})\\.([a-z0-9]+)$`);
+
+function contentHash(bytes) {
+  return createHash("sha256").update(bytes).digest("hex").slice(0, MAP_HASH_LENGTH);
+}
+
+function verifyContentHash(mapDir, name, pattern, problems) {
+  const match = pattern.exec(name);
+  const bytes = readFileSync(join(mapDir, name));
+  if (bytes.length === 0) return bytes;
+  if (match && contentHash(bytes) !== match[1]) {
+    problems.push(`hashed map asset does not match its content: /map/${name}`);
+  }
+  return bytes;
+}
 
 export function verifyMapBuild(distDir) {
-  const required = ["map/index.html", "map/map.css", "map/map.js", "map/map-worker.cjs"];
-  const problems = required
-    .filter((path) => !existsSync(resolveDistPath(distDir, path)))
-    .map((path) => `missing /${path}`);
+  const mapDir = resolveDistPath(distDir, "map");
+  const problems = [];
+  if (!existsSync(join(mapDir, "index.html"))) {
+    throw new Error("Map build verification failed:\n- missing /map/index.html");
+  }
+  const entries = readdirSync(mapDir);
+  const scripts = entries.filter((name) => MAP_HASHED_SCRIPT.test(name));
+  const styles = entries.filter((name) => MAP_HASHED_STYLE.test(name));
+  const workers = entries.filter((name) => MAP_HASHED_WORKER.test(name));
+  if (scripts.length === 0) problems.push("missing hashed map script (/map/map.<hash>.js)");
+  if (scripts.length > 1) problems.push("multiple hashed map scripts found");
+  if (styles.length === 0) problems.push("missing hashed map stylesheet (/map/map.<hash>.css)");
+  if (styles.length > 1) problems.push("multiple hashed map stylesheets found");
+  if (workers.length === 0) problems.push("missing hashed map worker (/map/map-worker.<hash>.*)");
+  if (workers.length > 1) problems.push("multiple hashed map workers found");
+  const stale = entries.filter(
+    (name) =>
+      (name.startsWith("map.") || name.startsWith("map-worker.")) &&
+      !MAP_HASHED_SCRIPT.test(name) &&
+      !MAP_HASHED_STYLE.test(name) &&
+      !MAP_HASHED_WORKER.test(name),
+  );
+  for (const name of stale) problems.push(`unhashed map asset remains: /map/${name}`);
+
+  const scriptName = scripts[0];
+  const styleName = styles[0];
+  const workerName = workers[0];
+  const html = readFileSync(join(mapDir, "index.html"), "utf8");
+  if (scriptName && styleName && workerName) {
+    const bundleBuffer = verifyContentHash(mapDir, scriptName, MAP_HASHED_SCRIPT, problems);
+    const bundle = bundleBuffer.toString("utf8");
+    if (bundleBuffer.length === 0) problems.push("map script is empty");
+    verifyContentHash(mapDir, styleName, MAP_HASHED_STYLE, problems);
+    if (statSync(join(mapDir, styleName)).size === 0) problems.push("map stylesheet is empty");
+    const workerBytes = verifyContentHash(mapDir, workerName, MAP_HASHED_WORKER, problems);
+    if (workerBytes.length === 0) problems.push("map worker is empty");
+    if (!bundle.includes("webgl2"))
+      problems.push("map bundle is missing WebGL2 fallback detection");
+    if (!bundle.includes("localIdeographFontFamily"))
+      problems.push("map bundle is missing local ideograph font configuration");
+    if (bundle.includes("tiles.openfreemap.org/styles/"))
+      problems.push("map bundle still references a remote OpenFreeMap style");
+    if (!bundle.includes(`/map/${workerName}`))
+      problems.push("map bundle is missing its worker URL");
+    if (!html.includes(`src="/map/${scriptName}"`))
+      problems.push("map page is missing its hashed script");
+    if (!html.includes(`href="/map/${styleName}"`))
+      problems.push("map page is missing its hashed stylesheet");
+    if (!html.includes(`<link rel="preload" as="script" href="/map/${scriptName}">`))
+      problems.push("map page is missing its script preload");
+    if (!html.includes(`<link rel="preload" as="fetch" crossorigin href="/map/${workerName}">`)) {
+      problems.push("map page is missing its crossorigin worker preload");
+    }
+    if (!html.includes(`href="/map/${workerName}"`))
+      problems.push("map page is missing its worker URL");
+  }
   if (problems.length > 0) {
     throw new Error(`Map build verification failed:\n- ${problems.join("\n- ")}`);
   }
-  const html = readFileSync(resolveDistPath(distDir, "map/index.html"), "utf8");
-  const bundle = readFileSync(resolveDistPath(distDir, "map/map.js"), "utf8");
-  if (statSync(resolveDistPath(distDir, "map/map-worker.cjs")).size === 0) {
-    problems.push("map worker is empty");
-  }
-  if (!bundle.includes("tiles.openfreemap.org/styles/liberty")) {
-    problems.push("map bundle is missing the light OpenFreeMap style");
-  }
-  if (!bundle.includes("tiles.openfreemap.org/styles/dark")) {
-    problems.push("map bundle is missing the dark OpenFreeMap style");
-  }
-  if (!bundle.includes("webgl2")) problems.push("map bundle is missing WebGL2 fallback detection");
-  if (!bundle.includes("/map/map-worker.cjs"))
-    problems.push("map bundle is missing its worker URL");
-  if (!html.includes('src="/map/map.js"')) problems.push("map page is missing its bundled script");
-  if (!html.includes('href="/map/map.css"')) problems.push("map page is missing its stylesheet");
-  if (problems.length > 0) {
-    throw new Error(`Map build verification failed:\n- ${problems.join("\n- ")}`);
-  }
-  return { files: required, csp: MAP_CSP };
+  return {
+    files: ["map/index.html", `map/${scriptName}`, `map/${styleName}`, `map/${workerName}`],
+    csp: MAP_CSP,
+  };
 }
 
 function buildMapAssets(webDir, distDir) {
   const mapDistDir = join(distDir, "map");
   mkdirSync(mapDistDir, { recursive: true });
-  try {
-    buildSync({
-      entryPoints: [join(webDir, "map/map.js")],
-      bundle: true,
-      minify: true,
-      outfile: join(mapDistDir, "map.js"),
-      logLevel: "info",
-    });
-  } catch (error) {
-    throw new Error(
-      `Could not bundle /map with esbuild: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
   const maplibreWorker = join(
     webDir,
     "node_modules",
@@ -186,28 +228,76 @@ function buildMapAssets(webDir, distDir) {
   if (!existsSync(maplibreWorker)) {
     throw new Error("MapLibre worker is missing from the installed package");
   }
+  let workerBytes;
   try {
-    buildSync({
+    const result = buildSync({
       entryPoints: [maplibreWorker],
       bundle: true,
       minify: true,
       format: "iife",
+      write: false,
       outfile: join(mapDistDir, "map-worker.cjs"),
       logLevel: "info",
     });
+    workerBytes = result.outputFiles[0].contents;
   } catch (error) {
     throw new Error(
       `Could not bundle /map worker with esbuild: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  const workerFile = `map-worker.${contentHash(workerBytes)}.cjs`;
+  writeFileSync(join(mapDistDir, workerFile), workerBytes);
+
+  let scriptBytes;
+  try {
+    const result = buildSync({
+      entryPoints: [join(webDir, "map/map.js")],
+      bundle: true,
+      minify: true,
+      define: { __MAP_WORKER_URL__: JSON.stringify(`/map/${workerFile}`) },
+      write: false,
+      outfile: join(mapDistDir, "map.js"),
+      logLevel: "info",
+    });
+    scriptBytes = result.outputFiles[0].contents;
+  } catch (error) {
+    throw new Error(
+      `Could not bundle /map with esbuild: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const scriptFile = `map.${contentHash(scriptBytes)}.js`;
+  writeFileSync(join(mapDistDir, scriptFile), scriptBytes);
+
   const maplibreCss = join(webDir, "node_modules", "maplibre-gl", "dist", "maplibre-gl.css");
   if (!existsSync(maplibreCss))
     throw new Error("MapLibre CSS is missing from the installed package");
-  copyFileSync(maplibreCss, join(mapDistDir, "maplibre-gl.css"));
-  const css = readFileSync(resolveDistPath(distDir, "map/map.css"), "utf8");
-  const maplibre = readFileSync(join(mapDistDir, "maplibre-gl.css"), "utf8");
-  writeFileSync(resolveDistPath(distDir, "map/map.css"), `${maplibre}\n${css}`);
-  rmSync(join(mapDistDir, "maplibre-gl.css"), { force: true });
+  const staticCssPath = resolveDistPath(distDir, "map/map.css");
+  if (!existsSync(staticCssPath)) throw new Error("Map page stylesheet is missing");
+  const css = readFileSync(staticCssPath, "utf8");
+  const maplibre = readFileSync(maplibreCss, "utf8");
+  const styleBytes = Buffer.from(`${maplibre}\n${css}`);
+  const styleFile = `map.${contentHash(styleBytes)}.css`;
+  writeFileSync(join(mapDistDir, styleFile), styleBytes);
+  rmSync(staticCssPath, { force: true });
+
+  const htmlPath = join(mapDistDir, "index.html");
+  let html = readFileSync(htmlPath, "utf8");
+  html = html
+    .replace(/href="\/map\/map\.css"/g, `href="/map/${styleFile}"`)
+    .replace(/src="\/map\/map\.js"/g, `src="/map/${scriptFile}"`);
+  if (
+    !html.includes(`href="/map/${styleFile}"`) ||
+    !html.includes(`src="/map/${scriptFile}"`) ||
+    !html.includes("</head>")
+  ) {
+    throw new Error("Map page is missing its stylesheet, script or </head>");
+  }
+  const preloads =
+    `  <link rel="preload" as="script" href="/map/${scriptFile}">\n` +
+    `  <link rel="preload" as="fetch" crossorigin href="/map/${workerFile}">\n` +
+    `  <link rel="stylesheet" href="/map/${styleFile}">`;
+  html = html.replace(`  <link rel="stylesheet" href="/map/${styleFile}">`, preloads);
+  writeFileSync(htmlPath, html);
   return verifyMapBuild(distDir);
 }
 
