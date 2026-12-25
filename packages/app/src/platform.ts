@@ -1,0 +1,41 @@
+import type { LocalStoreHost } from "./local-store";
+import type { PreferenceStorage } from "./preferences";
+import type { PosterExportHost } from "./poster-export";
+import type { AppRuntime } from "./runtime";
+
+export type PlatformOs = "web" | "ios" | "android" | "macos" | "windows";
+
+/**
+ * The single host boundary for the shared app. Adapters create this once and
+ * pass it through GoMateApp so shared code does not discover mutable host
+ * services through globals.
+ */
+export interface PlatformHost {
+  os: PlatformOs;
+  version: string;
+  params: Record<string, unknown> | undefined;
+  runtime: AppRuntime | null;
+  localStore: LocalStoreHost | null;
+  storage: PreferenceStorage | null;
+  posterExport: PosterExportHost | null;
+  lifecycle(): string;
+  networkOnline(): boolean;
+}
+
+export interface PlatformHostInput extends Partial<PlatformHost> {
+  os: PlatformOs;
+}
+
+export function createPlatformHost(input: PlatformHostInput): PlatformHost {
+  return {
+    os: input.os,
+    version: input.version ?? "0.0",
+    params: input.params,
+    runtime: input.runtime ?? null,
+    localStore: input.localStore ?? null,
+    storage: input.storage ?? null,
+    posterExport: input.posterExport ?? null,
+    lifecycle: input.lifecycle ?? (() => "active"),
+    networkOnline: input.networkOnline ?? (() => true),
+  };
+}

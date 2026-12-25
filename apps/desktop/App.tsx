@@ -20,7 +20,7 @@ const clipboardWriteImage =
   typeof Clipboard.writeImage === "function"
     ? (src: string) => Clipboard.writeImage(src)
     : undefined;
-registerNativePosterExportHost({
+const posterExport = registerNativePosterExportHost({
   platformOs: platform.os,
   dataDir: process.dataDir,
   mkdir: fs.mkdir,
@@ -32,6 +32,11 @@ registerNativePosterExportHost({
 
 mount(() => (
   <Window id="main">
-    <GoMateNativeApp secureStore={secureStore} localDb={LocalDb} dataDir={process.dataDir} />
+    <GoMateNativeApp
+      secureStore={secureStore}
+      localDb={LocalDb}
+      dataDir={process.dataDir}
+      posterExport={posterExport}
+    />
   </Window>
 ));

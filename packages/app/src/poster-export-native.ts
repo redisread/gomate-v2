@@ -330,6 +330,8 @@ export function createNativePosterExportHost(deps: NativePosterExportDeps): Post
 }
 
 /** Registers the native poster export host with `poster-export.ts` (once per app start). */
-export function registerNativePosterExportHost(deps: NativePosterExportDeps): void {
-  registerPosterExportHost(createNativePosterExportHost(deps));
+export function registerNativePosterExportHost(deps: NativePosterExportDeps): PosterExportHost {
+  const host = createNativePosterExportHost(deps);
+  registerPosterExportHost(host);
+  return host;
 }
