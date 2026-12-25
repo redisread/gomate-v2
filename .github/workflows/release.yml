@@ -22,7 +22,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 # Hold one lock through planning, both Workers, recovery and publication.
 concurrency:
@@ -111,11 +110,13 @@ jobs:
       needs.plan.outputs.api != '' &&
       (((github.event_name == 'push' || inputs.bump != '') && needs.verify.result == 'success') ||
       (github.event_name == 'workflow_dispatch' && inputs.bump == ''))
+    permissions:
+      contents: read
     uses: ./.github/workflows/deploy-worker.yml
     with:
       component: api
       target: ${{ needs.plan.outputs.api }}
-    secrets: inherit
+    secrets: inherit # zizmor: ignore[secrets-inherit] deploy-worker.yml reads environment-level secrets
 
   web:
     needs: [plan, verify, api, web-build]
@@ -126,12 +127,14 @@ jobs:
       needs['web-build'].result == 'success' &&
       needs.plan.outputs.web != '' &&
       (needs.plan.outputs.api == '' || needs.api.result == 'success')
+    permissions:
+      contents: read
     uses: ./.github/workflows/deploy-worker.yml
     with:
       component: web
       target: ${{ needs.plan.outputs.web }}
       web_artifact: ${{ needs.web-build.outputs.artifact }}
-    secrets: inherit
+    secrets: inherit # zizmor: ignore[secrets-inherit] deploy-worker.yml reads environment-level secrets
 
   # If Web build or deployment failed after a successful API rollout, restore
   # API too. A failed Worker handles its own smoke rollback before it returns a
@@ -141,12 +144,14 @@ jobs:
     if: >-
       !cancelled() && needs.api.result == 'success' &&
       (needs.web.result == 'failure' || needs['web-build'].result == 'failure')
+    permissions:
+      contents: read
     uses: ./.github/workflows/deploy-worker.yml
     with:
       component: api
       target: ${{ needs.plan.outputs.api }}
       restore: ${{ needs.api.outputs.prior }}
-    secrets: inherit
+    secrets: inherit # zizmor: ignore[secrets-inherit] deploy-worker.yml reads environment-level secrets
 
   publish:
     needs: [plan, verify, api, web]
