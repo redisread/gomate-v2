@@ -1,67 +1,131 @@
-# GoMate v2
+# GoMate
 
-GoMate 重构版：一个新仓库、一整套新的 Cloudflare 资源（API Worker 与 Web Worker）的 NSH + Cloudflare 全栈应用。旧的 GoMate 仓库与旧 Worker 保持不动，待新版验收后再下线。
+GoMate 是一款同城地点发现与活动约伴应用，帮助用户发现地点、创建活动并与同城的人一起出行。项目使用 NSH 以一套 TSX 共享代码覆盖 Web 与移动端，后端运行在 Cloudflare Workers，使用 D1、R2、KV 与 Cron。
 
-> 状态：Phase 0（仓库骨架与工作区初始化）。设计基线：GoMate 客户端设计稿（`DESIGN.md`、`architecture/`、`database/`、`engineering/`、`product-ui/`）。
+当前主线维护范围包括 Web、Mobile（iOS / Android）与 API。`apps/desktop/` 源码仍保留在仓库中，桌面端 CI 与发布当前暂停。
 
-## 工作区
+| 环境 | 地址 |
+| --- | --- |
+| Web 正式环境 | <https://gomate.live> |
+| API 正式环境 | <https://api.gomate.live> |
+| Web 预览环境 | <https://web-preview.gomate.live> |
+| API 预览环境 | <https://api-preview.gomate.live> |
+
+## 技术栈与架构概览
+
+| 层级 | 目录 | 职责 |
+| --- | --- | --- |
+| 共享界面 | `packages/app` | NSH v0.11 + TSX 共享界面、导航与用户流程 |
+| API 契约与客户端 | `packages/api-client` | OpenAPI 3.1 契约、生成类型与薄 HTTP 客户端 |
+| Web 宿主 | `apps/web` | Workers Static Assets、PWA 资源与同源 `/v1` Service Binding |
+| 移动端宿主 | `apps/mobile`、`ext/gomate-native` | iOS / Android 宿主、平台能力与安全存储 |
+| OAuth 支持 | `vendor/nsh-oauth2` | 原生 OAuth 请求与回调支持 |
+| 后端服务 | `apps/api` | Hono、Better Auth、D1、R2、KV、Cron 与可替换的 Resend 兼容发信适配器 |
+
+API 的入口隔离、认证、缓存与 Cloudflare 资源配置见 [API 说明](apps/api/README.md)。Web 的 Service Binding、PWA、域名允许列表与静态资源行为见 [Web 说明](apps/web/README.md)。
+
+## 仓库结构
 
 ```text
-gomate-v2/
-├── apps/
-│   ├── api/          # Hono Worker、Wrangler、D1 迁移、领域模块与后端测试
-│   ├── web/          # NSH Web 构建入口、浏览器 adapter、静态资源与同源代理
-│   ├── desktop/      # NSH 桌面宿主、平台 adapter 与 macOS / Windows 打包
-│   └── mobile/       # NSH 手机宿主、平台 adapter 与 iOS / Android 工程
-├── packages/
-│   ├── app/          # 共享 TSX、导航、用户流程；不依赖 apps/*
-│   └── api-client/   # OpenAPI 快照、生成类型与薄 HTTP 客户端
-├── tests/e2e/        # 跨部署、多端与旧客户端回归
-└── .github/workflows/
+apps/
+├── api/                 # Hono Worker、D1 迁移、领域模块与后端测试
+├── web/                 # NSH Web 宿主、静态资源与同源 API 代理
+├── mobile/              # NSH 移动端宿主与 iOS / Android 适配
+└── desktop/             # 桌面端源码，CI 与发布当前暂停
+packages/
+├── app/                 # 共享 TSX 界面与用户流程
+└── api-client/          # OpenAPI 契约、生成类型与 HTTP 客户端
+ext/gomate-native/       # GoMate 原生模块
+vendor/nsh-oauth2/       # vendored 原生 OAuth 支持
+
+docs/                    # 设计、验收、契约与发布文档
+scripts/                 # 仓库级辅助脚本
+tests/e2e/               # 跨部署与多端端到端测试
+.github/workflows/       # CI、预览、生产与移动端发布工作流
 ```
 
-- 根 pnpm 工作区统一 TypeScript 依赖、lockfile 和检查；NSH / 系统工具链按平台固定版本。
-- `packages/app` 可用 `packages/api-client`；三个客户端入口向下依赖二者，经 HTTP 使用后端。
-- 客户端不得导入 `apps/api` 源码、D1 类型或绑定；后端不导入客户端包。
-- 不另建共享数据层、设计系统或第三个 Worker。
+项目遵循以下架构边界。
 
-## 环境要求
+- 依赖沿客户端入口 → 共享包 → API 契约的方向流动。
+- 客户端不得导入 `apps/api` 源码、D1 类型或 Cloudflare bindings，后端也不导入客户端包。
+- UI 按是否平台相关分目录，平台适配集中在宿主与原生模块，避免按端复制共享界面。
 
-- Node.js 22+
-- pnpm 11（`packageManager` 已固定在根 `package.json`）
-- Rust（stable）与 Cargo：仅在本机编译原生宿主（`apps/desktop`、`apps/mobile`、`ext/gomate-native`）时需要；Cargo 统一使用 [huacnlee/cargo](https://github.com/huacnlee/cargo)，安装与用法见 [AGENTS.md](AGENTS.md#原生构建与-rust-工具链)
+## 环境要求与快速开始
 
-## 常用命令
+开发环境需要以下工具。
+
+- Node.js 22 或更高版本
+- pnpm 11，版本由根目录 `package.json` 的 `packageManager` 固定
+- NSH v0.11.0，安装后执行 `nsh component add web`
+- 仅在编译原生宿主或 `ext/gomate-native` 时需要 Rust stable 与 [huacnlee/cargo](https://github.com/huacnlee/cargo)，安装和使用方式见 [AGENTS.md](AGENTS.md)
+
+在仓库根目录执行：
 
 ```bash
 pnpm install
+pnpm --filter @gomate/api exec wrangler d1 migrations apply DB --local --config wrangler.jsonc
+pnpm --filter @gomate/web build
+```
+
+完成本地 D1 初始化和 Web 构建后，在两个终端分别启动 API 与 Web 宿主：
+
+```bash
+pnpm --filter @gomate/api dev
+pnpm --filter @gomate/web dev
+```
+
+完成安装后，可以运行基础检查：
+
+```bash
 pnpm typecheck
 pnpm lint
 pnpm test
-pnpm build
 ```
 
-根命令由 [Turborepo](https://turborepo.com) 按 `turbo.json` 的任务图调度并缓存结果；未定义对应脚本的包会被跳过，桌面与原生宿主（`apps/desktop`、`apps/mobile`）不在根命令内（见 AGENTS.md）。本地缓存默认在 `.turbo/cache`，跨 worktree 共享可设置 `TURBO_CACHE_DIR`。
+API 的本地绑定、预览部署与安全注意事项见 [apps/api/README.md](apps/api/README.md)。移动端宿主与原生能力配置见 [apps/mobile/README.md](apps/mobile/README.md)。
 
-## 协作与分支规范
+## 常用命令
 
-所有改动统一通过 Stamp 推送分支、创建 PR、审查/批准与合并；分支命名 `agent/<name>/<short-kebab-slug>`。详见 [AGENTS.md](AGENTS.md)。
+根命令由 [Turborepo](https://turborepo.com) 按 `turbo.json` 的任务图调度并缓存结果。根命令排除 `apps/desktop` 与 `apps/mobile`，移动端检查单独执行。跨 worktree 共享 Turbo 缓存时可以设置 `TURBO_CACHE_DIR`。
 
-## 客户端域名
+```bash
+pnpm typecheck       # 类型检查
+pnpm lint            # 代码检查
+pnpm test            # API、Web 与共享包测试
+pnpm build           # API 与 Web 构建
+pnpm fmt             # 格式化
+pnpm fmt:check       # 检查格式
+pnpm knip            # 检查未使用代码与依赖
+pnpm openapi:check   # 检查 OpenAPI 契约是否漂移
+```
 
-- 桌面与手机默认通过 `https://api.gomate.live` 登录、注册和访问业务接口，通过 `https://gomate.live` 刷新或撤销令牌，并生成活动和地点分享链接。两个宿主的 `network.hosts` 仅允许 `gomate.live`、`api.gomate.live`、`cos.gomate.live` 和 `images.unsplash.com`。
-- 原生端按 Web 与 API 地址组合隔离钥匙串中的刷新令牌。升级前使用预览版的用户需要重新登录，客户端不会读取旧的 `refresh_token` 条目。
-- Web 请求始终走当前站点同源的 `/v1` 代理，分享链接使用当前站点域名。图片来源限制见 [Web 说明](apps/web/README.md)。
+移动端常用检查命令如下：
 
-## 云端资源
+```bash
+pnpm --filter @gomate/mobile run check
+pnpm --filter @gomate/mobile test
+```
 
-| 资源 | 名称 |
-|---|---|
-| Worker | `gomate-v2-api`、`gomate-v2-web` |
-| D1 | `gomate-v2-db`（生产）、`gomate-v2-db-preview-apac`（预览，APAC；旧 `gomate-v2-db-preview` 只读保留） |
-| R2 | `gomate-v2-media` |
-| KV | `gomate-v2-config` |
+Web 与 Mobile 的截图测试已分流为显式命令，可分别在对应目录运行 `pnpm run test:screenshots`。完整的原生构建、测试与协作规范见 [AGENTS.md](AGENTS.md)。
 
-预览与生产使用各自独立的绑定与密钥。预览环境的 Web 和 API 地址分别为 `https://web-preview.gomate.live` 和 `https://api-preview.gomate.live`。旧的 `workers.dev` 入口保留作部署回退，但切换自定义域后其写操作和登录会因 Origin 不匹配失效。同仓 PR 通过检查与环境审批后更新共享预览。合入 `main` 后全量验证，按变更自动发布 API、Web 并分别记录版本。详见[发布和回滚](docs/release.md)。
+## 环境、发布与文档导航
 
-公开只读列表（`/v1/cities`、`/v1/tags`、`/v1/locations` 列表、`/v1/activities` 列表）由 API 专用缓存入口 `PublicCache` 承载：`default` / `WebEntry` 网关把 4 条公开只读 `GET` 经 `ctx.exports.PublicCache.fetch` 转交，命中 Cloudflare Workers Cache；这些响应下发边缘专用 `Cloudflare-CDN-Cache-Control: public, max-age=…, stale-while-revalidate=…` 与 `Cache-Tag`，浏览器收到的仍是 `Cache-Control: no-store`；其余 `/v1` 响应（详情、登录态、`/v1/auth/*`、消息会话、错误）一律 `no-store`。API Worker 已开启 observability；Web 静态资源由边缘直出，Worker 只先处理 `/v1/*` 与 `/.well-known/*`（未命中资源的路径仍由 Worker 做严格 SPA 回退/404）。TTL 与细节见 [apps/api/README.md](apps/api/README.md) 与 [apps/web/README.md](apps/web/README.md)。
+| 场景 | 触发方式 | 结果 |
+| --- | --- | --- |
+| 预览环境 | 同仓 PR 通过检查并获 `preview` 环境审批 | 更新共享的预览 API 与 Web，先 API 后 Web |
+| 生产环境 | 合入 `main` 后由发布流水线按变更范围选择组件 | 创建受影响的 `api-v*` 与 `web-v*` 版本并部署生产 Worker |
+| 移动端打包 | 在 `main` 历史上手动创建 `app-vX.Y.Z[-rc.N]` tag | 生成 Android APK、未签名 iOS `.app` 归档与 `SHA256SUMS` |
+
+版本选择、环境审批、发布产物、回滚与兼容性要求统一见[发布和回滚](docs/release.md)。
+
+| 文档 | 内容 |
+| --- | --- |
+| [apps/api/README.md](apps/api/README.md) | API 架构、本地验证、预览与后端运维说明 |
+| [apps/web/README.md](apps/web/README.md) | Web 宿主、PWA、静态资源与同源代理说明 |
+| [apps/mobile/README.md](apps/mobile/README.md) | iOS / Android 宿主与平台安全能力说明 |
+| [docs/release.md](docs/release.md) | API、Web 与 Mobile 的发布和回滚流程 |
+| [docs/api-contract-phase1.md](docs/api-contract-phase1.md) | API 契约与客户端边界说明 |
+| [docs/](docs/) | 设计、验收与其他项目文档 |
+| [AGENTS.md](AGENTS.md) | 开发、测试、原生构建及 Stamp 分支与 PR 协作规范 |
+
+所有分支推送、PR 创建、审查、批准与合并均通过 Stamp 完成，具体规则见 [AGENTS.md](AGENTS.md)。
