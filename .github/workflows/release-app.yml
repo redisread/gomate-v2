@@ -145,11 +145,9 @@ jobs:
         with:
           ref: ${{ needs.metadata.outputs.sha }}
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.0.4
+      - uses: ./.github/actions/setup-workspace
         with:
-          node-version: 22
-          cache: pnpm
+          install: false
       - name: Set up Java for Android
         if: matrix.target == 'android'
         uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.3.0
@@ -178,91 +176,14 @@ jobs:
           echo "$build_tools" >> "$GITHUB_PATH"
           "$sdkmanager" --list >/dev/null
           printf 'Android SDK: %s\nAndroid build tools: %s\nAndroid NDK: %s\n' "$sdk_root" "$build_tools" "$ndk"
-      - name: Install Rust targets
-        env:
-          RUST_TARGET: ${{ matrix.rust_target }}
-        run: |
-          rustup default stable
-          read -r -a targets <<< "$RUST_TARGET"
-          rustup target add "${targets[@]}"
-          rustc --version
-          rustup target list --installed
-      - name: Read Rust toolchain version
-        id: rust-version
-        run: |
-          version="$(rustc -vV | awk '/^release:/{release=$2} /^host:/{host=$2} END{print release "-" host}')"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Set up sccache
-        id: sccache
-        continue-on-error: true
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - uses: ./.github/actions/setup-native-rust
+        id: native-setup
         with:
-          version: v0.21.0
-      - name: Configure sccache and lean profiles
-        if: steps.sccache.outcome == 'success'
-        run: |
-          {
-            echo "RUSTC_WRAPPER=sccache"
-            echo "SCCACHE_GHA_ENABLED=true"
-            echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "CARGO_INCREMENTAL=0"
-            echo "CARGO_PROFILE_DEV_DEBUG=0"
-            echo "CARGO_PROFILE_TEST_DEBUG=0"
-            echo "CARGO_PROFILE_RELEASE_DEBUG=0"
-          } >> "$GITHUB_ENV"
-      - name: Configure lean profiles without sccache
-        if: steps.sccache.outcome != 'success'
-        run: |
-          {
-            echo "CARGO_PROFILE_DEV_DEBUG=0"
-            echo "CARGO_PROFILE_TEST_DEBUG=0"
-            echo "CARGO_PROFILE_RELEASE_DEBUG=0"
-          } >> "$GITHUB_ENV"
-      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
-        with:
-          version: v0.11.0
+          rust-target: ${{ matrix.rust_target }}
           components: ${{ matrix.components }}
-      - name: Read NSH version
-        id: nsh-version
-        run: echo "version=$(nsh --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
-      - name: Cache nsh and cargo artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.nsh/nshms
-            ~/.nsh/builds
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: nsh-app-rust-${{ matrix.target }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/release-app.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
-          restore-keys: |
-            nsh-app-rust-${{ matrix.target }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
-            nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
-            nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
-      - name: Cache nsh build targets
-        id: target-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: nsh-target-cache.tar.zst
-          key: nsh-app-target-${{ matrix.target }}-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/Cargo.lock', 'ext/gomate-native/src/**') }}
-      - name: Restore nsh build targets
-        run: |
-          # Normalize tracked Rust inputs before either a cache restore or a
-          # cold compile so archived Cargo fingerprints see the same mtime on
-          # both runs.
-          while IFS= read -r -d '' file; do
-            touch -t 200001010000 "$file"
-          done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
-          if [ ! -f nsh-target-cache.tar.zst ]; then
-            echo "No cached nsh build targets"
-            exit 0
-          fi
-          tar_bin=tar
-          if command -v gtar >/dev/null 2>&1; then tar_bin=gtar; fi
-          unzstd -c nsh-target-cache.tar.zst | "$tar_bin" -xf - -P --delay-directory-restore
-          rm -f nsh-target-cache.tar.zst
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          cache-key: nsh-app-rust-${{ matrix.target }}
+          target-cache-key: nsh-app-target-${{ matrix.target }}-v3
+      - uses: ./.github/actions/setup-workspace
       - name: Package ${{ matrix.platform }}
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -270,9 +191,44 @@ jobs:
           PACKAGE: ${{ matrix.package }}
           APP_VERSION: ${{ needs.metadata.outputs.version }}
           APP_BUILD: ${{ needs.metadata.outputs.build }}
-        run: bash .github/scripts/package-app.sh
+        run: |
+          set -euo pipefail
+          OUTPUT_DIR="$PWD/package-assets"
+          mkdir -p "$OUTPUT_DIR"
+          raw="$PWD/.gomate-app-$PLATFORM"
+          rm -rf "$raw"
+          trap 'rm -rf "$raw"' EXIT
+          mkdir -p "$raw"
+          pnpm --filter "$PACKAGE" exec nsh package \
+            --target "$TARGET" \
+            --app-version "$APP_VERSION" \
+            --build "$APP_BUILD" \
+            --out "$raw"
+          first_file() { find "$raw" -maxdepth 1 -type f -name "$1" -print -quit; }
+          first_directory() { find "$raw" -maxdepth 1 -type d -name "$1" -print -quit; }
+          checksum() {
+            if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+          }
+          case "$PLATFORM" in
+            android)
+              asset="$OUTPUT_DIR/GoMate-android.apk"
+              source="$(first_file '*.apk')"
+              [[ -n "$source" ]] || { echo 'Android package was not produced' >&2; exit 1; }
+              cp "$source" "$asset"
+              ;;
+            ios)
+              asset="$OUTPUT_DIR/GoMate-ios.tar.gz"
+              source="$(first_directory '*.app')"
+              [[ -n "$source" ]] || { echo 'ios app bundle was not produced' >&2; exit 1; }
+              tar -czf "$asset" -C "$(dirname "$source")" "$(basename "$source")"
+              ;;
+            *) echo "Unsupported platform: $PLATFORM" >&2; exit 1 ;;
+          esac
+          [[ -s "$asset" ]] || { echo "Empty package: $asset" >&2; exit 1; }
+          (cd "$OUTPUT_DIR" && checksum "$(basename "$asset")" > "$(basename "$asset").sha256")
+          printf 'Created %s\n' "$asset"
       - name: Archive nsh build targets
-        if: steps.target-cache.outputs.cache-hit != 'true' && success()
+        if: steps.native-setup.outputs.target-cache-hit != 'true' && success()
         run: |
           dirs=()
           for dir in apps/mobile/.nsh/rust apps/mobile/target ext/gomate-native/target; do

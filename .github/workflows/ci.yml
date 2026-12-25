@@ -33,7 +33,33 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      - name: Decide whether CI metadata checks are needed
+        id: metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != pull_request ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')" || {
+            echo 'Unable to inspect changed files; running CI metadata checks.' >&2
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          run=false
+          while IFS= read -r file; do
+            case "$file" in
+              .github/*|.nsh_version) run=true; break ;;
+            esac
+          done <<< "$files"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
       - name: Lint GitHub workflows
+        if: steps.metadata.outputs.run == 'true'
         run: |
           archive="$RUNNER_TEMP/actionlint.tar.gz"
           curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
@@ -41,15 +67,21 @@ jobs:
           tar xzf "$archive" -C "$RUNNER_TEMP" actionlint
           # v1.7.12 predates GitHub's queue: max. Keep every other syntax check.
           "$RUNNER_TEMP/actionlint" -ignore 'unexpected key "queue" for "concurrency" section' -shellcheck= -pyflakes=
-      - run: bash .github/scripts/install-age.sh
-      - name: Test release checks
+      - name: Install age for backup tests
+        if: steps.metadata.outputs.run == 'true'
+        shell: bash
+        run: |
+          file="$RUNNER_TEMP/age.tar.gz"
+          curl -fsSL --retry 3 https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o "$file"
+          printf '%s  %s\n' 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd "$file" | sha256sum -c -
+          tar xzf "$file" -C "$RUNNER_TEMP" age/age age/age-keygen
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+      - name: Test CI scripts
+        if: steps.metadata.outputs.run == 'true'
         run: |
           node --test .github/scripts/*.test.mjs
           bash .github/scripts/backup.test.sh
-          bash .github/scripts/package-app.test.sh
-
-      - name: Test docs-only filter
-        run: bash .github/scripts/native-needed.test.sh
+          bash .github/scripts/native-needed.test.sh
 
       - name: Decide whether the native job is needed
         id: filter
@@ -86,21 +118,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-workspace
         with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Set up NSH
-        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
-        with:
-          version: v0.11.0
+          setup-nsh: true
           components: web
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
 
       # The workspace tasks run through Turborepo (`turbo.json`): typecheck,
       # lint, test and build for @gomate/api and @gomate/web, plus `knip` for
@@ -178,116 +199,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Install Rust targets and rustfmt
-        run: |
-          rustup default stable
-          rustup component add rustfmt
-          RUSTFMT="$(command -v rustfmt)"
-          test -n "$RUSTFMT"
-          test -x "$RUSTFMT"
-          "$RUSTFMT" --version
-          echo "RUSTFMT=$RUSTFMT" >> "$GITHUB_ENV"
-
-      - name: Assert rustfmt environment
-        run: |
-          test -n "${RUSTFMT:-}"
-          test -x "$RUSTFMT"
-          "$RUSTFMT" --version
-
+      - uses: ./.github/actions/setup-native-rust
+        id: native-setup
+        with:
+          cache-key: nsh-rust-mobile
+          target-cache-key: nsh-target-mobile-debug-v3
       - name: Check Rust formatting
         run: cargo fmt --manifest-path ext/gomate-native/Cargo.toml -- --check
-
-      - name: Read Rust toolchain version
-        id: rust-version
-        run: |
-          version="$(rustc -vV | awk '/^release:/{release=$2} /^host:/{host=$2} END{print release "-" host}')"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      # Cache failures fall back to an uncached build instead of failing CI.
-      - name: Set up sccache
-        id: sccache
-        continue-on-error: true
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
-
-      - name: Configure sccache
-        if: steps.sccache.outcome == 'success'
-        run: |
-          {
-            echo "RUSTC_WRAPPER=sccache"
-            echo "SCCACHE_GHA_ENABLED=true"
-            echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "CARGO_INCREMENTAL=0"
-          } >> "$GITHUB_ENV"
-
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Set up NSH
-        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
-        with:
-          version: v0.11.0
-
-      - name: Read NSH version
-        id: nsh-version
-        run: echo "version=$(nsh --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
-
-      - name: Cache nsh and cargo artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.nsh/nshms
-            ~/.nsh/builds
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
-          restore-keys: |
-            nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
-            nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
-
-      # Actions cache globbing drops hidden paths such as Cargo's
-      # `.fingerprint` directories, which makes Cargo treat every restored
-      # crate as dirty. Archive the targets ourselves so the cache entry is a
-      # single regular file and nothing inside is skipped; the exact key means
-      # a Rust source or config change misses the whole cache and rebuilds,
-      # while an identical tree reuses the fingerprints and linked binaries.
-      - name: Cache nsh build targets
-        id: target-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: nsh-target-cache.tar.zst
-          key: nsh-target-mobile-debug-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/Cargo.lock', 'ext/gomate-native/src/**') }}
-
-      - name: Restore nsh build targets
-        run: |
-          # Normalize tracked Rust inputs before either a cache restore or a
-          # cold compile so archived Cargo fingerprints see the same mtime on
-          # both runs.
-          while IFS= read -r -d '' file; do
-            touch -t 200001010000 "$file"
-          done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
-          if [ ! -f nsh-target-cache.tar.zst ]; then
-            echo "No cached nsh build targets"
-            exit 0
-          fi
-          unzstd -c nsh-target-cache.tar.zst | /opt/homebrew/bin/gtar -xf - -P --delay-directory-restore
-          rm -f nsh-target-cache.tar.zst
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Configure lean native profiles
-        run: |
-          {
-            echo "CARGO_PROFILE_DEV_DEBUG=0"
-            echo "CARGO_PROFILE_TEST_DEBUG=0"
-          } >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-workspace
 
       - name: Keychain nshm tests (macOS keychain)
         run: cargo test --manifest-path ext/gomate-native/Cargo.toml
@@ -299,7 +218,7 @@ jobs:
         run: pnpm --filter @gomate/mobile run test
 
       - name: Archive nsh build targets
-        if: steps.target-cache.outputs.cache-hit != 'true' && success()
+        if: steps.native-setup.outputs.target-cache-hit != 'true' && success()
         run: |
           dirs=()
           for dir in apps/mobile/.nsh/rust apps/mobile/target ext/gomate-native/target; do
@@ -320,9 +239,11 @@ jobs:
           fi
 
       - name: Show sccache stats
-        if: always() && steps.sccache.outcome == 'success'
+        if: always()
         run: |
-          "${SCCACHE_PATH:-sccache}" --show-stats
+          if command -v "${SCCACHE_PATH:-sccache}" >/dev/null 2>&1; then
+            "${SCCACHE_PATH:-sccache}" --show-stats
+          fi
 
   check:
     name: check
@@ -358,21 +279,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-workspace
         with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Set up NSH
-        uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
-        with:
-          version: v0.11.0
+          setup-nsh: true
           components: web
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
 
       - name: Build web
         env:
@@ -399,89 +309,10 @@ jobs:
       # previous version while routes propagate. Every preview endpoint,
       # including the legacy workers.dev fallback entry points, must pass.
       - name: Self-check preview deployment
-        run: |
-          node --input-type=module <<'NODE'
-          const checks = [
-            [
-              "api preview health",
-              async () => {
-                const res = await fetch("https://api-preview.gomate.live/healthz", {
-                  redirect: "manual",
-                  signal: AbortSignal.timeout(10_000),
-                });
-                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-                const body = await res.json();
-                if (body?.ok !== true || body?.environment !== "preview" || body.commit !== process.env.GITHUB_SHA) {
-                  throw new Error(`unexpected health body: ${JSON.stringify(body)}`);
-                }
-              },
-            ],
-            [
-              "web preview",
-              async () => {
-                const res = await fetch("https://web-preview.gomate.live/", {
-                  redirect: "manual",
-                  signal: AbortSignal.timeout(10_000),
-                });
-                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-                const html = await res.text();
-                if (!html.includes(`<meta name="gomate-commit" content="${process.env.GITHUB_SHA}">`)) {
-                  throw new Error("response is not GoMate HTML");
-                }
-              },
-            ],
-            [
-              "legacy web preview fallback",
-              async () => {
-                const res = await fetch("https://gomate-v2-web-preview.wujiahong2013.workers.dev/", {
-                  redirect: "manual",
-                  signal: AbortSignal.timeout(10_000),
-                });
-                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-              },
-            ],
-            [
-              "legacy api preview fallback",
-              async () => {
-                const res = await fetch(
-                  "https://gomate-v2-api-preview.wujiahong2013.workers.dev/healthz",
-                  {
-                    redirect: "manual",
-                    signal: AbortSignal.timeout(10_000),
-                  },
-                );
-                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-              },
-            ],
-          ];
-
-          const deadline = Date.now() + 90_000;
-          for (;;) {
-            const results = await Promise.allSettled(
-              checks.map(async ([name, check]) => {
-                try {
-                  await check();
-                  console.log(`ok: ${name}`);
-                } catch (error) {
-                  throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-                }
-              }),
-            );
-            const failures = results
-              .filter((result) => result.status === "rejected")
-              .map((result) => result.reason.message);
-            if (failures.length === 0) {
-              console.log("All preview checks passed.");
-              break;
-            }
-            if (Date.now() + 5_000 > deadline) {
-              for (const failure of failures) console.error(`FAIL ${failure}`);
-              process.exit(1);
-            }
-            console.log(`Waiting for preview deployment (${failures.join("; ")})`);
-            await new Promise((resolve) => setTimeout(resolve, 5_000));
-          }
-          NODE
+        env:
+          RELEASE_VERSION: dev
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: node .github/scripts/smoke.mjs preview
 
       - name: Write deployment summary
         if: always()

@@ -8,7 +8,7 @@
 | 同仓 PR | `changes`、`workspace`、按需 `native` 汇总为 `check`。审批 `preview` 后更新共享环境，先 API 后 Web | `dev` 和本次 PR 合并测试提交，评论附共享地址 |
 | 合入 `main` | `Release` 调用 workspace CI 和发布前检查，跳过依赖公开 macOS runner 的 native job，按改动选择生产 Worker，无第二次人工审批 | 每条线首次为 `0.1.0`，之后默认 patch 加一 |
 | 手动 `Release` | 在 `main` 选择 `api`、`web` 或 `both`，指定 patch、minor 或 major，执行 workspace CI 和发布前检查 | 从各自最新的已发布稳定版本递增 |
-| 手动 `Deploy production` | 在 `main` 选择组件，`ref` 填已发布的 `api-v0.1.0`、`web-v0.1.0` 或按 API 在前填写 `api-v0.1.0,web-v0.1.0` | 恢复旧版本，不创建新 tag 或 Release |
+| 手动 `Release` | 在 `main` 选择组件，可填已发布的 `api-v0.1.0`、`web-v0.1.0` 或按 API 在前填写 `api-v0.1.0,web-v0.1.0` | 填写版本增量时创建新发布，留空时恢复旧版本 |
 | `app-vX.Y.Z[-rc.N]` tag | 仅接受 `main` 祖先上的手动 tag，先跑全量 CI，再并行打包 Android/iOS，校验 SHA-256 后创建非 Latest Release | 版本和构建号注入移动端产物，失败不发布正式 Release |
 
 合并前由发布负责人选择版本。无标签默认 patch。`release:minor` 用于新增兼容功能，`release:major` 用于有兼容计划的破坏性变更。标签作用于本次受影响的版本线。流水线只读取合并到 `main` 且合并 SHA 完全匹配的 PR。两个标签同时存在或查询失败会在部署前停止，修正后重新运行。首版固定 `0.1.0`。服务端不自动发布实验版本，`app-vX.Y.Z-rc.N` 由客户端另行管理。
@@ -32,7 +32,7 @@ PR 校验仍按改动范围运行 native job 并将其纳入 `check`。`main` �
 
 ## 部署与恢复
 
-`release-main` 串行运行全量验证。`deploy-production` 串行覆盖版本选择、部署、回退和发布记录。两处均使用 GitHub `queue: max`，最多可排队 100 项。`actionlint` 1.7.12 还不认识此键，CI 只忽略这一条语法诊断。
+`release-main` 串行覆盖版本选择、全量验证、部署、回退和发布记录，推送 `main` 与手动 `Release` 共用同一工作流。它使用 GitHub `queue: max`，最多可排队 100 项。`actionlint` 1.7.12 还不认识此键，CI 只忽略这一条语法诊断。
 
 1. 以同一版本线最近发布的稳定版为基准。API 比较 Git blob，历史迁移不可修改、删除或重编号。首次使用此前生产提交 `c17f5a44`。新增迁移仅接受顺序追加的建表、普通索引或可空列。脚本是保守的语法检查，评审时还需验证旧版查询、写入与数据语义。存在未应用迁移时发布停止，单独获批并应用后重跑。工作流不执行迁移。
 2. API 部署前取 D1 时间书签，再通过命名管道把 `wrangler d1 export` 直接交给 age。公开仓库的 Actions artifact 只包含 `<bookmark>.sql.age`，保留 7 天。备份失败阻断部署。导出可能短暂影响查询。恢复前在受控环境离线验证备份，数据库恢复需要单独授权。
@@ -42,4 +42,4 @@ PR 校验仍按改动范围运行 native job 并将其纳入 `check`。`main` �
 
 ## 本地验证
 
-在仓库根目录运行 `node --test .github/scripts/*.test.mjs` 和 `bash .github/scripts/backup.test.sh`（需 age）。测试使用临时 Git 对象、模拟 HTTP、模拟 D1 和一次性密钥，不触碰在线数据。正式故障演练需另行安排。
+在仓库根目录运行 `node --test .github/scripts/*.test.mjs`、`bash .github/scripts/backup.test.sh` 和 `bash .github/scripts/native-needed.test.sh`（需 age）。测试使用临时 Git 对象、模拟 HTTP、模拟 D1 和一次性密钥，不触碰在线数据。正式故障演练需另行安排。

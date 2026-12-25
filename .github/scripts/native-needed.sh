@@ -69,7 +69,8 @@ while IFS= read -r file; do
   case "$file" in
     apps/mobile/* | ext/gomate-native/* | packages/app/* | packages/api-client/* \
     | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | tsconfig.base.json \
-    | .github/workflows/ci.yml | .github/scripts/native-needed.sh)
+    | .nsh_version | .github/actions/* | .github/workflows/ci.yml \
+    | .github/scripts/native-needed.sh)
       native=true
       ;;
     *) ;;
