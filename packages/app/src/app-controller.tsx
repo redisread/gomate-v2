@@ -13,7 +13,6 @@ import {
   host,
   lifecycle,
   network,
-  PanResponder,
   Picker,
   platform,
   reduceMotion,
@@ -24,46 +23,31 @@ import {
   View,
   windowSize,
 } from "nsh";
-import type { GestureResponderEvent, PanActivation, TouchProps } from "nsh";
 import { ApiError } from "@gomate/api-client";
 import {
   activityShareUrl,
   apiOrigin,
-  askHost,
   cancelActivity,
   confirmActivity,
   deleteMyAvatar,
   getActivity,
   getActivityMembers,
-  getConversation,
   getLocation,
   getMe,
-  getNotice,
-  getUnread,
   joinActivity,
   leaveActivity,
   listActivities,
-  listConversations,
   listLocations,
-  listMessages,
-  listNotices,
-  markAllNoticesRead,
-  markConversationRead,
-  markNoticeRead,
   patchActivity,
   patchMe,
   publishActivity,
   removeActivityMember,
   saveGeneratedAvatar,
-  sendMessage,
   sendVerificationEmail,
   signOutWeb,
-  unblockUser,
-  updateConversationAnnouncement,
   uploadAvatar,
 } from "./api";
 import { defaultAvatarUrl, randomAvatarSeed, sessionFromProfile } from "./avatar";
-import { newRequestKey } from "./activity-form";
 import { prepareAvatarImage, type AvatarImageIssue } from "./avatar-image";
 import {
   isPlaceFilterType,
@@ -72,15 +56,7 @@ import {
   type PlaceFilterState,
 } from "./place-filters";
 import { cityDisplayName } from "./format";
-import {
-  ACTION_COPY,
-  actionCopy,
-  EDIT_COPY,
-  errorMessage,
-  ME_COPY,
-  PHASE2_COPY,
-  POSTER_COPY,
-} from "./messages";
+import { ACTION_COPY, actionCopy, EDIT_COPY, errorMessage, ME_COPY, POSTER_COPY } from "./messages";
 import type { DraftAccessors } from "./screens/PublishEditScreen";
 import { TripsScreen } from "./screens/TripsScreen";
 import { pageContent, type PageContentScreenProps } from "./screens/PageContentScreen";
@@ -126,34 +102,12 @@ import {
 } from "./appearance";
 import type { FestiveDecoration } from "./appearance-campaigns";
 import { SnowLayer } from "./festive";
-import {
-  decideNarrowSwipe,
-  GESTURE_TAB_ORDER,
-  passesSwipeCommit,
-  swipeDragOffset,
-  type GestureTabKey,
-} from "./narrow-gestures";
 import { setAppRuntime, type AppRuntime } from "./runtime";
+import { createNarrowGestureController } from "./narrow-gesture-controller";
 import { createLifecycleScheduler } from "./lifecycle-scheduler";
 import { createPlatformHost, type PlatformHost, type PlatformOs } from "./platform";
-import { type LocalStoreClient, type LocalStoreHost, type OutboxItem } from "./local-store";
-import {
-  loadActivityWithLocal,
-  loadAskHostWithLocal,
-  loadConversationWithLocal,
-  loadConversationsWithLocal,
-  loadMoreNoticesWithLocal,
-  loadNoticeWithLocal,
-  loadNoticesWithLocal,
-  loadOlderMessagesWithLocal,
-  refreshConversationQuietWithLocal,
-  refreshConversationsFullWithLocal,
-  refreshConversationsQuietWithLocal,
-  refreshNoticesQuietWithLocal,
-  reloadConversationWithLocal,
-  type ConversationLocalView,
-  type NoticesLocalView,
-} from "./local-lifecycle";
+import { type LocalStoreHost } from "./local-store";
+import { loadActivityWithLocal } from "./local-lifecycle";
 import {
   createActivityFormStore,
   createAuthStore,
@@ -184,15 +138,7 @@ import {
   type Route,
   type RouteInput,
 } from "./routes";
-import type {
-  ActivityDetail,
-  City,
-  Conversation,
-  LocationPublic,
-  Me,
-  Message,
-  Notice,
-} from "./types";
+import type { ActivityDetail, City, LocationPublic, Me } from "./types";
 
 const WIDE_BREAKPOINT = 900;
 const PAGE_LIMIT = 20;
@@ -613,29 +559,10 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   });
   const {
     unread,
-    conversations,
-    conversationsCursor,
     conversationsLoading,
-    conversationsLoadingMore,
-    conversationsError,
     conversation,
     conversationLoading,
-    conversationError,
-    conversationAccessLost,
-    conversationLostKind,
-    conversationLostActivityId,
-    messages,
-    messagesCursor,
-    messagesLoading,
-    messagesLoadingOlder,
-    messagesError,
-    directContextId,
-    directContextActivity,
-    composerText,
-    sendBusy,
-    sendError,
-    failedSend,
-    outboxItems,
+    askActivityLoading,
     announcementEditorOpen,
     announcementDraft,
     announcementBusy,
@@ -653,60 +580,28 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     noticeActivity,
     noticeLoading,
     noticeError,
-    askActivity,
-    askActivityLoading,
-    askActivityError,
-    askBody,
-    askBusy,
-    askError,
-    askFailed,
     localLifecycle,
+    refreshUnread,
+    loadConversations,
+    refreshConversationsFullQuiet,
+    ensureConversationsForPane,
+    loadConversation,
+    closeAnnouncementEditor,
+    saveAnnouncement,
+    askWithdrawAnnouncement,
+    confirmWithdrawAnnouncement,
+    loadNotices,
+    markNoticeReadById,
+    loadNotice,
+    readAllNotices,
+    loadAskHost,
+    removeActivityConversationsLocally,
+    localClientForSession,
+    pollForeground,
+    resetPrivateState,
   } = messagingStore;
-  let unreadSeq = 0;
-  let conversationsSeq = 0;
-  let conversationSeq = 0;
-  let messagesSeq = 0;
-  let directContextSeq = 0;
-  let directContextRequested: string | null = null;
-  let noticesSeq = 0;
-  let noticeSeq = 0;
-  let askSeq = 0;
-
-  function onConversationUnauthenticated(): void {
-    session.set(null);
-    navigate({ name: "login", next: routeToPath(route()), mode: "sign-in" });
-  }
-
-  const conversationLocalView: ConversationLocalView = {
-    route,
-    conversation,
-    messages,
-    conversationLoading,
-    conversationError,
-    conversationAccessLost,
-    messagesLoading,
-    messagesLoadingOlder,
-    messagesError,
-    messagesCursor,
-    ensureDirectContext,
-    advanceRead,
-    markConversationGone,
-    handleConversationError,
-    onUnauthenticated: onConversationUnauthenticated,
-  };
-
-  const noticesLocalView: NoticesLocalView = {
-    notices,
-    noticesCursor,
-    noticesLoading,
-    noticesLoadingMore,
-    noticesError,
-    noticesUnreadCount,
-    unread,
-  };
 
   let lastSessionId: string | null = null;
-  let pollingForeground = false;
 
   // ---- Shell data -------------------------------------------------------
 
@@ -1880,7 +1775,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       else await signOutWeb();
       await localLifecycle.release();
       session.set(null);
-      clearPrivateState();
+      resetPrivateState();
       clearUserPreferences({ storage: platformHost.storage ?? undefined });
       preferredCityId.set(null);
       me.set(null);
@@ -1903,1147 +1798,8 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
 
   // ---- Local cache/send-queue lifecycle (task #76) ----------------------
 
-  async function removeActivityConversationsLocally(activityId: string): Promise<void> {
-    await localLifecycle.removeActivityConversations(
-      session()?.id ?? null,
-      activityId,
-      (removed) => {
-        const gone = new Set(removed);
-        conversations.set(conversations().filter((item) => !gone.has(item.id)));
-        const cur = route();
-        if (cur.name === "conversation" && gone.has(cur.id)) markConversationGone(cur.id);
-      },
-    );
-  }
-
-  function localClientForSession(): Promise<LocalStoreClient | null> {
-    return localLifecycle.forSession(session()?.id ?? null);
-  }
-
-  // ---- Phase 2: messaging, notices, identity landing ---------------------
-
-  function clearPrivateState(): void {
-    conversationsSeq++;
-    conversationSeq++;
-    messagesSeq++;
-    directContextSeq++;
-    noticesSeq++;
-    noticeSeq++;
-    askSeq++;
-    unreadSeq++;
-    unread.set({ total: 0, direct: 0, activity_group: 0, notices: 0 });
-    conversations.set([]);
-    conversationsCursor.set(null);
-    conversationsLoading.set(false);
-    conversationsLoadingMore.set(false);
-    conversationsError.set(null);
-    conversation.set(null);
-    conversationLoading.set(false);
-    conversationError.set(null);
-    conversationAccessLost.set(false);
-    conversationLostKind.set(null);
-    conversationLostActivityId.set(null);
-    messages.set([]);
-    messagesCursor.set(null);
-    messagesLoading.set(false);
-    messagesLoadingOlder.set(false);
-    messagesError.set(null);
-    directContextId.set(null);
-    directContextActivity.set(null);
-    directContextRequested = null;
-    composerText.set("");
-    sendBusy.set(false);
-    sendError.set(null);
-    failedSend.set(null);
-    outboxItems.set([]);
-    announcementEditorOpen.set(false);
-    announcementDraft.set("");
-    announcementBusy.set(false);
-    announcementError.set(null);
-    withdrawDialogOpen.set(false);
-    notices.set([]);
-    noticesCursor.set(null);
-    noticesLoading.set(false);
-    noticesLoadingMore.set(false);
-    noticesError.set(null);
-    noticesUnreadCount.set(0);
-    noticesFilter.set("all");
-    noticesReadAllDone.set(false);
-    noticeDetail.set(null);
-    noticeActivity.set(null);
-    noticeLoading.set(false);
-    noticeError.set(null);
-    askActivity.set(null);
-    askActivityLoading.set(false);
-    askActivityError.set(null);
-    askBody.set("");
-    askBusy.set(false);
-    askError.set(null);
-    askFailed.set(null);
-  }
-
-  async function refreshUnread(): Promise<void> {
-    if (session() === null) return;
-    const seq = ++unreadSeq;
-    try {
-      const value = await getUnread();
-      if (seq !== unreadSeq || session() === null) return;
-      unread.set(value);
-    } catch {
-      // The badge is best effort; the page stays usable offline.
-    }
-  }
-
-  async function loadConversations(reset: boolean): Promise<void> {
-    if (session() === null) return;
-    if (reset) {
-      const seq = ++conversationsSeq;
-      conversationsLoading.set(true);
-      conversationsError.set(null);
-      conversationsCursor.set(null);
-      const client = await localClientForSession();
-      if (seq !== conversationsSeq) return;
-      if (client !== null) {
-        await loadConversationsWithLocal(client, {
-          route,
-          items: conversations,
-          cursor: conversationsCursor,
-          loading: conversationsLoading,
-          loadingMore: conversationsLoadingMore,
-          error: conversationsError,
-          isCurrent: () => seq === conversationsSeq,
-        });
-        return;
-      }
-      try {
-        const page = await listConversations({ limit: PAGE_LIMIT });
-        if (seq !== conversationsSeq) return;
-        conversations.set(page.items);
-        conversationsCursor.set(page.next_cursor);
-      } catch (error) {
-        if (seq !== conversationsSeq) return;
-        conversationsError.set(errorText(error));
-      } finally {
-        if (seq === conversationsSeq) conversationsLoading.set(false);
-      }
-      return;
-    }
-    if (conversationsLoading() || conversationsLoadingMore() || conversationsCursor() === null)
-      return;
-    const seq = conversationsSeq;
-    conversationsLoadingMore.set(true);
-    conversationsError.set(null);
-    try {
-      const page = await listConversations({
-        cursor: conversationsCursor(),
-        limit: PAGE_LIMIT,
-      });
-      if (seq !== conversationsSeq) return;
-      const seen = new Set(conversations().map((item) => item.id));
-      conversations.set([...conversations(), ...page.items.filter((item) => !seen.has(item.id))]);
-      conversationsCursor.set(page.next_cursor);
-    } catch (error) {
-      if (seq === conversationsSeq) conversationsError.set(errorText(error));
-    } finally {
-      if (seq === conversationsSeq) conversationsLoadingMore.set(false);
-    }
-  }
-
-  async function refreshConversationsQuiet(): Promise<void> {
-    const seq = conversationsSeq;
-    const client = await localClientForSession();
-    try {
-      if (client !== null) {
-        await refreshConversationsQuietWithLocal(client, {
-          route,
-          items: conversations,
-          cursor: conversationsCursor,
-          isCurrent: () => seq === conversationsSeq,
-        });
-        return;
-      }
-      const page = await listConversations({ limit: PAGE_LIMIT });
-      const name = route().name;
-      if (
-        seq !== conversationsSeq ||
-        (name !== "messages" && name !== "conversation" && name !== "notices" && name !== "notice")
-      ) {
-        return;
-      }
-      const firstIds = new Set(page.items.map((item) => item.id));
-      const rest =
-        conversationsCursor() === null
-          ? []
-          : conversations().filter((item) => !firstIds.has(item.id));
-      conversations.set([...page.items, ...rest]);
-      if (conversationsCursor() === null) conversationsCursor.set(page.next_cursor);
-    } catch {
-      // Foreground refresh keeps the last good list.
-    }
-  }
-
-  async function refreshConversationsFullQuiet(): Promise<void> {
-    if (session() === null) return;
-    const seq = conversationsSeq;
-    const client = await localClientForSession();
-    if (client === null || !localLifecycle.isCurrent(client)) return;
-    await refreshConversationsFullWithLocal(client, {
-      route,
-      items: conversations,
-      cursor: conversationsCursor,
-      isCurrent: () => seq === conversationsSeq && localLifecycle.isCurrent(client),
-      isClientCurrent: () => localLifecycle.isCurrent(client),
-      markConversationGone,
-      refreshOutbox: (outboxClient) => localLifecycle.refreshOutbox(outboxClient),
-    });
-  }
-
-  function ensureConversationsForPane(): void {
-    if (session() !== null && conversations().length === 0 && !conversationsLoading()) {
-      void loadConversations(true);
-    }
-  }
-
-  function resetConversationTransient(): void {
-    composerText.set("");
-    sendBusy.set(false);
-    sendError.set(null);
-    failedSend.set(null);
-    announcementEditorOpen.set(false);
-    announcementDraft.set("");
-    announcementBusy.set(false);
-    announcementError.set(null);
-    withdrawDialogOpen.set(false);
-    directContextId.set(null);
-    directContextActivity.set(null);
-    directContextRequested = null;
-    directContextSeq++;
-  }
-
-  function markConversationGone(id: string): void {
-    const prev = conversation();
-    const listed = conversations().find((item) => item.id === id) ?? null;
-    conversationLostKind.set(prev?.kind ?? listed?.kind ?? null);
-    conversationLostActivityId.set(prev?.activity_id ?? listed?.activity_id ?? null);
-    conversationAccessLost.set(true);
-    conversationError.set(null);
-    conversation.set(null);
-    messages.set([]);
-    messagesCursor.set(null);
-    messagesLoading.set(false);
-    messagesLoadingOlder.set(false);
-    messagesError.set(null);
-    composerText.set("");
-    sendBusy.set(false);
-    sendError.set(null);
-    failedSend.set(null);
-    announcementEditorOpen.set(false);
-    withdrawDialogOpen.set(false);
-    conversations.set(conversations().filter((item) => item.id !== id));
-    localLifecycle.forgetConversation(id);
-    void refreshUnread();
-  }
-
-  function handleConversationError(id: string, error: unknown): void {
-    if (error instanceof ApiError && error.code === "unauthenticated") {
-      session.set(null);
-      navigate({ name: "login", next: routeToPath(route()), mode: "sign-in" });
-      return;
-    }
-    if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-      markConversationGone(id);
-      return;
-    }
-    conversationError.set(errorText(error));
-  }
-
-  function ensureDirectContext(conv: Conversation, items: Message[]): void {
-    if (conv.kind !== "direct") {
-      directContextId.set(null);
-      directContextActivity.set(null);
-      directContextRequested = null;
-      return;
-    }
-    let context: string | null = null;
-    for (const item of items) {
-      if (item.kind === "dm_request" && item.context_activity_id) {
-        context = item.context_activity_id;
-        break;
-      }
-      if (item.context_activity_id) context = item.context_activity_id;
-    }
-    if (context === null) {
-      directContextId.set(null);
-      directContextActivity.set(null);
-      directContextRequested = null;
-      return;
-    }
-    if (directContextRequested === context) return;
-    directContextRequested = context;
-    directContextId.set(context);
-    directContextActivity.set(null);
-    const seq = ++directContextSeq;
-    void getActivity(context)
-      .then((activity) => {
-        if (seq === directContextSeq && directContextId() === context) {
-          directContextActivity.set(activity);
-        }
-      })
-      .catch(() => undefined);
-  }
-
-  async function advanceRead(conv: Conversation, lastMessageId: string): Promise<void> {
-    if (conv.last_read_message_id === lastMessageId) return;
-    const joinNo = conv.kind === "activity_group" ? (conv.membership?.join_no ?? null) : null;
-    try {
-      const result = await markConversationRead(conv.id, lastMessageId, joinNo);
-      const readId = result.last_read_message_id ?? lastMessageId;
-      const current = conversation();
-      if (current && current.id === conv.id) {
-        conversation.set({
-          ...current,
-          last_read_message_id: readId,
-          unread_count: result.unread_count,
-          first_unread_message_id: result.unread_count > 0 ? current.first_unread_message_id : null,
-        });
-      }
-      conversations.set(
-        conversations().map((item) =>
-          item.id === conv.id
-            ? {
-                ...item,
-                last_read_message_id: readId,
-                unread_count: result.unread_count,
-              }
-            : item,
-        ),
-      );
-      localLifecycle.cacheReadConversation(
-        conversation()?.id === conv.id ? conversation()! : conv,
-        readId,
-        result.unread_count,
-      );
-      void refreshUnread();
-    } catch (error) {
-      if (error instanceof ApiError && error.code === "stale_membership") {
-        await reloadConversationFresh(conv.id);
-      } else if (
-        error instanceof ApiError &&
-        (error.status === 404 || error.code === "not_found")
-      ) {
-        markConversationGone(conv.id);
-      }
-    }
-  }
-
-  async function loadMessagesFirst(conv: Conversation, cseq: number, mseq: number): Promise<void> {
-    messagesLoading.set(true);
-    messagesError.set(null);
-    try {
-      const page = await listMessages(conv.id, { limit: 30 });
-      if (cseq !== conversationSeq || mseq !== messagesSeq) return;
-      messages.set(page.items);
-      messagesCursor.set(page.next_cursor);
-      messagesLoading.set(false);
-      ensureDirectContext(conv, page.items);
-      const latest = page.items.length > 0 ? page.items[page.items.length - 1] : null;
-      if (latest) void advanceRead(conv, latest.id);
-    } catch (error) {
-      if (cseq !== conversationSeq || mseq !== messagesSeq) return;
-      messagesLoading.set(false);
-      if (error instanceof ApiError && error.code === "unauthenticated") {
-        session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), mode: "sign-in" });
-        return;
-      }
-      if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-        markConversationGone(conv.id);
-        return;
-      }
-      messagesError.set(errorText(error));
-    }
-  }
-
-  async function reloadConversationFresh(id: string): Promise<void> {
-    if (session() === null) return;
-    const seq = ++conversationSeq;
-    const mseq = ++messagesSeq;
-    const client = await localClientForSession();
-    if (seq !== conversationSeq) return;
-    if (client !== null) {
-      await reloadConversationWithLocal(
-        client,
-        id,
-        conversationLocalView,
-        () => seq === conversationSeq,
-        () => mseq === messagesSeq,
-      );
-      return;
-    }
-    try {
-      const fresh = await getConversation(id);
-      if (seq !== conversationSeq) return;
-      conversation.set(fresh);
-      conversationError.set(null);
-      conversationAccessLost.set(false);
-      await loadMessagesFirst(fresh, seq, mseq);
-    } catch (error) {
-      if (seq !== conversationSeq) return;
-      if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-        markConversationGone(id);
-      } else if (error instanceof ApiError && error.code === "stale_membership") {
-        try {
-          const again = await getConversation(id);
-          if (seq === conversationSeq) {
-            conversation.set(again);
-            await loadMessagesFirst(again, seq, mseq);
-          }
-        } catch (retryError) {
-          if (seq === conversationSeq) handleConversationError(id, retryError);
-        }
-      } else {
-        handleConversationError(id, error);
-      }
-    }
-  }
-
-  async function loadConversation(id: string): Promise<void> {
-    if (session() === null) return;
-    const seq = ++conversationSeq;
-    const mseq = ++messagesSeq;
-    conversation.set(null);
-    messages.set([]);
-    messagesCursor.set(null);
-    conversationLoading.set(true);
-    conversationError.set(null);
-    conversationAccessLost.set(false);
-    conversationLostKind.set(null);
-    conversationLostActivityId.set(null);
-    messagesError.set(null);
-    messagesLoading.set(false);
-    messagesLoadingOlder.set(false);
-    resetConversationTransient();
-    const client = await localClientForSession();
-    if (seq !== conversationSeq) return;
-    if (client !== null) {
-      await loadConversationWithLocal(
-        client,
-        id,
-        conversationLocalView,
-        () => seq === conversationSeq,
-        () => mseq === messagesSeq,
-      );
-      return;
-    }
-    try {
-      const fresh = await getConversation(id);
-      if (seq !== conversationSeq) return;
-      conversation.set(fresh);
-      conversationLoading.set(false);
-      await loadMessagesFirst(fresh, seq, mseq);
-    } catch (error) {
-      if (seq !== conversationSeq) return;
-      conversationLoading.set(false);
-      handleConversationError(id, error);
-    }
-  }
-
-  async function loadOlderMessages(): Promise<void> {
-    const conv = conversation();
-    const cursor = messagesCursor();
-    if (!conv || cursor === null || messagesLoading() || messagesLoadingOlder()) return;
-    const seq = conversationSeq;
-    const mseq = messagesSeq;
-    messagesLoadingOlder.set(true);
-    messagesError.set(null);
-    const client = await localClientForSession();
-    if (seq !== conversationSeq || mseq !== messagesSeq) return;
-    if (client !== null) {
-      await loadOlderMessagesWithLocal(
-        client,
-        conv.id,
-        cursor,
-        conversationLocalView,
-        () => seq === conversationSeq && mseq === messagesSeq,
-      );
-      return;
-    }
-    try {
-      const page = await listMessages(conv.id, { before: cursor, limit: 30 });
-      if (seq !== conversationSeq || mseq !== messagesSeq) return;
-      const seen = new Set(messages().map((item) => item.id));
-      messages.set([...page.items.filter((item) => !seen.has(item.id)), ...messages()]);
-      messagesCursor.set(page.next_cursor);
-    } catch (error) {
-      if (seq !== conversationSeq || mseq !== messagesSeq) return;
-      if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-        markConversationGone(conv.id);
-      } else {
-        messagesError.set(errorText(error));
-      }
-    } finally {
-      if (seq === conversationSeq && mseq === messagesSeq) {
-        messagesLoadingOlder.set(false);
-      }
-    }
-  }
-
-  async function refreshConversationQuiet(id: string): Promise<void> {
-    const seq = conversationSeq;
-    const mseq = messagesSeq;
-    const client = await localClientForSession();
-    if (seq !== conversationSeq || mseq !== messagesSeq) return;
-    if (client !== null) {
-      await refreshConversationQuietWithLocal(
-        client,
-        id,
-        conversationLocalView,
-        () => seq === conversationSeq && mseq === messagesSeq,
-      );
-      return;
-    }
-    try {
-      const fresh = await getConversation(id);
-      if (seq !== conversationSeq || mseq !== messagesSeq) return;
-      const cur = route();
-      if (cur.name !== "conversation" || cur.id !== id) return;
-      conversation.set(fresh);
-      const current = messages();
-      const latest = current.length > 0 ? current[current.length - 1] : null;
-      if (latest === null) {
-        await loadMessagesFirst(fresh, seq, mseq);
-        return;
-      }
-      const appended: Message[] = [];
-      let after: string | null = latest.id;
-      let guard = 0;
-      while (after !== null && guard < 10) {
-        guard++;
-        const page = await listMessages(id, { after, limit: 50 });
-        if (seq !== conversationSeq || mseq !== messagesSeq) return;
-        if (page.items.length > 0) appended.push(...page.items);
-        if (page.next_cursor === null || page.items.length === 0) break;
-        after = page.next_cursor;
-      }
-      if (appended.length > 0) {
-        const seen = new Set(current.map((item) => item.id));
-        const merged = [...current, ...appended.filter((item) => !seen.has(item.id))];
-        messages.set(merged);
-        ensureDirectContext(fresh, merged);
-        const last = merged.length > 0 ? merged[merged.length - 1] : null;
-        if (last) void advanceRead(fresh, last.id);
-      }
-    } catch (error) {
-      if (seq !== conversationSeq || mseq !== messagesSeq) return;
-      if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-        if (route().name === "conversation") markConversationGone(id);
-      }
-    }
-  }
-
-  function directAwaitingReply(conv: Conversation): boolean {
-    if (conv.kind !== "direct" || conv.can_send || conv.blocked_by_me || conv.blocked_me) {
-      return false;
-    }
-    const me = session()?.id ?? null;
-    if (me === null) return false;
-    const items = messages();
-    const request =
-      items.find((item) => item.kind === "dm_request" && item.sender?.user_id === me) ?? null;
-    if (request === null) return false;
-    const peerId = conv.peer?.user_id ?? null;
-    const replied = items.some((item) => {
-      if (item.kind === "dm_request") return false;
-      if (item.sender?.user_id === me) return false;
-      return peerId === null || item.sender?.user_id === peerId;
-    });
-    return !replied;
-  }
-
-  function canCompose(conv: Conversation | null): boolean {
-    if (!conv) return false;
-    if (conv.kind === "activity_group") {
-      return conv.can_send && !conv.read_only;
-    }
-    if (conv.blocked_by_me || conv.blocked_me) return false;
-    if (directAwaitingReply(conv)) return false;
-    return conv.can_send;
-  }
-
-  async function deliverMessage(opKey: string, body: string): Promise<void> {
-    const conv = conversation();
-    if (!conv) return;
-    const id = conv.id;
-    const seq = conversationSeq;
-    sendBusy.set(true);
-    sendError.set(null);
-    try {
-      const result = await sendMessage(id, {
-        op_key: opKey,
-        body,
-        context_activity_id: null,
-      });
-      if (seq !== conversationSeq || conversation()?.id !== id) {
-        sendBusy.set(false);
-        return;
-      }
-      const current = messages();
-      if (!current.some((item) => item.id === result.message.id)) {
-        messages.set([...current, result.message]);
-      }
-      if (composerText().trim() === body) composerText.set("");
-      failedSend.set(null);
-      sendBusy.set(false);
-      const freshConv = conversation();
-      if (freshConv) {
-        const preview = {
-          id: result.message.id,
-          kind: result.message.kind,
-          preview: result.message.body ?? "",
-          sender_nickname: result.message.sender?.nickname ?? null,
-          created_at: result.message.created_at,
-        };
-        conversation.set({ ...freshConv, last_message: preview });
-        conversations.set(
-          conversations().map((item) =>
-            item.id === id ? { ...item, last_message: preview } : item,
-          ),
-        );
-      }
-      void refreshUnread();
-    } catch (error) {
-      if (seq !== conversationSeq || conversation()?.id !== id) {
-        sendBusy.set(false);
-        return;
-      }
-      sendBusy.set(false);
-      if (error instanceof ApiError) {
-        if (error.code === "unauthenticated") {
-          session.set(null);
-          navigate({
-            name: "login",
-            next: routeToPath(route()),
-            mode: "sign-in",
-          });
-          return;
-        }
-        if (
-          error.code === "stale_membership" ||
-          error.code === "group_read_only" ||
-          error.code === "blocked" ||
-          error.code === "awaiting_reply" ||
-          error.code === "dm_request_required"
-        ) {
-          sendError.set(errorMessage(error.code));
-          await reloadConversationFresh(id);
-          return;
-        }
-        if (error.code === "op_key_conflict") {
-          failedSend.set(null);
-          sendError.set(errorMessage(error.code));
-          return;
-        }
-        if (error.status >= 500) {
-          failedSend.set({ opKey, body, message: errorMessage(error.code) });
-          sendError.set(PHASE2_COPY.sendFailedTitle);
-          return;
-        }
-        sendError.set(errorMessage(error.code));
-        return;
-      }
-      // Transport failure: keep the original text and retry the same op_key.
-      failedSend.set({ opKey, body, message: errorText(error) });
-      sendError.set(PHASE2_COPY.sendFailedTitle);
-    }
-  }
-
-  function submitMessage(): void {
-    if (sendBusy()) return;
-    const conv = conversation();
-    if (!conv || !canCompose(conv)) return;
-    const body = composerText().trim();
-    if (body.length === 0) return;
-    if (body.length > 2000) {
-      sendError.set("消息最长 2000 字");
-      return;
-    }
-    const client = localLifecycle.current();
-    if (client !== null) {
-      void submitMessageViaOutbox(client, conv.id, body);
-      return;
-    }
-    const pending = failedSend();
-    if (pending && pending.body === body) {
-      void deliverMessage(pending.opKey, pending.body);
-      return;
-    }
-    failedSend.set(null);
-    void deliverMessage(newRequestKey(), body);
-  }
-
-  async function submitMessageViaOutbox(
-    client: LocalStoreClient,
-    conversationId: string,
-    body: string,
-  ): Promise<void> {
-    sendError.set(null);
-    failedSend.set(null);
-    try {
-      await localLifecycle.submitMessage(client, conversationId, body, () => {
-        if (composerText().trim() === body) composerText.set("");
-      });
-    } catch (error) {
-      sendError.set(errorText(error));
-    }
-  }
-
-  async function retryOutbox(item: OutboxItem): Promise<void> {
-    await localLifecycle.retryOutbox(item);
-  }
-
-  async function discardOutbox(item: OutboxItem): Promise<void> {
-    await localLifecycle.discardOutbox(item);
-  }
-
-  function retryFailedSend(): void {
-    const pending = failedSend();
-    if (!pending || sendBusy()) return;
-    void deliverMessage(pending.opKey, pending.body);
-  }
-
-  function openAnnouncementEditor(): void {
-    const conv = conversation();
-    if (!conv || conv.kind !== "activity_group" || !conv.can_change_announcement) return;
-    announcementDraft.set(conv.announcement?.body ?? "");
-    announcementError.set(null);
-    announcementEditorOpen.set(true);
-  }
-
-  function closeAnnouncementEditor(): void {
-    if (announcementBusy()) return;
-    announcementEditorOpen.set(false);
-    announcementError.set(null);
-    withdrawDialogOpen.set(false);
-  }
-
-  async function saveAnnouncement(): Promise<void> {
-    const conv = conversation();
-    if (!conv || announcementBusy()) return;
-    const body = announcementDraft().trim();
-    if (body.length === 0 || body.length > 500) {
-      announcementError.set(PHASE2_COPY.announcementEmptyError);
-      return;
-    }
-    announcementBusy.set(true);
-    announcementError.set(null);
-    try {
-      const updated = await updateConversationAnnouncement(conv.id, body);
-      const current = conversation();
-      if (current && current.id === conv.id) conversation.set(updated);
-      announcementEditorOpen.set(false);
-      await reloadConversationFresh(conv.id);
-    } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.code === "unauthenticated") {
-          session.set(null);
-          navigate({
-            name: "login",
-            next: routeToPath(route()),
-            mode: "sign-in",
-          });
-          return;
-        }
-        if (error.code === "group_read_only") {
-          announcementEditorOpen.set(false);
-          await reloadConversationFresh(conv.id);
-          return;
-        }
-        if (error.code === "validation_failed") {
-          announcementError.set(PHASE2_COPY.announcementEmptyError);
-          return;
-        }
-        announcementError.set(errorMessage(error.code));
-        return;
-      }
-      announcementError.set("网络异常，请稍后重试");
-    } finally {
-      announcementBusy.set(false);
-    }
-  }
-
-  function askWithdrawAnnouncement(): void {
-    if (announcementBusy() || !conversation()?.announcement) return;
-    announcementError.set(null);
-    withdrawDialogOpen.set(true);
-  }
-
-  async function confirmWithdrawAnnouncement(): Promise<void> {
-    const conv = conversation();
-    if (!conv || announcementBusy()) return;
-    announcementBusy.set(true);
-    announcementError.set(null);
-    try {
-      const updated = await updateConversationAnnouncement(conv.id, null);
-      const current = conversation();
-      if (current && current.id === conv.id) conversation.set(updated);
-      withdrawDialogOpen.set(false);
-      announcementEditorOpen.set(false);
-      await reloadConversationFresh(conv.id);
-    } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.code === "unauthenticated") {
-          session.set(null);
-          navigate({
-            name: "login",
-            next: routeToPath(route()),
-            mode: "sign-in",
-          });
-          return;
-        }
-        if (error.code === "group_read_only") {
-          withdrawDialogOpen.set(false);
-          announcementEditorOpen.set(false);
-          await reloadConversationFresh(conv.id);
-          return;
-        }
-        announcementError.set(errorMessage(error.code));
-        return;
-      }
-      announcementError.set("网络异常，请稍后重试");
-    } finally {
-      announcementBusy.set(false);
-    }
-  }
-
-  async function unblockPeer(peerId: string): Promise<void> {
-    const conv = conversation();
-    try {
-      await unblockUser(peerId);
-      if (conv && conversation()?.id === conv.id) {
-        await reloadConversationFresh(conv.id);
-      }
-      void refreshUnread();
-    } catch (error) {
-      if (error instanceof ApiError && error.code === "unauthenticated") {
-        session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), mode: "sign-in" });
-        return;
-      }
-      sendError.set(error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试");
-    }
-  }
-
-  async function loadNotices(reset: boolean): Promise<void> {
-    if (session() === null) return;
-    if (reset) {
-      const seq = ++noticesSeq;
-      noticesLoading.set(true);
-      noticesError.set(null);
-      noticesReadAllDone.set(false);
-      noticesCursor.set(null);
-      const client = await localClientForSession();
-      if (seq !== noticesSeq) return;
-      if (client !== null) {
-        await loadNoticesWithLocal(client, noticesLocalView, () => seq === noticesSeq);
-        return;
-      }
-      try {
-        const page = await listNotices({ limit: PAGE_LIMIT });
-        if (seq !== noticesSeq) return;
-        notices.set(page.items);
-        noticesCursor.set(page.next_cursor);
-        noticesUnreadCount.set(page.unread_count);
-        const currentUnread = unread();
-        unread.set({
-          ...currentUnread,
-          notices: page.unread_count,
-          total: currentUnread.direct + currentUnread.activity_group + page.unread_count,
-        });
-      } catch (error) {
-        if (seq !== noticesSeq) return;
-        noticesError.set(errorText(error));
-      } finally {
-        if (seq === noticesSeq) noticesLoading.set(false);
-      }
-      return;
-    }
-    if (noticesLoading() || noticesLoadingMore() || noticesCursor() === null) return;
-    const seq = noticesSeq;
-    noticesLoadingMore.set(true);
-    noticesError.set(null);
-    const client = await localClientForSession();
-    if (seq !== noticesSeq) return;
-    if (client !== null) {
-      await loadMoreNoticesWithLocal(
-        client,
-        noticesCursor(),
-        noticesLocalView,
-        () => seq === noticesSeq,
-      );
-      return;
-    }
-    try {
-      const page = await listNotices({ cursor: noticesCursor(), limit: PAGE_LIMIT });
-      if (seq !== noticesSeq) return;
-      const seen = new Set(notices().map((item) => item.id));
-      notices.set([...notices(), ...page.items.filter((item) => !seen.has(item.id))]);
-      noticesCursor.set(page.next_cursor);
-      noticesUnreadCount.set(page.unread_count);
-    } catch (error) {
-      if (seq === noticesSeq) noticesError.set(errorText(error));
-    } finally {
-      if (seq === noticesSeq) noticesLoadingMore.set(false);
-    }
-  }
-
-  async function refreshNoticesQuiet(): Promise<void> {
-    const seq = noticesSeq;
-    const client = await localClientForSession();
-    if (seq !== noticesSeq) return;
-    if (client !== null) {
-      await refreshNoticesQuietWithLocal(client, noticesLocalView, () => seq === noticesSeq);
-      return;
-    }
-    try {
-      const page = await listNotices({ limit: PAGE_LIMIT });
-      if (seq !== noticesSeq) return;
-      const firstIds = new Set(page.items.map((item) => item.id));
-      const rest =
-        noticesCursor() === null ? [] : notices().filter((item) => !firstIds.has(item.id));
-      notices.set([...page.items, ...rest]);
-      if (noticesCursor() === null) noticesCursor.set(page.next_cursor);
-      noticesUnreadCount.set(page.unread_count);
-      const currentUnread = unread();
-      unread.set({
-        ...currentUnread,
-        notices: page.unread_count,
-        total: currentUnread.direct + currentUnread.activity_group + page.unread_count,
-      });
-    } catch {
-      // Foreground refresh keeps the last good notices.
-    }
-  }
-
-  async function markNoticeReadById(item: Notice): Promise<void> {
-    const wasUnread = item.read_at === null;
-    const client = localLifecycle.current();
-    try {
-      const result = await markNoticeRead(item.id);
-      const readAt = result.read_at ?? new Date().toISOString();
-      await localLifecycle.cacheNoticeRead(client, item.id, readAt, () =>
-        Math.max(0, noticesUnreadCount() - (wasUnread ? 1 : 0)),
-      );
-      const current = noticeDetail();
-      if (current && current.id === item.id && current.read_at === null) {
-        noticeDetail.set({ ...current, read_at: readAt });
-      }
-      notices.set(
-        notices().map((entry) =>
-          entry.id === item.id && entry.read_at === null ? { ...entry, read_at: readAt } : entry,
-        ),
-      );
-      if (wasUnread) {
-        const remaining = Math.max(0, noticesUnreadCount() - 1);
-        noticesUnreadCount.set(remaining);
-        const currentUnread = unread();
-        unread.set({
-          ...currentUnread,
-          notices: remaining,
-          total: currentUnread.direct + currentUnread.activity_group + remaining,
-        });
-      }
-    } catch {
-      // Keep the manual "标为已读" button available for a retry.
-    }
-  }
-
-  async function loadNotice(id: string): Promise<void> {
-    if (session() === null) return;
-    const seq = ++noticeSeq;
-    noticeDetail.set(null);
-    noticeActivity.set(null);
-    noticeLoading.set(true);
-    noticeError.set(null);
-    const client = await localClientForSession();
-    if (seq !== noticeSeq) return;
-    await loadNoticeWithLocal(client, id, {
-      noticeDetail,
-      noticeActivity,
-      noticeLoading,
-      noticeError,
-      markNoticeReadById: (item) => {
-        void markNoticeReadById(item);
-      },
-      isCurrent: () => seq === noticeSeq,
-      onUnauthenticated: () => {
-        session.set(null);
-        navigate({
-          name: "login",
-          next: routeToPath(route()),
-          mode: "sign-in",
-        });
-      },
-    });
-  }
-
-  async function readAllNotices(): Promise<void> {
-    if (session() === null) return;
-    noticesError.set(null);
-    const client = localLifecycle.current();
-    try {
-      await markAllNoticesRead();
-      const now = new Date().toISOString();
-      await localLifecycle.cacheAllNoticesRead(client, now);
-      notices.set(
-        notices().map((item) => (item.read_at === null ? { ...item, read_at: now } : item)),
-      );
-      const current = noticeDetail();
-      if (current && current.read_at === null) noticeDetail.set({ ...current, read_at: now });
-      noticesUnreadCount.set(0);
-      const currentUnread = unread();
-      unread.set({
-        ...currentUnread,
-        notices: 0,
-        total: currentUnread.direct + currentUnread.activity_group,
-      });
-      noticesReadAllDone.set(true);
-    } catch (error) {
-      noticesError.set(errorText(error));
-    }
-  }
-
-  async function loadAskHost(activityId: string): Promise<void> {
-    if (session() === null) return;
-    const seq = ++askSeq;
-    askActivity.set(null);
-    askActivityLoading.set(true);
-    askActivityError.set(null);
-    askBody.set("");
-    askError.set(null);
-    askBusy.set(false);
-    askFailed.set(null);
-    const client = await localClientForSession();
-    if (seq !== askSeq) return;
-    await loadAskHostWithLocal(client, activityId, {
-      askActivity,
-      askActivityLoading,
-      askActivityError,
-      isCurrent: () => seq === askSeq,
-      onUnauthenticated: () => {
-        session.set(null);
-        navigate({
-          name: "login",
-          next: `/activities/${encodeURIComponent(activityId)}`,
-          mode: "sign-in",
-        });
-      },
-    });
-  }
-
-  async function submitAskHost(): Promise<void> {
-    const cur = route();
-    if (askActivityLoading() || askBusy()) return;
-    if (cur.name !== "ask_host") return;
-    const body = askBody().trim();
-    if (body.length === 0) {
-      askError.set("请先写下想确认的问题");
-      return;
-    }
-    if (body.length > 2000) {
-      askError.set("消息最长 2000 字");
-      return;
-    }
-    const client = localLifecycle.current();
-    if (client !== null) {
-      askBusy.set(true);
-      askError.set(null);
-      try {
-        await localLifecycle.submitAskHost(client, cur.activityId, body, () => {
-          if (askBody().trim() === body) askBody.set("");
-          askFailed.set(null);
-        });
-      } catch (error) {
-        askError.set(errorText(error));
-      } finally {
-        askBusy.set(false);
-      }
-      return;
-    }
-    const pending = askFailed();
-    const opKey = pending && pending.body === body ? pending.opKey : newRequestKey();
-    askBusy.set(true);
-    askError.set(null);
-    try {
-      const result = await askHost(cur.activityId, opKey, body);
-      askBusy.set(false);
-      askFailed.set(null);
-      navigate({ name: "conversation", id: result.conversation_id });
-    } catch (error) {
-      askBusy.set(false);
-      if (error instanceof ApiError) {
-        if (error.code === "unauthenticated") {
-          session.set(null);
-          navigate({
-            name: "login",
-            next: `/activities/${encodeURIComponent(cur.activityId)}`,
-            mode: "sign-in",
-          });
-          return;
-        }
-        if (error.code === "awaiting_reply") {
-          askError.set(PHASE2_COPY.awaitingReply);
-          return;
-        }
-        if (error.status >= 500) {
-          askFailed.set({ opKey, body });
-          askError.set(`${PHASE2_COPY.askFirstFailed}\n${PHASE2_COPY.askFirstFailedBody}`);
-          return;
-        }
-        askError.set(errorMessage(error.code));
-        return;
-      }
-      askFailed.set({ opKey, body });
-      askError.set(`${PHASE2_COPY.askFirstFailed}\n${PHASE2_COPY.askFirstFailedBody}`);
-    }
-  }
-
-  async function pollForeground(): Promise<void> {
-    if (pollingForeground || session() === null) return;
-    pollingForeground = true;
-    try {
-      localLifecycle.flushForeground();
-      void refreshUnread();
-      const cur = route();
-      if (cur.name === "messages") {
-        await refreshConversationsQuiet();
-      } else if (cur.name === "conversation") {
-        await Promise.all([refreshConversationQuiet(cur.id), refreshConversationsQuiet()]);
-      } else if (cur.name === "notices") {
-        await Promise.all([refreshNoticesQuiet(), refreshConversationsQuiet()]);
-      } else if (cur.name === "notice") {
-        await Promise.all([refreshNoticesQuiet(), refreshConversationsQuiet()]);
-        const current = noticeDetail();
-        if (current) {
-          try {
-            const fresh = await getNotice(current.id);
-            const now = noticeDetail();
-            if (now && now.id === fresh.id) noticeDetail.set(fresh);
-          } catch {
-            // Keep the current notice; the next poll tries again.
-          }
-          try {
-            const activity = await getActivity(current.activity.id);
-            const now = noticeDetail();
-            if (now && now.id === current.id) noticeActivity.set(activity);
-          } catch {
-            // The activity snapshot stays on screen.
-          }
-        }
-      }
-    } finally {
-      pollingForeground = false;
-    }
-  }
+  // Messaging behavior is owned by messagingStore. The controller only wires its
+  // signals into route entry, lifecycle callbacks, and screen projections.
 
   // ---- Routing ----------------------------------------------------------
 
@@ -3129,9 +1885,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     profileError.set(null);
     profileNotice.set(null);
     resetEmailVerification();
-    announcementEditorOpen.set(false);
-    withdrawDialogOpen.set(false);
-    announcementError.set(null);
+    messagingStore.resetConversationTransient();
     if (next.name !== "activity_edit") editId.set(null);
 
     if (next.name === "activity") {
@@ -3215,38 +1969,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   // ---- Narrow mobile gestures (#50) --------------------------------------
-  // Bottom tab swipes and left-edge back swipes: native phone hosts, narrow
-  // layout, no dialog open. Guest Web tab roots also allow swiping between
-  // tabs; the browser retains its own back gesture on detail pages.
-  type SwipeLatch = "idle" | "rejected" | "claimed";
-  const swipe: {
-    startX: number;
-    startY: number;
-    started: boolean;
-    lastX: number;
-    lastY: number;
-    lastTime: number;
-    vx: number;
-    latch: SwipeLatch;
-    kind: "tab" | "back" | null;
-    tab: TabKey | null;
-    startPath: string;
-    token: number;
-  } = {
-    startX: 0,
-    startY: 0,
-    started: false,
-    lastX: 0,
-    lastY: 0,
-    lastTime: 0,
-    vx: 0,
-    latch: "idle",
-    kind: null,
-    tab: null,
-    startPath: "",
-    token: 0,
-  };
-
   function narrowGesturesAllowed(): boolean {
     if (!narrow()) return false;
     if (runtime === null)
@@ -3271,35 +1993,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     );
   }
 
-  function narrowGestureTabIndex(cur: Route): number {
-    if (!isTopLevelRoute(cur)) return -1;
-    return GESTURE_TAB_ORDER.indexOf(cur.name as GestureTabKey);
-  }
-
-  /**
-   * Native main-thread pan activation for the swipe surface: it claims
-   * horizontal drags before a pressable card or the vertical scroll view
-   * takes them (and cancels the press), and fails vertical drags so lists
-   * keep scrolling. On pages with a top back link it only activates from the
-   * left edge rightwards; the platform's edge zone is 20 points.
-   */
-  function narrowPanActivation(): PanActivation | undefined {
-    // Headless test engines report platform version "0.0" and have no native
-    // pan activation; they take the JS responder path below. Real iOS/Android
-    // hosts have an OS version and activate on the main thread.
-    if (platform.version === "0.0") return undefined;
-    if (!narrowGesturesAllowed() || narrowGestureOverlayOpen()) return undefined;
-    const cur = route();
-    if (narrowGestureTabIndex(cur) >= 0) {
-      return { activeOffsetX: 12, failOffsetY: 10 };
-    }
-    if (narrowGestureBackAction(cur) !== null) {
-      return { activeOffsetX: 12, failOffsetY: 10, direction: "right", edge: "left" };
-    }
-    return undefined;
-  }
-
-  /** The route change the page's own top back link performs, or null when the page has none. */
   function narrowGestureBackAction(cur: Route): (() => void) | null {
     if (cur.name === "activity") return () => goBack(discoverRouteForBack());
     if (cur.name === "place") return () => goBack(placesRouteForBack());
@@ -3319,214 +2012,16 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     return null;
   }
 
-  function swipeWidth(): number {
-    const width = windowSize().width;
-    return width > 0 ? width : 390;
-  }
-
-  /** Blends the pointer's velocity from consecutive move samples (points/s). */
-  function swipeSample(event: GestureResponderEvent, release = false): void {
-    const dt = event.timestamp - swipe.lastTime;
-    if (dt <= 0) return;
-    const instant = ((event.pageX - swipe.lastX) / dt) * 1000;
-    // On release a finger that rested keeps its last speed only briefly; the
-    // lift of a flick comes a frame after its last move and keeps its speed.
-    if (release) {
-      if (dt > 60) swipe.vx = swipe.vx * 0.2 + instant * 0.8;
-      return;
-    }
-    swipe.vx = swipe.vx * 0.35 + instant * 0.65;
-    swipe.lastX = event.pageX;
-    swipe.lastY = event.pageY;
-    swipe.lastTime = event.timestamp;
-  }
-
-  function reboundSwipeDrag(): void {
-    swipe.kind = null;
-    swipe.tab = null;
-    void dragX.timing(0, { duration: 180, easing: Easing.out(Easing.cubic) });
-  }
-
-  async function finishSwipe(args: {
-    kind: "tab" | "back";
-    tab: TabKey | null;
-    dx: number;
-    vx: number;
-    width: number;
-    startPath: string;
-    token: number;
-  }): Promise<void> {
-    const unchanged = (): boolean =>
-      swipe.token === args.token && routeToPath(route()) === args.startPath;
-    const commit =
-      passesSwipeCommit({ dx: args.dx, vx: args.vx, width: args.width }) &&
-      (args.kind === "tab" ? args.dx !== 0 : args.dx > 0);
-    if (!commit || !unchanged()) {
-      await dragX.timing(0, { duration: 180, easing: Easing.out(Easing.cubic) });
-      return;
-    }
-    const leftward = args.dx < 0;
-    const out = leftward ? -args.width : args.width;
-    const slid = await dragX.timing(out, { duration: 160, easing: Easing.in(Easing.cubic) });
-    if (!slid.finished || !unchanged()) {
-      if (swipe.token === args.token) {
-        await dragX.timing(0, { duration: 120, easing: Easing.out(Easing.cubic) });
-      }
-      return;
-    }
-    const cur = route();
-    if (args.kind === "tab" && args.tab !== null) pressTab(args.tab);
-    else if (args.kind === "back") narrowGestureBackAction(cur)?.();
-    if (swipe.token !== args.token) return;
-    dragX.set(leftward ? args.width * 0.18 : -args.width * 0.18);
-    await dragX.timing(0, { duration: 180, easing: Easing.out(Easing.cubic) });
-  }
-
-  function swipeTouchStart(event: GestureResponderEvent): void {
-    if (event.touches.length > 1) {
-      const wasClaimed = swipe.latch === "claimed";
-      swipe.latch = "rejected";
-      swipe.kind = null;
-      swipe.tab = null;
-      swipe.started = false;
-      if (wasClaimed) {
-        swipe.token++;
-        void dragX.stop();
-        void dragX.timing(0, { duration: 180, easing: Easing.out(Easing.cubic) });
-      }
-      return;
-    }
-    swipe.startX = event.pageX;
-    swipe.startY = event.pageY;
-    swipe.started = true;
-    swipe.lastX = event.pageX;
-    swipe.lastY = event.pageY;
-    swipe.lastTime = event.timestamp;
-    swipe.vx = 0;
-    swipe.latch = "idle";
-    swipe.kind = null;
-    swipe.tab = null;
-  }
-
-  const narrowSwipeResponder = PanResponder.create({
-    onStartShouldSetPanResponderCapture: () => false,
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponderCapture: () => false,
-    onMoveShouldSetPanResponder: (event, gesture) => {
-      if (swipe.latch !== "idle") return false;
-      if (!narrowGesturesAllowed() || narrowGestureOverlayOpen() || event.touches.length !== 1) {
-        swipe.latch = "rejected";
-        return false;
-      }
-      const startX = swipe.started ? swipe.startX : event.pageX - gesture.dx;
-      const startY = swipe.started ? swipe.startY : event.pageY - gesture.dy;
-      const cur = route();
-      const decision = decideNarrowSwipe({
-        startX,
-        dx: event.pageX - startX,
-        dy: event.pageY - startY,
-        tabIndex: narrowGestureTabIndex(cur),
-        canEdgeBack: narrowGestureBackAction(cur) !== null,
-      });
-      if (decision.status === "undecided") return false;
-      if (decision.status === "rejected") {
-        swipe.latch = "rejected";
-        return false;
-      }
-      swipe.latch = "claimed";
-      swipe.kind = decision.status;
-      swipe.tab = decision.status === "tab" ? (decision.tab as TabKey) : null;
-      swipe.startPath = routeToPath(cur);
-      swipe.startX = startX;
-      swipe.startY = startY;
-      swipe.started = true;
-      swipe.lastX = event.pageX;
-      swipe.lastY = event.pageY;
-      swipe.lastTime = event.timestamp;
-      swipe.vx = 0;
-      swipe.token++;
-      return true;
-    },
-    onPanResponderGrant: (event) => {
-      // With `panActivation` the platform grants the responder directly (the
-      // should-set question is skipped); decide from the touch's origin here.
-      if (swipe.latch === "idle") {
-        const cur = route();
-        const startX = swipe.started ? swipe.startX : event.pageX;
-        const startY = swipe.started ? swipe.startY : event.pageY;
-        const decision = decideNarrowSwipe({
-          startX,
-          dx: event.pageX - startX,
-          dy: event.pageY - startY,
-          tabIndex: narrowGestureTabIndex(cur),
-          canEdgeBack: narrowGestureBackAction(cur) !== null,
-        });
-        if (decision.status === "tab" || decision.status === "back") {
-          swipe.latch = "claimed";
-          swipe.kind = decision.status;
-          swipe.tab = decision.status === "tab" ? (decision.tab as TabKey) : null;
-          swipe.startPath = routeToPath(cur);
-          swipe.startX = startX;
-          swipe.startY = startY;
-          swipe.started = true;
-          swipe.lastX = event.pageX;
-          swipe.lastY = event.pageY;
-          swipe.lastTime = event.timestamp;
-          swipe.vx = 0;
-          swipe.token++;
-        } else {
-          swipe.latch = "rejected";
-        }
-      }
-      if (swipe.latch !== "claimed") return;
-      void dragX.stop();
-      dragX.set(swipeDragOffset(event.pageX - swipe.startX, swipeWidth()));
-    },
-    onPanResponderMove: (event) => {
-      if (swipe.latch !== "claimed") return;
-      swipeSample(event);
-      dragX.set(swipeDragOffset(event.pageX - swipe.startX, swipeWidth()));
-    },
-    onPanResponderRelease: (event) => {
-      if (swipe.latch !== "claimed") return;
-      swipeSample(event, true);
-      const dx = event.pageX - swipe.startX;
-      const vx = swipe.vx;
-      const kind = swipe.kind;
-      const tab = swipe.tab;
-      swipe.latch = "rejected";
-      swipe.kind = null;
-      swipe.tab = null;
-      if (kind === null) {
-        reboundSwipeDrag();
-        return;
-      }
-      void finishSwipe({
-        kind,
-        tab,
-        dx,
-        vx,
-        width: swipeWidth(),
-        startPath: swipe.startPath,
-        token: swipe.token,
-      });
-    },
-    onPanResponderReject: () => {
-      swipe.latch = "rejected";
-      swipe.kind = null;
-      swipe.tab = null;
-    },
-    onPanResponderTerminate: () => {
-      if (swipe.latch !== "claimed") return;
-      reboundSwipeDrag();
-    },
-    onPanResponderTerminationRequest: () => swipe.latch !== "claimed",
+  const narrowGestureController = createNarrowGestureController({
+    route,
+    dragX,
+    gesturesAllowed: narrowGesturesAllowed,
+    overlayOpen: narrowGestureOverlayOpen,
+    backAction: narrowGestureBackAction,
+    pressTab,
   });
-
-  const narrowSwipeHandlers: TouchProps = {
-    ...narrowSwipeResponder.panHandlers,
-    onTouchStartCapture: swipeTouchStart,
-  };
+  const narrowPanActivation = narrowGestureController.panActivation;
+  const narrowSwipeHandlers = narrowGestureController.handlers;
 
   function publicPathForLogin(): string {
     const cur = route();
@@ -3582,7 +2077,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     // and destroy this user's local partition before dropping private state.
     void localLifecycle.release();
     session.set(null);
-    clearPrivateState();
+    resetPrivateState();
     me.set(null);
     profileEditing.set(false);
     resetProfileDraft();
@@ -3691,7 +2186,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     if (id === lastSessionId) return;
     const previous = lastSessionId;
     lastSessionId = id;
-    if (previous !== null || id === null) clearPrivateState();
+    if (previous !== null || id === null) resetPrivateState();
     if (id === null && previous !== null) void localLifecycle.release();
     if (id !== null) {
       void localLifecycle.ensure(id);
@@ -3942,56 +2437,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   const messagesScreenProps: MessagesScreenProps = {
     navigation: { route, narrow, navigate, goBack },
     identity: { session, currentCityId, accountNickname, activityCache },
-    messaging: {
-      unread,
-      conversations,
-      conversationsCursor,
-      conversationsLoading,
-      conversationsLoadingMore,
-      conversationsError,
-      conversation,
-      conversationLoading,
-      conversationError,
-      conversationAccessLost,
-      conversationLostKind,
-      conversationLostActivityId,
-      messages,
-      messagesCursor,
-      messagesLoading,
-      messagesLoadingOlder,
-      messagesError,
-      directContextId,
-      directContextActivity,
-      outboxItems,
-    },
-    composer: {
-      composerText,
-      sendBusy,
-      sendError,
-      failedSend,
-      onOpenAnnouncementEditor: openAnnouncementEditor,
-      onUnblockPeer: unblockPeer,
-      onRetryFailedSend: retryFailedSend,
-      onSubmitMessage: submitMessage,
-      onRetryOutbox: retryOutbox,
-      onDiscardOutbox: discardOutbox,
-      directAwaitingReply,
-      canCompose,
-    },
-    askHost: {
-      askActivity,
-      askActivityLoading,
-      askActivityError,
-      askBody,
-      askBusy,
-      askError,
-      onSubmitAskHost: submitAskHost,
-    },
-    loaders: {
-      onLoadConversations: (reset: boolean) => loadConversations(reset),
-      onLoadConversation: (id: string) => loadConversation(id),
-      onLoadOlderMessages: loadOlderMessages,
-    },
+    messaging: messagingStore,
     hasDecoration,
   };
 

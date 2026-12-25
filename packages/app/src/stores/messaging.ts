@@ -127,6 +127,8 @@ function defaultApi(): MessagingApi {
   };
 }
 
+export type MessagingStore = ReturnType<typeof createMessagingStore>;
+
 export function createMessagingStore(options: MessagingStoreOptions) {
   const api = { ...defaultApi(), ...options.api };
   const pageLimit = options.pageLimit ?? DEFAULT_PAGE_LIMIT;
