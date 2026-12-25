@@ -1998,6 +1998,8 @@ export function GoMateApp(
       getProfile: getMe,
       getAppearance: meAppearance,
       currentAppearance: appearancePref,
+      isSameAppearance: (current, next) =>
+        sameAppearance(current as AppearancePreference, next as AppearancePreference),
       applyAppearance: (next) => {
         const appearance = next as AppearancePreference;
         appearanceAccountSeen = true;
@@ -2005,7 +2007,6 @@ export function GoMateApp(
       },
       persistAppearance: (next) =>
         persistCachedAppearance(next as AppearancePreference, platformHost.storage ?? undefined),
-      setError: appearanceSyncError.set,
     });
   }
 

@@ -40,9 +40,9 @@ export interface AppearanceSyncOptions {
   getProfile: () => Promise<Me>;
   getAppearance: (profile: Me) => unknown;
   currentAppearance: () => unknown;
+  isSameAppearance: (current: unknown, next: unknown) => boolean;
   applyAppearance: (appearance: unknown) => void;
   persistAppearance: (appearance: unknown) => void;
-  setError: (message: string | null) => void;
 }
 
 export function createMeStore(preferredCityId: string | null) {
@@ -291,7 +291,7 @@ export function createMeStore(preferredCityId: string | null) {
       if (options.currentUserId() !== options.userId) return;
       const next = options.getAppearance(nextProfile);
       if (next === null || next === undefined) return;
-      if (JSON.stringify(options.currentAppearance()) !== JSON.stringify(next)) {
+      if (!options.isSameAppearance(options.currentAppearance(), next)) {
         options.applyAppearance(next);
       }
       options.persistAppearance(next);
