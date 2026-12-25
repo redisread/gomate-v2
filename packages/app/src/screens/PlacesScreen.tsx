@@ -1,4 +1,4 @@
-import { Scroll, Text, token, View, windowSize } from "nsh";
+import { openUrl, Scroll, signal, Text, token, View, WebView, windowSize } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { discoverTypeEmoji } from "../discover-filters";
 import type { FestiveDecoration } from "../appearance-campaigns";
@@ -16,6 +16,7 @@ import {
   type PlaceFilterState,
 } from "../place-filters";
 import type { ActivityPublic, LocationPublic, Tag } from "../types";
+import { placeExternalMapUrl, placeMapUrl } from "../place-map";
 import { PlaceCover } from "../warm-ui";
 import { ActivityCard } from "./ActivityCard";
 import { discoverTagGroupTone } from "./DiscoverScreen";
@@ -807,6 +808,7 @@ interface PlaceDetailProps {
   onSeeAll: () => void;
   onLoadMoreActivities: () => void;
   onPressActivity: (id: string) => void;
+  effectiveScheme: () => "light" | "dark";
 }
 
 export function PlaceDetail(props: PlaceDetailProps) {
@@ -822,6 +824,23 @@ export function PlaceDetail(props: PlaceDetailProps) {
     const current = place();
     return current !== null && current.address !== null && current.address.length > 0;
   };
+  const mapErrorUrl = signal<string | null>(null);
+  const mapUrl = (): string | null => {
+    const current = place();
+    return current === null ? null : placeMapUrl(current, undefined, props.effectiveScheme());
+  };
+  const mapFailed = (): boolean => {
+    const url = mapUrl();
+    return url !== null && mapErrorUrl() === url;
+  };
+  const externalMapUrl = (): string | null => {
+    const current = place();
+    return current === null ? null : placeExternalMapUrl(current);
+  };
+  function openExternalMap(): void {
+    const url = externalMapUrl();
+    if (url !== null) void openUrl(url);
+  }
   function shareButton() {
     return (
       <View
@@ -921,6 +940,45 @@ export function PlaceDetail(props: PlaceDetailProps) {
           <Text testID="place-address" class="text-sm text-muted-foreground">
             {place()?.address ?? ""}
           </Text>
+        </If>
+        <If when={mapUrl() !== null}>
+          <View
+            testID="place-map-card"
+            class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-card"
+          >
+            <If when={!mapFailed()}>
+              <WebView
+                testID="place-map"
+                src={mapUrl() ?? ""}
+                scrollable={false}
+                style={{ width: "100%", height: 240 }}
+                onLoadStart={() => mapErrorUrl.set(null)}
+                onError={() => mapErrorUrl.set(mapUrl())}
+              />
+            </If>
+            <If when={mapFailed()}>
+              <View
+                testID="place-map-fallback"
+                class="h-[240px] items-center justify-center gap-2 bg-(--amber-soft) px-5"
+              >
+                <Text class="text-base font-bold text-foreground">地图暂时无法加载</Text>
+                <Text class="text-sm text-muted-foreground">
+                  {place()?.address ?? place()?.name ?? "该地点"}
+                </Text>
+              </View>
+            </If>
+            <View class="flex-row items-center justify-between gap-3 border-t border-border px-4 py-3">
+              <Text class="flex-1 text-sm text-muted-foreground">查看地点位置</Text>
+              <View
+                testID="place-open-map"
+                role="button"
+                onPress={openExternalMap}
+                class="min-h-10 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2 shadow-amber active:bg-(--amber-deep)"
+              >
+                <Text class="text-sm font-bold text-primary-foreground">在地图中打开</Text>
+              </View>
+            </View>
+          </View>
         </If>
         <If when={suitable() !== null}>
           <Text testID="place-suitable" class="text-sm font-semibold text-(--amber-ink)">

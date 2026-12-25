@@ -34,6 +34,11 @@ const DOMAIN_ASSOCIATION_PATHS = new Set([
 ]);
 
 const PROBLEM_JSON = "application/problem+json";
+const MAP_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; " +
+  "script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob: https://tiles.openfreemap.org; " +
+  "connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:";
 
 function requestIdFor(request: Request): string {
   return request.headers.get("x-request-id") ?? `req_${crypto.randomUUID()}`;
@@ -113,6 +118,32 @@ async function serveSpaShell(
   return new Response(shell.body, { status: 200, headers });
 }
 
+function isMapRequest(pathname: string): boolean {
+  return pathname === "/map" || pathname === "/map/" || pathname.startsWith("/map/");
+}
+
+async function serveMapAsset(
+  request: Request,
+  url: URL,
+  env: Env,
+  requestId: string,
+): Promise<Response> {
+  const pathname =
+    url.pathname === "/map" || url.pathname === "/map/" ? "/map/index.html" : url.pathname;
+  const asset = await env.ASSETS.fetch(
+    new Request(new URL(pathname, url).toString(), { method: request.method }),
+  );
+  if (!asset.ok) return problem(404, "not_found", "Not found", requestId);
+  const headers = new Headers(asset.headers);
+  headers.set("content-security-policy", MAP_CSP);
+  if (pathname === "/map" || pathname === "/map/" || pathname === "/map/index.html") {
+    headers.set("cache-control", "no-cache");
+  }
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("x-request-id", headers.get("x-request-id") ?? requestId);
+  return new Response(asset.body, { status: asset.status, headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -121,6 +152,10 @@ export default {
 
     if (pathname === "/v1" || pathname.startsWith("/v1/")) {
       return forwardToApi(request, env);
+    }
+
+    if (isMapRequest(pathname)) {
+      return serveMapAsset(request, url, env, requestId);
     }
 
     if (pathname.startsWith("/.well-known/")) {

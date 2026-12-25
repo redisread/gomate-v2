@@ -1,0 +1,105 @@
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #fbf4e5;
+  color: #2a1710;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  background: #1a1612;
+  color: #fffdf0;
+}
+
+html,
+body,
+#map {
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+}
+
+.maplibregl-map {
+  width: 100%;
+  height: 100%;
+}
+
+.maplibregl-ctrl-attrib {
+  max-width: calc(100vw - 16px);
+  border-radius: 8px 0 0;
+  background: rgba(255, 253, 240, 0.9);
+}
+
+:root[data-theme="dark"] .maplibregl-ctrl-attrib {
+  background: rgba(26, 22, 18, 0.9);
+  color: #fffdf0;
+}
+
+.gomate-pin {
+  position: relative;
+  width: 28px;
+  height: 36px;
+  border: 3px solid #fffdf0;
+  border-radius: 50% 50% 50% 0;
+  background: #f26242;
+  box-shadow: 0 4px 12px rgba(42, 23, 16, 0.35);
+  transform: rotate(-45deg);
+}
+
+.gomate-pin::after {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fffdf0;
+  content: "";
+}
+
+:root[data-theme="dark"] .map-fallback {
+  background: #2c241d;
+}
+
+.map-fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  background: #f5e8cc;
+}
+
+.map-fallback strong,
+.map-fallback span,
+.map-fallback small {
+  display: block;
+}
+
+.map-fallback strong {
+  font-size: 18px;
+}
+
+.map-fallback span {
+  font-size: 14px;
+  opacity: 0.78;
+}
+
+.map-fallback small {
+  font-size: 12px;
+  opacity: 0.62;
+}

@@ -1,5 +1,7 @@
 import { host, mount, signal, Text, View } from "nsh";
 import { PlaceCover, UserAvatar } from "@gomate/app";
+import { PlaceDetail } from "@gomate/app/place-detail";
+import type { LocationPublic } from "@gomate/app/types";
 import { applyAppearanceTheme } from "@gomate/app/appearance";
 import { accountAvatarUrl } from "@gomate/app/avatar";
 import { BrandMark, warmHoverPrimary } from "@gomate/app/warm-ui";
@@ -35,6 +37,47 @@ function testEntry() {
         <BrandMark testID="probe-brand" size={40} />
         <View testID="probe-hover" style={{ width: 40, height: 40, ...warmHoverPrimary() }} />
       </View>
+    );
+  }
+  if (component === "place-detail-map") {
+    const withCoordinates = params?.withCoordinates !== false;
+    const place: LocationPublic = {
+      id: "loc-map",
+      region_id: "region-1",
+      name: "南头古城",
+      description: "街巷里是城墙遗迹、老屋和小店。",
+      address: "深圳市南山区南头街道",
+      latitude: withCoordinates ? 22.543096 : null,
+      longitude: withCoordinates ? 114.057865 : null,
+      suitable_activity_types: ["citywalk"],
+      tags: [],
+      images: [],
+      open_activity_count: 0,
+    };
+    return (
+      <PlaceDetail
+        split={() => false}
+        showBack={() => false}
+        notice={() => null}
+        loading={() => false}
+        error={() => null}
+        place={() => place}
+        activities={() => []}
+        activitiesCursor={() => null}
+        activitiesLoading={() => false}
+        activitiesError={() => null}
+        narrow={() => true}
+        onBack={() => {}}
+        narrowGuest={() => false}
+        onShare={() => {}}
+        onRetryPlace={() => {}}
+        onRetryActivities={() => {}}
+        onSeePlaces={() => {}}
+        onSeeAll={() => {}}
+        onLoadMoreActivities={() => {}}
+        onPressActivity={() => {}}
+        effectiveScheme={() => "light"}
+      />
     );
   }
   const userId = typeof params?.user_id === "string" ? params.user_id : null;

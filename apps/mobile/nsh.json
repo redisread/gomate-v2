@@ -16,6 +16,7 @@
   "schemes": ["gomate"],
   "capabilities": {
     "openUrl": { "schemes": ["https"] },
+    "webview": { "hosts": ["gomate.live", "web-preview.gomate.live", "localhost", "127.0.0.1"] },
     "picker": true,
     "network": {
       "hosts": ["gomate.live", "api.gomate.live", "cos.gomate.live", "images.unsplash.com"]

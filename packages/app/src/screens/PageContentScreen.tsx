@@ -58,6 +58,7 @@ interface PageContentScreenWiring extends SnowDecorationProps {
   meScreenProps: MeScreenProps;
   tags: Accessor<Tag[]>;
   typePulse: ReturnType<typeof import("nsh").createAnimatedValue>;
+  effectiveScheme: Accessor<"light" | "dark">;
   appearanceResolved: Accessor<ResolvedAppearance>;
   appearancePref: Accessor<AppearancePreference>;
   appearanceSyncError: Accessor<string | null>;
@@ -182,6 +183,7 @@ export interface PageContentScreenProps extends SnowDecorationProps {
   appearance: Pick<
     PageContentScreenWiring,
     | "typePulse"
+    | "effectiveScheme"
     | "appearanceResolved"
     | "appearancePref"
     | "appearanceSyncError"
@@ -295,6 +297,7 @@ export function pageContent(props: PageContentScreenProps) {
   const meScreenProps = props.meScreenProps;
   const tags = () => catalog.tags();
   const typePulse = appearance.typePulse;
+  const effectiveScheme = () => appearance.effectiveScheme();
   const appearanceResolved = () => appearance.appearanceResolved();
   const appearancePref = () => appearance.appearancePref();
   const appearanceSyncError = () => appearance.appearanceSyncError();
@@ -600,6 +603,7 @@ export function pageContent(props: PageContentScreenProps) {
         }
       }}
       onPressActivity={(id) => navigate({ name: "activity", id })}
+      effectiveScheme={effectiveScheme}
     />
   );
   if (cur.name === "discover") {

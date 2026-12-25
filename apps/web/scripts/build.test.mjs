@@ -13,6 +13,7 @@ import {
   WARM_DARK_BACKGROUND,
   finalizeIndexHtml,
   finalizeManifest,
+  verifyMapBuild,
   verifyWebBuild,
 } from "./build.mjs";
 
@@ -192,7 +193,7 @@ test("wrangler.jsonc keeps workers.dev, selective Worker-first routing and stric
   assert.equal(config.assets.directory, "./dist");
   assert.equal(config.assets.binding, "ASSETS");
   assert.equal(config.assets.not_found_handling, "none");
-  assert.deepEqual(config.assets.run_worker_first, ["/v1/*", "/.well-known/*"]);
+  assert.deepEqual(config.assets.run_worker_first, ["/v1/*", "/.well-known/*", "/map", "/map/*"]);
   assert.deepEqual(config.services, [
     { binding: "API", service: "gomate-v2-api", entrypoint: "WebEntry" },
   ]);
@@ -213,6 +214,30 @@ test("static/_headers keeps manifest revalidated and hashed icons immutable", ()
   assert.match(headers, /\/icons\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/);
 });
 
+test("the self-hosted map artifact has an independent entry page and bundle contract", () => {
+  const dist = mkdtempSync(join(tmpdir(), "gomate-map-build-"));
+  try {
+    mkdirSync(join(dist, "map"), { recursive: true });
+    writeFileSync(
+      join(dist, "map", "index.html"),
+      '<main id="map"></main><link rel="stylesheet" href="/map/map.css"><script src="/map/map.js"></script>',
+    );
+    writeFileSync(join(dist, "map", "map.css"), "#map{}");
+    writeFileSync(
+      join(dist, "map", "map.js"),
+      "https://tiles.openfreemap.org/styles/liberty https://tiles.openfreemap.org/styles/dark webgl2",
+    );
+    const mapBuild = verifyMapBuild(dist);
+    assert.deepEqual(mapBuild.files, ["map/index.html", "map/map.css", "map/map.js"]);
+    assert.match(mapBuild.csp, /frame-ancestors 'self'/);
+    assert.match(mapBuild.csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org/);
+    rmSync(join(dist, "map", "map.js"));
+    assert.throws(() => verifyMapBuild(dist), /missing \/map\/map\.js/);
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
+});
+
 test("Web CSP limits remote images and keeps /v1 requests same-origin", () => {
   const headers = readFileSync(join(webDir, "static", "_headers"), "utf8");
   const csp = headers.match(/^  Content-Security-Policy: (.+)$/m)?.[1];
@@ -226,6 +251,14 @@ test("Web CSP limits remote images and keeps /v1 requests same-origin", () => {
     "https://images.unsplash.com",
   ]);
   assert.deepEqual(csp.match(/connect-src [^;]+/g), ["connect-src 'self'"]);
+  assert.match(headers, /\/map\n  Content-Security-Policy: .*frame-ancestors 'self'/);
+  assert.match(
+    headers,
+    /\/map\/\*\n  Content-Security-Policy: .*frame-ancestors 'self';.*connect-src 'self' https:\/\/tiles\.openfreemap\.org/,
+  );
+  assert.match(headers, /\/\*\n  X-Content-Type-Options:[\s\S]*frame-ancestors 'none'/);
+  assert.match(headers, /\/map\n(?:.*\n)*  Cache-Control: no-cache/);
+  assert.match(headers, /\/map\/index\.html\n  Cache-Control: no-cache/);
 });
 
 test("mobile allows only the production Web, API and cover image hosts", () => {
@@ -236,6 +269,12 @@ test("mobile allows only the production Web, API and cover image hosts", () => {
       "api.gomate.live",
       "cos.gomate.live",
       "images.unsplash.com",
+    ]);
+    assert.deepEqual(manifest.capabilities.webview.hosts, [
+      "gomate.live",
+      "web-preview.gomate.live",
+      "localhost",
+      "127.0.0.1",
     ]);
   }
 });

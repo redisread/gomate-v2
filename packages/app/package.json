@@ -32,7 +32,10 @@
     "./platform": "./src/platform.ts",
     "./lifecycle-scheduler": "./src/lifecycle-scheduler.ts",
     "./stores": "./src/stores/index.ts",
-    "./poster": "./src/poster.ts"
+    "./poster": "./src/poster.ts",
+    "./geo": "./src/geo.ts",
+    "./place-map": "./src/place-map.ts",
+    "./place-detail": "./src/screens/PlacesScreen.tsx"
   },
   "dependencies": {
     "@gomate/api-client": "workspace:*",
