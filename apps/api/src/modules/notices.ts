@@ -521,33 +521,45 @@ function buildNoticeEmail(env: Env, row: DeliverableEmailRow): MailMessage | nul
   let paragraphs: string[];
   switch (row.kind) {
     case "confirmed":
-      subject = `活动已成行：${title}`;
-      paragraphs = [`你好，活动「${title}」已确认成行。`, timeLine, locationLine];
+      subject = `好消息，「${title}」确认成行啦`;
+      paragraphs = [
+        `发起人已经拍板，「${title}」正式成行！出发前记得再看一眼时间和地点，我们到时见。`,
+        timeLine,
+        locationLine,
+      ];
       break;
     case "cancelled":
-      subject = `活动已取消：${title}`;
-      paragraphs = [`你好，活动「${title}」已取消。`, timeLine, locationLine];
+      subject = `「${title}」已取消，不用去集合啦`;
+      paragraphs = [
+        `抱歉通知你，发起人取消了「${title}」，这次不用去集合点啦。把周末留给下一场好玩的事吧。`,
+        timeLine,
+        locationLine,
+      ];
       break;
     case "unformed":
-      subject = `活动未成行：${title}`;
+      subject = `「${title}」这次没能成行`;
       paragraphs = [
-        `你好，活动「${title}」到达计划开始时间仍未确认成行，已记为未成行。`,
+        `「${title}」到了出发时间还没确认成行，这次就不出发啦，下次再约。`,
         timeLine,
         locationLine,
       ];
       break;
     case "host_confirm_reminder":
-      subject = `待确认成行提醒：${title}`;
+      subject = `提醒：「${title}」快开始了，记得确认成行`;
       paragraphs = [
-        `你好，你发起的活动「${title}」尚未确认成行。`,
+        `你发起的「${title}」快到出发时间啦，同行的小伙伴还在等你的消息。`,
         timeLine,
         locationLine,
-        "请尽快确认成行或取消活动。",
+        "请抽空点开活动页确认成行；如果计划有变，也记得提前取消通知大家哦。",
       ];
       break;
     case "member_removed":
-      subject = `你已被移出活动：${title}`;
-      paragraphs = [`你好，发起人已将你移出活动「${title}」。`, timeLine, locationLine];
+      subject = `关于「${title}」的成员变动通知`;
+      paragraphs = [
+        `发起人已将你移出「${title}」，你当前无法再查看该活动群。如有疑问，可以直接在私聊里和发起人沟通。`,
+        timeLine,
+        locationLine,
+      ];
       break;
     default:
       return null;

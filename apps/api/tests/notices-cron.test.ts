@@ -405,8 +405,10 @@ describe("notice email delivery", () => {
     const message = adapter.calls[0]!;
     expect(message.from).toBe("GoMate <no-reply@gomate.live>");
     expect(message.to).toBe("deliver-host@example.com");
-    expect(message.subject).toBe("活动已成行：周末老城漫步");
-    expect(message.text).toContain("你好，活动「周末老城漫步」已确认成行。");
+    expect(message.subject).toBe("好消息，「周末老城漫步」确认成行啦");
+    expect(message.text).toContain(
+      "发起人已经拍板，「周末老城漫步」正式成行！出发前记得再看一眼时间和地点，我们到时见。",
+    );
     expect(message.text).toContain("地点：南头古城");
     expect(message.text).toContain("查看活动：https://app.gomate.test/activities/");
     expect(message.html).toContain("查看活动");
@@ -425,6 +427,71 @@ describe("notice email delivery", () => {
     const second = await deliverDueNoticeEmails(testEnv, now, adapter);
     expect(second.adapter_calls).toBe(0);
     expect(adapter.calls).toHaveLength(1);
+  });
+
+  it("uses the human-centered copy for every activity notice kind", async () => {
+    const catalog = await seedCatalog();
+    const host = await createBearerUser("copy-notices@example.com");
+    const now = 1_800_000_000_000;
+    const startsAt = now + 1 * 3600_000;
+    const activityId = await insertActivity(host, catalog.locationId, {
+      startsAt,
+      title: "周末老城漫步",
+    });
+    const commonFacts = {
+      starts_at: startsAt,
+      ends_at: startsAt + 3600_000,
+      timezone: "Asia/Shanghai",
+      location_name: "南头古城",
+    };
+    const events: {
+      kind: SeedEventInput["kind"];
+      occurrenceKey: string;
+      facts?: Record<string, unknown>;
+    }[] = [
+      { kind: "confirmed", occurrenceKey: "copy-confirmed" },
+      { kind: "cancelled" as const, occurrenceKey: "copy-cancelled" },
+      { kind: "unformed" as const, occurrenceKey: "copy-unformed" },
+      {
+        kind: "host_confirm_reminder" as const,
+        occurrenceKey: "copy-reminder-2h",
+        facts: { plan_revision: 1, stage: "2h" },
+      },
+      { kind: "member_removed" as const, occurrenceKey: "copy-member-removed" },
+    ];
+    for (const event of events) {
+      await seedEvent({
+        activityId,
+        kind: event.kind,
+        occurrenceKey: event.occurrenceKey,
+        occurredAt: now,
+        facts: { ...commonFacts, ...event.facts },
+        recipient: host,
+      });
+    }
+
+    const adapter = fakeAdapter();
+    const summary = await deliverDueNoticeEmails(testEnv, now, adapter);
+    expect(summary).toMatchObject({ claimed: 5, sent: 5, skipped: 0, adapter_calls: 5 });
+    const bySubject = new Map(adapter.calls.map((message) => [message.subject, message.text]));
+    expect(bySubject.get("好消息，「周末老城漫步」确认成行啦")).toContain(
+      "发起人已经拍板，「周末老城漫步」正式成行！出发前记得再看一眼时间和地点，我们到时见。",
+    );
+    expect(bySubject.get("「周末老城漫步」已取消，不用去集合啦")).toContain(
+      "抱歉通知你，发起人取消了「周末老城漫步」，这次不用去集合点啦。把周末留给下一场好玩的事吧。",
+    );
+    expect(bySubject.get("「周末老城漫步」这次没能成行")).toContain(
+      "「周末老城漫步」到了出发时间还没确认成行，这次就不出发啦，下次再约。",
+    );
+    expect(bySubject.get("提醒：「周末老城漫步」快开始了，记得确认成行")).toContain(
+      "你发起的「周末老城漫步」快到出发时间啦，同行的小伙伴还在等你的消息。",
+    );
+    expect(bySubject.get("提醒：「周末老城漫步」快开始了，记得确认成行")).toContain(
+      "请抽空点开活动页确认成行；如果计划有变，也记得提前取消通知大家哦。",
+    );
+    expect(bySubject.get("关于「周末老城漫步」的成员变动通知")).toContain(
+      "发起人已将你移出「周末老城漫步」，你当前无法再查看该活动群。如有疑问，可以直接在私聊里和发起人沟通。",
+    );
   });
 
   it("retries retryable failures with exponential backoff and caps at six attempts", async () => {

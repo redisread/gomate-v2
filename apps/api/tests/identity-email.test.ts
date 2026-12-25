@@ -128,9 +128,14 @@ describe("identity email builder and degradation", () => {
       to: "a@example.com",
       token: "v-token",
     });
-    expect(verify.subject).toBe("验证你的 GoMate 邮箱");
+    expect(verify.subject).toBe("确认一下你的 GoMate 邮箱");
     expect(verify.link).toBe(`${APP_ORIGIN}/verify-email?token=v-token`);
-    expect(verify.text).toContain("链接 1 小时内有效。如非本人操作，请忽略这封邮件。");
+    expect(verify.text).toContain(
+      "嗨，欢迎来到 GoMate！点下面的链接验证一下邮箱，以后活动成行或有变动，我们就能第一时间通知你：",
+    );
+    expect(verify.text).toContain(
+      "链接 1 小时内有效。如果这不是你本人的操作，直接忽略这封邮件就好。",
+    );
     expect(verify.text).not.toContain("仅可使用一次");
     expect(verify.html).toContain(`href="${APP_ORIGIN}/verify-email?token=v-token"`);
     expect(verify.html).toContain("验证邮箱");
@@ -141,10 +146,13 @@ describe("identity email builder and degradation", () => {
       to: "a@example.com",
       token: "r-token",
     });
-    expect(reset.subject).toBe("重置你的 GoMate 密码");
+    expect(reset.subject).toBe("帮你重设 GoMate 密码");
     expect(reset.link).toBe(`${APP_ORIGIN}/reset-password?token=r-token`);
     expect(reset.text).toContain(`${APP_ORIGIN}/reset-password?token=r-token`);
-    expect(reset.text).toContain("链接 1 小时内有效，仅可使用一次。如非本人操作，请忽略这封邮件。");
+    expect(reset.text).toContain("收到你重设密码的请求啦，点下面的链接设置一个新密码吧：");
+    expect(reset.text).toContain(
+      "链接 1 小时内有效，用过一次就会失效。如果刚才不是你在操作，忽略这封邮件就行，账号不会有任何变化。",
+    );
     expect(reset.html).toContain("重置密码");
     expect(reset.idempotencyKey).toMatch(/^identity:reset_password:[0-9a-f]{64}$/u);
     const repeat = await buildIdentityEmail(testEnv, {
@@ -165,7 +173,7 @@ describe("identity email builder and degradation", () => {
     expect(fake.calls[0]).toMatchObject({
       from: DEFAULT_MAIL_FROM,
       to: "person@example.com",
-      subject: "验证你的 GoMate 邮箱",
+      subject: "确认一下你的 GoMate 邮箱",
       idempotencyKey: verify.idempotencyKey,
     });
 
@@ -200,7 +208,7 @@ describe("Better Auth identity email flows", () => {
     const message = fake.calls[0]!;
     expect(message.from).toBe(DEFAULT_MAIL_FROM);
     expect(message.to).toBe(user.email);
-    expect(message.subject).toBe("重置你的 GoMate 密码");
+    expect(message.subject).toBe("帮你重设 GoMate 密码");
     expect(message.idempotencyKey).toMatch(/^identity:reset_password:/u);
     const token = tokenFromLink(message.text, "reset-password");
 
@@ -295,7 +303,7 @@ describe("Better Auth identity email flows", () => {
     expect(sent.status).toBe(200);
     expect(fake.calls).toHaveLength(1);
     const message = fake.calls[0]!;
-    expect(message.subject).toBe("验证你的 GoMate 邮箱");
+    expect(message.subject).toBe("确认一下你的 GoMate 邮箱");
     expect(message.idempotencyKey).toMatch(/^identity:verify_email:/u);
     const token = tokenFromLink(message.text, "verify-email");
 

@@ -113,15 +113,16 @@ export async function buildIdentityEmail(
     input.kind === "verify_email"
       ? `${origin}/verify-email?token=${token}`
       : `${origin}/reset-password?token=${token}`;
-  const subject = input.kind === "verify_email" ? "验证你的 GoMate 邮箱" : "重置你的 GoMate 密码";
+  const subject =
+    input.kind === "verify_email" ? "确认一下你的 GoMate 邮箱" : "帮你重设 GoMate 密码";
   const intro =
     input.kind === "verify_email"
-      ? "你好，请打开以下链接验证你的 GoMate 邮箱："
-      : "你好，请打开以下链接重置你的 GoMate 密码：";
+      ? "嗨，欢迎来到 GoMate！点下面的链接验证一下邮箱，以后活动成行或有变动，我们就能第一时间通知你："
+      : "收到你重设密码的请求啦，点下面的链接设置一个新密码吧：";
   const disclaimer =
     input.kind === "verify_email"
-      ? "链接 1 小时内有效。如非本人操作，请忽略这封邮件。"
-      : "链接 1 小时内有效，仅可使用一次。如非本人操作，请忽略这封邮件。";
+      ? "链接 1 小时内有效。如果这不是你本人的操作，直接忽略这封邮件就好。"
+      : "链接 1 小时内有效，用过一次就会失效。如果刚才不是你在操作，忽略这封邮件就行，账号不会有任何变化。";
   const lines = [intro, link, disclaimer];
   return {
     subject,

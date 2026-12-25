@@ -130,7 +130,7 @@ describe("POST /v1/me/verification-email (public API, bearer)", () => {
     expect(fake.calls).toHaveLength(1);
     const message = fake.calls[0]!;
     expect(message.to).toBe(userEmail);
-    expect(message.subject).toBe("验证你的 GoMate 邮箱");
+    expect(message.subject).toBe("确认一下你的 GoMate 邮箱");
     expect(message.idempotencyKey).toMatch(/^identity:verify_email:/u);
     expect(message.text).toContain(`${APP_ORIGIN}/verify-email?token=`);
     expect(await emailVerifiedFlag(user.userId)).toBe(0);
