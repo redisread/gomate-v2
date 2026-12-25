@@ -117,6 +117,35 @@ test("existing static assets are returned unchanged (cached immutable headers ke
   assert.equal(calls.assets.length, 1);
 });
 
+test("/map and /map/* stay on static assets with an isolated map CSP", async () => {
+  const assets = {
+    "/map/index.html": () =>
+      new Response('<main id="map"></main>', {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      }),
+    "/map/map.js": () =>
+      new Response("console.log('map')", {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" },
+      }),
+  };
+  for (const path of ["/map", "/map/", "/map/map.js"]) {
+    const { response, calls } = await fetchWorker(path, {}, { assets });
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+    assert.match(response.headers.get("content-security-policy") ?? "", /tiles\.openfreemap\.org/);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(calls.api.length, 0);
+  }
+  assert.deepEqual(
+    (await fetchWorker("/map", {}, { assets })).calls.assets.map(
+      (request) => new URL(request.url).pathname,
+    ),
+    ["/map/index.html"],
+  );
+});
+
 test("/v1 and /v1/* are forwarded to the API binding with manual redirects and original headers", async () => {
   const { response, calls } = await fetchWorker(
     "/v1/activities/act-1/join",

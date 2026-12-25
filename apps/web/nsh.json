@@ -15,6 +15,7 @@
   },
   "capabilities": {
     "network": { "hosts": ["*"] },
+    "webview": { "hosts": ["gomate.live", "web-preview.gomate.live", "localhost", "127.0.0.1"] },
     "openUrl": true,
     "clipboard": true,
     "picker": true,

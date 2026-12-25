@@ -13,6 +13,7 @@
         "app-test-entry.tsx",
         "component-test-entry.tsx",
         "poster-test-entry.tsx",
+        "map/map.js",
         "*.test.{ts,tsx}",
         "worker/*.ts",
         "scripts/*.mjs"

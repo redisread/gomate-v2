@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -17,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { brotliCompressSync, gzipSync } from "node:zlib";
+import { buildSync } from "esbuild";
 
 export const WARM_BACKGROUND = "#FBF4E5";
 export const WARM_DARK_BACKGROUND = "#1A1612";
@@ -120,6 +122,64 @@ export function finalizeManifest(text) {
 function resolveDistPath(distDir, webPath) {
   const clean = webPath.replace(/^\.\//, "").replace(/^\//, "");
   return join(distDir, clean);
+}
+
+const MAP_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; " +
+  "script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob: https://tiles.openfreemap.org; " +
+  "connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:";
+
+export function verifyMapBuild(distDir) {
+  const required = ["map/index.html", "map/map.css", "map/map.js"];
+  const problems = required
+    .filter((path) => !existsSync(resolveDistPath(distDir, path)))
+    .map((path) => `missing /${path}`);
+  if (problems.length > 0) {
+    throw new Error(`Map build verification failed:\n- ${problems.join("\n- ")}`);
+  }
+  const html = readFileSync(resolveDistPath(distDir, "map/index.html"), "utf8");
+  const bundle = readFileSync(resolveDistPath(distDir, "map/map.js"), "utf8");
+  if (!bundle.includes("tiles.openfreemap.org/styles/liberty")) {
+    problems.push("map bundle is missing the light OpenFreeMap style");
+  }
+  if (!bundle.includes("tiles.openfreemap.org/styles/dark")) {
+    problems.push("map bundle is missing the dark OpenFreeMap style");
+  }
+  if (!bundle.includes("webgl2")) problems.push("map bundle is missing WebGL2 fallback detection");
+  if (!html.includes('src="/map/map.js"')) problems.push("map page is missing its bundled script");
+  if (!html.includes('href="/map/map.css"')) problems.push("map page is missing its stylesheet");
+  if (problems.length > 0) {
+    throw new Error(`Map build verification failed:\n- ${problems.join("\n- ")}`);
+  }
+  return { files: required, csp: MAP_CSP };
+}
+
+function buildMapAssets(webDir, distDir) {
+  const mapDistDir = join(distDir, "map");
+  mkdirSync(mapDistDir, { recursive: true });
+  try {
+    buildSync({
+      entryPoints: [join(webDir, "map/map.js")],
+      bundle: true,
+      minify: true,
+      outfile: join(mapDistDir, "map.js"),
+      logLevel: "info",
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not bundle /map with esbuild: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const maplibreCss = join(webDir, "node_modules", "maplibre-gl", "dist", "maplibre-gl.css");
+  if (!existsSync(maplibreCss))
+    throw new Error("MapLibre CSS is missing from the installed package");
+  copyFileSync(maplibreCss, join(mapDistDir, "maplibre-gl.css"));
+  const css = readFileSync(resolveDistPath(distDir, "map/map.css"), "utf8");
+  const maplibre = readFileSync(join(mapDistDir, "maplibre-gl.css"), "utf8");
+  writeFileSync(resolveDistPath(distDir, "map/map.css"), `${maplibre}\n${css}`);
+  rmSync(join(mapDistDir, "maplibre-gl.css"), { force: true });
+  return verifyMapBuild(distDir);
 }
 
 function readPngInfo(filePath) {
@@ -355,6 +415,7 @@ function run() {
   mkdirSync(distDir, { recursive: true });
   cpSync(packages[0], distDir, { recursive: true });
   cpSync(join(webDir, "static"), distDir, { recursive: true });
+  const mapSummary = buildMapAssets(webDir, distDir);
 
   const indexPath = join(distDir, "index.html");
   const manifestPath = join(distDir, "manifest.webmanifest");
@@ -371,7 +432,7 @@ function run() {
   const summary = verifyWebBuild(distDir);
 
   console.log(
-    `✓ apps/web/dist ready (${readdirSync(distDir).length} entries, ${summary.icons} manifest icons, theme ${summary.themeColor})`,
+    `✓ apps/web/dist ready (${readdirSync(distDir).length} entries, ${summary.icons} manifest icons, /map ${mapSummary.files.length} files, theme ${summary.themeColor})`,
   );
 }
 

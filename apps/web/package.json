@@ -14,9 +14,11 @@
     "deploy:preview": "wrangler deploy --env preview"
   },
   "dependencies": {
-    "@gomate/app": "workspace:*"
+    "@gomate/app": "workspace:*",
+    "maplibre-gl": "6.23.1"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "wrangler": "4.176.0"
   }
 }
