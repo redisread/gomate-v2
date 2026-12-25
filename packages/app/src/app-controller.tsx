@@ -22,7 +22,7 @@ import { ApiError } from "@gomate/api-client";
 import { getActivity, getMe, listLocations, patchActivity, patchMe, publishActivity } from "./api";
 import { cityDisplayName } from "./format";
 import { EDIT_COPY, errorMessage } from "./messages";
-import { renderAppView } from "./app-view";
+import { renderAppViewFromController } from "./app-view";
 import {
   normalizeAppearance,
   persistCachedAppearance,
@@ -32,7 +32,7 @@ import {
 import { setAppRuntime, type AppRuntime } from "./runtime";
 import { installAppLifecycle } from "./app-lifecycle";
 import { createAppAccountCoordinator } from "./app-account-coordinator";
-import { createAppRoutingCoordinator } from "./app-routing";
+import { createAppRoutingCoordinator, normalizeLoginDestination } from "./app-routing";
 import { createAppContentCoordinator } from "./app-content-coordinator";
 import { createPlatformHost, type PlatformHost, type PlatformOs } from "./platform";
 import { type LocalStoreHost } from "./local-store";
@@ -159,12 +159,12 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     now: clockNow,
     storage: platformHost.storage,
   });
-  const { cities, citiesLoaded, citiesError, tags } = catalogStore;
+  const { cities, citiesLoaded } = catalogStore;
   const catalog = catalogStore.cache;
 
   // Discover (D01/D01W).
   const discoverStore = createDiscoverStore();
-  const { selectedActivityId, tagSheetOpen, tagSheetDraft, typePulse } = discoverStore;
+  const { selectedActivityId, tagSheetOpen, typePulse } = discoverStore;
 
   function pulseTypeChip(): void {
     if (reduceMotion()) return;
@@ -174,17 +174,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   // Activity detail (A02/A03, and the wide discover detail pane) is owned by discover.
-  const {
-    detail,
-    detailLoading: loading,
-    detailError: loadError,
-    members,
-    membersLoading,
-    membersError,
-    busy,
-    actionError,
-    notice,
-  } = discoverStore;
+  const { detail, busy, actionError, notice } = discoverStore;
   const memberTipId = signal<string | null>(null);
   const activityCache: Record<string, ActivityDetail> = {};
   let accountCoordinator: ReturnType<typeof createAppAccountCoordinator> | null = null;
@@ -195,7 +185,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     searchInput: placesSearchInput,
     searchFocused: placesSearchFocused,
     tagSheetOpen: placesTagSheetOpen,
-    tagSheetDraft: placesTagSheetDraft,
     selectedPlaceId,
     detail: placeDetail,
   } = placesStore;
@@ -233,39 +222,19 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     posterExportHost: platformHost.posterExport,
     onNotice: (message) => notice.set(message),
   });
-  const { openShare, openPlaceShare, closePoster } = sharingStore;
+  const { closePoster } = sharingStore;
 
   const authStore = createAuthStore({
     runtime,
     route,
     navigate,
-    loginDestination,
+    loginDestination: normalizeLoginDestination,
     initialMode: start.name === "login" ? start.mode : "sign-in",
     activityCache,
     fetchActivity: getActivity,
     errorText,
   });
-  const {
-    session,
-    sessionReady,
-    email,
-    password,
-    loginBusy,
-    loginError,
-    loginMode,
-    loginSummary,
-    verifyPhase,
-    resetPhase,
-    resetPasswordValue,
-    resetConfirmValue,
-    resetBusy,
-    resetError,
-    loadSession,
-    submitLogin,
-    runVerifyEmail,
-    submitResetPassword,
-    enterRoute: enterAuthRoute,
-  } = authStore;
+  const { session, sessionReady, loadSession } = authStore;
 
   // A narrow native desktop window keeps the original landing page.
   const activityFormStore = createActivityFormStore({
@@ -293,7 +262,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     },
     now: clockNow,
   });
-  const { locationDialogOpen, editId, startPublish, loadEdit } = activityFormStore;
+  const { locationDialogOpen } = activityFormStore;
 
   // A narrow native desktop window keeps the original landing page.
   const mobileGuest = () =>
@@ -337,19 +306,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       });
     },
   });
-  const {
-    appearancePref,
-    appearanceSyncError,
-    appearanceResolved,
-    hasDecoration,
-    setFestiveDecorations,
-    setThemePreference,
-    setModePreference,
-  } = appearanceStore;
-
-  // The store owns the signals and local cache/outbox lifecycle. The legacy
-  // loader adapters below remain as compatibility shims while the screen
-  // contracts converge on this domain object.
   const messagingStore = createMessagingStore({
     session,
     route,
@@ -360,18 +316,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     now: clockNow,
     untracked: (fn) => untracked(fn),
   });
-  const {
-    announcementEditorOpen,
-    withdrawDialogOpen,
-    refreshUnread,
-    loadConversations,
-    ensureConversationsForPane,
-    loadConversation,
-    loadNotices,
-    loadNotice,
-    loadAskHost,
-    localClientForSession,
-  } = messagingStore;
+  const { announcementEditorOpen, withdrawDialogOpen, localClientForSession } = messagingStore;
 
   tripsStore.configure({
     getClient: localClientForSession,
@@ -399,7 +344,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       },
     },
   });
-  const { dialog: confirmDialog, open: openConfirm } = confirmStore;
+  const { dialog: confirmDialog } = confirmStore;
   const account = createAppAccountCoordinator({
     me: meStore,
     appearance: appearanceStore,
@@ -416,18 +361,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     errorText,
   });
   accountCoordinator = account;
-  const {
-    applyMe,
-    loadMe,
-    openProfileEdit,
-    requestCloseProfileEdit,
-    pickProfileAvatar,
-    resetProfileAvatar,
-    rollProfileAvatar,
-    saveProfile,
-    sendEmailVerification,
-    requestSignOut,
-  } = account;
+  const { applyMe } = account;
 
   // ---- Shell data -------------------------------------------------------
 
@@ -444,22 +378,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     const preferred = preferredCityId();
     if (preferred !== null) return preferred;
     return cities()[0]?.id ?? null;
-  }
-
-  function discoverRouteForBack(): Route {
-    return { name: "discover", cityId: currentCityId(), type: null, tagIds: [] };
-  }
-
-  function placesRouteForBack(): Route {
-    return {
-      name: "places",
-      cityId: currentCityId(),
-      q: "",
-      type: null,
-      tagIds: [],
-      hasOpen: false,
-      placeId: null,
-    };
   }
 
   function cityName(): string {
@@ -529,140 +447,13 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   });
   const {
     cityDialogOpen,
-    cityDraft,
-    guestCityName,
-    guestDrawnPlace,
-    loadGuestPlaces,
-    loadGuestActivities,
-    drawGuestPlace,
-    openGuestLogin,
-    openCityDialog,
-    applyCity,
-    selectActivity,
-    currentPlaceId,
     loadPlace,
     resetPlaceDetail,
     selectPlace,
     reconcilePlaceSelection,
-    currentActivityId,
+    selectActivity,
     loadActivity,
   } = content;
-
-  // ---- Publish & edit (H01–H05, H09–H12) --------------------------------
-
-  // ---- My trips (J01–J04) -----------------------------------------------
-
-  // ---- Me / profile -----------------------------------------------------
-
-  // ---- Local cache/send-queue lifecycle (task #76) ----------------------
-
-  // Messaging behavior is owned by messagingStore. The controller only wires its
-  // signals into route entry, lifecycle callbacks, and screen projections.
-
-  // ---- Routing ----------------------------------------------------------
-
-  function loginDestination(nextPath: string): Route {
-    const target = parseRoute(nextPath);
-    if (
-      target === null ||
-      target.name === "login" ||
-      target.name === "verify_email" ||
-      target.name === "reset_password"
-    ) {
-      return DEFAULT_ROUTE;
-    }
-    return target;
-  }
-
-  let lastCatalogPage: "discover" | "places" | null = null;
-
-  function enterRoute(next: Route, previous?: Route): void {
-    // Show the local cities/tags cache first and refresh it at most once per
-    // page entry; a failed refresh keeps the cache and is not retried here.
-    const catalogPage = next.name === "discover" || next.name === "places" ? next.name : null;
-    if (catalogPage !== null && catalogPage !== lastCatalogPage) catalog.revalidate();
-    lastCatalogPage = catalogPage;
-    if (next.name === "activity") void loadActivity(next.id);
-    else if (next.name === "activity_edit") void loadEdit(next.id);
-    else if (next.name === "publish") startPublish();
-    else if (next.name === "places") {
-      const sameList =
-        desktopPlaces() &&
-        previous?.name === "places" &&
-        routeToPath({ ...previous, placeId: null }) === routeToPath({ ...next, placeId: null });
-      if (sameList && placesStore.error() === null) reconcilePlaceSelection();
-      else void placesStore.reload();
-      void catalog.ensureTags();
-    } else if (next.name === "place") void loadPlace(next.id);
-    else if (next.name === "messages") {
-      void loadConversations(true);
-      void refreshUnread();
-    } else if (next.name === "conversation") void loadConversation(next.id);
-    else if (next.name === "notices") {
-      ensureConversationsForPane();
-      void loadNotices(true);
-    } else if (next.name === "notice") {
-      ensureConversationsForPane();
-      void loadNotice(next.id);
-    } else if (next.name === "ask_host") void loadAskHost(next.activityId);
-    enterAuthRoute(next);
-  }
-
-  function applyRouteTransition(next: Route, previous: Route): void {
-    actionError.set(null);
-    notice.set(null);
-    loginError.set(null);
-    confirmDialog.set(null);
-    cityDialogOpen.set(false);
-    locationDialogOpen.set(false);
-    tagSheetOpen.set(false);
-    tagSheetDraft.set([]);
-    placesStore.clearSearchTimer();
-    placesTagSheetOpen.set(false);
-    placesTagSheetDraft.set([]);
-    if (next.name === "places") placesSearchInput.set(next.q);
-    else placesSearchFocused.set(false);
-    meStore.editing.set(false);
-    account.resetProfileDraft();
-    meStore.saveError.set(null);
-    meStore.notice.set(null);
-    account.resetEmailVerification();
-    messagingStore.resetConversationTransient();
-    if (next.name !== "activity_edit") editId.set(null);
-
-    if (next.name === "activity") {
-      if (detail()?.id !== next.id) {
-        detail.set(null);
-        members.set([]);
-        membersError.set(null);
-        membersLoading.set(false);
-      }
-      loadError.set(null);
-      selectedActivityId.set(null);
-    } else if (next.name === "discover") {
-      selectedActivityId.set(null);
-      detail.set(null);
-      loadError.set(null);
-      loading.set(false);
-      members.set([]);
-      membersError.set(null);
-      membersLoading.set(false);
-    } else {
-      selectedActivityId.set(null);
-      detail.set(null);
-      loadError.set(null);
-      loading.set(false);
-      members.set([]);
-      membersError.set(null);
-      membersLoading.set(false);
-    }
-
-    if (next.name !== "places" || !desktopPlaces() || next.placeId !== selectedPlaceId()) {
-      resetPlaceDetail();
-    }
-
-    enterRoute(next, previous);
-  }
 
   function navigate(
     input: RouteInput,
@@ -686,9 +477,24 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     placesSearchPending: placesStore.hasPendingSearch,
     placesSearchInput,
     trips: tripsStore,
+    catalog: catalogStore,
+    activityForm: activityFormStore,
+    discover: discoverStore,
+    places: placesStore,
+    messaging: messagingStore,
+    auth: authStore,
+    me: meStore,
+    confirm: confirmStore,
+    account: {
+      resetProfileDraft: account.resetProfileDraft,
+      resetEmailVerification: account.resetEmailVerification,
+    },
+    cityDialogOpen,
+    loadActivity,
+    loadPlace,
+    resetPlaceDetail,
+    reconcilePlaceSelection,
     dragX,
-    onRouteTransition: applyRouteTransition,
-    onEnterRoute: enterRoute,
     onPlaceSelection: selectPlace,
     onActivitySelection: selectActivity,
     overlayOpen: () =>
@@ -706,8 +512,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       meStore.editing(),
   });
   routingCoordinator = routing;
-  const { goBack, pressTab, publicPathForLogin, loginBackTarget, narrowSwipeHandlers } = routing;
-
   async function refreshNativeProfile(): Promise<void> {
     if (runtime === null || session() === null) return;
     try {
@@ -741,8 +545,8 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     messaging: messagingStore,
     navigation: navigationStore,
     guest: {
-      loadPlaces: loadGuestPlaces,
-      loadActivities: loadGuestActivities,
+      loadPlaces: content.loadGuestPlaces,
+      loadActivities: content.loadGuestActivities,
     },
     start,
     parseRoute,
@@ -750,7 +554,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     placesLayout: desktopPlaces,
     actions: {
       navigate: (input: RouteInput, updateAddress?: boolean) => navigate(input, updateAddress),
-      enterRoute,
+      enterRoute: routing.enterRoute,
       refreshNativeProfile,
       closePoster,
       loadSession,
@@ -758,7 +562,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     },
   });
 
-  return renderAppView({
+  return renderAppViewFromController({
     route,
     sessionReady,
     isIdentityRoute,
@@ -768,115 +572,27 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     session,
     cityName,
     currentCityId,
-    currentActivityId,
-    currentPlaceId,
     accountNickname,
     accountInitial,
     activityCache,
     networkOnline,
     dragX,
-    narrowSwipeHandlers,
-    auth: {
-      email,
-      password,
-      loginMode,
-      loginBusy,
-      loginError,
-      loginSummary,
-      verifyPhase,
-      resetPhase,
-      resetPasswordValue,
-      resetConfirmValue,
-      resetBusy,
-      resetError,
-      submitLogin,
-      runVerifyEmail,
-      submitResetPassword,
-    },
-    navigation: {
-      navigate,
-      goBack,
-      loginBackTarget,
-      publicPathForLogin,
-      pressTab,
-      goToLogin: () => navigate({ name: "login", next: "/", mode: "sign-in" }),
-    },
-    catalog: {
-      tags,
-      cities,
-      citiesError,
-      citiesLoaded,
-      cityDialogOpen,
-      cityDraft,
-      applyCity,
-    },
-    appearance: {
-      store: appearanceStore,
-      typePulse,
-      appearanceResolved,
-      appearancePref,
-      appearanceSyncError,
-      setFestiveDecorations,
-      setThemePreference,
-      setModePreference,
-      hasDecoration,
-    },
-    discover: {
-      store: discoverStore,
-      discoverRouteForBack,
-      placesRouteForBack,
-      memberTipId,
-      loadActivity,
-      loadMembers: (id) => discoverStore.loadMembersFor(id),
-      openShare,
-      join: () => discoverStore.joinCurrent(),
-      openConfirm,
-      openPlaceShare,
-    },
-    places: {
-      store: placesStore,
-      desktop: desktopPlaces,
-      selectPlace,
-      searchFocused: placesSearchFocused,
-      changeSearch: placesStore.changeConfiguredSearch,
-      commitSearch: placesStore.commitConfiguredSearch,
-      clearSearch: placesStore.clearConfiguredSearch,
-      pressType: placesStore.pressType,
-      toggleOpenOnly: placesStore.toggleOpenOnly,
-      clearFilters: placesStore.clearConfiguredFilters,
-      addTag: placesStore.addTag,
-      removeTag: placesStore.removeTag,
-      openTagSheet: placesStore.openTagSheetConfigured,
-    },
+    auth: authStore,
+    routing,
+    catalog: catalogStore,
+    appearance: { store: appearanceStore, typePulse },
+    discover: { store: discoverStore, memberTipId },
+    places: { store: placesStore, desktop: desktopPlaces },
     activityForm: activityFormStore,
-    me: {
-      store: meStore,
-      profileEditing: meStore.editing,
-      openProfileEdit,
-      openCityDialog,
-      requestSignOut,
-      sendEmailVerification: () => void sendEmailVerification(),
-      loadMe: () => void loadMe(),
-      pickProfileAvatar: () => void pickProfileAvatar(),
-      resetProfileAvatar,
-      rollProfileAvatar,
-      requestCloseProfileEdit,
-      saveProfile: () => void saveProfile(),
-    },
+    me: meStore,
+    meEditing: meStore.editing,
+    account,
     messaging: messagingStore,
     confirm: confirmStore,
     navigationStore,
     sharing: sharingStore,
     posterExportHost: platformHost.posterExport,
     trips: tripsStore,
-    guest: {
-      store: placesStore,
-      guestCityName,
-      guestDrawnPlace,
-      openGuestLogin,
-      loadGuestPlaces,
-      loadGuestActivities,
-      drawGuestPlace,
-    },
+    content,
   });
 }

@@ -392,6 +392,22 @@ export function createAppContentCoordinator(options: AppContentCoordinatorOption
     onReloadList: () => discover.reload(),
   });
 
+  function discoverRouteForBack(): Route {
+    return { name: "discover", cityId: options.currentCityId(), type: null, tagIds: [] };
+  }
+
+  function placesRouteForBack(): Route {
+    return {
+      name: "places",
+      cityId: options.currentCityId(),
+      q: "",
+      type: null,
+      tagIds: [],
+      hasOpen: false,
+      placeId: null,
+    };
+  }
+
   return {
     cityDialogOpen,
     cityDraft,
@@ -403,6 +419,8 @@ export function createAppContentCoordinator(options: AppContentCoordinatorOption
     openGuestLogin,
     openCityDialog,
     applyCity,
+    discoverRouteForBack,
+    placesRouteForBack,
     selectActivity,
     currentPlaceId,
     placeShown,
@@ -415,3 +433,5 @@ export function createAppContentCoordinator(options: AppContentCoordinatorOption
     loadActivity,
   };
 }
+
+export type AppContentCoordinator = ReturnType<typeof createAppContentCoordinator>;

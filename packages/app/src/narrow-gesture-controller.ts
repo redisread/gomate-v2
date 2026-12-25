@@ -1,4 +1,12 @@
-import { Easing, PanResponder, windowSize, type GestureResponderEvent, type TouchProps } from "nsh";
+import {
+  Easing,
+  PanResponder,
+  platform,
+  windowSize,
+  type GestureResponderEvent,
+  type PanActivation,
+  type TouchProps,
+} from "nsh";
 import {
   decideNarrowSwipe,
   GESTURE_TAB_ORDER,
@@ -18,6 +26,22 @@ export interface NarrowGestureControllerOptions {
   overlayOpen: () => boolean;
   backAction: (route: Route) => (() => void) | null;
   pressTab: (tab: TabKey) => void;
+}
+
+export function narrowPanActivationFor(input: {
+  platformVersion: string;
+  gesturesAllowed: boolean;
+  overlayOpen: boolean;
+  tabIndex: number;
+  canEdgeBack: boolean;
+}): PanActivation | undefined {
+  if (input.platformVersion === "0.0") return undefined;
+  if (!input.gesturesAllowed || input.overlayOpen) return undefined;
+  if (input.tabIndex >= 0) return { activeOffsetX: 12, failOffsetY: 10 };
+  if (input.canEdgeBack) {
+    return { activeOffsetX: 12, failOffsetY: 10, direction: "right", edge: "left" };
+  }
+  return undefined;
 }
 
 export function createNarrowGestureController(options: NarrowGestureControllerOptions) {
@@ -151,6 +175,17 @@ export function createNarrowGestureController(options: NarrowGestureControllerOp
     swipe.tab = null;
   }
 
+  function panActivation(): PanActivation | undefined {
+    const cur = options.route();
+    return narrowPanActivationFor({
+      platformVersion: platform.version,
+      gesturesAllowed: options.gesturesAllowed(),
+      overlayOpen: options.overlayOpen(),
+      tabIndex: tabIndex(cur),
+      canEdgeBack: options.backAction(cur) !== null,
+    });
+  }
+
   const responder = PanResponder.create({
     onStartShouldSetPanResponderCapture: () => false,
     onStartShouldSetPanResponder: () => false,
@@ -265,6 +300,7 @@ export function createNarrowGestureController(options: NarrowGestureControllerOp
   });
 
   return {
+    panActivation,
     handlers: { ...responder.panHandlers, onTouchStartCapture: touchStart } as TouchProps,
   };
 }

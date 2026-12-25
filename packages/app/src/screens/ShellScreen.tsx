@@ -1,4 +1,5 @@
 import { platform, Text, View, windowSize } from "nsh";
+import type { PanActivation } from "nsh";
 import type { TouchProps } from "nsh";
 import { Icon, isAvailable, TabBar } from "nsh/mobile";
 import type { TabBarItem } from "nsh/mobile";
@@ -40,6 +41,7 @@ interface ShellScreenWiring extends SnowDecorationProps {
   profileEditing: Accessor<boolean>;
   profileNotice: Accessor<string | null>;
   narrowSwipeHandlers: TouchProps;
+  narrowPanActivation: () => PanActivation | undefined;
   dragX: AnimatedValue;
   selectedTab: Accessor<TabKey>;
   pressTab: (key: TabKey) => void;
@@ -98,6 +100,7 @@ export interface ShellScreenProps extends SnowDecorationProps {
     | "profileEditing"
     | "profileNotice"
     | "narrowSwipeHandlers"
+    | "narrowPanActivation"
     | "dragX"
     | "selectedTab"
     | "pressTab"
@@ -146,6 +149,7 @@ function createShellViews(props: ShellScreenProps) {
   const profileEditing = () => layout.profileEditing();
   const profileNotice = () => layout.profileNotice();
   const narrowSwipeHandlers = layout.narrowSwipeHandlers;
+  const narrowPanActivation = layout.narrowPanActivation;
   const dragX = layout.dragX;
   const selectedTab = () => layout.selectedTab();
   const pressTab = (key: TabKey) => layout.pressTab(key);
@@ -279,6 +283,7 @@ function createShellViews(props: ShellScreenProps) {
               <View
                 testID="narrow-swipe-surface"
                 class="flex-1 overflow-hidden"
+                panActivation={narrowPanActivation()}
                 {...narrowSwipeHandlers}
               >
                 <View

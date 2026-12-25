@@ -310,6 +310,8 @@ export function createAuthStore(options: AuthStoreOptions) {
   };
 }
 
+export type AuthStore = ReturnType<typeof createAuthStore>;
+
 function parseActivityRoute(path: string): Extract<Route, { name: "activity" }> | null {
   const route = parseRoute(path);
   return route?.name === "activity" ? route : null;

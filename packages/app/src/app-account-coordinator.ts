@@ -260,3 +260,5 @@ export function createAppAccountCoordinator(options: AppAccountCoordinatorOption
     signOut,
   };
 }
+
+export type AppAccountCoordinator = ReturnType<typeof createAppAccountCoordinator>;

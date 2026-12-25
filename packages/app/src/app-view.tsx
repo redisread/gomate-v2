@@ -1,4 +1,5 @@
 import { Text, View, createAnimatedValue } from "nsh";
+import type { PanActivation } from "nsh";
 import type { WebSession } from "./api";
 import { defaultAvatarUrl } from "./avatar";
 import { apiOrigin } from "./api";
@@ -15,6 +16,7 @@ import { routeToPath, type Route, type RouteInput } from "./routes";
 import {
   type ActivityFormStore,
   type AppearanceStore,
+  type AuthStore,
   type ConfirmStore,
   type DiscoverStore,
   type MeStore,
@@ -24,7 +26,6 @@ import {
   type SharingStore,
   type TripsStore,
 } from "./stores";
-import type { LoginMode, ResetPhase, VerifyPhase } from "./stores/auth";
 import { GuestTabPrompt } from "./screens/GuestTabPrompt";
 import { LoginScreen, ResetPasswordScreen, VerifyEmailScreen } from "./screens/AuthScreens";
 import {
@@ -40,9 +41,46 @@ import { messagesListContent, type MessagesScreenProps } from "./screens/Message
 import { meContent, profileEditPage, type MeScreenProps } from "./screens/MeScreen";
 import type { TabKey } from "./screens/tabs";
 import type { Accessor, SignalBox } from "./screens/access";
-import type { ActivityDetail, ActivityPublic, City, LocationPublic, Tag } from "./types";
+import type { ActivityDetail, City, LocationPublic, Tag } from "./types";
 import { TripsScreen } from "./screens/TripsScreen";
 import type { PlatformHost } from "./platform";
+import type { AppAccountCoordinator } from "./app-account-coordinator";
+import type { AppContentCoordinator } from "./app-content-coordinator";
+import type { AppRoutingCoordinator } from "./app-routing";
+
+export interface AppViewCompositionOptions {
+  route: Accessor<Route>;
+  sessionReady: Accessor<boolean>;
+  isIdentityRoute: (route: Route) => boolean;
+  isGuestHome: Accessor<boolean>;
+  narrow: Accessor<boolean>;
+  mobileGuest: Accessor<boolean>;
+  session: Accessor<WebSession["user"] | null>;
+  cityName: Accessor<string>;
+  currentCityId: Accessor<string | null>;
+  accountNickname: Accessor<string>;
+  accountInitial: Accessor<string>;
+  activityCache: Record<string, ActivityDetail>;
+  networkOnline: Accessor<boolean>;
+  dragX: ReturnType<typeof createAnimatedValue>;
+  auth: AuthStore;
+  routing: AppRoutingCoordinator;
+  catalog: import("./stores").CatalogStore;
+  appearance: { store: AppearanceStore; typePulse: ReturnType<typeof createAnimatedValue> };
+  discover: { store: DiscoverStore; memberTipId: SignalBox<string | null> };
+  places: { store: PlacesStore; desktop: Accessor<boolean> };
+  activityForm: ActivityFormStore;
+  me: MeStore;
+  meEditing: Accessor<boolean>;
+  account: AppAccountCoordinator;
+  messaging: MessagingStore;
+  confirm: ConfirmStore;
+  navigationStore: NavigationStore;
+  sharing: SharingStore;
+  posterExportHost: PlatformHost["posterExport"];
+  trips: TripsStore;
+  content: AppContentCoordinator;
+}
 
 export interface AppViewOptions {
   route: Accessor<Route>;
@@ -62,23 +100,8 @@ export interface AppViewOptions {
   networkOnline: Accessor<boolean>;
   dragX: ReturnType<typeof createAnimatedValue>;
   narrowSwipeHandlers: ShellScreenProps["layout"]["narrowSwipeHandlers"];
-  auth: {
-    email: SignalBox<string>;
-    password: SignalBox<string>;
-    loginMode: SignalBox<LoginMode>;
-    loginBusy: Accessor<boolean>;
-    loginError: SignalBox<string | null>;
-    loginSummary: Accessor<ActivityPublic | null>;
-    verifyPhase: Accessor<VerifyPhase>;
-    resetPhase: Accessor<ResetPhase>;
-    resetPasswordValue: SignalBox<string>;
-    resetConfirmValue: SignalBox<string>;
-    resetBusy: Accessor<boolean>;
-    resetError: SignalBox<string | null>;
-    submitLogin: () => Promise<void>;
-    runVerifyEmail: (token: string | null) => Promise<void>;
-    submitResetPassword: () => Promise<void>;
-  };
+  narrowPanActivation: () => PanActivation | undefined;
+  auth: AuthStore;
   navigation: {
     navigate: (input: RouteInput) => void;
     goBack: (fallback: Route) => void;
@@ -168,6 +191,116 @@ export interface AppViewOptions {
 
 type ViewElement = ReturnType<typeof View>;
 
+export function renderAppViewFromController(input: AppViewCompositionOptions) {
+  const { routing, catalog, appearance, discover, places, activityForm, account, content } = input;
+  return renderAppView({
+    route: input.route,
+    sessionReady: input.sessionReady,
+    isIdentityRoute: input.isIdentityRoute,
+    isGuestHome: input.isGuestHome,
+    narrow: input.narrow,
+    mobileGuest: input.mobileGuest,
+    session: input.session,
+    cityName: input.cityName,
+    currentCityId: input.currentCityId,
+    currentActivityId: content.currentActivityId,
+    currentPlaceId: content.currentPlaceId,
+    accountNickname: input.accountNickname,
+    accountInitial: input.accountInitial,
+    activityCache: input.activityCache,
+    networkOnline: input.networkOnline,
+    dragX: input.dragX,
+    narrowSwipeHandlers: routing.narrowSwipeHandlers,
+    narrowPanActivation: routing.narrowPanActivation,
+    auth: input.auth,
+    navigation: {
+      navigate: routing.navigate,
+      goBack: routing.goBack,
+      loginBackTarget: routing.loginBackTarget,
+      publicPathForLogin: routing.publicPathForLogin,
+      pressTab: routing.pressTab,
+      goToLogin: () => routing.navigate({ name: "login", next: "/", mode: "sign-in" }),
+    },
+    catalog: {
+      tags: catalog.tags,
+      cities: catalog.cities,
+      citiesError: catalog.citiesError,
+      citiesLoaded: catalog.citiesLoaded,
+      cityDialogOpen: content.cityDialogOpen,
+      cityDraft: content.cityDraft,
+      applyCity: content.applyCity,
+    },
+    appearance: {
+      store: appearance.store,
+      typePulse: appearance.typePulse,
+      appearanceResolved: appearance.store.appearanceResolved,
+      appearancePref: appearance.store.appearancePref,
+      appearanceSyncError: appearance.store.appearanceSyncError,
+      setFestiveDecorations: appearance.store.setFestiveDecorations,
+      setThemePreference: appearance.store.setThemePreference,
+      setModePreference: appearance.store.setModePreference,
+      hasDecoration: appearance.store.hasDecoration,
+    },
+    discover: {
+      store: discover.store,
+      discoverRouteForBack: content.discoverRouteForBack,
+      placesRouteForBack: content.placesRouteForBack,
+      memberTipId: discover.memberTipId,
+      loadActivity: content.loadActivity,
+      loadMembers: discover.store.loadMembersFor,
+      openShare: input.sharing.openShare,
+      join: discover.store.joinCurrent,
+      openConfirm: input.confirm.open,
+      openPlaceShare: input.sharing.openPlaceShare,
+    },
+    places: {
+      store: places.store,
+      desktop: places.desktop,
+      selectPlace: content.selectPlace,
+      searchFocused: places.store.searchFocused,
+      changeSearch: places.store.changeConfiguredSearch,
+      commitSearch: places.store.commitConfiguredSearch,
+      clearSearch: places.store.clearConfiguredSearch,
+      pressType: places.store.pressType,
+      toggleOpenOnly: places.store.toggleOpenOnly,
+      clearFilters: places.store.clearConfiguredFilters,
+      addTag: places.store.addTag,
+      removeTag: places.store.removeTag,
+      openTagSheet: places.store.openTagSheetConfigured,
+    },
+    activityForm,
+    me: {
+      store: input.me,
+      profileEditing: input.meEditing,
+      openProfileEdit: account.openProfileEdit,
+      openCityDialog: content.openCityDialog,
+      requestSignOut: account.requestSignOut,
+      sendEmailVerification: () => void account.sendEmailVerification(),
+      loadMe: () => void account.loadMe(),
+      pickProfileAvatar: () => void account.pickProfileAvatar(),
+      resetProfileAvatar: account.resetProfileAvatar,
+      rollProfileAvatar: account.rollProfileAvatar,
+      requestCloseProfileEdit: account.requestCloseProfileEdit,
+      saveProfile: () => void account.saveProfile(),
+    },
+    messaging: input.messaging,
+    confirm: input.confirm,
+    navigationStore: input.navigationStore,
+    sharing: input.sharing,
+    posterExportHost: input.posterExportHost,
+    trips: input.trips,
+    guest: {
+      store: places.store,
+      guestCityName: content.guestCityName,
+      guestDrawnPlace: content.guestDrawnPlace,
+      openGuestLogin: content.openGuestLogin,
+      loadGuestPlaces: content.loadGuestPlaces,
+      loadGuestActivities: content.loadGuestActivities,
+      drawGuestPlace: content.drawGuestPlace,
+    },
+  });
+}
+
 export function renderAppView(options: AppViewOptions) {
   const {
     route,
@@ -186,6 +319,7 @@ export function renderAppView(options: AppViewOptions) {
     networkOnline,
     dragX,
     narrowSwipeHandlers,
+    narrowPanActivation,
     auth,
     navigation,
     catalog,
@@ -478,6 +612,7 @@ export function renderAppView(options: AppViewOptions) {
       profileEditing: me.profileEditing,
       profileNotice: me.store.notice,
       narrowSwipeHandlers,
+      narrowPanActivation,
       dragX,
       selectedTab: () => {
         const current = route();
@@ -526,7 +661,12 @@ export function renderAppView(options: AppViewOptions) {
   return (
     <View class="flex-1 bg-background">
       <If when={route().name === "login"}>
-        <View testID="login-swipe-surface" class="flex-1 overflow-hidden" {...narrowSwipeHandlers}>
+        <View
+          testID="login-swipe-surface"
+          class="flex-1 overflow-hidden"
+          panActivation={narrowPanActivation()}
+          {...narrowSwipeHandlers}
+        >
           <View testID="login-swipe-content" class="flex-1" style={{ translate: dragX }}>
             <LoginScreen
               route={route}

@@ -5,8 +5,31 @@ import type { Route, RouteInput } from "./routes";
 import { DEFAULT_ROUTE, normalizeRoute, parseRoute, routeToPath } from "./routes";
 import type { TabKey } from "./screens/tabs";
 import type { Accessor, SignalBox } from "./screens/access";
-import type { NavigationStore } from "./stores/navigation";
-import type { TripsStore } from "./stores/trips";
+import type {
+  ActivityFormStore,
+  AuthStore,
+  CatalogStore,
+  ConfirmStore,
+  DiscoverStore,
+  MeStore,
+  MessagingStore,
+  NavigationStore,
+  PlacesStore,
+  TripsStore,
+} from "./stores";
+
+export function normalizeLoginDestination(nextPath: string): Route {
+  const target = parseRoute(nextPath);
+  if (
+    target === null ||
+    target.name === "login" ||
+    target.name === "verify_email" ||
+    target.name === "reset_password"
+  ) {
+    return DEFAULT_ROUTE;
+  }
+  return target;
+}
 
 export interface AppRoutingOptions {
   route: SignalBox<Route>;
@@ -23,8 +46,23 @@ export interface AppRoutingOptions {
   placesSearchInput: Accessor<string>;
   trips: TripsStore;
   dragX: Parameters<typeof createNarrowGestureController>[0]["dragX"];
-  onRouteTransition: (next: Route, previous: Route) => void;
-  onEnterRoute: (next: Route, previous?: Route) => void;
+  catalog: CatalogStore;
+  activityForm: ActivityFormStore;
+  discover: DiscoverStore;
+  places: PlacesStore;
+  messaging: MessagingStore;
+  auth: AuthStore;
+  me: MeStore;
+  confirm: ConfirmStore;
+  account: {
+    resetProfileDraft: () => void;
+    resetEmailVerification: () => void;
+  };
+  cityDialogOpen: SignalBox<boolean>;
+  loadActivity: (id: string) => Promise<void>;
+  loadPlace: (id: string) => Promise<void>;
+  resetPlaceDetail: () => void;
+  reconcilePlaceSelection: () => void;
   onPlaceSelection: (id: string) => void;
   onActivitySelection: (id: string) => void;
   overlayOpen: Accessor<boolean>;
@@ -46,21 +84,10 @@ export function createAppRoutingCoordinator(options: AppRoutingOptions) {
     placesSearchInput,
     trips,
     dragX,
-    onRouteTransition,
-    onEnterRoute,
   } = options;
 
   function loginDestination(nextPath: string): Route {
-    const target = parseRoute(nextPath);
-    if (
-      target === null ||
-      target.name === "login" ||
-      target.name === "verify_email" ||
-      target.name === "reset_password"
-    ) {
-      return DEFAULT_ROUTE;
-    }
-    return target;
+    return normalizeLoginDestination(nextPath);
   }
 
   function loginBackTarget(nextPath: string): Route {
@@ -153,6 +180,90 @@ export function createAppRoutingCoordinator(options: AppRoutingOptions) {
     return routeToPath(cur);
   }
 
+  let lastCatalogPage: "discover" | "places" | null = null;
+
+  function enterRoute(next: Route, previous?: Route): void {
+    const catalogPage = next.name === "discover" || next.name === "places" ? next.name : null;
+    if (catalogPage !== null && catalogPage !== lastCatalogPage) options.catalog.cache.revalidate();
+    lastCatalogPage = catalogPage;
+    if (next.name === "activity") void options.loadActivity(next.id);
+    else if (next.name === "activity_edit") void options.activityForm.loadEdit(next.id);
+    else if (next.name === "publish") options.activityForm.startPublish();
+    else if (next.name === "places") {
+      const sameList =
+        placesDesktop() &&
+        previous?.name === "places" &&
+        routeToPath({ ...previous, placeId: null }) === routeToPath({ ...next, placeId: null });
+      if (sameList && options.places.error() === null) options.reconcilePlaceSelection();
+      else void options.places.reload();
+      void options.catalog.cache.ensureTags();
+    } else if (next.name === "place") void options.loadPlace(next.id);
+    else if (next.name === "messages") {
+      void options.messaging.loadConversations(true);
+      void options.messaging.refreshUnread();
+    } else if (next.name === "conversation") void options.messaging.loadConversation(next.id);
+    else if (next.name === "notices") {
+      options.messaging.ensureConversationsForPane();
+      void options.messaging.loadNotices(true);
+    } else if (next.name === "notice") {
+      options.messaging.ensureConversationsForPane();
+      void options.messaging.loadNotice(next.id);
+    } else if (next.name === "ask_host") void options.messaging.loadAskHost(next.activityId);
+    options.auth.enterRoute(next);
+  }
+
+  function applyRouteTransition(next: Route, previous: Route): void {
+    options.discover.actionError.set(null);
+    options.discover.notice.set(null);
+    options.auth.loginError.set(null);
+    options.confirm.dialog.set(null);
+    options.cityDialogOpen.set(false);
+    options.activityForm.locationDialogOpen.set(false);
+    options.discover.tagSheetOpen.set(false);
+    options.discover.tagSheetDraft.set([]);
+    options.places.clearSearchTimer();
+    options.places.tagSheetOpen.set(false);
+    options.places.tagSheetDraft.set([]);
+    if (next.name === "places") options.places.searchInput.set(next.q);
+    else options.places.searchFocused.set(false);
+    options.me.editing.set(false);
+    options.account.resetProfileDraft();
+    options.me.saveError.set(null);
+    options.me.notice.set(null);
+    options.account.resetEmailVerification();
+    options.messaging.resetConversationTransient();
+    if (next.name !== "activity_edit") options.activityForm.editId.set(null);
+
+    if (next.name === "activity") {
+      if (options.discover.detail()?.id !== next.id) {
+        options.discover.detail.set(null);
+        options.discover.members.set([]);
+        options.discover.membersError.set(null);
+        options.discover.membersLoading.set(false);
+      }
+      options.discover.detailError.set(null);
+      options.discover.selectedActivityId.set(null);
+    } else {
+      options.discover.selectedActivityId.set(null);
+      options.discover.detail.set(null);
+      options.discover.detailError.set(null);
+      options.discover.detailLoading.set(false);
+      options.discover.members.set([]);
+      options.discover.membersError.set(null);
+      options.discover.membersLoading.set(false);
+    }
+
+    if (
+      next.name !== "places" ||
+      !placesDesktop() ||
+      next.placeId !== options.places.selectedPlaceId()
+    ) {
+      options.resetPlaceDetail();
+    }
+
+    enterRoute(next, previous);
+  }
+
   function narrowGesturesAllowed(): boolean {
     if (!narrow()) return false;
     if (runtime === null)
@@ -200,10 +311,13 @@ export function createAppRoutingCoordinator(options: AppRoutingOptions) {
     pressTab,
     publicPathForLogin,
     narrowSwipeHandlers: narrowGestureController.handlers,
-    applyRouteTransition: onRouteTransition,
-    enterRoute: onEnterRoute,
+    narrowPanActivation: narrowGestureController.panActivation,
+    applyRouteTransition,
+    enterRoute,
   };
 }
+
+export type AppRoutingCoordinator = ReturnType<typeof createAppRoutingCoordinator>;
 
 function isTopLevelRoute(route: Route): boolean {
   return ["discover", "places", "trips", "messages", "me"].includes(route.name);

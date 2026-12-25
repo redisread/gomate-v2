@@ -1,4 +1,5 @@
 import { expect, test } from "nsh/test";
+import { narrowPanActivationFor } from "@gomate/app/narrow-gesture-controller";
 import {
   decideNarrowSwipe,
   GESTURE_TAB_ORDER,
@@ -8,6 +9,36 @@ import {
   SWIPE_FLICK_VELOCITY,
   swipeDragOffset,
 } from "@gomate/app/narrow-gestures";
+
+test("native pan activation uses the device platform version", () => {
+  expect(
+    narrowPanActivationFor({
+      platformVersion: "17.0",
+      gesturesAllowed: true,
+      overlayOpen: false,
+      tabIndex: 0,
+      canEdgeBack: false,
+    }),
+  ).toEqual({ activeOffsetX: 12, failOffsetY: 10 });
+  expect(
+    narrowPanActivationFor({
+      platformVersion: "0.0",
+      gesturesAllowed: true,
+      overlayOpen: false,
+      tabIndex: 0,
+      canEdgeBack: false,
+    }),
+  ).toBeUndefined();
+  expect(
+    narrowPanActivationFor({
+      platformVersion: "35",
+      gesturesAllowed: true,
+      overlayOpen: false,
+      tabIndex: -1,
+      canEdgeBack: true,
+    }),
+  ).toEqual({ activeOffsetX: 12, failOffsetY: 10, direction: "right", edge: "left" });
+});
 
 test("tab swipe: left moves to the next tab, right to the previous, in 发现→地点→行程→消息→我的 order", () => {
   expect(GESTURE_TAB_ORDER).toEqual(["discover", "places", "trips", "messages", "me"]);
