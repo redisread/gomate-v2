@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import { createLifecycleScheduler } from "@gomate/app/lifecycle-scheduler";
 import {
+  createDiscoverStore,
   createMeStore,
   createPlacesStore,
   createRequestSequence,
@@ -60,6 +61,67 @@ test("domain stores reset their owned state and invalidate pending work", () => 
   expect(me.profile()).toBe(null);
   expect(me.draftNickname()).toBe("");
   expect(me.cityId()).toBe(null);
+});
+
+test("me store owns profile save and verification workflows", async () => {
+  const store = createMeStore("shenzhen");
+  store.profile.set({ user_id: "user-1", nickname: "Old", bio: "" } as never);
+  store.beginEdit();
+  store.draftNickname.set("New");
+  let patched = false;
+  await store.saveProfile({
+    getProfile: store.profile,
+    uploadAvatar: async () => store.profile() as never,
+    saveGeneratedAvatar: async () => store.profile() as never,
+    deleteAvatar: async () => store.profile() as never,
+    patchProfile: async (input) => {
+      patched = input.nickname === "New";
+      return { user_id: "user-1", nickname: input.nickname, bio: input.bio } as never;
+    },
+    onProfile: (next) => store.profile.set(next),
+    isUnauthenticated: () => false,
+    onUnauthenticated: () => undefined,
+    errorText: () => "failed",
+    savedText: "saved",
+  });
+  expect(patched).toBe(true);
+  expect(store.editing()).toBe(false);
+  expect(store.notice()).toBe("saved");
+
+  let sends = 0;
+  await store.sendVerification({
+    send: async () => {
+      sends += 1;
+    },
+    isAlreadyVerified: () => false,
+    reloadProfile: async () => store.profile() as never,
+    onProfile: (next) => store.profile.set(next),
+    isRateLimited: () => null,
+  });
+  expect(sends).toBe(1);
+  expect(store.verificationSent()).toBe(true);
+  expect(store.verificationCooldown()).toBe(60);
+});
+
+test("discover store owns detail actions and guards their result", async () => {
+  const store = createDiscoverStore();
+  store.detail.set({ id: "activity-1" } as never);
+  let refreshed = false;
+  await store.runAction({
+    kind: "join",
+    run: async () => ({ id: "activity-1", going_count: 2 }) as never,
+    isCurrent: (id) => id === "activity-1",
+    errorText: () => "failed",
+    isUnauthenticated: () => false,
+    onUnauthenticated: () => undefined,
+    shouldRefresh: () => false,
+    refresh: async () => {
+      refreshed = true;
+    },
+  });
+  expect(store.detail()?.going_count).toBe(2);
+  expect(refreshed).toBe(false);
+  expect(store.busy()).toBe(false);
 });
 
 test("lifecycle scheduler emits transitions, recovery, and stops after disposal", () => {

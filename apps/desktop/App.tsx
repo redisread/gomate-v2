@@ -4,7 +4,7 @@ import * as fs from "fs/promises";
 import process from "process";
 import { LocalDb, SecureStore } from "gomate-native";
 import { Share } from "nsh-extra";
-import { GoMateNativeApp, registerNativePosterExportHost } from "@gomate/app/native";
+import { GoMateNativeApp, createNativePosterExportHost } from "@gomate/app/native";
 
 // The host wires the self-built keychain nshm; the shared flow owns tokens
 // and renders the in-app login page.
@@ -20,7 +20,7 @@ const clipboardWriteImage =
   typeof Clipboard.writeImage === "function"
     ? (src: string) => Clipboard.writeImage(src)
     : undefined;
-const posterExport = registerNativePosterExportHost({
+const posterExport = createNativePosterExportHost({
   platformOs: platform.os,
   dataDir: process.dataDir,
   mkdir: fs.mkdir,

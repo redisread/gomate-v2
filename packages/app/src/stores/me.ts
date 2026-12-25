@@ -12,6 +12,39 @@ export interface MeLoadOptions {
   onLoaded?: (profile: Me) => void;
 }
 
+export interface VerificationOptions {
+  send: () => Promise<void>;
+  isAlreadyVerified: (error: unknown) => boolean;
+  reloadProfile: () => Promise<Me>;
+  onProfile: (profile: Me) => void;
+  isRateLimited: (error: unknown) => number | null;
+}
+
+export interface ProfileSaveOptions {
+  getProfile: () => Me | null;
+  uploadAvatar: (blob: Blob, fileName: string) => Promise<Me>;
+  saveGeneratedAvatar: (seed: string) => Promise<Me>;
+  deleteAvatar: () => Promise<Me>;
+  patchProfile: (input: { nickname: string; bio: string | null }) => Promise<Me>;
+  onProfile: (profile: Me) => void;
+  isUnauthenticated: (error: unknown) => boolean;
+  onUnauthenticated: () => void;
+  errorText: (error: unknown) => string;
+  avatarErrorText?: (error: unknown) => string | null;
+  savedText: string;
+}
+
+export interface AppearanceSyncOptions {
+  userId: string;
+  currentUserId: () => string | null;
+  getProfile: () => Promise<Me>;
+  getAppearance: (profile: Me) => unknown;
+  currentAppearance: () => unknown;
+  applyAppearance: (appearance: unknown) => void;
+  persistAppearance: (appearance: unknown) => void;
+  setError: (message: string | null) => void;
+}
+
 export function createMeStore(preferredCityId: string | null) {
   const profile = signal<Me | null>(null);
   const loading = signal(false);
@@ -77,11 +110,194 @@ export function createMeStore(preferredCityId: string | null) {
     emailFeedback.set("idle");
   }
 
+  async function sendVerification(options: VerificationOptions): Promise<void> {
+    if (verificationSending() || verificationCooldown() > 0) return;
+    const seq = verificationSequence.next();
+    verificationSending.set(true);
+    try {
+      await options.send();
+      if (!verificationSequence.isCurrent(seq)) return;
+      verificationSent.set(true);
+      verificationCooldown.set(60);
+      emailFeedback.set("sent");
+    } catch (errorValue) {
+      if (!verificationSequence.isCurrent(seq)) return;
+      if (options.isAlreadyVerified(errorValue)) {
+        try {
+          const next = await options.reloadProfile();
+          if (!verificationSequence.isCurrent(seq)) return;
+          options.onProfile(next);
+          emailFeedback.set("sent");
+        } catch {
+          emailFeedback.set("failed");
+        }
+      } else {
+        const retryAfter = options.isRateLimited(errorValue);
+        if (retryAfter !== null) {
+          emailFeedback.set("rate_limited");
+          if (retryAfter > 0) verificationCooldown.set(retryAfter);
+        } else {
+          emailFeedback.set("failed");
+        }
+      }
+    } finally {
+      if (verificationSequence.isCurrent(seq)) verificationSending.set(false);
+    }
+  }
+
   function clearProfile(): void {
     profileSequence.reset();
     profile.set(null);
     loading.set(false);
     error.set(null);
+  }
+
+  function profileTextDirty(): boolean {
+    return draftNickname() !== originalNickname() || draftBio() !== originalBio();
+  }
+
+  function profileAvatarDirty(): boolean {
+    return avatarFile() !== null || avatarGeneratedSeed() !== null || avatarRemoved();
+  }
+
+  function profileDirty(): boolean {
+    return profileTextDirty() || profileAvatarDirty();
+  }
+
+  function beginEdit(): void {
+    const current = profile();
+    if (current === null || saving() || avatarPicking()) return;
+    const nickname = current.nickname ?? "";
+    const bio = current.bio ?? "";
+    resetDraft();
+    draftNickname.set(nickname);
+    draftBio.set(bio);
+    originalNickname.set(nickname);
+    originalBio.set(bio);
+    saveError.set(null);
+    notice.set(null);
+    editing.set(true);
+  }
+
+  function closeEdit(): void {
+    editing.set(false);
+    saveError.set(null);
+    resetDraft();
+  }
+
+  function setAvatarFile(next: PreparedAvatarImage & { previewUrl: string }): void {
+    const previous = avatarFile();
+    if (previous !== null) URL.revokeObjectURL(previous.previewUrl);
+    avatarFile.set(next);
+    avatarGeneratedSeed.set(null);
+    avatarRemoved.set(false);
+  }
+
+  function resetAvatar(): void {
+    const draft = avatarFile();
+    if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
+    avatarFile.set(null);
+    avatarGeneratedSeed.set(null);
+    avatarRemoved.set((profile()?.avatar_url ?? null) !== null);
+  }
+
+  function rollAvatar(seed: string): void {
+    const draft = avatarFile();
+    if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
+    avatarFile.set(null);
+    avatarGeneratedSeed.set(seed);
+    avatarRemoved.set(false);
+  }
+
+  async function saveProfile(options: ProfileSaveOptions): Promise<void> {
+    if (saving() || avatarPicking() || !profileDirty()) return;
+    saveError.set(null);
+    notice.set(null);
+    const textDirty = profileTextDirty();
+    const pendingAvatar = avatarFile();
+    const pendingGeneratedSeed = avatarGeneratedSeed();
+    const pendingRemoval = avatarRemoved();
+    let nickname = "";
+    let bio: string | null = null;
+    if (textDirty) {
+      nickname = draftNickname().trim();
+      const bioRaw = draftBio();
+      bio = bioRaw.trim().length === 0 ? null : bioRaw;
+      if (nickname.length < 1) {
+        saveError.set("昵称不能为空");
+        return;
+      }
+      if (nickname.length > 30) {
+        saveError.set("昵称不能超过 30 字");
+        return;
+      }
+      if (bio !== null && bio.length > 200) {
+        saveError.set("简介不能超过 200 字");
+        return;
+      }
+    }
+    saving.set(true);
+    try {
+      try {
+        if (pendingAvatar !== null) {
+          const updated = await options.uploadAvatar(pendingAvatar.blob, pendingAvatar.fileName);
+          options.onProfile(updated);
+          URL.revokeObjectURL(pendingAvatar.previewUrl);
+          avatarFile.set(null);
+          avatarGeneratedSeed.set(null);
+          avatarRemoved.set(false);
+        } else if (pendingGeneratedSeed !== null) {
+          const updated = await options.saveGeneratedAvatar(pendingGeneratedSeed);
+          options.onProfile(updated);
+          avatarGeneratedSeed.set(null);
+          avatarRemoved.set(false);
+        } else if (pendingRemoval) {
+          const updated = await options.deleteAvatar();
+          options.onProfile(updated);
+          avatarRemoved.set(false);
+        }
+      } catch (errorValue) {
+        if (options.isUnauthenticated(errorValue)) throw errorValue;
+        const avatarMessage = options.avatarErrorText?.(errorValue);
+        if (avatarMessage !== undefined && avatarMessage !== null) {
+          saveError.set(avatarMessage);
+          return;
+        }
+        throw errorValue;
+      }
+      if (textDirty) options.onProfile(await options.patchProfile({ nickname, bio }));
+      editing.set(false);
+      resetDraft();
+      saveError.set(null);
+      notice.set(options.savedText);
+    } catch (errorValue) {
+      if (options.isUnauthenticated(errorValue)) {
+        options.onUnauthenticated();
+        profile.set(null);
+        editing.set(false);
+        resetDraft();
+      } else {
+        saveError.set(options.errorText(errorValue));
+      }
+    } finally {
+      saving.set(false);
+    }
+  }
+
+  async function syncAppearance(options: AppearanceSyncOptions): Promise<void> {
+    if (options.currentUserId() !== options.userId) return;
+    try {
+      const nextProfile = await options.getProfile();
+      if (options.currentUserId() !== options.userId) return;
+      const next = options.getAppearance(nextProfile);
+      if (next === null || next === undefined) return;
+      if (JSON.stringify(options.currentAppearance()) !== JSON.stringify(next)) {
+        options.applyAppearance(next);
+      }
+      options.persistAppearance(next);
+    } catch {
+      // Offline or failed: keep the cached preference silently.
+    }
   }
 
   function reset(): void {
@@ -123,6 +339,17 @@ export function createMeStore(preferredCityId: string | null) {
     verificationSequence,
     load,
     clearProfile,
+    profileTextDirty,
+    profileAvatarDirty,
+    profileDirty,
+    beginEdit,
+    closeEdit,
+    setAvatarFile,
+    resetAvatar,
+    rollAvatar,
+    saveProfile,
+    sendVerification,
+    syncAppearance,
     resetDraft,
     resetVerification,
     reset,

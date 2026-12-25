@@ -35,10 +35,7 @@ import {
   type NativeSecureStore,
 } from "./native-auth";
 
-export {
-  createNativePosterExportHost,
-  registerNativePosterExportHost,
-} from "./poster-export-native";
+export { createNativePosterExportHost } from "./poster-export-native";
 
 interface FormResult {
   status: number;
@@ -77,16 +74,6 @@ export interface GoMateNativeProps {
   dataDir?: string | null;
   /** Explicit poster export host supplied by the native shell. */
   posterExport?: PosterExportHost | null;
-}
-
-/** The slice of the Web Storage API the shared UI reads synchronously. */
-interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-  clear(): void;
-  key(index: number): string | null;
-  readonly length: number;
 }
 
 export function GoMateNativeApp(props: GoMateNativeProps) {
@@ -130,38 +117,6 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     },
   };
 
-  function installWebStorage(): void {
-    try {
-      const scope = globalThis as unknown as Record<string, unknown>;
-      const make = (): StorageLike => ({
-        getItem: (key: string) => storageCache.get(String(key)) ?? null,
-        setItem: (key: string, value: string) => {
-          const name = String(key);
-          const text = String(value);
-          storageCache.set(name, text);
-          void Storage.setItem(name, text).catch(() => undefined);
-        },
-        removeItem: (key: string) => {
-          const name = String(key);
-          storageCache.delete(name);
-          void Storage.removeItem(name).catch(() => undefined);
-        },
-        clear: () => {
-          storageCache.clear();
-          void Storage.clear().catch(() => undefined);
-        },
-        key: (index: number) => Array.from(storageCache.keys())[index] ?? null,
-        get length() {
-          return storageCache.size;
-        },
-      });
-      scope.localStorage = make();
-      scope.sessionStorage = make();
-    } catch {
-      // Without a writable global the shared UI keeps its in-memory state.
-    }
-  }
-
   async function loadStorage(): Promise<void> {
     try {
       const keys = await Storage.keys();
@@ -172,7 +127,6 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     } catch {
       // Storage unavailable: the cache starts empty and writes are best effort.
     }
-    installWebStorage();
   }
 
   async function revokeToken(token: string, hint: "refresh_token" | "access_token"): Promise<void> {
@@ -393,6 +347,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     runtime,
     localStore,
     storage: preferenceStorage,
+    sessionStorage: preferenceStorage,
     posterExport: props.posterExport ?? null,
     lifecycle: () => lifecycle(),
     networkOnline: () => network().online,

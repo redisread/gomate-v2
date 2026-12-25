@@ -207,7 +207,8 @@ export function registerPosterExportHost(host: PosterExportHost): void {
   registeredHost = host;
 }
 
-function activeHost(): PosterExportHost | null {
+function activeHost(hostOverride: PosterExportHost | null = null): PosterExportHost | null {
+  if (hostOverride !== null) return hostOverride;
   if (registeredHost !== null) return registeredHost;
   if (getDocument() !== null) return webHost;
   return null;
@@ -218,7 +219,12 @@ function activeHost(): PosterExportHost | null {
  * `capabilities` as-is (all true when it declares none); otherwise the Web
  * built-in host probed live; all false without a host on non-Web runtimes.
  */
-export function posterExportCapabilities(): PosterExportCapabilities {
+export function posterExportCapabilities(
+  hostOverride: PosterExportHost | null = null,
+): PosterExportCapabilities {
+  if (hostOverride !== null) {
+    return hostOverride.capabilities ?? { save: true, share: true, copy: true };
+  }
   if (registeredHost !== null) {
     return registeredHost.capabilities ?? { save: true, share: true, copy: true };
   }
@@ -226,9 +232,13 @@ export function posterExportCapabilities(): PosterExportCapabilities {
   return { save: false, share: false, copy: false };
 }
 
-export async function posterSave(artifact: PosterArtifact): Promise<PosterActionResult> {
-  if (!posterExportCapabilities().save) return { ok: false, message: POSTER_COPY.unavailable };
-  const host = activeHost();
+export async function posterSave(
+  artifact: PosterArtifact,
+  hostOverride: PosterExportHost | null = null,
+): Promise<PosterActionResult> {
+  if (!posterExportCapabilities(hostOverride).save)
+    return { ok: false, message: POSTER_COPY.unavailable };
+  const host = activeHost(hostOverride);
   if (host === null) return { ok: false, message: POSTER_COPY.unavailable };
   try {
     return await host.save(artifact);
@@ -240,9 +250,11 @@ export async function posterSave(artifact: PosterArtifact): Promise<PosterAction
 export async function posterShare(
   artifact: PosterArtifact,
   text: string,
+  hostOverride: PosterExportHost | null = null,
 ): Promise<PosterActionResult> {
-  if (!posterExportCapabilities().share) return { ok: false, message: POSTER_COPY.unavailable };
-  const host = activeHost();
+  if (!posterExportCapabilities(hostOverride).share)
+    return { ok: false, message: POSTER_COPY.unavailable };
+  const host = activeHost(hostOverride);
   if (host === null) return { ok: false, message: POSTER_COPY.unavailable };
   try {
     return await host.share(artifact, text);
@@ -251,9 +263,13 @@ export async function posterShare(
   }
 }
 
-export async function posterCopy(artifact: PosterArtifact): Promise<PosterActionResult> {
-  if (!posterExportCapabilities().copy) return { ok: false, message: POSTER_COPY.unavailable };
-  const host = activeHost();
+export async function posterCopy(
+  artifact: PosterArtifact,
+  hostOverride: PosterExportHost | null = null,
+): Promise<PosterActionResult> {
+  if (!posterExportCapabilities(hostOverride).copy)
+    return { ok: false, message: POSTER_COPY.unavailable };
+  const host = activeHost(hostOverride);
   if (host === null) return { ok: false, message: POSTER_COPY.unavailable };
   try {
     return await host.copy(artifact);

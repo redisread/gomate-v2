@@ -17,6 +17,7 @@ export interface PlatformHost {
   runtime: AppRuntime | null;
   localStore: LocalStoreHost | null;
   storage: PreferenceStorage | null;
+  sessionStorage: PreferenceStorage | null;
   posterExport: PosterExportHost | null;
   lifecycle(): string;
   networkOnline(): boolean;
@@ -34,6 +35,7 @@ export function createPlatformHost(input: PlatformHostInput): PlatformHost {
     runtime: input.runtime ?? null,
     localStore: input.localStore ?? null,
     storage: input.storage ?? null,
+    sessionStorage: input.sessionStorage ?? null,
     posterExport: input.posterExport ?? null,
     lifecycle: input.lifecycle ?? (() => "active"),
     networkOnline: input.networkOnline ?? (() => true),

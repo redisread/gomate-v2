@@ -16,6 +16,7 @@ const platformHost = createPlatformHost({
   params: host.params as Record<string, unknown> | undefined,
   localStore,
   storage: resolvePreferenceStorage(),
+  sessionStorage: resolvePreferenceStorage("session"),
   lifecycle: () => lifecycle(),
   networkOnline: () => network().online,
 });

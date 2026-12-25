@@ -207,7 +207,6 @@ import {
 } from "./routes";
 import type {
   ActivityDetail,
-  ActivityMember,
   ActivityPublic,
   City,
   Conversation,
@@ -222,8 +221,6 @@ const WIDE_BREAKPOINT = 900;
 const PAGE_LIMIT = 20;
 
 /** Debounce before a typed place search is sent (#65). */
-const PLACES_SEARCH_DEBOUNCE_MS = 300;
-
 const FOREGROUND_POLL_MS = 20000;
 const PROFILE_NOTICE_MS = 2500;
 const CITY_PREF_KEY = PREFERENCE_KEYS.cityId;
@@ -395,7 +392,10 @@ export function GoMateApp(
     (platform.os === "web" || platform.os === "ios" || platform.os === "android");
   // Cities/tags hydrate synchronously from the local SWR cache so the first
   // frame can render offline; a background refresh runs once per page entry.
-  const catalogStore = createCatalogStore({ now: clockNow });
+  const catalogStore = createCatalogStore({
+    now: clockNow,
+    storage: platformHost.storage,
+  });
   const { cities, citiesLoaded, citiesError, tags } = catalogStore;
   const catalog = catalogStore.cache;
 
@@ -413,17 +413,19 @@ export function GoMateApp(
     typePulse,
   } = discoverStore;
 
-  // Activity detail (A02/A03, and the wide discover detail pane).
-  const detail = signal<ActivityDetail | null>(null);
-  const loading = signal(false);
-  const loadError = signal<string | null>(null);
-  const busy = signal(false);
-  const pendingKind = signal<string | null>(null);
-  const actionError = signal<string | null>(null);
-  const notice = signal<string | null>(null);
-  const members = signal<ActivityMember[]>([]);
-  const membersLoading = signal(false);
-  const membersError = signal<string | null>(null);
+  // Activity detail (A02/A03, and the wide discover detail pane) is owned by discover.
+  const {
+    detail,
+    detailLoading: loading,
+    detailError: loadError,
+    members,
+    membersLoading,
+    membersError,
+    busy,
+    pendingKind,
+    actionError,
+    notice,
+  } = discoverStore;
   const memberTipId = signal<string | null>(null);
   const confirmDialog = signal<ConfirmDialog | null>(null);
   const shareOpen = signal(false);
@@ -470,16 +472,16 @@ export function GoMateApp(
     guestExpandedActivities,
     guestExpandedPlaces,
   } = placesStore;
-  const guestPlacesSeq = placesStore.guestPlacesSequence;
-  const guestActivitiesSeq = placesStore.guestActivitiesSequence;
   let placesCity: string | null = null;
   const desktopPlaces = () =>
     runtime === null && platform.os === "web" && !narrow() && session() !== null;
-  // Search input (debounced before it reaches the route) and tag sheet (#65).
-  let placesSearchTimer: ReturnType<typeof setTimeout> | null = null;
+  const placeSearchOptions = {
+    readRoute: route,
+    navigate,
+    desktop: desktopPlaces,
+  };
+  // Search input and tag sheet state are owned by the places store.
   let guestRecentMemory: string[] = [];
-  let guestPlacesCityId: string | null = null;
-  let guestActivitiesCityId: string | null = null;
 
   // D05 city dialog.
   const cityDialogOpen = signal(false);
@@ -540,8 +542,6 @@ export function GoMateApp(
     editing: profileEditing,
     draftNickname: profileDraftNickname,
     draftBio: profileDraftBio,
-    originalNickname: profileOriginalNickname,
-    originalBio: profileOriginalBio,
     saving: profileSaving,
     saveError: profileError,
     notice: profileNotice,
@@ -555,7 +555,6 @@ export function GoMateApp(
     emailFeedback,
     cityId: preferredCityId,
   } = meStore;
-  const verificationSeq = meStore.verificationSequence;
 
   // Phase 2 messaging and formal notices (product-ui 06/07, contract §4–§5).
   const unread = signal<Unread>({ total: 0, direct: 0, activity_group: 0, notices: 0 });
@@ -767,31 +766,32 @@ export function GoMateApp(
   async function loadDiscover(reset: boolean, cityOverride?: string | null): Promise<void> {
     const cur = route();
     if (cur.name !== "discover") return;
-    let cityId = cityOverride !== undefined ? cityOverride : cur.cityId;
-    if (!cityId) {
-      const list = await catalog.ensureCities();
-      cityId = currentCityId() ?? list[0]?.id ?? null;
-    } else {
-      void catalog.ensureCities().catch(() => undefined);
-    }
-    if (!cityId) {
-      discoverError.set("暂无可浏览的城市");
-      return;
-    }
     await discoverStore.load({
       reset,
+      resolveCity: async () => {
+        let cityId = cityOverride !== undefined ? cityOverride : cur.cityId;
+        if (!cityId) {
+          const list = await catalog.ensureCities();
+          cityId = currentCityId() ?? list[0]?.id ?? null;
+        } else {
+          void catalog.ensureCities().catch(() => undefined);
+        }
+        return cityId;
+      },
       isCurrent: () => route().name === "discover",
       errorText,
-      fetchPage: (cursor) =>
+      fetchPage: (cursor, cityId) =>
         listActivities({
-          cityId: cityId!,
+          cityId,
           type: cur.type,
           tagIds: cur.tagIds,
           cursor,
           limit: PAGE_LIMIT,
         }),
+      onLoaded: () => {
+        void catalog.ensureTags();
+      },
     });
-    void catalog.ensureTags();
   }
 
   // ---- Guest landing page (G01/G01W) -------------------------------------------
@@ -831,136 +831,28 @@ export function GoMateApp(
     return list[0]?.id ?? null;
   }
 
-  async function resolveGuestCity(): Promise<string | null> {
-    return guestCityForList(await catalog.ensureCities());
-  }
-
-  function resetGuestView(): void {
-    guestDrawnId.set(null);
-    guestDrawnK.set(0);
-    guestDrawTick.set(0);
-    guestExpandedActivities.set(false);
-    guestExpandedPlaces.set(false);
-  }
-
   function resetGuestCityData(cityId: string): void {
-    guestPlacesSeq.next();
-    guestActivitiesSeq.next();
-    guestPlaces.set([]);
-    guestPlacesLoading.set(true);
-    guestPlacesError.set(null);
-    guestActivities.set([]);
-    guestActivitiesLoading.set(true);
-    guestActivitiesError.set(null);
-    guestPlacesCityId = cityId;
-    guestActivitiesCityId = cityId;
-    resetGuestView();
+    placesStore.resetGuestCity(cityId);
   }
 
-  async function loadGuestPlaces(): Promise<void> {
-    const seq = guestPlacesSeq.next();
-    guestPlacesLoading.set(true);
-    guestPlacesError.set(null);
-    const fetchPlaces = (cityId: string) =>
-      fetchAllPages((cursor) => listLocations({ cityId, cursor, limit: GUEST_PAGE_LIMIT }));
-    try {
-      const routeCity = guestRouteCity();
-      let cityId: string;
-      let items: LocationPublic[];
-      if (routeCity !== null && !citiesLoaded()) {
-        // A route city is already known: fetch places alongside the city
-        // request; if the city list excludes it, retry with the first city.
-        const citiesTask = catalog.ensureCities().catch(() => [] as City[]);
-        cityId = routeCity;
-        items = await fetchPlaces(cityId);
-        if (!guestPlacesSeq.isCurrent(seq)) return;
-        const list = await citiesTask;
-        if (!guestPlacesSeq.isCurrent(seq)) return;
-        const resolved = guestCityForList(list);
-        if (resolved !== null && resolved !== cityId) {
-          cityId = resolved;
-          items = await fetchPlaces(cityId);
-        }
-      } else {
-        const resolved = await resolveGuestCity();
-        if (!guestPlacesSeq.isCurrent(seq)) return;
-        if (!resolved) {
-          guestPlaces.set([]);
-          guestPlacesError.set("暂无可浏览的城市");
-          return;
-        }
-        cityId = resolved;
-        items = await fetchPlaces(cityId);
-      }
-      if (!guestPlacesSeq.isCurrent(seq)) return;
-      if (guestPlacesCityId !== cityId) {
-        guestPlaces.set([]);
-        guestPlacesCityId = cityId;
-        resetGuestView();
-      }
-      guestPlaces.set(items);
-      const drawnId = guestDrawnId();
-      if (drawnId !== null && !items.some((place) => place.id === drawnId)) {
-        guestDrawnId.set(null);
-        guestDrawnK.set(0);
-      }
-    } catch (error) {
-      if (!guestPlacesSeq.isCurrent(seq)) return;
-      guestPlacesError.set(errorText(error));
-    } finally {
-      if (guestPlacesSeq.isCurrent(seq)) guestPlacesLoading.set(false);
-    }
+  const guestLoadOptions = {
+    routeCity: guestRouteCity,
+    citiesLoaded: () => citiesLoaded(),
+    ensureCities: () => catalog.ensureCities(),
+    resolveCityFromList: guestCityForList,
+    fetchPlaces: (cityId: string) =>
+      fetchAllPages((cursor) => listLocations({ cityId, cursor, limit: GUEST_PAGE_LIMIT })),
+    fetchActivities: (cityId: string) =>
+      fetchAllPages((cursor) => listActivities({ cityId, cursor, limit: GUEST_PAGE_LIMIT })),
+    errorText,
+  };
+
+  function loadGuestPlaces(): Promise<void> {
+    return placesStore.loadGuestPlaces(guestLoadOptions);
   }
 
-  async function loadGuestActivities(): Promise<void> {
-    const seq = guestActivitiesSeq.next();
-    guestActivitiesLoading.set(true);
-    guestActivitiesError.set(null);
-    const fetchActivities = (cityId: string) =>
-      fetchAllPages((cursor) => listActivities({ cityId, cursor, limit: GUEST_PAGE_LIMIT }));
-    try {
-      const routeCity = guestRouteCity();
-      let cityId: string;
-      let items: ActivityPublic[];
-      if (routeCity !== null && !citiesLoaded()) {
-        // A route city is already known: fetch activities alongside the city
-        // request; if the city list excludes it, retry with the first city.
-        const citiesTask = catalog.ensureCities().catch(() => [] as City[]);
-        cityId = routeCity;
-        items = await fetchActivities(cityId);
-        if (!guestActivitiesSeq.isCurrent(seq)) return;
-        const list = await citiesTask;
-        if (!guestActivitiesSeq.isCurrent(seq)) return;
-        const resolved = guestCityForList(list);
-        if (resolved !== null && resolved !== cityId) {
-          cityId = resolved;
-          items = await fetchActivities(cityId);
-        }
-      } else {
-        const resolved = await resolveGuestCity();
-        if (!guestActivitiesSeq.isCurrent(seq)) return;
-        if (!resolved) {
-          guestActivities.set([]);
-          guestActivitiesError.set("暂无可浏览的城市");
-          return;
-        }
-        cityId = resolved;
-        items = await fetchActivities(cityId);
-      }
-      if (!guestActivitiesSeq.isCurrent(seq)) return;
-      if (guestActivitiesCityId !== cityId) {
-        guestActivities.set([]);
-        guestActivitiesCityId = cityId;
-        guestExpandedActivities.set(false);
-      }
-      guestActivities.set(items);
-      if (items.length <= 3) guestExpandedActivities.set(false);
-    } catch (error) {
-      if (!guestActivitiesSeq.isCurrent(seq)) return;
-      guestActivitiesError.set(errorText(error));
-    } finally {
-      if (guestActivitiesSeq.isCurrent(seq)) guestActivitiesLoading.set(false);
-    }
+  function loadGuestActivities(): Promise<void> {
+    return placesStore.loadGuestActivities(guestLoadOptions);
   }
 
   function guestDrawnPlace(): LocationPublic | null {
@@ -973,12 +865,12 @@ export function GoMateApp(
     if (guestPlacesLoading()) return;
     const pool = guestPlaces();
     if (pool.length === 0) return;
-    const stored = readRecent();
+    const stored = readRecent(platformHost.sessionStorage ?? platformHost.storage);
     const recent = stored ?? guestRecentMemory;
     const result = drawPlace(pool, recent);
     if (result === null) return;
     guestRecentMemory = result.recent;
-    writeRecent(result.recent);
+    writeRecent(result.recent, platformHost.sessionStorage ?? platformHost.storage);
     guestDrawnId.set(result.place.id);
     guestDrawnK.set(result.avoided);
     guestDrawTick.set(guestDrawTick() + 1);
@@ -1024,14 +916,7 @@ export function GoMateApp(
   }
 
   function selectActivity(id: string): void {
-    selectedActivityId.set(id);
-    actionError.set(null);
-    notice.set(null);
-    loadError.set(null);
-    detail.set(null);
-    members.set([]);
-    membersError.set(null);
-    membersLoading.set(false);
+    discoverStore.selectActivity(id);
     memberTipId.set(null);
     confirmDialog.set(null);
     shareOpen.set(false);
@@ -1079,76 +964,31 @@ export function GoMateApp(
   }
 
   function placesFilterState(): PlaceFilterState {
-    const cur = route();
-    return cur.name === "places"
-      ? { q: cur.q, type: cur.type, tagIds: cur.tagIds, hasOpen: cur.hasOpen }
-      : { q: "", type: null, tagIds: [], hasOpen: false };
+    return placesStore.filterState(placeSearchOptions);
   }
 
   function clearPlacesSearchTimer(): void {
-    if (placesSearchTimer !== null) {
-      clearTimeout(placesSearchTimer);
-      placesSearchTimer = null;
-    }
+    placesStore.clearSearchTimer();
   }
 
   function applyPlaceFilters(patch: Partial<PlaceFilterState>): void {
-    const base = route();
-    if (base.name !== "places") return;
-    // A filter tap during the search debounce keeps the text the user typed.
-    let q = base.q;
-    if (patch.q === undefined && placesSearchTimer !== null) {
-      clearPlacesSearchTimer();
-      q = normalizePlaceSearchQuery(placesSearchInput());
-    }
-    navigate({
-      name: "places",
-      cityId: base.cityId,
-      q: patch.q !== undefined ? patch.q : q,
-      type: patch.type !== undefined ? patch.type : base.type,
-      tagIds: patch.tagIds !== undefined ? patch.tagIds : base.tagIds,
-      hasOpen: patch.hasOpen !== undefined ? patch.hasOpen : base.hasOpen,
-      placeId: desktopPlaces() ? base.placeId : null,
-    });
+    placesStore.applyFilters(patch, placeSearchOptions);
   }
 
   function commitPlacesSearch(raw: string): void {
-    clearPlacesSearchTimer();
-    const q = normalizePlaceSearchQuery(raw);
-    const base = route();
-    if (base.name !== "places") {
-      placesSearchInput.set(q);
-      return;
-    }
-    if (base.q === q) {
-      placesSearchInput.set(q);
-      return;
-    }
-    applyPlaceFilters({ q });
+    placesStore.commitSearch(raw, placeSearchOptions);
   }
 
   function changePlacesSearch(value: string): void {
-    placesSearchInput.set(value);
-    clearPlacesSearchTimer();
-    placesSearchTimer = setTimeout(() => {
-      placesSearchTimer = null;
-      commitPlacesSearch(placesSearchInput());
-    }, PLACES_SEARCH_DEBOUNCE_MS);
+    placesStore.changeSearch(value, placeSearchOptions);
   }
 
   function clearPlacesSearch(): void {
-    clearPlacesSearchTimer();
-    placesSearchInput.set("");
-    const base = route();
-    if (base.name !== "places") return;
-    if (base.q === "") return;
-    applyPlaceFilters({ q: "" });
+    placesStore.clearSearch(placeSearchOptions);
   }
 
   function clearPlaceFilters(): void {
-    clearPlacesSearchTimer();
-    placesSearchInput.set("");
-    applyPlaceFilters({ q: "", type: null, tagIds: [], hasOpen: false });
+    placesStore.clearFilters(placeSearchOptions);
   }
 
   function pressPlaceType(value: string): void {
@@ -1184,7 +1024,7 @@ export function GoMateApp(
   }
 
   function togglePlaceTagSheetDraft(id: string): void {
-    placesTagSheetDraft.set(toggleDiscoverTagId(placesTagSheetDraft(), id));
+    placesStore.toggleTagDraft(id);
   }
 
   function confirmPlaceTagSheet(): void {
@@ -1306,40 +1146,23 @@ export function GoMateApp(
     return null;
   }
 
-  async function loadMembers(id: string): Promise<void> {
-    membersLoading.set(true);
-    membersError.set(null);
-    try {
-      const items = await getActivityMembers(id);
-      if (activityShown(id)) members.set(items);
-    } catch (error) {
-      if (activityShown(id)) {
-        members.set([]);
-        membersError.set(errorText(error));
-      }
-    } finally {
-      if (activityShown(id)) membersLoading.set(false);
-    }
+  function loadMembers(id: string): Promise<void> {
+    return discoverStore.loadMembers(id, {
+      getMembers: getActivityMembers,
+      isCurrent: activityShown,
+      errorText,
+    });
   }
 
   async function loadActivity(id: string): Promise<void> {
-    loading.set(true);
-    loadError.set(null);
     memberTipId.set(null);
-    const client = await localClientForSession();
-    if (!activityShown(id)) return;
-    await loadActivityWithLocal(client, id, {
+    await discoverStore.loadDetail({
+      id,
+      isCurrent: () => activityShown(id),
+      getClient: localClientForSession,
       cache: activityCache,
-      shown: () => activityShown(id),
-      detail,
-      loading,
-      loadError,
-      members,
-      membersError,
-      membersLoading,
-      loadMembers: (activityId) => {
-        void loadMembers(activityId);
-      },
+      loadMembers,
+      loadWithLocal: (client, activityId, view) => loadActivityWithLocal(client, activityId, view),
     });
   }
 
@@ -1348,152 +1171,115 @@ export function GoMateApp(
     if (route().name === "discover") void loadDiscover(true);
   }
 
-  async function actionFailure(error: unknown, targetId: string | null): Promise<void> {
-    if (error instanceof ApiError) {
-      if (error.code === "unauthenticated") {
-        if (targetId !== null) {
-          navigate({
-            name: "login",
-            next: `/activities/${encodeURIComponent(targetId)}`,
-            mode: "sign-in",
-          });
+  function runDiscoverAction(
+    kind: string,
+    run: () => Promise<ActivityDetail | void>,
+    onSuccess?: (updated: ActivityDetail | void) => Promise<void> | void,
+  ): Promise<void> {
+    return discoverStore.runAction({
+      kind,
+      run,
+      isCurrent: activityShown,
+      errorText,
+      isUnauthenticated: (error) => error instanceof ApiError && error.code === "unauthenticated",
+      onUnauthenticated: (id) => {
+        navigate({
+          name: "login",
+          next: `/activities/${encodeURIComponent(id)}`,
+          mode: "sign-in",
+        });
+      },
+      shouldRefresh: (error) => error instanceof ApiError && REFRESH_ACTION_CODES.has(error.code),
+      refresh: refreshAfterAction,
+      onUpdated: (updated) => {
+        activityCache[updated.id] = updated;
+      },
+      onSuccess,
+    });
+  }
+
+  function join(): Promise<void> {
+    const currentDetail = detail();
+    if (currentDetail === null) return Promise.resolve();
+    return runDiscoverAction(
+      "join",
+      () => joinActivity(currentDetail.id, currentDetail.plan_revision),
+      (updated) => {
+        if (updated?.viewer?.can_view_members === true) void loadMembers(updated.id);
+        if (route().name === "discover") void loadDiscover(true);
+      },
+    );
+  }
+
+  function leave(): Promise<void> {
+    const currentDetail = detail();
+    if (currentDetail === null) return Promise.resolve();
+    const id = currentDetail.id;
+    confirmDialog.set(null);
+    return runDiscoverAction(
+      "leave",
+      () => leaveActivity(id),
+      async (updated) => {
+        await removeActivityConversationsLocally(id);
+        notice.set("已退出活动");
+        if (updated?.viewer?.can_view_members === true) void loadMembers(id);
+        else {
+          members.set([]);
+          membersError.set(null);
+          membersLoading.set(false);
         }
-        return;
-      }
-      actionError.set(errorMessage(error.code));
-      if (targetId !== null && REFRESH_ACTION_CODES.has(error.code)) {
-        await refreshAfterAction(targetId);
-      }
-    } else {
-      actionError.set("网络异常，请稍后重试");
-    }
+        if (route().name === "discover") void loadDiscover(true);
+      },
+    );
   }
 
-  async function join(): Promise<void> {
+  function confirm(): Promise<void> {
     const currentDetail = detail();
-    if (currentDetail === null || busy()) return;
-    const id = currentDetail.id;
-    busy.set(true);
-    pendingKind.set("join");
-    actionError.set(null);
-    notice.set(null);
-    try {
-      const updated = await joinActivity(id, currentDetail.plan_revision);
-      activityCache[id] = updated;
-      if (activityShown(id)) detail.set(updated);
-      if (updated.viewer?.can_view_members === true) void loadMembers(id);
-      if (route().name === "discover") void loadDiscover(true);
-    } catch (error) {
-      await actionFailure(error, id);
-    } finally {
-      busy.set(false);
-      pendingKind.set(null);
-    }
-  }
-
-  async function leave(): Promise<void> {
-    const currentDetail = detail();
-    if (currentDetail === null || busy()) return;
-    const id = currentDetail.id;
-    busy.set(true);
-    pendingKind.set("leave");
-    actionError.set(null);
-    notice.set(null);
+    if (currentDetail === null) return Promise.resolve();
     confirmDialog.set(null);
-    try {
-      const updated = await leaveActivity(id);
-      activityCache[id] = updated;
-      if (activityShown(id)) detail.set(updated);
-      await removeActivityConversationsLocally(id);
-      notice.set("已退出活动");
-      if (updated.viewer?.can_view_members === true) void loadMembers(id);
-      else {
-        members.set([]);
-        membersError.set(null);
-        membersLoading.set(false);
-      }
-      if (route().name === "discover") void loadDiscover(true);
-    } catch (error) {
-      await actionFailure(error, id);
-    } finally {
-      busy.set(false);
-      pendingKind.set(null);
-    }
+    return runDiscoverAction(
+      "confirm",
+      () => confirmActivity(currentDetail.id, currentDetail.plan_revision),
+      (updated) => {
+        notice.set("已确认成行，停止招募");
+        if (updated?.viewer?.can_view_members === true) void loadMembers(updated.id);
+        if (route().name === "discover") void loadDiscover(true);
+      },
+    );
   }
 
-  async function confirm(): Promise<void> {
+  function cancelActivityAction(): Promise<void> {
     const currentDetail = detail();
-    if (currentDetail === null || busy()) return;
-    const id = currentDetail.id;
-    busy.set(true);
-    pendingKind.set("confirm");
-    actionError.set(null);
-    notice.set(null);
+    if (currentDetail === null) return Promise.resolve();
     confirmDialog.set(null);
-    try {
-      const updated = await confirmActivity(id, currentDetail.plan_revision);
-      activityCache[id] = updated;
-      if (activityShown(id)) detail.set(updated);
-      notice.set("已确认成行，停止招募");
-      if (updated.viewer?.can_view_members === true) void loadMembers(id);
-      if (route().name === "discover") void loadDiscover(true);
-    } catch (error) {
-      await actionFailure(error, id);
-    } finally {
-      busy.set(false);
-      pendingKind.set(null);
-    }
+    return runDiscoverAction(
+      "cancel",
+      () => cancelActivity(currentDetail.id),
+      (updated) => {
+        notice.set("活动已取消");
+        if (updated?.viewer?.can_view_members === true) void loadMembers(updated.id);
+        if (route().name === "discover") void loadDiscover(true);
+      },
+    );
   }
 
-  async function cancelActivityAction(): Promise<void> {
+  function removeMember(userId: string, nickname: string): Promise<void> {
     const currentDetail = detail();
-    if (currentDetail === null || busy()) return;
+    if (currentDetail === null) return Promise.resolve();
     const id = currentDetail.id;
-    busy.set(true);
-    pendingKind.set("cancel");
-    actionError.set(null);
-    notice.set(null);
     confirmDialog.set(null);
-    try {
-      const updated = await cancelActivity(id);
-      activityCache[id] = updated;
-      if (activityShown(id)) detail.set(updated);
-      notice.set("活动已取消");
-      if (updated.viewer?.can_view_members === true) void loadMembers(id);
-      if (route().name === "discover") void loadDiscover(true);
-    } catch (error) {
-      await actionFailure(error, id);
-    } finally {
-      busy.set(false);
-      pendingKind.set(null);
-    }
-  }
-
-  async function removeMember(userId: string, nickname: string): Promise<void> {
-    const currentDetail = detail();
-    if (currentDetail === null || busy()) return;
-    const id = currentDetail.id;
-    busy.set(true);
-    pendingKind.set("remove");
-    actionError.set(null);
-    notice.set(null);
-    confirmDialog.set(null);
-    try {
-      await removeActivityMember(id, userId);
-      notice.set(`已将${nickname}移出活动`);
-      const refreshed = await getActivity(id);
-      activityCache[id] = refreshed;
-      if (activityShown(id)) detail.set(refreshed);
-      if (activityShown(id) && refreshed.viewer?.can_view_members === true) {
-        void loadMembers(id);
-      }
-      if (route().name === "discover") void loadDiscover(true);
-    } catch (error) {
-      await actionFailure(error, id);
-    } finally {
-      busy.set(false);
-      pendingKind.set(null);
-    }
+    return runDiscoverAction(
+      "remove",
+      async () => {
+        await removeActivityMember(id, userId);
+        return getActivity(id);
+      },
+      (updated) => {
+        notice.set(`已将${nickname}移出活动`);
+        if (updated?.viewer?.can_view_members === true) void loadMembers(id);
+        if (route().name === "discover") void loadDiscover(true);
+      },
+    );
   }
 
   function openConfirm(dialog: ConfirmDialog): void {
@@ -1734,17 +1520,12 @@ export function GoMateApp(
     if (state.kind !== "ready") return;
     const artifact: PosterArtifact = state.artifact;
     const exportHost = platformHost.posterExport;
-    const outcome = exportHost
-      ? kind === "save"
-        ? await exportHost.save(artifact)
+    const outcome =
+      kind === "save"
+        ? await posterSave(artifact, exportHost)
         : kind === "share"
-          ? await exportHost.share(artifact, state.title)
-          : await exportHost.copy(artifact)
-      : kind === "save"
-        ? await posterSave(artifact)
-        : kind === "share"
-          ? await posterShare(artifact, state.title)
-          : await posterCopy(artifact);
+          ? await posterShare(artifact, state.title, exportHost)
+          : await posterCopy(artifact, exportHost);
     if (outcome.ok) {
       const fallback =
         kind === "save"
@@ -2210,15 +1991,22 @@ export function GoMateApp(
     persistCachedAppearance(next, platformHost.storage ?? undefined);
   }
 
-  async function syncAccountAppearance(userId: string): Promise<void> {
-    if (session()?.id !== userId) return;
-    try {
-      const profile = await getMe();
-      if (session()?.id !== userId) return;
-      adoptServerAppearance(profile);
-    } catch {
-      // Offline or failed: keep the cached preference silently.
-    }
+  function syncAccountAppearance(userId: string): Promise<void> {
+    return meStore.syncAppearance({
+      userId,
+      currentUserId: () => session()?.id ?? null,
+      getProfile: getMe,
+      getAppearance: meAppearance,
+      currentAppearance: appearancePref,
+      applyAppearance: (next) => {
+        const appearance = next as AppearancePreference;
+        appearanceAccountSeen = true;
+        if (!sameAppearance(appearancePref(), appearance)) appearancePref.set(appearance);
+      },
+      persistAppearance: (next) =>
+        persistCachedAppearance(next as AppearancePreference, platformHost.storage ?? undefined),
+      setError: appearanceSyncError.set,
+    });
   }
 
   function setAppearancePatch(patch: Partial<AppearancePreference>): void {
@@ -2292,34 +2080,19 @@ export function GoMateApp(
   }
 
   function profileTextDirty(): boolean {
-    return (
-      profileDraftNickname() !== profileOriginalNickname() ||
-      profileDraftBio() !== profileOriginalBio()
-    );
+    return meStore.profileTextDirty();
   }
 
   function profileAvatarDirty(): boolean {
-    return (
-      profileAvatarFile() !== null ||
-      profileAvatarGeneratedSeed() !== null ||
-      profileAvatarRemoved()
-    );
+    return meStore.profileAvatarDirty();
   }
 
   function profileDirty(): boolean {
-    return profileTextDirty() || profileAvatarDirty();
+    return meStore.profileDirty();
   }
 
   function profileSaveDisabled(): boolean {
     return !profileDirty() || profileSaving() || profileAvatarPicking();
-  }
-
-  function clearProfileAvatarDraft(): void {
-    const draft = profileAvatarFile();
-    if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
-    profileAvatarFile.set(null);
-    profileAvatarGeneratedSeed.set(null);
-    profileAvatarRemoved.set(false);
   }
 
   function resetProfileDraft(): void {
@@ -2327,25 +2100,12 @@ export function GoMateApp(
   }
 
   function openProfileEdit(): void {
-    const profile = me();
-    if (profile === null || profileSaving() || profileAvatarPicking()) return;
-    const nickname = profile.nickname ?? "";
-    const bio = profile.bio ?? "";
-    profileDraftNickname.set(nickname);
-    profileDraftBio.set(bio);
-    profileOriginalNickname.set(nickname);
-    profileOriginalBio.set(bio);
-    clearProfileAvatarDraft();
-    profileError.set(null);
-    profileNotice.set(null);
+    meStore.beginEdit();
     appearanceSyncError.set(null);
-    profileEditing.set(true);
   }
 
   function closeProfileEdit(): void {
-    profileEditing.set(false);
-    profileError.set(null);
-    resetProfileDraft();
+    meStore.closeEdit();
   }
 
   function requestCloseProfileEdit(): void {
@@ -2408,12 +2168,8 @@ export function GoMateApp(
         profileError.set(avatarIssueText(result.issue));
         return;
       }
-      const previous = profileAvatarFile();
-      if (previous !== null) URL.revokeObjectURL(previous.previewUrl);
       const previewUrl = URL.createObjectURL(result.avatar.blob);
-      profileAvatarFile.set({ ...result.avatar, previewUrl });
-      profileAvatarGeneratedSeed.set(null);
-      profileAvatarRemoved.set(false);
+      meStore.setAvatarFile({ ...result.avatar, previewUrl });
     } finally {
       profileAvatarPicking.set(false);
     }
@@ -2423,119 +2179,41 @@ export function GoMateApp(
     if (profileSaving() || profileAvatarPicking()) return;
     profileError.set(null);
     profileNotice.set(null);
-    const draft = profileAvatarFile();
-    if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
-    profileAvatarFile.set(null);
-    profileAvatarGeneratedSeed.set(null);
-    // Only a saved custom avatar needs a pending DELETE; a default avatar
-    // stays the default once the pending upload or generated seed is dropped.
-    profileAvatarRemoved.set((me()?.avatar_url ?? null) !== null);
+    meStore.resetAvatar();
   }
 
   function rollProfileAvatar(): void {
     if (profileSaving() || profileAvatarPicking()) return;
     profileError.set(null);
     profileNotice.set(null);
-    const draft = profileAvatarFile();
-    if (draft !== null) URL.revokeObjectURL(draft.previewUrl);
-    profileAvatarFile.set(null);
-    // Client-local reseed: previewing never calls the API or counts throttling.
     const current = profileAvatarGeneratedSeed();
     let seed = randomAvatarSeed();
     while (seed === current) seed = randomAvatarSeed();
-    profileAvatarGeneratedSeed.set(seed);
-    profileAvatarRemoved.set(false);
+    meStore.rollAvatar(seed);
   }
 
-  async function saveProfile(): Promise<void> {
-    if (profileSaving() || profileAvatarPicking() || !profileDirty()) return;
-    profileError.set(null);
-    profileNotice.set(null);
-    const textDirty = profileTextDirty();
-    const pendingAvatar = profileAvatarFile();
-    const pendingGeneratedSeed = profileAvatarGeneratedSeed();
-    const pendingRemoval = profileAvatarRemoved();
-    let nickname = "";
-    let bio: string | null = null;
-    if (textDirty) {
-      nickname = profileDraftNickname().trim();
-      const bioRaw = profileDraftBio();
-      bio = bioRaw.trim().length === 0 ? null : bioRaw;
-      if (nickname.length < 1) {
-        profileError.set("昵称不能为空");
-        return;
-      }
-      if (nickname.length > 30) {
-        profileError.set("昵称不能超过 30 字");
-        return;
-      }
-      if (bio !== null && bio.length > 200) {
-        profileError.set("简介不能超过 200 字");
-        return;
-      }
-    }
-    profileSaving.set(true);
-    try {
-      // Avatar first. Once it succeeds it is part of the saved profile: drop
-      // the draft immediately so a later PATCH failure keeps the new avatar
-      // and the retry sends only the profile fields.
-      try {
-        if (pendingAvatar !== null) {
-          const updated = await uploadAvatar(pendingAvatar.blob, pendingAvatar.fileName);
-          applyMe(updated);
-          URL.revokeObjectURL(pendingAvatar.previewUrl);
-          profileAvatarFile.set(null);
-          profileAvatarGeneratedSeed.set(null);
-          profileAvatarRemoved.set(false);
-        } else if (pendingGeneratedSeed !== null) {
-          const updated = await saveGeneratedAvatar(pendingGeneratedSeed);
-          applyMe(updated);
-          profileAvatarGeneratedSeed.set(null);
-          profileAvatarRemoved.set(false);
-        } else if (pendingRemoval) {
-          const updated = await deleteMyAvatar();
-          applyMe(updated);
-          profileAvatarRemoved.set(false);
-        }
-      } catch (error) {
-        if (error instanceof ApiError) {
-          if (error.code === "unauthenticated") throw error;
-          if (error.code === "payload_too_large") {
-            profileError.set(ME_COPY.avatarTooLarge);
-            return;
-          }
-          if (error.code === "validation_failed") {
-            profileError.set(ME_COPY.avatarDecodeFailed);
-            return;
-          }
-        }
-        throw error;
-      }
-      if (textDirty) {
-        // Gender is intentionally omitted: the API keeps any existing value.
-        const updated = await patchMe({ nickname, bio });
-        applyMe(updated);
-      }
-      profileEditing.set(false);
-      resetProfileDraft();
-      profileError.set(null);
-      profileNotice.set(ME_COPY.saved);
-    } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.code === "unauthenticated") {
-          session.set(null);
-          me.set(null);
-          profileEditing.set(false);
-          resetProfileDraft();
-          return;
-        }
-        profileError.set(errorMessage(error.code));
-      } else {
-        profileError.set("网络异常，请稍后重试");
-      }
-    } finally {
-      profileSaving.set(false);
-    }
+  function saveProfile(): Promise<void> {
+    return meStore.saveProfile({
+      getProfile: me,
+      uploadAvatar,
+      saveGeneratedAvatar,
+      deleteAvatar: deleteMyAvatar,
+      patchProfile: (input) => patchMe(input),
+      onProfile: applyMe,
+      isUnauthenticated: (error) => error instanceof ApiError && error.code === "unauthenticated",
+      onUnauthenticated: () => {
+        session.set(null);
+        me.set(null);
+      },
+      errorText,
+      avatarErrorText: (error) => {
+        if (!(error instanceof ApiError)) return null;
+        if (error.code === "payload_too_large") return ME_COPY.avatarTooLarge;
+        if (error.code === "validation_failed") return ME_COPY.avatarDecodeFailed;
+        return null;
+      },
+      savedText: ME_COPY.saved,
+    });
   }
 
   function resetEmailVerification(): void {
@@ -2566,45 +2244,21 @@ export function GoMateApp(
     return verificationSent() ? ME_COPY.resendVerification : ME_COPY.sendVerification;
   }
 
-  async function sendEmailVerification(): Promise<void> {
-    if (verificationLinkDisabled()) return;
+  function sendEmailVerification(): Promise<void> {
     const emailValue = me()?.email ?? session()?.email ?? null;
-    if (emailValue === null || emailValue.length === 0) return;
-    const seq = verificationSeq.next();
-    verificationSending.set(true);
-    try {
-      if (runtime !== null) await runtime.sendVerificationEmail();
-      else await sendVerificationEmail(emailValue);
-      if (!verificationSeq.isCurrent(seq)) return;
-      verificationSent.set(true);
-      verificationCooldown.set(60);
-      emailFeedback.set("sent");
-    } catch (error) {
-      if (!verificationSeq.isCurrent(seq)) return;
-      if (isEmailAlreadyVerifiedError(error)) {
-        // Verified elsewhere (another tab or device): refresh the profile so
-        // 「我的」 shows 已验证 instead of an error.
-        try {
-          const profile = await getMe();
-          if (!verificationSeq.isCurrent(seq)) return;
-          applyMe(profile);
-          emailFeedback.set("sent");
-        } catch {
-          if (verificationSeq.isCurrent(seq)) emailFeedback.set("failed");
-        }
-      } else if (
-        error instanceof ApiError &&
-        (error.status === 429 || error.code === "rate_limited")
-      ) {
-        emailFeedback.set("rate_limited");
-        const retryAfter = error.retryAfter;
-        if (retryAfter !== null && retryAfter > 0) verificationCooldown.set(retryAfter);
-      } else {
-        emailFeedback.set("failed");
-      }
-    } finally {
-      if (verificationSeq.isCurrent(seq)) verificationSending.set(false);
-    }
+    if (emailValue === null || emailValue.length === 0) return Promise.resolve();
+    return meStore.sendVerification({
+      send: () =>
+        runtime !== null ? runtime.sendVerificationEmail() : sendVerificationEmail(emailValue),
+      isAlreadyVerified: isEmailAlreadyVerifiedError,
+      reloadProfile: getMe,
+      onProfile: applyMe,
+      isRateLimited: (error) => {
+        if (!(error instanceof ApiError)) return null;
+        if (error.status !== 429 && error.code !== "rate_limited") return null;
+        return error.retryAfter ?? 0;
+      },
+    });
   }
 
   function requestSignOut(): void {
@@ -4508,7 +4162,7 @@ export function GoMateApp(
 
   function publicPathForLogin(): string {
     const cur = route();
-    if (mobileGuest() && cur.name === "places" && placesSearchTimer !== null) {
+    if (mobileGuest() && cur.name === "places" && placesStore.hasPendingSearch()) {
       // A login tap can beat the debounced search URL update.
       return routeToPath({ ...cur, q: normalizePlaceSearchQuery(placesSearchInput()) });
     }
@@ -4597,32 +4251,30 @@ export function GoMateApp(
     }
   }
 
-  let appBackgrounded = false;
-  effect(() => {
-    if (runtime === null) return;
-    const state = lifecycle();
-    if (state !== "active") {
-      appBackgrounded = true;
-      return;
-    }
-    if (!appBackgrounded) return;
-    appBackgrounded = false;
-    untracked(() => {
-      void refreshNativeProfile();
-    });
-  });
   const lifecycleScheduler = createLifecycleScheduler({
     readState: platformHost.lifecycle,
     readNetworkOnline: networkOnline,
+    enabled: () => session() !== null,
     intervalMs: FOREGROUND_POLL_MS,
+    onForeground: () => {
+      if (session() === null) return;
+      void refreshNativeProfile();
+      void refreshConversationsFullQuiet();
+      const id = session()?.id ?? null;
+      if (id !== null) void syncAccountAppearance(id);
+    },
     onTick: () => {
-      if (session() !== null) void pollForeground();
+      void pollForeground();
     },
   });
-  const appLifecycle = () => lifecycle();
+  const appLifecycle = platformHost.lifecycle;
   effect(() => {
-    lifecycle();
+    session();
+    platformHost.lifecycle();
     lifecycleScheduler.update();
+  });
+  effect(() => {
+    return () => lifecycleScheduler.dispose();
   });
 
   // Desktop guests use the draw pools. D01 uses paginated data for
@@ -4705,22 +4357,6 @@ export function GoMateApp(
     if (cur.name === "trips") untracked(() => void loadTrips(true));
   });
 
-  // Returning to the foreground refreshes conversations as a complete snapshot.
-  let conversationsBackgrounded = false;
-  effect(() => {
-    const state = lifecycle();
-    if (state !== "active") {
-      conversationsBackgrounded = true;
-      return;
-    }
-    if (!conversationsBackgrounded) return;
-    conversationsBackgrounded = false;
-    if (session() === null) return;
-    untracked(() => {
-      void refreshConversationsFullQuiet();
-    });
-  });
-
   // Offline hint and automatic send-queue drain on reconnect.
   effect(() => {
     localLifecycle.applyOnline(
@@ -4794,20 +4430,6 @@ export function GoMateApp(
       disposed = true;
       if (timer !== null) clearTimeout(timer);
     };
-  });
-
-  // Account appearance sync when returning from the background (all hosts).
-  let appearanceBackgrounded = false;
-  effect(() => {
-    const state = appLifecycle();
-    if (state !== "active") {
-      appearanceBackgrounded = true;
-      return;
-    }
-    if (!appearanceBackgrounded) return;
-    appearanceBackgrounded = false;
-    const id = session()?.id ?? null;
-    if (id !== null) void syncAccountAppearance(id);
   });
 
   // The saved toast stays for 2–3 seconds, then clears itself.
@@ -5208,6 +4830,7 @@ export function GoMateApp(
     posterOpen,
     posterState,
     posterStatus,
+    posterExportHost: platformHost.posterExport,
     onRunPosterAction: runPosterAction,
     onRetryPoster: retryPoster,
     onClosePoster: closePoster,

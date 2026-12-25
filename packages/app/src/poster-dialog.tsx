@@ -13,7 +13,11 @@
 import { Text, View } from "nsh";
 import { Avatar, Dialog } from "nsh/base";
 import { POSTER_COPY } from "./messages";
-import { posterExportCapabilities, type PosterArtifact } from "./poster-export";
+import {
+  posterExportCapabilities,
+  type PosterArtifact,
+  type PosterExportHost,
+} from "./poster-export";
 
 export type PosterDialogState =
   | { kind: "loading" }
@@ -28,6 +32,7 @@ export interface PosterDialogProps {
   onCopy: () => void;
   onRetry: () => void;
   onClose: () => void;
+  posterExportHost?: PosterExportHost | null;
 }
 
 function isWebDocument(): boolean {
@@ -76,7 +81,7 @@ export function releasePreviewSrc(artifact: PosterArtifact | null): void {
 }
 
 export function PosterDialog(props: PosterDialogProps) {
-  const caps = posterExportCapabilities();
+  const caps = posterExportCapabilities(props.posterExportHost);
   const saveLabel = isWebDocument() ? POSTER_COPY.saveWeb : POSTER_COPY.saveNative;
   const close = () => {
     if (props.state.kind === "ready") releasePreviewSrc(props.state.artifact);

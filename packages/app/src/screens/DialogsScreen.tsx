@@ -10,6 +10,7 @@ import { screenDialogSnow, type SnowDecorationProps } from "./decorations";
 import { profileEditDialog, type MeScreenProps } from "./MeScreen";
 import { PlacesTagSheet } from "./PlacesScreen";
 import { PosterDialog, type PosterDialogState } from "../poster-dialog";
+import type { PosterExportHost } from "../poster-export";
 
 export type ConfirmDialog =
   | { kind: "leave" }
@@ -74,6 +75,7 @@ export interface DialogsScreenProps extends SnowDecorationProps {
   posterOpen: Accessor<boolean>;
   posterState: Accessor<PosterDialogState>;
   posterStatus: Accessor<string | null>;
+  posterExportHost: PosterExportHost | null;
   onRunPosterAction: (kind: "save" | "share" | "copy") => Promise<void>;
   onRetryPoster: () => void;
   onClosePoster: () => void;
@@ -752,6 +754,7 @@ function createDialogViews(props: DialogsScreenProps) {
           <PosterDialog
             state={posterState()}
             status={posterStatus()}
+            posterExportHost={props.posterExportHost}
             onSave={() => {
               void runPosterAction("save");
             }}

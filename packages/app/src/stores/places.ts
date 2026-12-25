@@ -1,6 +1,15 @@
 import { signal } from "nsh";
 import type { ActivityPublic, LocationPublic, Paged } from "../types";
+import type { Route } from "../routes";
+import { normalizePlaceSearchQuery, type PlaceFilterState } from "../place-filters";
+import { toggleDiscoverTagId } from "../discover-filters";
 import { createRequestSequence } from "./sequence";
+
+export interface PlacesSearchOptions {
+  readRoute: () => Route;
+  navigate: (route: Route) => void;
+  desktop: () => boolean;
+}
 
 export interface PlacesLoadOptions {
   reset: boolean;
@@ -25,6 +34,16 @@ export interface PlaceActivitiesLoadOptions {
   reset: boolean;
   isCurrent: () => boolean;
   fetchPage: (id: string, cursor: string | null) => Promise<Paged<ActivityPublic>>;
+  errorText: (error: unknown) => string;
+}
+
+export interface GuestLoadOptions {
+  routeCity: () => string | null;
+  citiesLoaded: () => boolean;
+  ensureCities: () => Promise<{ id: string; name: string }[]>;
+  resolveCityFromList: (cities: { id: string; name: string }[]) => string | null;
+  fetchPlaces: (cityId: string) => Promise<LocationPublic[]>;
+  fetchActivities: (cityId: string) => Promise<ActivityPublic[]>;
   errorText: (error: unknown) => string;
 }
 
@@ -64,6 +83,88 @@ export function createPlacesStore(initialSearch = "") {
   const activitiesSequence = createRequestSequence();
   const guestPlacesSequence = createRequestSequence();
   const guestActivitiesSequence = createRequestSequence();
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  let guestPlacesCityId: string | null = null;
+  let guestActivitiesCityId: string | null = null;
+
+  function clearSearchTimer(): void {
+    if (searchTimer !== null) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+  }
+
+  function hasPendingSearch(): boolean {
+    return searchTimer !== null;
+  }
+
+  function filterState(options: PlacesSearchOptions): PlaceFilterState {
+    const current = options.readRoute();
+    return current.name === "places"
+      ? { q: current.q, type: current.type, tagIds: current.tagIds, hasOpen: current.hasOpen }
+      : { q: "", type: null, tagIds: [], hasOpen: false };
+  }
+
+  function applyFilters(patch: Partial<PlaceFilterState>, options: PlacesSearchOptions): void {
+    const base = options.readRoute();
+    if (base.name !== "places") return;
+    let q = base.q;
+    if (patch.q === undefined && searchTimer !== null) {
+      clearSearchTimer();
+      q = normalizePlaceSearchQuery(searchInput());
+    }
+    options.navigate({
+      name: "places",
+      cityId: base.cityId,
+      q: patch.q !== undefined ? patch.q : q,
+      type: patch.type !== undefined ? patch.type : base.type,
+      tagIds: patch.tagIds !== undefined ? patch.tagIds : base.tagIds,
+      hasOpen: patch.hasOpen !== undefined ? patch.hasOpen : base.hasOpen,
+      placeId: options.desktop() ? base.placeId : null,
+    });
+  }
+
+  function commitSearch(raw: string, options: PlacesSearchOptions): void {
+    clearSearchTimer();
+    const q = normalizePlaceSearchQuery(raw);
+    const base = options.readRoute();
+    if (base.name !== "places") {
+      searchInput.set(q);
+      return;
+    }
+    if (base.q === q) {
+      searchInput.set(q);
+      return;
+    }
+    applyFilters({ q }, options);
+  }
+
+  function changeSearch(value: string, options: PlacesSearchOptions): void {
+    searchInput.set(value);
+    clearSearchTimer();
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      commitSearch(searchInput(), options);
+    }, 300);
+  }
+
+  function clearSearch(options: PlacesSearchOptions): void {
+    clearSearchTimer();
+    searchInput.set("");
+    const current = options.readRoute();
+    if (current.name !== "places" || current.q === "") return;
+    applyFilters({ q: "" }, options);
+  }
+
+  function clearFilters(options: PlacesSearchOptions): void {
+    clearSearchTimer();
+    searchInput.set("");
+    applyFilters({ q: "", type: null, tagIds: [], hasOpen: false }, options);
+  }
+
+  function toggleTagDraft(id: string): void {
+    tagSheetDraft.set(toggleDiscoverTagId(tagSheetDraft(), id));
+  }
 
   async function load(options: PlacesLoadOptions): Promise<void> {
     const seq = placesSequence.next();
@@ -166,6 +267,118 @@ export function createPlacesStore(initialSearch = "") {
     }
   }
 
+  async function loadGuestPlaces(options: GuestLoadOptions): Promise<void> {
+    const seq = guestPlacesSequence.next();
+    guestPlacesLoading.set(true);
+    guestPlacesError.set(null);
+    try {
+      const routeCity = options.routeCity();
+      let cityId: string;
+      let loaded: LocationPublic[];
+      if (routeCity !== null && !options.citiesLoaded()) {
+        const citiesTask = options.ensureCities().catch(() => []);
+        cityId = routeCity;
+        loaded = await options.fetchPlaces(cityId);
+        if (!guestPlacesSequence.isCurrent(seq)) return;
+        const resolved = options.resolveCityFromList(await citiesTask);
+        if (resolved !== null && resolved !== cityId) {
+          cityId = resolved;
+          loaded = await options.fetchPlaces(cityId);
+        }
+      } else {
+        cityId = options.resolveCityFromList(await options.ensureCities()) ?? "";
+        if (!cityId) {
+          guestPlaces.set([]);
+          guestPlacesError.set("暂无可浏览的城市");
+          return;
+        }
+        loaded = await options.fetchPlaces(cityId);
+      }
+      if (!guestPlacesSequence.isCurrent(seq)) return;
+      if (guestPlacesCityId !== cityId) {
+        guestPlaces.set([]);
+        guestPlacesCityId = cityId;
+        guestDrawnId.set(null);
+        guestDrawnK.set(0);
+        guestDrawTick.set(0);
+        guestExpandedPlaces.set(false);
+        guestExpandedActivities.set(false);
+      }
+      guestPlaces.set(loaded);
+      const drawnId = guestDrawnId();
+      if (drawnId !== null && !loaded.some((place) => place.id === drawnId)) {
+        guestDrawnId.set(null);
+        guestDrawnK.set(0);
+      }
+    } catch (errorValue) {
+      if (guestPlacesSequence.isCurrent(seq)) guestPlacesError.set(options.errorText(errorValue));
+    } finally {
+      if (guestPlacesSequence.isCurrent(seq)) guestPlacesLoading.set(false);
+    }
+  }
+
+  async function loadGuestActivities(options: GuestLoadOptions): Promise<void> {
+    const seq = guestActivitiesSequence.next();
+    guestActivitiesLoading.set(true);
+    guestActivitiesError.set(null);
+    try {
+      const routeCity = options.routeCity();
+      let cityId: string;
+      let loaded: ActivityPublic[];
+      if (routeCity !== null && !options.citiesLoaded()) {
+        const citiesTask = options.ensureCities().catch(() => []);
+        cityId = routeCity;
+        loaded = await options.fetchActivities(cityId);
+        if (!guestActivitiesSequence.isCurrent(seq)) return;
+        const resolved = options.resolveCityFromList(await citiesTask);
+        if (resolved !== null && resolved !== cityId) {
+          cityId = resolved;
+          loaded = await options.fetchActivities(cityId);
+        }
+      } else {
+        cityId = options.resolveCityFromList(await options.ensureCities()) ?? "";
+        if (!cityId) {
+          guestActivities.set([]);
+          guestActivitiesError.set("暂无可浏览的城市");
+          return;
+        }
+        loaded = await options.fetchActivities(cityId);
+      }
+      if (!guestActivitiesSequence.isCurrent(seq)) return;
+      if (guestActivitiesCityId !== cityId) {
+        guestActivities.set([]);
+        guestActivitiesCityId = cityId;
+        guestExpandedActivities.set(false);
+      }
+      guestActivities.set(loaded);
+      if (loaded.length <= 3) guestExpandedActivities.set(false);
+    } catch (errorValue) {
+      if (guestActivitiesSequence.isCurrent(seq)) {
+        guestActivitiesError.set(options.errorText(errorValue));
+      }
+    } finally {
+      if (guestActivitiesSequence.isCurrent(seq)) guestActivitiesLoading.set(false);
+    }
+  }
+
+  function resetGuestCity(cityId: string): void {
+    guestPlacesSequence.next();
+    guestActivitiesSequence.next();
+    guestPlaces.set([]);
+    guestPlacesLoading.set(true);
+    guestPlacesError.set(null);
+    guestActivities.set([]);
+    guestActivitiesLoading.set(true);
+    guestActivitiesError.set(null);
+    guestPlacesCityId = cityId;
+    guestActivitiesCityId = cityId;
+    guestDrawnId.set(null);
+    guestDrawnK.set(0);
+    guestDrawTick.set(0);
+    guestExpandedActivities.set(false);
+    guestExpandedPlaces.set(false);
+  }
+
   return {
     items,
     cursor,
@@ -204,5 +417,17 @@ export function createPlacesStore(initialSearch = "") {
     resetDetail,
     loadDetail,
     loadActivities,
+    clearSearchTimer,
+    hasPendingSearch,
+    filterState,
+    applyFilters,
+    commitSearch,
+    changeSearch,
+    clearSearch,
+    clearFilters,
+    toggleTagDraft,
+    loadGuestPlaces,
+    loadGuestActivities,
+    resetGuestCity,
   };
 }

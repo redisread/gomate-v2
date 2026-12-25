@@ -10,6 +10,7 @@ export interface LifecycleSchedulerOptions {
   onNetworkRecovery?: () => void;
   onNetworkState?: (online: boolean) => void;
   onState?: (state: LifecycleState) => void;
+  enabled?: () => boolean;
 }
 
 export interface LifecycleScheduler {
@@ -33,9 +34,10 @@ export function createLifecycleScheduler(options: LifecycleSchedulerOptions): Li
   };
 
   const armTimer = (): void => {
-    if (timer !== null || options.intervalMs === undefined) return;
+    if (timer !== null || options.intervalMs === undefined || options.enabled?.() === false) return;
     timer = setInterval(() => {
-      if (!disposed && currentState === "active") options.onTick?.();
+      if (!disposed && currentState === "active" && options.enabled?.() !== false)
+        options.onTick?.();
     }, options.intervalMs);
     const unref = (timer as unknown as { unref?: () => void }).unref;
     unref?.call(timer);
@@ -49,7 +51,7 @@ export function createLifecycleScheduler(options: LifecycleSchedulerOptions): Li
       const online = options.readNetworkOnline();
       currentState = nextState;
       options.onState?.(nextState);
-      if (nextState === "active") {
+      if (nextState === "active" && options.enabled?.() !== false) {
         armTimer();
         if (previousState !== "active") options.onForeground?.();
       } else {

@@ -23,7 +23,6 @@ import type {
   PosterExportHost,
   PosterPlatform,
 } from "./poster-export";
-import { registerPosterExportHost } from "./poster-export";
 
 const EXPORTS_DIR = "exports";
 const MAX_FILE_NAME_LENGTH = 120;
@@ -327,11 +326,4 @@ export function createNativePosterExportHost(deps: NativePosterExportDeps): Post
       }
     },
   };
-}
-
-/** Registers the native poster export host with `poster-export.ts` (once per app start). */
-export function registerNativePosterExportHost(deps: NativePosterExportDeps): PosterExportHost {
-  const host = createNativePosterExportHost(deps);
-  registerPosterExportHost(host);
-  return host;
 }
