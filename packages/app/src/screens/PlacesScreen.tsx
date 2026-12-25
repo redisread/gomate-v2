@@ -950,6 +950,7 @@ export function PlaceDetail(props: PlaceDetailProps) {
               <WebView
                 testID="place-map"
                 src={mapUrl() ?? ""}
+                scrollable={false}
                 style={{ width: "100%", height: 240 }}
                 onLoadStart={() => mapErrorUrl.set(null)}
                 onError={() => mapErrorUrl.set(mapUrl())}

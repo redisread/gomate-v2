@@ -76,7 +76,12 @@ function start(input) {
     new Marker({ element: pin, anchor: "bottom" })
       .setLngLat([input.longitude, input.latitude])
       .addTo(map);
-    map.on("error", () => showFallback(input, "地图服务暂时不可用"));
+    map.on("load", () => {
+      loaded = true;
+    });
+    map.on("error", () => {
+      if (!loaded) showFallback(input, "地图服务暂时不可用");
+    });
   } catch {
     showFallback(input, "地图服务暂时不可用");
   }
