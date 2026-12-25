@@ -5,7 +5,6 @@
 
 import {
   Clipboard,
-  colorScheme,
   computed,
   createAnimatedValue,
   Easing,
@@ -25,7 +24,6 @@ import {
 } from "nsh";
 import { ApiError } from "@gomate/api-client";
 import {
-  activityShareUrl,
   apiOrigin,
   cancelActivity,
   confirmActivity,
@@ -56,7 +54,7 @@ import {
   type PlaceFilterState,
 } from "./place-filters";
 import { cityDisplayName } from "./format";
-import { ACTION_COPY, actionCopy, EDIT_COPY, errorMessage, ME_COPY, POSTER_COPY } from "./messages";
+import { EDIT_COPY, errorMessage, ME_COPY } from "./messages";
 import type { DraftAccessors } from "./screens/PublishEditScreen";
 import { TripsScreen } from "./screens/TripsScreen";
 import { pageContent, type PageContentScreenProps } from "./screens/PageContentScreen";
@@ -68,39 +66,18 @@ import {
   type ShellScreenProps,
 } from "./screens/ShellScreen";
 import type { TabKey } from "./screens/tabs";
-import {
-  renderDialogs,
-  type ConfirmDialog,
-  type DialogsScreenProps,
-} from "./screens/DialogsScreen";
+import { renderDialogs, type DialogsScreenProps } from "./screens/DialogsScreen";
 import { messagesListContent, type MessagesScreenProps } from "./screens/MessagesScreen";
 import { meContent, profileEditPage, type MeScreenProps } from "./screens/MeScreen";
 import { LoginScreen, ResetPasswordScreen, VerifyEmailScreen } from "./screens/AuthScreens";
 import {
-  buildActivityPoster,
-  buildPlacePoster,
-  canPosterActivity,
-  placeShareUrl,
-  type PosterModel,
-} from "./poster";
-import { posterCopy, posterSave, posterShare, type PosterArtifact } from "./poster-export";
-import { renderPoster } from "./poster-render";
-import {
-  appearanceTimerDelay,
   applyAppearanceTheme,
   normalizeAppearance,
-  loadStoredAppearance,
   persistCachedAppearance,
-  readCachedAppearance,
   resetAppearanceTheme,
-  resolveAppearance,
-  resolveColorScheme,
   sameAppearance,
-  type AppearanceMode,
   type AppearancePreference,
-  type AppearanceThemeId,
 } from "./appearance";
-import type { FestiveDecoration } from "./appearance-campaigns";
 import { SnowLayer } from "./festive";
 import { setAppRuntime, type AppRuntime } from "./runtime";
 import { createNarrowGestureController } from "./narrow-gesture-controller";
@@ -110,13 +87,16 @@ import { type LocalStoreHost } from "./local-store";
 import { loadActivityWithLocal } from "./local-lifecycle";
 import {
   createActivityFormStore,
+  createAppearanceStore,
   createAuthStore,
   createCatalogStore,
+  createConfirmStore,
   createDiscoverStore,
   createMeStore,
   createMessagingStore,
   createNavigationStore,
   createPlacesStore,
+  createSharingStore,
   createTripsStore,
 } from "./stores";
 
@@ -149,6 +129,12 @@ const CITY_PREF_KEY = PREFERENCE_KEYS.cityId;
 
 function readCityPreference(storage: PreferenceStorage | null | undefined): string | null {
   return getPreference(CITY_PREF_KEY, { storage });
+}
+
+function meAppearance(profile: Me): AppearancePreference | null {
+  const raw = profile.appearance as unknown;
+  if (raw === undefined || raw === null) return null;
+  return normalizeAppearance(raw);
 }
 
 function writeCityPreference(cityId: string, storage: PreferenceStorage | null | undefined): void {
@@ -247,47 +233,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   const narrow = computed(() => windowSize().width < WIDE_BREAKPOINT);
   // Narrow mobile gestures (#50): the follow offset of the swipe surface.
   const dragX = createAnimatedValue(0);
-
-  // Appearance (task #58): cached preference, wall clock and resolved state.
-  // A pure in-memory clock drives campaign boundaries (zero network); the
-  // account copy from GET/PATCH /v1/me is authoritative when signed in.
   const clockNow = props.now ?? (() => Date.now());
-  const appearancePref = signal<AppearancePreference>(
-    readCachedAppearance(platformHost.storage ?? undefined),
-  );
-  const appearanceNow = signal(clockNow());
-  const appearanceSyncError = signal<string | null>(null);
-  let appearancePatchSeq = 0;
-  // Hydration from persistent storage must not overwrite a newer local toggle
-  // or the account copy loaded from /v1/me.
-  let appearanceLocalTouched = false;
-  let appearanceAccountSeen = false;
-  // Value-compared so refreshing `appearanceNow` at each timer tick (or on
-  // foreground) only notifies surfaces when the resolved appearance changed.
-  const appearanceResolved = computed(
-    () =>
-      resolveAppearance({
-        now: appearanceNow(),
-        preference: appearancePref(),
-        reduceMotion: reduceMotion(),
-      }),
-    {
-      equals: (previous, next) =>
-        previous.themeId === next.themeId &&
-        previous.mode === next.mode &&
-        previous.campaign?.id === next.campaign?.id &&
-        previous.showSnow === next.showSnow &&
-        previous.decorations.length === next.decorations.length &&
-        previous.decorations.every((decoration, index) => decoration === next.decorations[index]),
-    },
-  );
-  const hasDecoration = (decoration: FestiveDecoration): boolean =>
-    appearanceResolved().decorations.includes(decoration);
-
-  // Light/dark actually shown: fixed preference wins, `system` follows the
-  // device through NSH's reactive `colorScheme()`. Inline palettes read this.
-  const effectiveScheme = (): "light" | "dark" =>
-    resolveColorScheme(appearancePref().mode, colorScheme());
 
   // Session and shell data are owned by the session/catalog domain stores.
   // The authentication Store owns the session signals used by the shell and
@@ -329,8 +275,28 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     notice,
   } = discoverStore;
   const memberTipId = signal<string | null>(null);
-  const confirmDialog = signal<ConfirmDialog | null>(null);
-  let posterModel: PosterModel | null = null;
+  const confirmStore = createConfirmStore({
+    isBusy: () => busy(),
+    profileTextDirty,
+    profileAvatarDirty,
+    actions: {
+      leave,
+      confirm,
+      cancel: cancelActivityAction,
+      removeMember,
+      signOut: signOutAccount,
+      discardProfile: discardProfileEdit,
+    },
+  });
+  const {
+    dialog: confirmDialog,
+    open: openConfirm,
+    title: confirmTitle,
+    body: confirmBody,
+    actionLabel: confirmActionLabel,
+    cancelLabel: confirmCancelLabel,
+    run: runConfirmDialog,
+  } = confirmStore;
   const activityCache: Record<string, ActivityDetail> = {};
 
   // Places (P01/P02) and the guest home state live in one places domain store.
@@ -386,6 +352,43 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     posterState,
     posterStatus,
   } = navigationStore;
+
+  const sharingStore = createSharingStore({
+    navigation: navigationStore,
+    activity: detail,
+    place: placeDetail,
+    cityName: () => cityName(),
+    clipboardWriteText: async (value) =>
+      (await Clipboard.writeText(value)) === "failed" ? "failed" : "ok",
+    systemShare:
+      typeof (globalThis as { navigator?: { share?: unknown } }).navigator?.share === "function"
+        ? (input) =>
+            (
+              globalThis as unknown as {
+                navigator: { share: (value: { title: string; url: string }) => Promise<void> };
+              }
+            ).navigator.share(input)
+        : undefined,
+    posterExportHost: platformHost.posterExport,
+    onNotice: (message) => notice.set(message),
+  });
+  const {
+    shareUrl,
+    placeShareUrlValue,
+    canSystemShare,
+    posterEntryVisible,
+    openShare,
+    openPlaceShare,
+    copyActivityLink: copyShareLink,
+    shareActivitySystem: shareSystem,
+    copyPlaceLink,
+    sharePlaceSystem,
+    openActivityPoster,
+    openPlacePoster,
+    retryPoster,
+    runPosterAction,
+    closePoster,
+  } = sharingStore;
 
   const authStore = createAuthStore({
     runtime,
@@ -543,7 +546,45 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     cityId: preferredCityId,
   } = meStore;
 
-  // Phase 2 messaging and formal notices (product-ui 06/07, contract §4–§5).
+  const appearanceStore = createAppearanceStore({
+    storage: platformHost.storage,
+    now: clockNow,
+    session,
+    errorText,
+    patchMe,
+    getAppearance: (profile) => meAppearance(profile as Me),
+    getProfile: getMe,
+    syncAppearance: async (userId, options) => {
+      await meStore.syncAppearance({
+        userId,
+        currentUserId: options.currentUserId,
+        getProfile: options.getProfile as () => Promise<Me>,
+        getAppearance: (profile) => options.getAppearance(profile),
+        currentAppearance: appearanceStore.appearancePref,
+        isSameAppearance: (current, next) =>
+          sameAppearance(current as AppearancePreference, next as AppearancePreference),
+        applyAppearance: (next) => {
+          const appearance = next as AppearancePreference;
+          appearanceStore.appearancePref.set(appearance);
+        },
+        persistAppearance: (next) =>
+          persistCachedAppearance(next as AppearancePreference, platformHost.storage),
+      });
+    },
+  });
+  const {
+    appearancePref,
+    appearanceSyncError,
+    appearanceResolved,
+    hasDecoration,
+    effectiveScheme,
+    adoptServerAppearance,
+    syncAccountAppearance,
+    setFestiveDecorations,
+    setThemePreference,
+    setModePreference,
+  } = appearanceStore;
+
   // The store owns the signals and local cache/outbox lifecycle. The legacy
   // loader adapters below remain as compatibility shims while the screen
   // contracts converge on this domain object.
@@ -1179,259 +1220,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     );
   }
 
-  function openConfirm(dialog: ConfirmDialog): void {
-    if (busy()) return;
-    actionError.set(null);
-    notice.set(null);
-    confirmDialog.set(dialog);
-  }
-
-  function runConfirmDialog(): void {
-    const dialog = confirmDialog();
-    if (dialog === null || busy()) return;
-    if (dialog.kind === "leave") void leave();
-    else if (dialog.kind === "confirm") void confirm();
-    else if (dialog.kind === "cancel") void cancelActivityAction();
-    else if (dialog.kind === "signout" || dialog.kind === "signout_unsent") {
-      void signOutAccount();
-    } else if (dialog.kind === "discard_profile") discardProfileEdit();
-    else void removeMember(dialog.userId, dialog.nickname);
-  }
-
-  function confirmTitle(): string {
-    const dialog = confirmDialog();
-    if (dialog === null) return "";
-    if (dialog.kind === "leave") return ACTION_COPY.leaveTitle;
-    if (dialog.kind === "confirm") return ACTION_COPY.confirmTitle;
-    if (dialog.kind === "cancel") return ACTION_COPY.cancelTitle;
-    if (dialog.kind === "signout") return ME_COPY.signOutTitle;
-    if (dialog.kind === "signout_unsent") return "还有消息没发出去";
-    if (dialog.kind === "discard_profile") return ME_COPY.discardTitle;
-    return actionCopy(ACTION_COPY.removeTitle, { nickname: dialog.nickname });
-  }
-
-  function confirmBody(): string {
-    const dialog = confirmDialog();
-    if (dialog === null) return "";
-    if (dialog.kind === "leave") return ACTION_COPY.leaveBody;
-    if (dialog.kind === "confirm") return ACTION_COPY.confirmBody;
-    if (dialog.kind === "cancel") return ACTION_COPY.cancelBody;
-    if (dialog.kind === "signout") return ME_COPY.signOutBody;
-    if (dialog.kind === "signout_unsent") {
-      return `还有 ${dialog.count} 条消息正在排队发送，现在退出登录会一并清空，确定要退吗？`;
-    }
-    if (dialog.kind === "discard_profile") {
-      const avatarChanged = profileAvatarDirty();
-      const textChanged = profileTextDirty();
-      if (avatarChanged && textChanged) return ME_COPY.discardAvatarAndTextBody;
-      if (avatarChanged) return ME_COPY.discardAvatarBody;
-      return ME_COPY.discardBody;
-    }
-    return ACTION_COPY.removeBody;
-  }
-
-  function confirmActionLabel(): string {
-    const dialog = confirmDialog();
-    if (dialog === null) return "";
-    if (dialog.kind === "leave") return ACTION_COPY.leaveConfirm;
-    if (dialog.kind === "confirm") return ACTION_COPY.confirmAction;
-    if (dialog.kind === "cancel") return ACTION_COPY.cancelAction;
-    if (dialog.kind === "signout") return ME_COPY.signOutConfirm;
-    if (dialog.kind === "signout_unsent") return "仍要退出";
-    if (dialog.kind === "discard_profile") return ME_COPY.discardConfirm;
-    return ACTION_COPY.removeAction;
-  }
-
-  function confirmCancelLabel(): string {
-    const dialog = confirmDialog();
-    if (dialog === null) return "";
-    if (dialog.kind === "leave") return ACTION_COPY.leaveCancel;
-    if (dialog.kind === "confirm") return ACTION_COPY.confirmCancel;
-    if (dialog.kind === "cancel") return ACTION_COPY.cancelCancel;
-    if (dialog.kind === "signout" || dialog.kind === "signout_unsent") {
-      return ME_COPY.signOutCancel;
-    }
-    if (dialog.kind === "discard_profile") return ME_COPY.discardCancel;
-    return ACTION_COPY.removeCancel;
-  }
-
-  function shareUrl(): string {
-    const currentDetail = detail();
-    return currentDetail ? activityShareUrl(currentDetail.id) : "";
-  }
-
-  function openShare(): void {
-    navigationStore.openShare();
-  }
-
-  async function copyShareLink(): Promise<void> {
-    const url = shareUrl();
-    if (url.length === 0) return;
-    try {
-      const outcome = await Clipboard.writeText(url);
-      if (outcome === "failed") {
-        shareError.set(ACTION_COPY.shareCopyFailed);
-        return;
-      }
-      shareError.set(null);
-      shareOpen.set(false);
-      notice.set(ACTION_COPY.shareCopied);
-    } catch {
-      shareError.set(ACTION_COPY.shareCopyFailed);
-    }
-  }
-
-  function canSystemShare(): boolean {
-    const nav = (globalThis as unknown as { navigator?: { share?: unknown } }).navigator;
-    return nav !== undefined && typeof nav.share === "function";
-  }
-
-  async function shareSystem(): Promise<void> {
-    const url = shareUrl();
-    const currentDetail = detail();
-    if (url.length === 0 || currentDetail === null) return;
-    const nav = (
-      globalThis as unknown as {
-        navigator?: { share?: (data: { title: string; url: string }) => Promise<void> };
-      }
-    ).navigator;
-    if (!nav || typeof nav.share !== "function") {
-      shareError.set(ACTION_COPY.shareSystemFailed);
-      return;
-    }
-    try {
-      await nav.share({ title: currentDetail.title, url });
-      shareError.set(null);
-      shareOpen.set(false);
-      notice.set(ACTION_COPY.shareShared);
-    } catch (error) {
-      const name = (error as { name?: string } | null)?.name;
-      if (name === "AbortError") return;
-      shareError.set(ACTION_COPY.shareSystemFailed);
-    }
-  }
-
-  // ---- Place share + poster preview (#63) --------------------------------
-
-  function posterEntryVisible(): boolean {
-    const current = detail();
-    return current !== null && canPosterActivity(current);
-  }
-
-  function placeShareUrlValue(): string {
-    const place = placeDetail();
-    return place !== null ? placeShareUrl(place.id) : "";
-  }
-
-  function openPlaceShare(): void {
-    navigationStore.openPlaceShare();
-  }
-
-  async function copyPlaceLink(): Promise<void> {
-    const url = placeShareUrlValue();
-    if (url.length === 0) return;
-    try {
-      const outcome = await Clipboard.writeText(url);
-      if (outcome === "failed") {
-        placeShareError.set(POSTER_COPY.placeShareCopyFailed);
-        return;
-      }
-      placeShareError.set(null);
-      placeShareOpen.set(false);
-      notice.set(POSTER_COPY.placeShareCopied);
-    } catch {
-      placeShareError.set(POSTER_COPY.placeShareCopyFailed);
-    }
-  }
-
-  async function sharePlaceSystem(): Promise<void> {
-    const url = placeShareUrlValue();
-    const place = placeDetail();
-    if (url.length === 0 || place === null) return;
-    const nav = (
-      globalThis as unknown as {
-        navigator?: { share?: (data: { title: string; url: string }) => Promise<void> };
-      }
-    ).navigator;
-    if (!nav || typeof nav.share !== "function") {
-      placeShareError.set(ACTION_COPY.shareSystemFailed);
-      return;
-    }
-    try {
-      await nav.share({ title: place.name, url });
-      placeShareError.set(null);
-      placeShareOpen.set(false);
-      notice.set(ACTION_COPY.shareShared);
-    } catch (error) {
-      const name = (error as { name?: string } | null)?.name;
-      if (name === "AbortError") return;
-      placeShareError.set(ACTION_COPY.shareSystemFailed);
-    }
-  }
-
-  function closePoster(): void {
-    navigationStore.closePoster();
-    posterModel = null;
-  }
-
-  async function generatePoster(model: PosterModel): Promise<void> {
-    const generation = navigationStore.beginPoster();
-    posterModel = model;
-    const result = await renderPoster(model);
-    if (!navigationStore.isCurrentPosterGeneration(generation)) return;
-    if (result.ok) {
-      navigationStore.setPosterState(generation, {
-        kind: "ready",
-        artifact: result.artifact,
-        title: model.title,
-      });
-    } else {
-      navigationStore.setPosterState(generation, { kind: "error", message: result.message });
-    }
-  }
-
-  function retryPoster(): void {
-    if (posterModel !== null) void generatePoster(posterModel);
-  }
-
-  function openActivityPoster(): void {
-    const current = detail();
-    if (current === null || !canPosterActivity(current)) return;
-    shareOpen.set(false);
-    void generatePoster(buildActivityPoster(current, { cityName: cityName() }));
-  }
-
-  function openPlacePoster(): void {
-    const place = placeDetail();
-    if (place === null) return;
-    placeShareOpen.set(false);
-    void generatePoster(buildPlacePoster(place, { cityName: cityName() }));
-  }
-
-  async function runPosterAction(kind: "save" | "share" | "copy"): Promise<void> {
-    const state = posterState();
-    if (state.kind !== "ready") return;
-    const artifact: PosterArtifact = state.artifact;
-    const exportHost = platformHost.posterExport;
-    const outcome =
-      kind === "save"
-        ? await posterSave(artifact, exportHost)
-        : kind === "share"
-          ? await posterShare(artifact, state.title, exportHost)
-          : await posterCopy(artifact, exportHost);
-    if (outcome.ok) {
-      const fallback =
-        kind === "save"
-          ? POSTER_COPY.saved
-          : kind === "share"
-            ? POSTER_COPY.shared
-            : POSTER_COPY.copied;
-      posterStatus.set(outcome.message ?? fallback);
-    } else {
-      posterStatus.set(outcome.message);
-    }
-  }
-
   // ---- Publish & edit (H01–H05, H09–H12) --------------------------------
 
   // ---- My trips (J01–J04) -----------------------------------------------
@@ -1463,79 +1251,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   // ---- Me / profile (S06/S07, contract §1) ------------------------------
-
-  function meAppearance(profile: Me): AppearancePreference | null {
-    const raw = profile.appearance as unknown;
-    if (raw === undefined || raw === null) return null;
-    return normalizeAppearance(raw);
-  }
-
-  /** Account wins: adopt the server appearance into memory and the cache. */
-  function adoptServerAppearance(profile: Me): void {
-    const next = meAppearance(profile);
-    if (next === null) return;
-    appearanceAccountSeen = true;
-    if (!sameAppearance(appearancePref(), next)) appearancePref.set(next);
-    persistCachedAppearance(next, platformHost.storage ?? undefined);
-  }
-
-  function syncAccountAppearance(userId: string): Promise<void> {
-    return meStore.syncAppearance({
-      userId,
-      currentUserId: () => session()?.id ?? null,
-      getProfile: getMe,
-      getAppearance: meAppearance,
-      currentAppearance: appearancePref,
-      isSameAppearance: (current, next) =>
-        sameAppearance(current as AppearancePreference, next as AppearancePreference),
-      applyAppearance: (next) => {
-        const appearance = next as AppearancePreference;
-        appearanceAccountSeen = true;
-        if (!sameAppearance(appearancePref(), appearance)) appearancePref.set(appearance);
-      },
-      persistAppearance: (next) =>
-        persistCachedAppearance(next as AppearancePreference, platformHost.storage ?? undefined),
-    });
-  }
-
-  function setAppearancePatch(patch: Partial<AppearancePreference>): void {
-    const current = appearancePref();
-    const next = normalizeAppearance({ ...current, ...patch });
-    if (sameAppearance(current, next)) return;
-    appearanceLocalTouched = true;
-    appearancePref.set(next);
-    persistCachedAppearance(next, platformHost.storage ?? undefined);
-    appearanceSyncError.set(null);
-    const userId = session()?.id ?? null;
-    if (userId === null) return;
-    const seq = ++appearancePatchSeq;
-    void (async () => {
-      try {
-        const profile = await patchMe({ appearance: next });
-        if (seq !== appearancePatchSeq || session()?.id !== userId) return;
-        const adopted = meAppearance(profile) ?? next;
-        appearanceAccountSeen = true;
-        if (!sameAppearance(appearancePref(), adopted)) appearancePref.set(adopted);
-        persistCachedAppearance(adopted);
-        appearanceSyncError.set(null);
-      } catch (error) {
-        if (seq !== appearancePatchSeq || session()?.id !== userId) return;
-        appearanceSyncError.set(errorText(error));
-      }
-    })();
-  }
-
-  function setFestiveDecorations(enabled: boolean): void {
-    setAppearancePatch({ festive_decorations: enabled });
-  }
-
-  function setThemePreference(theme: AppearanceThemeId): void {
-    setAppearancePatch({ theme });
-  }
-
-  function setModePreference(mode: AppearanceMode): void {
-    setAppearancePatch({ mode });
-  }
 
   function applyMe(profile: Me): void {
     me.set(profile);
@@ -1869,7 +1584,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     actionError.set(null);
     notice.set(null);
     loginError.set(null);
-    posterModel = null;
     confirmDialog.set(null);
     cityDialogOpen.set(false);
     locationDialogOpen.set(false);
@@ -2232,19 +1946,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     );
   });
 
-  // launch; a local toggle or the account copy loaded meanwhile wins.
-  effect(() => {
-    let cancelled = false;
-    void loadStoredAppearance().then((stored) => {
-      if (cancelled || stored === null) return;
-      if (appearanceLocalTouched || appearanceAccountSeen) return;
-      if (!sameAppearance(appearancePref(), stored)) appearancePref.set(stored);
-    });
-    return () => {
-      cancelled = true;
-    };
-  });
-
   // Appearance theme: apply the resolved token table to every surface; the
   // unmount effect below restores the manifest theme. Theme writes are
   // deferred out of the effect run so the reactive graph is not re-entered.
@@ -2275,19 +1976,19 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
 
     const arm = (now: number): void => {
       if (disposed) return;
-      const delay = appearanceTimerDelay(now);
+      const delay = appearanceStore.appearanceTimerDelay(now);
       if (delay === null) return;
       timer = setTimeout(() => {
         if (disposed) return;
         const current = clockNow();
-        appearanceNow.set(current);
+        appearanceStore.appearanceNow.set(current);
         arm(current);
       }, delay);
     };
 
     const current = clockNow();
-    const stored = untracked(appearanceNow);
-    if (current > stored) appearanceNow.set(current);
+    const stored = untracked(appearanceStore.appearanceNow);
+    if (current > stored) appearanceStore.appearanceNow.set(current);
     arm(current);
     return () => {
       disposed = true;

@@ -45,6 +45,8 @@ function isIdentityRoute(route: Route): boolean {
   return route.name === "login" || route.name === "verify_email" || route.name === "reset_password";
 }
 
+export type NavigationStore = ReturnType<typeof createNavigationStore>;
+
 export function createNavigationStore(options: NavigationStoreOptions = {}) {
   const normalize = options.normalize ?? normalizeRoute;
   const pathForRoute = options.pathForRoute ?? routeToPath;

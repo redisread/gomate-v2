@@ -1,6 +1,8 @@
+export * from "./appearance";
 export * from "./activity-form";
 export * from "./auth";
 export * from "./catalog";
+export * from "./confirm";
 export * from "./discover";
 export * from "./me";
 export * from "./messaging";
@@ -8,4 +10,5 @@ export * from "./navigation";
 export * from "./places";
 export * from "./sequence";
 export * from "./session";
+export * from "./sharing";
 export * from "./trips";
