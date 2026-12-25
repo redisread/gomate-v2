@@ -1,4 +1,4 @@
-import { Map, Marker } from "maplibre-gl";
+import { Map, Marker, setWorkerUrl } from "maplibre-gl";
 
 const mapRoot = document.getElementById("map");
 let map = null;
@@ -62,6 +62,7 @@ function start(input) {
       : "https://tiles.openfreemap.org/styles/liberty";
   let loaded = false;
   try {
+    setWorkerUrl("/map/map-worker.js");
     map = new Map({
       container: mapRoot,
       style,
@@ -78,6 +79,7 @@ function start(input) {
       .addTo(map);
     map.on("load", () => {
       loaded = true;
+      mapRoot.dataset.loaded = "true";
     });
     map.on("error", () => {
       if (!loaded) showFallback(input, "地图服务暂时不可用");

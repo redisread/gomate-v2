@@ -129,8 +129,13 @@ test("/map and /map/* stay on static assets with an isolated map CSP", async () 
         status: 200,
         headers: { "content-type": "text/javascript; charset=utf-8" },
       }),
+    "/map/map-worker.js": () =>
+      new Response("self.onmessage = () => {};", {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" },
+      }),
   };
-  for (const path of ["/map", "/map/", "/map/map.js"]) {
+  for (const path of ["/map", "/map/", "/map/map.js", "/map/map-worker.js"]) {
     const { response, calls } = await fetchWorker(path, {}, { assets });
     assert.equal(response.status, 200, path);
     const csp = response.headers.get("content-security-policy") ?? "";
@@ -138,7 +143,10 @@ test("/map and /map/* stay on static assets with an isolated map CSP", async () 
     assert.match(csp, /frame-ancestors 'self'/);
     assert.match(csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org/);
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
-    assert.equal(response.headers.get("cache-control"), path === "/map/map.js" ? null : "no-cache");
+    assert.equal(
+      response.headers.get("cache-control"),
+      path === "/map/map.js" || path === "/map/map-worker.js" ? null : "no-cache",
+    );
     assert.equal(calls.api.length, 0);
   }
   assert.deepEqual(
