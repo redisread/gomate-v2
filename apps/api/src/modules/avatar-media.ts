@@ -317,6 +317,12 @@ const MEDIA_JSON_KEYS = new Set(["avatar_url", "image", "picture"]);
  * body for every other response.
  */
 export function expandMediaJson(origin: string, text: string): string | null {
+  // Most API responses cannot contain stored avatar paths. Avoid parsing and
+  // recursively copying those bodies at the response boundary. Better Auth's
+  // user.image uses the same relative paths, so responses containing either
+  // marker still take the expansion path below.
+  if (!text.includes(MEDIA_PATH_PREFIX) && !text.includes("/v1/avatars/")) return null;
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);

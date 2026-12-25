@@ -111,10 +111,10 @@ type AppContext = Context<AppEnv>;
 
 /**
  * Viewer-independent public reads that the PublicCache entrypoint may serve
- * from Cloudflare's Workers Cache. The edge-only directive keeps browsers from
- * caching lists (write-then-read stays fresh); every other /v1 response stays
- * `no-store` (including error responses for these paths), and the entries set
- * these headers only on 200 GET responses without Set-Cookie.
+ * from Cloudflare's Workers Cache. The edge directive permits 30s, 60s, or
+ * 300s of edge staleness for these eventually consistent reads; every other
+ * /v1 response stays `no-store` (including error responses for these paths),
+ * and the entries set these headers only on 200 GET responses without Set-Cookie.
  */
 const PUBLIC_READ_CACHE: Record<string, { edgeCacheControl: string; tag: string }> = {
   "/v1/cities": {

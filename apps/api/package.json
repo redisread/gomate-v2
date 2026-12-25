@@ -11,9 +11,7 @@
     "openapi:export": "tsx src/scripts/export-openapi.ts",
     "openapi:check": "tsx src/scripts/check-openapi.ts",
     "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts",
-    "oauth:seed-client": "tsx src/scripts/seed-oauth-client.ts",
-    "clean:place-descriptions": "tsx src/scripts/clean-place-descriptions.ts",
-    "import:shenzhen-legacy": "tsx src/scripts/import-shenzhen-legacy.ts"
+    "oauth:seed-client": "tsx src/scripts/seed-oauth-client.ts"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.31",
@@ -31,6 +29,6 @@
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "vitest": "5.0.5",
-    "wrangler": "4.151.1"
+    "wrangler": "4.176.0"
   }
 }
