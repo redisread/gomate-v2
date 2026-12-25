@@ -191,7 +191,7 @@ async function launch(
     now?: number;
   } = {},
 ) {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width: options.width ?? 1280,
     height: options.height ?? 844,

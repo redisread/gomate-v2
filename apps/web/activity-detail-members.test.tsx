@@ -129,7 +129,7 @@ async function capture(app: App, name: string): Promise<void> {
 }
 
 function launch(memberViewer: ActivityViewer, width = 390, height = 900): Promise<App> {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width,
     height,

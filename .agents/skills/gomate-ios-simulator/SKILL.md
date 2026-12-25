@@ -20,7 +20,7 @@ description: 在真实 iOS Simulator 上验证 GoMate 原生客户端的 UIKit /
 ## 2. 前置（本地 macOS，每台开发机一次）
 
 - **Xcode + iOS Simulator runtime**：`xcodebuild -downloadPlatform iOS`；`xcrun simctl list devices available` 能看到可用 iPhone。
-- **Rust 模拟器 target**：`rustup target add aarch64-apple-ios-sim`。`apps/mobile` 依赖自有 Rust crate `ext/gomate-native`（#47 后已不再依赖 `vendor/nsh-oauth2`），`nsh run/test --target ios` 会用它们构建应用自己的 iOS 开发宿主（不是共享预编译宿主），所以比纯 TSX 应用多一次 Rust 编译。真机打包另需 `aarch64-apple-ios`（`native-nightly.yml` 已有）。
+- **Rust 模拟器 target**：`rustup target add aarch64-apple-ios-sim`。`apps/mobile` 依赖自有 Rust crate `ext/gomate-native`，`nsh run/test --target ios` 会用它构建应用自己的 iOS 开发宿主（不是共享预编译宿主），所以比纯 TSX 应用多一次 Rust 编译。真机打包另需 `aarch64-apple-ios`（`native-nightly.yml` 已有）。
 - **RUSTFMT**：PATH 里要有 `rustfmt`；必要时 `export RUSTFMT="$(command -v rustfmt)"`（iOS 构建含 Rust 时 NSH 会找 rustfmt，见任务 #10 / #6802；`native-nightly.yml` 已显式导出）。
 - **NSH**：当前仓库固定 `v0.11.0`（`native-nightly.yml` 的 `setup-nsh`）。本机 `nsh --version` 应一致；不一致先对齐版本再排查。
 - **Cargo**：本机按 AGENTS.md 使用 huacnlee/cargo；原生编译一律 `CARGO_BUILD_JOBS=4`。
@@ -133,7 +133,7 @@ test("...", async () => {
 1. 截图目录固定用相对路径 `.nsh/ios-screenshots`；**不要读 `process.env`**（NSH 在自身 JS 运行时执行测试，不继承 shell 环境；需要参数用 `host.params`）。不要 `console.log`。
 2. headless 第一次 `screenshot()` 失败后短路，避免每个 `app.wait(500)` 白等；断言照跑，所以同一测试在 CI 仍验证页面结构。
 3. 测试超时给 `120_000` ms，给模拟器启动、UIKit 动画和 `setColorScheme` 留余量。
-4. **不要照搬 `App.test.tsx` 的 `launch()`**：真实 `--target ios` 下这些 `open` 选项会以 `ERR_NSH_TEST_UNSUPPORTED` 拒绝：`modules`（例如 stub `gomate-native` / `nsh-oauth2`）、`url`、`host.handlers`、`width`/`height`、与当前设备类型不符的 `platform`、`reservedRegions`、`keyboardHeight`。`network` 路由（含 `"live"`）、`storage`、`host.params`、`colorScheme` 可用。真实目标上 `open("./App.tsx")` 会走真实 `GoMateNativeApp` + 真实原生模块 + 真实网络，不适合做脱机截图测试。
+4. **不要照搬 `App.test.tsx` 的 `launch()`**：真实 `--target ios` 下这些 `open` 选项会以 `ERR_NSH_TEST_UNSUPPORTED` 拒绝：`modules`（例如 stub `gomate-native`）、`url`、`host.handlers`、`width`/`height`、与当前设备类型不符的 `platform`、`reservedRegions`、`keyboardHeight`。`network` 路由（含 `"live"`）、`storage`、`host.params`、`colorScheme` 可用。真实目标上 `open("./App.tsx")` 会走真实 `GoMateNativeApp` + 真实原生模块 + 真实网络，不适合做脱机截图测试。
 5. **fixture 用假数据直接渲染共享组件**：当前 fixture 挂 `GoMateApp`，注入假 `AppRuntime`（`host.params.mode` 选 `guest` / `signedIn`），用 `safeArea()` 包一层复刻 `native.tsx` 的安全区 padding；测试文件用 `network` stub 返回固定城市、地点、活动、用户（林默 `linmo@example.com`）等常量。不依赖真实 preview、不读写 D1、不依赖真实账号与网络。假数据用固定常量（日期、深圳城市、地点、活动、用户 `ME` 等），不要随机和时间依赖。
 6. **不要写死 Safari / ASWebAuthenticationSession 登录流程**：#47 之后原生登录改为 App 内登录/注册，fixture 从访客首页点「登录」进入 App 内登录页，直接用登录页自己的邮箱/密码输入和按钮测试软键盘场景（`app.type` 在模拟器上会弹起软键盘）。
 7. 交互步骤用 `await app.press(...)`、`await app.type(...)`、`await app.waitFor(...)`；滚动用 `app.scroll(...)`；深色用 `app.setColorScheme("dark")`（模拟器上会切系统外观，测试结束恢复）。
@@ -179,7 +179,7 @@ test("...", async () => {
 
 - **冷跑耗时**（首次编译 iOS 模拟器开发宿主，当时测试文件只有 2 个用例）：总 `10m 1s`；Rust 开发宿主 `Built the development host for the iOS simulator (9m 33s)`（cargo `Finished dev profile in 9m 31s`）；用例 `4.7s` + `10.4s`。
 - **热跑耗时**（缓存后，最终 3 个用例）：总 `26s`、`3 tests: 3 passed, 0 failed (25.4s)`；单用例 `3.5s` / `9.7s` / `9.4s`。
-- **改依赖后的增量重建**：#47 合并到 main 后再跑，`nsh.json` 去掉 `nsh-oauth2` 触发开发宿主增量重建 `9.8s`，整轮 `66s`（含 3 个用例）。
+- **改依赖后的增量重建**：#47 合并到 main 后再跑，`nsh.json` 去掉旧原生依赖触发开发宿主增量重建 `9.8s`，整轮 `66s`（含 3 个用例）。
 - **命令校验**：`pnpm --filter @gomate/mobile exec nsh test -v --target ios --device <UDID> test/ios-simulator-screenshots.test.tsx` 可用；`--device` 接受 UDID；截图写到 `apps/mobile/.nsh/ios-screenshots/`；跑完 `git status` 干净（没有改写 `nsh.lock`）；headless 同一测试 `1.2–2.1s` 通过并跳过截图。
 - **首版截图清单与路径**：`apps/mobile/.nsh/ios-screenshots/` 下 `01-guest-home.png`、`02-login.png`、`03-discover.png`、`04-activity-detail.png`、`05-place-detail.png`、`06-me.png`、`07-signout-confirm.png`（测试输出，`app.screenshot()` 只含 App 窗口）；另有测试运行时用 `xcrun simctl io <UDID> screenshot` 截的全屏键盘核对图（`02-login-full-screen-with-keyboard.png`，存于 #48 证据目录）。
 - **观测**：`app.type` 在 iOS 模拟器上会弹起软键盘并逐字输入；登录按钮在键盘弹起时仍可 `app.press` 成功并进入发现。`app.screenshot()` 不含系统状态栏/软键盘；安全区 padding 生效（顶部状态栏区域留白，底部 tab 不与 Home Indicator 重叠）。

@@ -146,7 +146,7 @@ async function capture(app: App, name: string): Promise<void> {
 }
 
 function launch(start: string, width: number): Promise<App> {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width,
     height: width >= 900 ? 900 : 844,

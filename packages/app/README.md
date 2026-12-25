@@ -1,15 +1,27 @@
 # @gomate/app
 
-NSH TSX 共享界面与用户流程，Web / 桌面 / 手机共用一套，不依赖 `apps/*`。
+`@gomate/app` 是 GoMate 的 NSH TSX 共享界面与业务流程包，由 Web、桌面端和移动端宿主复用。它只依赖 `@gomate/api-client`，不依赖任何 `apps/*` 源码、D1 类型或 Cloudflare bindings。
 
-规划目录：`src/discovery`、`src/activities`、`src/messaging`、`src/notices`、`src/shell`。只通过 `@gomate/api-client` 的用例接口取数据；平台差异集中在 `shell` 的平台能力接口，由各宿主 adapter 实现。
+## 当前结构
 
-## Phase 0 薄切片
+- `src/App.tsx` 组合应用生命周期、路由、页面状态和宿主能力，普通 Web 登录/注册、`?next=` 回跳、邮箱验证与密码重置均在此装配。
+- `src/screens/` 保存按页面和平台相关性拆分的共享屏幕与 UI 原语。
+- `src/api.ts` 封装 API 用例请求，认证错误和原生 bearer 刷新由运行时边界处理。
+- `src/native-auth.ts`、`src/native.tsx` 提供移动端和桌面端的应用内登录、注册、刷新与登出流程。
+- `src/local-store/` 保留 Web、桌面端和移动端共用的本地存储、outbox 与同步抽象及契约测试。
+- `src/local-lifecycle.ts` 负责本地缓存、离线队列和前后台生命周期协调。
+- `src/routes.ts` 负责应用内路由解析与生成，登录回跳仅接受站内相对路径。
+- `src/poster*.ts` 负责分享海报模型、预览、导出适配与渲染。
+- `src/appearance*.ts`、`src/themes.ts`、`src/festive.tsx` 负责外观主题和节日装饰。
 
-- `src/App.tsx`：`GoMateApp`，一条「打开活动 → 登录 → 回原活动 → 明确加入」流程。匿名查看公开详情；点「登录后加入」进入 `/login?next=…`；登录成功回到原活动并重新拉取详情（带 `viewer`）；用户再按「加入活动」才 `POST /v1/activities/{id}/join`（带当前 `plan_revision`）。`plan_changed` 等冲突会刷新详情，不自动重试加入。
-- `src/routes.ts`：`/activities/:id`、`/login?next=…`、`/` 的解析与生成；`next` 只接受站内相对路径。
-- `src/messages.ts`：生命周期文案、空位文案（「还空着 N 个位」）与稳定错误码到中文提示的映射。
-- `src/api.ts`：Web 的 API 请求与分享链接都使用页面源。桌面和手机从 `src/native.tsx` 提供的运行时读取地址，`src/native-auth.ts` 默认将登录、注册和业务请求发往 `https://api.gomate.live`，刷新、撤销与分享链接使用 `https://gomate.live`。测试可通过 `host.params.api_base` 和 `host.params.auth_base` 覆盖默认值。
-- `src/types.ts`：薄切片用到的最小 DTO 子集，待 #6 的 OpenAPI 生成类型替换。
+## 平台边界
 
-桌面和手机通过 `GoMateNativeApp` 复用 `GoMateApp`。宿主提供 `SecureStore`，共享登录流程按 Web 和 API 源组合隔离刷新令牌，忽略旧预览版的 `refresh_token` 条目。
+Web、桌面端和移动端宿主分别提供网络地址、运行时认证、存储和海报导出能力。共享包通过明确的宿主参数和 `@gomate/api-client` 调用业务 API，业务事实由后端裁决。
+
+原生端当前使用应用内邮箱密码接口 `/v1/auth/native/sign-in` 与 `/v1/auth/native/sign-up`。旧的浏览器 OAuth `/login?oauth_query` 与 `/consent` 前端链路已下线，OAuth token 刷新与撤销仍由原生运行时直接调用 API。
+
+## 出口
+
+`package.json` 只导出宿主和测试需要的共享入口，包括 `routes`、`api-client` 相关业务类型、认证运行时、主题、外观、本地存储、生命周期、海报和常用 UI 模块。内部页面实现通过 `src/` 相对路径组织，不作为公共子路径暴露。
+
+改动共享界面时，请同时运行对应的 Web / Mobile 检查和测试，并遵守根目录 [AGENTS.md](../../AGENTS.md) 的依赖方向、契约先行与测试约定。

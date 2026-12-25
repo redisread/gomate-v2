@@ -197,7 +197,7 @@ async function launch(start: string, width = 390) {
         : { status: 200, body: item };
     },
   });
-  const app = await open("./oauth-test-entry.tsx", {
+  const app = await open("./app-test-entry.tsx", {
     platform: "web",
     width,
     height: width >= 900 ? 900 : 844,

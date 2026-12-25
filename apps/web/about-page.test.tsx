@@ -55,7 +55,7 @@ async function launch(
     storage?: Record<string, string>;
   } = {},
 ) {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width: options.width ?? 390,
     height: options.height ?? 844,

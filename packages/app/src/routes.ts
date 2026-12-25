@@ -1,10 +1,8 @@
 /**
  * App routes: the navigation shell's pages (discover, places, trips, messages,
- * me), the activity detail page, and the email sign-in / native consent pages
- * (`docs/design-oauth-consent.md`).
+ * me), the activity detail page, and the email sign-in pages.
  */
 
-import { extractOAuthQuery } from "./oauth";
 import { normalizePlaceFilters, parsePlaceFilters, type PlaceFilterState } from "./place-filters";
 
 export interface PlacesRoute extends PlaceFilterState {
@@ -47,8 +45,7 @@ export type Route =
   | { name: "me" }
   | { name: "appearance" }
   | { name: "about" }
-  | { name: "login"; next: string; oauthQuery: string | null; mode: "sign-in" | "sign-up" }
-  | { name: "consent"; oauthQuery: string | null };
+  | { name: "login"; next: string; mode: "sign-in" | "sign-up" };
 
 export type RouteInput = Exclude<Route, PlacesRoute> | PlacesRouteInput;
 
@@ -85,7 +82,7 @@ function isIdentityPath(value: string): boolean {
   } catch {
     return true;
   }
-  return /^\/(login|consent)(\/|$)/.test(path);
+  return /^\/login(\/|$)/.test(path);
 }
 
 /** Only app-relative, in-app paths are accepted as a post-login destination. */
@@ -176,15 +173,8 @@ export function routeToPath(route: Route): string {
       return "/about";
     case "login": {
       const mode = route.mode === "sign-up" ? "&mode=sign-up" : "";
-      if (route.oauthQuery !== null) {
-        return `/login?oauth_query=${encodeURIComponent(route.oauthQuery)}${mode}`;
-      }
       return `/login?next=${encodeURIComponent(route.next)}${mode}`;
     }
-    case "consent":
-      return route.oauthQuery !== null
-        ? `/consent?oauth_query=${encodeURIComponent(route.oauthQuery)}`
-        : "/consent";
   }
 }
 
@@ -225,16 +215,9 @@ export function parseRoute(url: string | null | undefined): Route | null {
   }
 
   if (parsed.pathname === "/login" || parsed.pathname === "/login/") {
-    const oauthQuery = extractOAuthQuery(parsed.pathname, parsed.searchParams, parsed.search);
     const mode = parsed.searchParams.get("mode") === "sign-up" ? "sign-up" : "sign-in";
-    if (oauthQuery !== null) return { name: "login", next: "/", oauthQuery, mode };
     const next = safeNext(parsed.searchParams.get("next"));
-    return { name: "login", next, oauthQuery: null, mode };
-  }
-
-  if (parsed.pathname === "/consent" || parsed.pathname === "/consent/") {
-    const oauthQuery = extractOAuthQuery(parsed.pathname, parsed.searchParams, parsed.search);
-    return { name: "consent", oauthQuery };
+    return { name: "login", next, mode };
   }
 
   if (

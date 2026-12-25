@@ -106,7 +106,7 @@ function launch(
     storage?: Record<string, string>;
   } = {},
 ): Promise<App> {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width,
     height: width >= 900 ? 900 : 844,

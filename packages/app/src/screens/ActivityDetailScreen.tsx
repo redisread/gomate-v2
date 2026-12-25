@@ -453,7 +453,6 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
                     props.navigate({
                       name: "login",
                       next: `/activities/${encodeURIComponent(id)}`,
-                      oauthQuery: null,
                       mode: "sign-in",
                     });
                   }

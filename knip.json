@@ -10,7 +10,7 @@
       "entry": [
         "App.tsx",
         "host.js",
-        "oauth-test-entry.tsx",
+        "app-test-entry.tsx",
         "component-test-entry.tsx",
         "poster-test-entry.tsx",
         "*.test.{ts,tsx}",

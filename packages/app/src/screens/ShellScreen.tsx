@@ -378,7 +378,6 @@ function createShellViews(props: ShellScreenProps) {
                       navigate({
                         name: "login",
                         next: publicPathForLogin(),
-                        oauthQuery: null,
                         mode: "sign-in",
                       })
                     }

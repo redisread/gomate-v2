@@ -114,7 +114,7 @@ function launch(start: string, network: Net, options: LaunchOptions = {}): Promi
   const params: Record<string, unknown> = { api_base: ORIGIN, start };
   if (options.posterHost !== undefined) params.posterHost = options.posterHost;
   if (options.fakeShare !== undefined) params.fakeShare = options.fakeShare;
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width: options.width ?? 390,
     height: options.height ?? 844,

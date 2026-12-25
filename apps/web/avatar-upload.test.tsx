@@ -67,7 +67,7 @@ async function launch(
   network: Net,
   options: { width?: number; height?: number; manualClock?: boolean } = {},
 ) {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width: options.width ?? 390,
     height: options.height ?? 844,

@@ -126,7 +126,7 @@ interface LaunchOptions {
 }
 
 async function launch(start: string, network: Net, options: LaunchOptions = {}) {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width: options.width ?? 390,
     height: options.height ?? 844,

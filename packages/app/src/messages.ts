@@ -426,47 +426,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   stale_membership: "你的成员状态已变化，请刷新后重试",
   message_not_readable: "消息不存在或当前不可查看",
   not_notice_recipient: "通知不存在",
-  consent_expired: "登录请求已过期",
-  invalid_oauth_query: "登录请求已过期",
   invalid_redirect_uri: "无法继续",
   invalid_client: "无法继续",
 };
-
-/** Copy for the consent page's failure states (docs/design-oauth-consent.md §8). */
-export const CONSENT_COPY = {
-  loginSubtitleOAuth: "登录后，会回到 GoMate 应用。",
-  loginFooter: "不是你操作的？关闭此页即可。",
-  loading: "正在确认应用信息…",
-  expiredTitle: "登录请求已过期",
-  expiredBody: "请回到 GoMate 重新登录。",
-  expiredFooter: "可以关闭这个标签页了。",
-  close: "关闭页面",
-  abnormalTitle: "无法继续",
-  abnormalBody:
-    "这个登录请求的返回地址不是 GoMate 应用。请不要继续，关闭此页后回到 GoMate 重新登录。",
-  submitFailed: "操作未成功，请稍后重试",
-  offlineNote: "在应用里退出登录，或在这里取消，都会让它立即失效。",
-  redirectLabel: "授权后会回到",
-  switchAccount: "换一个账号",
-  allow: "允许并回到 GoMate",
-  allowing: "正在回到 GoMate…",
-  cancel: "取消",
-  terminalAllowTitle: "正在回到 GoMate…",
-  terminalCancelTitle: "已取消授权",
-  terminalBody: "已交给 GoMate，可以关闭这个标签页了。",
-} as const;
-
-export function consentTitle(appName: string): string {
-  return `允许「${appName}」使用你的 GoMate 账号？`;
-}
-
-export function consentDescription(appName: string): string {
-  return `允许后，${appName} 会以你的身份使用 GoMate：查看和修改你的资料、活动与消息。它不会拿到你的密码。`;
-}
-
-export function currentAccountLabel(account: string): string {
-  return `当前账号：${account}`;
-}
 
 export function errorMessage(code: string): string {
   return ERROR_MESSAGES[code] ?? "操作未成功，请稍后重试";

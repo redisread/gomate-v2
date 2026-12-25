@@ -15,7 +15,6 @@
     "./format": "./src/format.ts",
     "./activity-form": "./src/activity-form.ts",
     "./types": "./src/types.ts",
-    "./oauth": "./src/oauth.ts",
     "./narrow-gestures": "./src/narrow-gestures.ts",
     "./native-tabbar": "./src/screens/native-tabbar.ts",
     "./native": "./src/native.tsx",

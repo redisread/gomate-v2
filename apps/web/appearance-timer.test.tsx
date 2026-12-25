@@ -17,7 +17,7 @@ function guestNetwork(): Net {
 }
 
 test("campaign boundary timer settles with an advancing wall clock", async () => {
-  const app = await open("./oauth-test-entry.tsx", {
+  const app = await open("./app-test-entry.tsx", {
     platform: "web",
     width: 1000,
     height: 844,

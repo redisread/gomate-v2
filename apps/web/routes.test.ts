@@ -185,74 +185,63 @@ test("login keeps only app-relative return targets", () => {
   expect(parseRoute("/login?next=%2Factivities%2Fact-1")).toEqual({
     name: "login",
     next: "/activities/act-1",
-    oauthQuery: null,
     mode: "sign-in",
   });
   expect(parseRoute("/login?next=%2Fdiscover%3Fcity_id%3Dcity-sz")).toEqual({
     name: "login",
     next: "/discover?city_id=city-sz",
-    oauthQuery: null,
     mode: "sign-in",
   });
   expect(parseRoute("https://gomate.example/login?next=https%3A%2F%2Fevil.example")).toEqual({
     name: "login",
     next: "/",
-    oauthQuery: null,
     mode: "sign-in",
   });
   expect(parseRoute("https://gomate.example/login?next=%2F%2Fevil.example")).toEqual({
     name: "login",
     next: "/",
-    oauthQuery: null,
     mode: "sign-in",
   });
   expect(parseRoute("/login?next=%2F%5Cevil.example")).toEqual({
     name: "login",
     next: "/",
-    oauthQuery: null,
     mode: "sign-in",
   });
   expect(parseRoute("/login?next=%2Flogin%3Fnext%3D%2Ftrips")).toEqual({
     name: "login",
     next: "/",
-    oauthQuery: null,
     mode: "sign-in",
   });
-  expect(
-    routeToPath({ name: "login", next: "/activities/act-1", oauthQuery: null, mode: "sign-in" }),
-  ).toBe("/login?next=%2Factivities%2Fact-1");
+  expect(routeToPath({ name: "login", next: "/activities/act-1", mode: "sign-in" })).toBe(
+    "/login?next=%2Factivities%2Fact-1",
+  );
 });
 
 test("login mode=sign-up round-trips and only sign-up links carry it", () => {
   expect(parseRoute("/login?next=%2Fdiscover%3Fcity_id%3Dcity-sz&mode=sign-up")).toEqual({
     name: "login",
     next: "/discover?city_id=city-sz",
-    oauthQuery: null,
     mode: "sign-up",
   });
   expect(parseRoute("/login?next=%2F&mode=sign-in")).toEqual({
     name: "login",
     next: "/",
-    oauthQuery: null,
     mode: "sign-in",
   });
   expect(parseRoute("/login?next=%2F&mode=other")).toEqual({
     name: "login",
     next: "/",
-    oauthQuery: null,
     mode: "sign-in",
   });
   expect(parseRoute("/login?next=%2F")).toEqual({
     name: "login",
     next: "/",
-    oauthQuery: null,
     mode: "sign-in",
   });
   expect(
     routeToPath({
       name: "login",
       next: "/discover?city_id=city-sz",
-      oauthQuery: null,
       mode: "sign-up",
     }),
   ).toBe("/login?next=%2Fdiscover%3Fcity_id%3Dcity-sz&mode=sign-up");
@@ -260,16 +249,9 @@ test("login mode=sign-up round-trips and only sign-up links carry it", () => {
     routeToPath({
       name: "login",
       next: "/discover?city_id=city-sz",
-      oauthQuery: null,
       mode: "sign-in",
     }),
   ).toBe("/login?next=%2Fdiscover%3Fcity_id%3Dcity-sz");
-  expect(routeToPath({ name: "login", next: "/", oauthQuery: "a=1", mode: "sign-in" })).toBe(
-    "/login?oauth_query=a%3D1",
-  );
-  expect(routeToPath({ name: "login", next: "/", oauthQuery: "a=1", mode: "sign-up" })).toBe(
-    "/login?oauth_query=a%3D1&mode=sign-up",
-  );
 });
 
 test("unknown addresses fall back to null", () => {

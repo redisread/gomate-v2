@@ -1,6 +1,8 @@
 # GoMate 原生登录：登录页与同意页设计（/login?oauth_query · /consent）
 
-状态：设计定稿，供 #8 实现（Web SPA，系统浏览器中打开）；已按 Better Auth 1.7.31 实际行为修订（2026-12-19，PR #9 验收结论，见 §10）。口径依据：`docs/api-contract-phase1.md` §8。
+> **历史归档**：本文记录早期浏览器 OAuth 登录与 `/consent` 前端链路，当前不再作为 Web 功能实现。现行原生端已改用应用内 `POST /v1/auth/native/sign-in` 与 `POST /v1/auth/native/sign-up`，OAuth token 刷新与撤销由原生运行时直接调用 API。
+
+状态：历史设计稿，供回溯 #8 的实现决策；已按 Better Auth 1.7.31 实际行为修订（2026-12-19，PR #9 验收结论，见 §10）。口径依据：`docs/api-contract-phase1.md` §8。
 2026-12-20 起：原生端（iOS / 桌面）默认改为 App 内邮箱密码登录（`POST /v1/auth/native/sign-in|sign-up`，见契约 §8「原生账号动作」），不再经系统浏览器；本文件的 `/login`、`/consent` 页面与 OAuth 2.1 浏览器授权流程**保留**，用于第三方接入与兼容路径，页面设计与行为不变。
 
 ## 1. 这两页在做什么

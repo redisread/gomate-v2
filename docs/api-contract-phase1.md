@@ -566,16 +566,16 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 
 ---
 
-## 8. 原生登录 OAuth 2.1（定稿口径，待 Victor 确认后恢复实现）
+## 8. 原生登录 OAuth 2.1（token 兼容契约）
 
-> **2026-12-20 更新（原生 App 内登录）**：原生端（iOS / 桌面）的登录/注册改为 App 内邮箱密码直连公开 API：`POST /v1/auth/native/sign-in` 与 `POST /v1/auth/native/sign-up`，校验通过后直接签发与本节同一体系的 opaque access token + refresh token（格式、哈希、`client_id=gomate-native`、TTL 与 refresh 轮换/撤销行为不变，详见「原生账号动作」）。本节描述的 OAuth 2.1 系统浏览器授权流程（`authorize` → `/login` → `/consent` → `token`）**保留**，作为第三方接入与兼容路径，`/login`、`/consent` 页面行为不变。公开 API 仍不暴露其余 `/v1/auth/*`（404）。
+> **2026-12-20 更新（原生 App 内登录）**：原生端（iOS / 桌面）的登录/注册改为 App 内邮箱密码直连公开 API：`POST /v1/auth/native/sign-in` 与 `POST /v1/auth/native/sign-up`，校验通过后直接签发与本节同一体系的 opaque access token + refresh token（格式、哈希、`client_id=gomate-native`、TTL 与 refresh 轮换/撤销行为不变，详见「原生账号动作」）。OAuth provider、token、revoke 和发现端点继续作为原生 token 兼容契约，浏览器 `/login?oauth_query` → `/consent` 前端链路已下线，历史页面设计见 `docs/design-oauth-consent.md`。公开 API 仍不暴露其余 `/v1/auth/*`（404）。
 
 依据 #10 调研（2026-12-19，卢曼）与 @Steve 对齐结论：服务端用 Better Auth 1.7 官方 `@better-auth/oauth-provider`（1.7.31），baseURL = 应用域 origin，basePath = `/v1/auth`；**OAuth 端点全在应用域（gomate-web）**，由 Web Worker 原样代理（`redirect: "manual"`，保留 `Set-Cookie`）；**API 域不暴露 `/v1/auth/*`（直接 404）**，只承接业务路由与 Bearer opaque。
 
 | 用途 | 方法与路径（应用域） |
 |---|---|
 | 授权（系统浏览器打开） | `GET /v1/auth/oauth2/authorize` |
-| 同意提交（Web `/consent` 页调用） | `POST /v1/auth/oauth2/consent` |
+| OAuth 同意提交（历史浏览器兼容端点） | `POST /v1/auth/oauth2/consent` |
 | 换 token / 刷新 | `POST /v1/auth/oauth2/token` |
 | 撤销 | `POST /v1/auth/oauth2/revoke` |
 | 用户信息（可选） | `GET /v1/auth/oauth2/userinfo` |
@@ -584,12 +584,11 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 - 原生客户端注册：`application_type: "native"`、`token_endpoint_auth_method: "none"`、`redirect_uris: ["gomate-auth://auth/callback"]`（登录专用 scheme，`nsh.json schemes` 为 `["gomate","gomate-auth"]`）、`grant_types: ["authorization_code","refresh_token"]`、scope `profile email offline_access`（不请求 `openid`，不产生 id_token，access token 保持 opaque）。
 - PKCE S256 强制；授权码 TTL 600s；access token opaque（32 位随机串，D1 只存 `base64url(SHA-256(token))`），TTL 3600s；refresh token 30 天、轮换即旧值失效（`refreshTokenReuseInterval: 0`）。
 - **业务 API 校验 opaque bearer（每个私有请求）**：按同哈希查 `oauthAccessToken`，并校验 `expiresAt`、`revoked`、客户端 `disabled`、`sessionId` 仍有效且未过期、**`user.status = 'active'`（插件本身不查，API 必须查）**，再按领域关系判资格。停用/登出/撤销在下一次请求生效；JWT 不作为放行依据。
-- Web 页：`/login?oauth_query=<签名查询>`（无会话时 authorize 跳转；登录后自动带 `oauth_query` 回传；10 分钟有效）→ `/consent?oauth_query=…`（展示应用名、完整 `redirect_uri` 文本、scope/claims；允许/拒绝；允许后跳回 `gomate-auth://auth/callback?code=…&state=…`，拒绝 `access_denied`）。`/consent` 为新增设计稿（@Steve 补）。
+- Web 页：当前仅保留普通邮箱登录/注册、`?next=` 回跳、邮箱验证和密码重置。早期浏览器 OAuth 的 `/login?oauth_query` → `/consent` 前端链路已下线，历史设计见 `docs/design-oauth-consent.md`。
 - OAuth 端点错误体为 RFC 6749 §5.2 `{"error","error_description"}`，**不是** Problem Details，不改写；产品业务路由仍用 §0.3。
 - 客户端：access token 只放内存；refresh token 进自建 keychain nshm（`SecureStore.get/set/delete`）；登出先 `/oauth2/revoke` 再删 keychain；桌面等待浏览器授权界面必须提供 Cancel。
 - 增量 schema：插件新增 7 张表（`oauthClient`、`oauthAccessToken`、`oauthRefreshToken`、`oauthConsent`、`oauthResource`、`oauthClientResource`、`oauthClientAssertion`），不改 `users/accounts/sessions/verifications` 四表、不改 `users.id`；账号注销流程须先删 OAuth 相关行（外键 restrict）。
 - 部署要点（#6/#7 验收）：`baseURL` 为应用域；Service Binding 原样转发 `Request` 并 `redirect: "manual"`；不跨域 Cookie（host-only，`HttpOnly; Secure; SameSite=Lax`）；`trustedOrigins` 由 baseURL 覆盖，不开 `crossSubDomainCookies`。
-- nsh-oauth2 使用仓库内 `vendor/nsh-oauth2/`（Apache-2.0，仅 Cargo.toml 升 NSH 0.11，上游兼容 0.11 的版本发布后切回正式版）。
 - 本节中 Better Auth 插件的行为（opaque token 存储与校验、7 张增量表、refresh 轮换、无 `openid` 时 `userinfo` 行为）以 #6 在 preview 实测为准；实测与本节不符时先改本节再改实现。
 - #6 实测确认的行为（2026-12-19，已写入契约）：
   - `GET /v1/auth/oauth2/userinfo` 在未请求 `openid` 时返回 400 `{"error":"invalid_scope"}`；客户端不使用 userinfo，用户资料走业务 `/v1/me`。
@@ -608,7 +607,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
   - 成功后签发与 §8 OAuth 同一体系的令牌并绑定该会话：`client_id=gomate-native`（scopes 取该客户端配置的 `profile email offline_access`），opaque access token（32 位 `[A-Za-z]`，TTL 3600s）与 refresh token（TTL 30 天），D1 只存 `base64url(SHA-256(token))`，写入 `oauth_refresh_token` + `oauth_access_token`（`refresh_id` 关联，字段与插件 `createUserTokens` 一致）。响应 `200` JSON `{ access_token, refresh_token, token_type: "Bearer", expires_in: 3600, scope }`，不下发 Cookie；既有 `POST /v1/auth/oauth2/token` 的 `refresh_token` 轮换/重放检测与 `POST /v1/auth/oauth2/revoke` 不改即可工作。
   - 节流先于校验：`sign-in` 用 `THROTTLE_POLICIES.authSignIn`（IP 5/分 + 邮箱 5/分），`sign-up` 用 `authSignUp`（IP 3/分 + 邮箱 3/分），D1 跨 isolate，超限 429 `rate_limited` + `Retry-After`（秒）。
   - 错误按 §0.3 Problem Details：`invalid_credentials` 400（错误密码/未知邮箱同一句）、`email_taken` 409、`validation_failed` 400（`errors` 给出字段与 Better Auth / zod 错误码）、`account_inactive` 403、`rate_limited` 429。令牌只在响应体出现，D1 不存原文。
-  - 公开入口其余 `/v1/auth/*` 仍 404；Web 入口不提供这两个原生路由（仍校验 Origin，落到 404）。OAuth 2.1 浏览器授权流程（上表 `/oauth2/*`、`/login`、`/consent`）保留。
+  - 公开入口其余 `/v1/auth/*` 仍 404；Web 入口不提供这两个原生路由（仍校验 Origin，落到 404）。OAuth 2.1 token、revoke 和发现端点继续服务原生客户端，浏览器 `/login?oauth_query` 与 `/consent` 前端链路已下线。
 - `POST /v1/me/verification-email` ↔ Web `POST /v1/auth/send-verification-email`。
   - 鉴权：`requireAuth` 同其它 `/v1/me*` 路由（Bearer opaque；无/无效/过期/已撤销 token → 401 `unauthenticated`；停用/封禁账号 → 403 `account_inactive`）。
   - 发信对象固定为 bearer 解析出的当前用户，请求体不接受也不读取 `email`（不能给别人发）。复用 Better Auth 的验证 token 与 `verify_email` 邮件（`sendIdentityEmail`）：token 为 HS256 签名 JWT（含 email、userId，1 小时有效，不写 `verifications` 表），链接仍落地 Web 域 `<APP_URL>/verify-email?token=…`，验证走 §9 第 1 条的 `GET /v1/auth/verify-email`。
