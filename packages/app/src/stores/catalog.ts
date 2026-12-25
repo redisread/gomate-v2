@@ -1,15 +1,15 @@
 import { signal } from "nsh";
-import { CatalogCache } from "../local-lifecycle";
-import { getCities, getTags } from "../api";
+import { CatalogCache } from "../local/local-lifecycle";
+import { getCities, getTags } from "../app/api";
 import {
   CITIES_CACHE_KEY,
   decodeCityCacheItem,
   decodeTagCacheItem,
   readLocalCache,
   TAGS_CACHE_KEY,
-} from "../local-cache";
-import type { PreferenceStorage } from "../preferences";
-import type { City, Tag } from "../types";
+} from "../local/local-cache";
+import type { PreferenceStorage } from "../core/preferences";
+import type { City, Tag } from "../core/types";
 
 export interface CatalogStoreOptions {
   now: () => number;

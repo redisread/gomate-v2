@@ -7,15 +7,15 @@ import {
   guestColorsForTheme,
   type AppearancePreference,
   type ResolvedAppearance,
-} from "../appearance";
-import type { WebSession } from "../api";
-import { accountAvatarUrl } from "../avatar";
-import { AboutPage } from "../AboutPage";
-import { GuestHome } from "../GuestHome";
-import { ChristmasTree, SnowCap, SnowDrift } from "../festive";
-import type { Route } from "../routes";
-import type { ActivityPublic, LocationPublic, Me, Unread } from "../types";
-import { BrandMark, UserAvatar } from "../warm-ui";
+} from "../appearance/appearance";
+import type { WebSession } from "../app/api";
+import { accountAvatarUrl } from "../profile/avatar";
+import { AboutPage } from "./AboutPage";
+import { GuestHome } from "../guest-home/GuestHome";
+import { ChristmasTree, SnowCap, SnowDrift } from "../appearance/festive";
+import type { Route } from "../navigation/routes";
+import type { ActivityPublic, LocationPublic, Me, Unread } from "../core/types";
+import { BrandMark, UserAvatar } from "../appearance/warm-ui";
 import type { Accessor, SignalBox } from "./access";
 import type { SnowDecorationProps } from "./decorations";
 import {
@@ -24,8 +24,8 @@ import {
   NATIVE_TAB_ICONS,
   shouldUseNativeTabBar,
   tabIndexFor,
-} from "./native-tabbar";
-import { TABS, type TabKey } from "./tabs";
+} from "../navigation/native-tabbar";
+import { TABS, type TabKey } from "../navigation/tabs";
 import type { AppearanceStore, MeStore, PlacesStore } from "../stores";
 
 type ViewElement = ReturnType<typeof View>;
@@ -48,7 +48,7 @@ interface ShellScreenWiring extends SnowDecorationProps {
   unread: Accessor<Unread>;
   cityName: Accessor<string>;
   openCityDialog: () => void;
-  navigate: (input: import("../routes").RouteInput) => void;
+  navigate: (input: import("../navigation/routes").RouteInput) => void;
   publicPathForLogin: () => string;
   accountNickname: Accessor<string>;
   accountInitial: Accessor<string>;

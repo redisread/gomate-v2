@@ -1,5 +1,5 @@
 import { Text, View } from "nsh";
-import { BrandMark } from "../warm-ui";
+import { BrandMark } from "../appearance/warm-ui";
 
 const prompts = {
   me: {

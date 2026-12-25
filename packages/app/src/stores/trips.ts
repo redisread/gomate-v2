@@ -1,7 +1,7 @@
 import { signal } from "nsh";
 import { type LocalStoreClient, type MyActivitiesFilter } from "../local-store";
-import { loadTripsFlow } from "../local-lifecycle";
-import type { ActivityDetail } from "../types";
+import { loadTripsFlow } from "../local/local-lifecycle";
+import type { ActivityDetail } from "../core/types";
 import { createRequestSequence } from "./sequence";
 
 export interface TripsLoadOptions {

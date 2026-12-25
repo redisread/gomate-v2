@@ -20,8 +20,8 @@ import {
   type MessagePageParams,
   type NoticeListParams,
   type SendMessageInput,
-} from "../api";
-import { newRequestKey } from "../activity-form";
+} from "../app/api";
+import { newRequestKey } from "../core/activity-form";
 import {
   loadAskHostWithLocal,
   loadConversationWithLocal,
@@ -40,11 +40,11 @@ import {
   type LocalLifecycleOptions,
   type NoticesLocalView,
   type StateSignal,
-} from "../local-lifecycle";
+} from "../local/local-lifecycle";
 import { LocalStoreClient, type LocalStoreHost, type OutboxItem } from "../local-store";
-import { errorMessage, PHASE2_COPY } from "../messages";
-import { routeToPath, type Route, type RouteInput } from "../routes";
-import type { ActivityDetail, Conversation, Message, Notice, Unread } from "../types";
+import { errorMessage, PHASE2_COPY } from "../core/messages";
+import { routeToPath, type Route, type RouteInput } from "../navigation/routes";
+import type { ActivityDetail, Conversation, Message, Notice, Unread } from "../core/types";
 import { createRequestSequence } from "./sequence";
 
 const DEFAULT_PAGE_LIMIT = 20;

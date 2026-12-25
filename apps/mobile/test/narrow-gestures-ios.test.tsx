@@ -9,7 +9,7 @@ import type {
   LocationPublic,
   Message,
   Notice,
-} from "@gomate/app/types";
+} from "@gomate/app/core";
 import { isHeadless, type TabKey } from "./native-tab-support";
 
 /**

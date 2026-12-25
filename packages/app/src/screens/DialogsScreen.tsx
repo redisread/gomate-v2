@@ -1,16 +1,16 @@
 import { Dialog, Input } from "nsh/base";
 import { Scroll, Text, View } from "nsh";
-import type { FestiveDecoration } from "../appearance-campaigns";
-import { cityDisplayName } from "../format";
-import { ACTION_COPY, PHASE2_COPY, POSTER_COPY, PUBLISH_COPY } from "../messages";
-import type { ActivityPublic, City, Conversation, LocationPublic, Tag } from "../types";
+import type { FestiveDecoration } from "../appearance/appearance-campaigns";
+import { cityDisplayName } from "../core/format";
+import { ACTION_COPY, PHASE2_COPY, POSTER_COPY, PUBLISH_COPY } from "../core/messages";
+import type { ActivityPublic, City, Conversation, LocationPublic, Tag } from "../core/types";
 import { DiscoverTagSheet } from "./DiscoverScreen";
 import type { Accessor, SignalBox } from "./access";
 import { screenDialogSnow, type SnowDecorationProps } from "./decorations";
 import { profileEditDialog, type MeScreenProps } from "./MeScreen";
 import { PlacesTagSheet } from "./PlacesScreen";
-import { PosterDialog, type PosterDialogState } from "../poster-dialog";
-import type { PosterExportHost } from "../poster-export";
+import { PosterDialog, type PosterDialogState } from "../poster/poster-dialog";
+import type { PosterExportHost } from "../poster/poster-export";
 import type {
   ConfirmDialog,
   ConfirmStore,

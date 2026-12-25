@@ -1,11 +1,11 @@
 import { Dialog, Input } from "nsh/base";
 import { Scroll, Text, View } from "nsh";
-import { accountAvatarUrl } from "../avatar";
-import type { WebSession } from "../api";
-import { ME_COPY } from "../messages";
-import type { RouteInput } from "../routes";
+import { accountAvatarUrl } from "../profile/avatar";
+import type { WebSession } from "../app/api";
+import { ME_COPY } from "../core/messages";
+import type { RouteInput } from "../navigation/routes";
 import type { MeStore } from "../stores";
-import { UserAvatar } from "../warm-ui";
+import { UserAvatar } from "../appearance/warm-ui";
 import type { Accessor } from "./access";
 import { screenDialogSnow, screenSnowCap, type SnowDecorationProps } from "./decorations";
 import { CloseIcon, PencilIcon } from "./icons";

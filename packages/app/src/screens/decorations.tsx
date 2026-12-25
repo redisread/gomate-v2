@@ -1,5 +1,5 @@
-import { SnowCap } from "../festive";
-import type { FestiveDecoration } from "../appearance-campaigns";
+import { SnowCap } from "../appearance/festive";
+import type { FestiveDecoration } from "../appearance/appearance-campaigns";
 
 export interface SnowDecorationProps {
   hasDecoration: (decoration: FestiveDecoration) => boolean;

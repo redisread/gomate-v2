@@ -14,8 +14,11 @@ const RGB = /\brgba?\(/;
 
 test("theme-driven app surfaces contain no literal colours", () => {
   for (const file of [
-    "packages/app/src/GuestHome.tsx",
-    "packages/app/src/AppearancePage.tsx",
+    "packages/app/src/guest-home/GuestHome.tsx",
+    "packages/app/src/guest-home/GuestCards.tsx",
+    "packages/app/src/guest-home/GuestChrome.tsx",
+    "packages/app/src/guest-home/GuestDrawPanel.tsx",
+    "packages/app/src/appearance/AppearancePage.tsx",
     "packages/app/src/App.tsx",
   ]) {
     const text = read(file);
@@ -25,7 +28,7 @@ test("theme-driven app surfaces contain no literal colours", () => {
 });
 
 test("warm-ui colours come from tokens; only the static shadow constants keep rgba", () => {
-  const text = read("packages/app/src/warm-ui.tsx");
+  const text = read("packages/app/src/appearance/warm-ui.tsx");
   assert.equal(HEX.test(text), false, "warm-ui.tsx: hex colour literal");
   for (const line of text.split("\n")) {
     if (RGB.test(line)) {
@@ -39,7 +42,7 @@ test("warm-ui colours come from tokens; only the static shadow constants keep rg
 });
 
 test("guest-home GUEST_COLORS is derived from the warm light theme table", () => {
-  const text = read("packages/app/src/guest-home.ts");
+  const text = read("packages/app/src/guest-home/guest-home.ts");
   assert.match(
     text,
     /export const GUEST_COLORS: GuestColorPalette = guestColorsForTheme\("warm", "light"\)/,

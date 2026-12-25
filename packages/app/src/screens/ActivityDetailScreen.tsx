@@ -1,5 +1,5 @@
 import { Text, View } from "nsh";
-import { activityDateLine, activityTimeRange } from "../format";
+import { activityDateLine, activityTimeRange } from "../core/format";
 import {
   ACTION_COPY,
   actionCopy,
@@ -9,11 +9,11 @@ import {
   lifecycleDescription,
   lifecycleLabel,
   spotsLabel,
-} from "../messages";
-import { displayNickname, memberNickname } from "../people";
-import type { RouteInput } from "../routes";
-import type { ActivityDetail, ActivityMember } from "../types";
-import { UserAvatar } from "../warm-ui";
+} from "../core/messages";
+import { displayNickname, memberNickname } from "../profile/people";
+import type { RouteInput } from "../navigation/routes";
+import type { ActivityDetail, ActivityMember } from "../core/types";
+import { UserAvatar } from "../appearance/warm-ui";
 
 function joinedStatusText(current: ActivityDetail): string {
   if (current.viewer?.role === "host") return "你是发起人";

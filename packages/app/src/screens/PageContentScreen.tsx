@@ -1,18 +1,18 @@
 import { Scroll, Text, View } from "nsh";
 import { ActivityDetailContent } from "./ActivityDetailScreen";
-import { AppearancePage } from "../AppearancePage";
-import type { DraftError } from "../activity-form";
-import type { ActivityDraft } from "../activity-form";
+import { AppearancePage } from "../appearance/AppearancePage";
+import type { DraftError } from "../core/activity-form";
+import type { ActivityDraft } from "../core/activity-form";
 import type {
   AppearanceMode,
   AppearancePreference,
   AppearanceThemeId,
   ResolvedAppearance,
-} from "../appearance";
-import type { WebSession } from "../api";
-import { ACTION_COPY } from "../messages";
-import type { PlaceFilterState } from "../place-filters";
-import type { Route, RouteInput } from "../routes";
+} from "../appearance/appearance";
+import type { WebSession } from "../app/api";
+import { ACTION_COPY } from "../core/messages";
+import type { PlaceFilterState } from "../places/place-filters";
+import type { Route, RouteInput } from "../navigation/routes";
 import type {
   ActivityDetail,
   ActivityMember,
@@ -20,7 +20,7 @@ import type {
   LocationPublic,
   Notice,
   Tag,
-} from "../types";
+} from "../core/types";
 import type { DiscoverStore, MessagingStore, PlacesStore } from "../stores";
 import type { ConfirmDialog } from "./DialogsScreen";
 import { DiscoverList } from "./DiscoverScreen";

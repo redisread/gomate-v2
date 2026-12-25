@@ -1,21 +1,21 @@
-import { activityShareUrl } from "../api";
-import { ACTION_COPY, POSTER_COPY } from "../messages";
+import { activityShareUrl } from "../app/api";
+import { ACTION_COPY, POSTER_COPY } from "../core/messages";
 import {
   buildActivityPoster,
   buildPlacePoster,
   canPosterActivity,
   placeShareUrl,
   type PosterModel,
-} from "../poster";
+} from "../poster/poster";
 import {
   posterCopy,
   posterSave,
   posterShare,
   type PosterArtifact,
   type PosterExportHost,
-} from "../poster-export";
-import { renderPoster } from "../poster-render";
-import type { ActivityDetail, LocationPublic } from "../types";
+} from "../poster/poster-export";
+import { renderPoster } from "../poster/poster-canvas";
+import type { ActivityDetail, LocationPublic } from "../core/types";
 import type { NavigationStore } from "./navigation";
 
 export interface SharingStoreOptions {

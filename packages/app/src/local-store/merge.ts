@@ -3,7 +3,7 @@
  * authoritative: an incoming record replaces the cached one with the same id.
  */
 
-import type { ActivityDetail, Conversation, Message, Notice } from "../types";
+import type { ActivityDetail, Conversation, Message, Notice } from "../core/types";
 
 /** Compares decimal integer strings by numeric value (no Number conversion). */
 export function compareNumericIds(a: string, b: string): number {

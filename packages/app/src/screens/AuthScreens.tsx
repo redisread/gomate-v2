@@ -1,11 +1,11 @@
 import { Input } from "nsh/base";
 import { Text, View } from "nsh";
-import { ChristmasTree } from "../festive";
-import { activityListTime } from "../format";
-import { ACTION_COPY, PHASE2_COPY } from "../messages";
-import { parseRoute, type Route } from "../routes";
-import type { ActivityPublic } from "../types";
-import { BrandMark } from "../warm-ui";
+import { ChristmasTree } from "../appearance/festive";
+import { activityListTime } from "../core/format";
+import { ACTION_COPY, PHASE2_COPY } from "../core/messages";
+import { parseRoute, type Route } from "../navigation/routes";
+import type { ActivityPublic } from "../core/types";
+import { BrandMark } from "../appearance/warm-ui";
 import type { Accessor, SignalBox } from "./access";
 import { screenSnowCap, type SnowDecorationProps } from "./decorations";
 
