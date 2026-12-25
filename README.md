@@ -63,12 +63,14 @@ tests/e2e/               # 跨部署与多端端到端测试
 
 ```bash
 pnpm install
+pnpm --filter @gomate/api exec wrangler d1 migrations apply DB --local --config wrangler.jsonc
+pnpm --filter @gomate/web build
 ```
 
-然后在两个终端分别启动本地 API 与 Web 宿主：
+完成本地 D1 初始化和 Web 构建后，在两个终端分别启动 API 与 Web 宿主：
 
 ```bash
-pnpm --filter @gomate/api exec wrangler dev --config wrangler.jsonc --local
+pnpm --filter @gomate/api dev
 pnpm --filter @gomate/web dev
 ```
 
@@ -100,9 +102,7 @@ pnpm openapi:check   # 检查 OpenAPI 契约是否漂移
 移动端常用检查命令如下：
 
 ```bash
-cd apps/mobile
-nsh check
-cd ../..
+pnpm --filter @gomate/mobile run check
 pnpm --filter @gomate/mobile test
 ```
 
