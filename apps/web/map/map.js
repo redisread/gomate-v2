@@ -62,7 +62,7 @@ function start(input) {
       : "https://tiles.openfreemap.org/styles/liberty";
   let loaded = false;
   try {
-    setWorkerUrl("/map/map-worker.js");
+    setWorkerUrl("/map/map-worker.cjs");
     map = new Map({
       container: mapRoot,
       style,

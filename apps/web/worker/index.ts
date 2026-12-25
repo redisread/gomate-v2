@@ -136,6 +136,13 @@ async function serveMapAsset(
   if (!asset.ok) return problem(404, "not_found", "Not found", requestId);
   const headers = new Headers(asset.headers);
   headers.set("content-security-policy", MAP_CSP);
+  if (pathname === "/map/map-worker.cjs") {
+    // MapLibre loads a `.cjs` worker classically; inside NSH's sandboxed
+    // WebView iframe (opaque origin) it fetches the script and wraps it in a
+    // Blob worker, so it needs a JS content type and CORS for that one file.
+    headers.set("content-type", "text/javascript; charset=utf-8");
+    headers.set("access-control-allow-origin", "*");
+  }
   if (pathname === "/map" || pathname === "/map/" || pathname === "/map/index.html") {
     headers.set("cache-control", "no-cache");
   }

@@ -129,13 +129,13 @@ test("/map and /map/* stay on static assets with an isolated map CSP", async () 
         status: 200,
         headers: { "content-type": "text/javascript; charset=utf-8" },
       }),
-    "/map/map-worker.js": () =>
+    "/map/map-worker.cjs": () =>
       new Response("self.onmessage = () => {};", {
         status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" },
+        headers: { "content-type": "application/octet-stream" },
       }),
   };
-  for (const path of ["/map", "/map/", "/map/map.js", "/map/map-worker.js"]) {
+  for (const path of ["/map", "/map/", "/map/map.js", "/map/map-worker.cjs"]) {
     const { response, calls } = await fetchWorker(path, {}, { assets });
     assert.equal(response.status, 200, path);
     const csp = response.headers.get("content-security-policy") ?? "";
@@ -145,8 +145,14 @@ test("/map and /map/* stay on static assets with an isolated map CSP", async () 
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(
       response.headers.get("cache-control"),
-      path === "/map/map.js" || path === "/map/map-worker.js" ? null : "no-cache",
+      path === "/map/map.js" || path === "/map/map-worker.cjs" ? null : "no-cache",
     );
+    if (path === "/map/map-worker.cjs") {
+      assert.equal(response.headers.get("content-type"), "text/javascript; charset=utf-8");
+      assert.equal(response.headers.get("access-control-allow-origin"), "*");
+    } else {
+      assert.equal(response.headers.get("access-control-allow-origin"), null, path);
+    }
     assert.equal(calls.api.length, 0);
   }
   assert.deepEqual(
