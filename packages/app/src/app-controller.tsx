@@ -40,7 +40,6 @@ import {
   getMe,
   getNotice,
   getUnread,
-  getWebSession,
   joinActivity,
   leaveActivity,
   listActivities,
@@ -55,31 +54,17 @@ import {
   patchMe,
   publishActivity,
   removeActivityMember,
-  resetPasswordWithToken,
   saveGeneratedAvatar,
   sendMessage,
   sendVerificationEmail,
-  signInWithEmail,
   signOutWeb,
-  signUpWithEmail,
   unblockUser,
   updateConversationAnnouncement,
   uploadAvatar,
-  verifyEmailToken,
-  type PatchActivityInput,
 } from "./api";
 import { defaultAvatarUrl, randomAvatarSeed, sessionFromProfile } from "./avatar";
+import { newRequestKey } from "./activity-form";
 import { prepareAvatarImage, type AvatarImageIssue } from "./avatar-image";
-import {
-  buildActivityPatch,
-  changedFieldLabels,
-  draftFromActivity,
-  emptyDraft,
-  newRequestKey,
-  validateActivityDraft,
-  type ActivityDraft,
-  type DraftError,
-} from "./activity-form";
 import {
   isPlaceFilterType,
   normalizePlaceSearchQuery,
@@ -95,7 +80,6 @@ import {
   ME_COPY,
   PHASE2_COPY,
   POSTER_COPY,
-  PUBLISH_COPY,
 } from "./messages";
 import type { DraftAccessors } from "./screens/PublishEditScreen";
 import { TripsScreen } from "./screens/TripsScreen";
@@ -115,13 +99,7 @@ import {
 } from "./screens/DialogsScreen";
 import { messagesListContent, type MessagesScreenProps } from "./screens/MessagesScreen";
 import { meContent, profileEditPage, type MeScreenProps } from "./screens/MeScreen";
-import {
-  LoginScreen,
-  ResetPasswordScreen,
-  VerifyEmailScreen,
-  type ResetPhase,
-  type VerifyPhase,
-} from "./screens/AuthScreens";
+import { LoginScreen, ResetPasswordScreen, VerifyEmailScreen } from "./screens/AuthScreens";
 import {
   buildActivityPoster,
   buildPlacePoster,
@@ -129,7 +107,6 @@ import {
   placeShareUrl,
   type PosterModel,
 } from "./poster";
-import { type PosterDialogState } from "./poster-dialog";
 import { posterCopy, posterSave, posterShare, type PosterArtifact } from "./poster-export";
 import { renderPoster } from "./poster-render";
 import {
@@ -178,12 +155,14 @@ import {
   type NoticesLocalView,
 } from "./local-lifecycle";
 import {
+  createActivityFormStore,
+  createAuthStore,
   createCatalogStore,
   createDiscoverStore,
   createMeStore,
   createMessagingStore,
+  createNavigationStore,
   createPlacesStore,
-  createSessionStore,
   createTripsStore,
 } from "./stores";
 
@@ -207,7 +186,6 @@ import {
 } from "./routes";
 import type {
   ActivityDetail,
-  ActivityPublic,
   City,
   Conversation,
   LocationPublic,
@@ -218,7 +196,6 @@ import type {
 
 const WIDE_BREAKPOINT = 900;
 const PAGE_LIMIT = 20;
-
 /** Debounce before a typed place search is sent (#65). */
 const FOREGROUND_POLL_MS = 20000;
 const PROFILE_NOTICE_MS = 2500;
@@ -272,16 +249,6 @@ function isIdentityRoute(route: Route): boolean {
   return route.name === "login" || isWebOnlyIdentityRoute(route);
 }
 
-/** Maximum entries kept in the in-app back stack. */
-const BACK_STACK_LIMIT = 30;
-
-/** One place the user can return to with the in-app back link. */
-type BackEntry = {
-  route: Route;
-  activityId: string | null;
-  placeId: string | null;
-};
-
 /** Tab roots: entering one starts a fresh back stack. */
 function isTopLevelRoute(route: Route): boolean {
   return (
@@ -331,10 +298,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   // Web-only identity pages (email verification and password reset) are never
   // shown natively and fall back home.
   const start = runtime !== null && isWebOnlyIdentityRoute(initial) ? DEFAULT_ROUTE : initial;
-  const route = signal<Route>(start);
-  // In-app back stack for secondary pages. Deep links and browser history
-  // changes clear it; tab roots reset it.
-  const backStack = signal<BackEntry[]>([]);
   const narrow = computed(() => windowSize().width < WIDE_BREAKPOINT);
   // Narrow mobile gestures (#50): the follow offset of the swipe surface.
   const dragX = createAnimatedValue(0);
@@ -381,14 +344,8 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     resolveColorScheme(appearancePref().mode, colorScheme());
 
   // Session and shell data are owned by the session/catalog domain stores.
-  const sessionStore = createSessionStore();
-  const session = sessionStore.user;
-  const sessionReady = sessionStore.ready;
-  // A narrow native desktop window keeps the original landing page.
-  const mobileGuest = () =>
-    session() === null &&
-    narrow() &&
-    (platform.os === "web" || platform.os === "ios" || platform.os === "android");
+  // The authentication Store owns the session signals used by the shell and
+  // all private domains. It is initialized below after navigation is available.
   // Cities/tags hydrate synchronously from the local SWR cache so the first
   // frame can render offline; a background refresh runs once per page entry.
   const catalogStore = createCatalogStore({
@@ -427,15 +384,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   } = discoverStore;
   const memberTipId = signal<string | null>(null);
   const confirmDialog = signal<ConfirmDialog | null>(null);
-  const shareOpen = signal(false);
-  const shareError = signal<string | null>(null);
-  // Place share dialog + shared poster preview (#63).
-  const placeShareOpen = signal(false);
-  const placeShareError = signal<string | null>(null);
-  const posterOpen = signal(false);
-  const posterState = signal<PosterDialogState>({ kind: "loading" });
-  const posterStatus = signal<string | null>(null);
-  let posterSeq = 0;
   let posterModel: PosterModel | null = null;
   const activityCache: Record<string, ActivityDetail> = {};
 
@@ -471,6 +419,135 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     guestExpandedActivities,
     guestExpandedPlaces,
   } = placesStore;
+
+  const navigationStore = createNavigationStore({
+    initialRoute: start,
+    getBackContext: () => ({
+      activityId: selectedActivityId(),
+      placeId: selectedPlaceId(),
+    }),
+    canNavigate: (next) => runtime === null || !isWebOnlyIdentityRoute(next),
+    writeUrl: writeAddress,
+    onNavigate: applyRouteTransition,
+  });
+  const {
+    route,
+    shareOpen,
+    shareError,
+    placeShareOpen,
+    placeShareError,
+    posterOpen,
+    posterState,
+    posterStatus,
+  } = navigationStore;
+
+  const authStore = createAuthStore({
+    runtime,
+    route,
+    navigate,
+    loginDestination,
+    initialMode: start.name === "login" ? start.mode : "sign-in",
+    activityCache,
+    fetchActivity: getActivity,
+    errorText,
+  });
+  const {
+    session,
+    sessionReady,
+    email,
+    password,
+    loginBusy,
+    loginError,
+    loginMode,
+    loginSummary,
+    verifyPhase,
+    resetPhase,
+    resetPasswordValue,
+    resetConfirmValue,
+    resetBusy,
+    resetError,
+    loadSession,
+    submitLogin,
+    runVerifyEmail,
+    submitResetPassword,
+    enterRoute: enterAuthRoute,
+  } = authStore;
+
+  // A narrow native desktop window keeps the original landing page.
+  const activityFormStore = createActivityFormStore({
+    ensureCities: () => catalog.ensureCities(),
+    listLocations,
+    getActivity,
+    publishActivity,
+    patchActivity,
+    cityName,
+    errorText,
+    errorCode: (error) => (error instanceof ApiError ? error.code : null),
+    loadSession,
+    hasSession: () => session() !== null,
+    ensureTags: () => catalog.ensureTags(),
+    onActivity: (activity) => {
+      activityCache[activity.id] = activity;
+    },
+    onUnauthenticated: (nextPath) => {
+      session.set(null);
+      navigate({ name: "login", next: nextPath, mode: "sign-in" });
+    },
+    onEditSaved: (activity) => {
+      navigate({ name: "activity", id: activity.id });
+      notice.set(EDIT_COPY.updated);
+    },
+    now: clockNow,
+  });
+  const {
+    draftTitle,
+    draftDescription,
+    draftType,
+    draftTagIds,
+    draftStartDate,
+    draftStartTime,
+    draftEndDate,
+    draftEndTime,
+    draftCapacity,
+    draftMultiStop,
+    publishLocations,
+    publishLocationsLoading,
+    publishLocationsError,
+    locationDialogOpen,
+    locationDraft,
+    publishStep,
+    publishBusy,
+    publishError,
+    publishResult,
+    editId,
+    editOriginal,
+    editLoading,
+    editLoadError,
+    editStep,
+    editBusy,
+    editError,
+    editErrorReload,
+    currentDraft,
+    toggleDraftTag,
+    draftLocationLabel,
+    openLocationPicker,
+    applyLocationPicker,
+    startPublish,
+    nextPublishStep,
+    submitPublish,
+    loadEdit,
+    editKeyLocked,
+    nextEditStep,
+    reloadEdit,
+    submitEdit,
+  } = activityFormStore;
+
+  // A narrow native desktop window keeps the original landing page.
+  const mobileGuest = () =>
+    session() === null &&
+    narrow() &&
+    (platform.os === "web" || platform.os === "ios" || platform.os === "android");
+
   let placesCity: string | null = null;
   const desktopPlaces = () =>
     runtime === null && platform.os === "web" && !narrow() && session() !== null;
@@ -485,41 +562,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   // D05 city dialog.
   const cityDialogOpen = signal(false);
   const cityDraft = signal<string | null>(null);
-
-  // Publish / edit activity draft (shared by H01–H05).
-  const draftTitle = signal("");
-  const draftDescription = signal("");
-  const draftLocationId = signal<string | null>(null);
-  const draftType = signal("");
-  const draftTagIds = signal<string[]>([]);
-  const draftStartDate = signal("");
-  const draftStartTime = signal("");
-  const draftEndDate = signal("");
-  const draftEndTime = signal("");
-  const draftCapacity = signal("");
-  const draftMultiStop = signal(false);
-  const publishLocations = signal<LocationPublic[]>([]);
-  const publishLocationsLoading = signal(false);
-  const publishLocationsError = signal<string | null>(null);
-  const publishLocationsLoaded = signal(false);
-  let locationSeq = 0;
-  const locationDialogOpen = signal(false);
-  const locationDraft = signal<string | null>(null);
-  const publishStep = signal<"form" | "review" | "done">("form");
-  const publishBusy = signal(false);
-  const publishError = signal<DraftError | null>(null);
-  const publishResult = signal<ActivityDetail | null>(null);
-  let publishRequest: { key: string; fingerprint: string } | null = null;
-
-  // Edit activity (H04/H05).
-  const editId = signal<string | null>(null);
-  const editOriginal = signal<ActivityDetail | null>(null);
-  const editLoading = signal(false);
-  const editLoadError = signal<string | null>(null);
-  const editStep = signal<"form" | "review">("form");
-  const editBusy = signal(false);
-  const editError = signal<DraftError | null>(null);
-  const editErrorReload = signal(false);
 
   // Trips (J01–J04) own their list state and request ordering.
   const tripsStore = createTripsStore();
@@ -663,27 +705,8 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     unread,
   };
 
-  const verifyPhase = signal<VerifyPhase>("loading");
-  let verifySeq = 0;
-
-  const resetToken = signal<string | null>(null);
-  const resetPhase = signal<ResetPhase>("missing");
-  const resetPasswordValue = signal("");
-  const resetConfirmValue = signal("");
-  const resetBusy = signal(false);
-  const resetError = signal<string | null>(null);
-  let resetSeq = 0;
-
   let lastSessionId: string | null = null;
   let pollingForeground = false;
-
-  // Sign-in (S01/S02).
-  const email = signal("");
-  const password = signal("");
-  const loginBusy = signal(false);
-  const loginError = signal<string | null>(null);
-  const loginMode = signal<"sign-in" | "sign-up">(start.name === "login" ? start.mode : "sign-in");
-  const loginSummary = signal<ActivityPublic | null>(null);
 
   // ---- Shell data -------------------------------------------------------
 
@@ -721,13 +744,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     const id = currentCityId();
     const found = list.find((city) => city.id === id);
     return cityDisplayName(found?.name ?? list[0]?.name ?? "深圳");
-  }
-
-  function loadSession(): Promise<void> {
-    return sessionStore.load({
-      getSession: async () =>
-        runtime !== null ? await runtime.getSession() : ((await getWebSession())?.user ?? null),
-    });
   }
 
   function accountNickname(): string {
@@ -1350,8 +1366,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   function openShare(): void {
-    shareError.set(null);
-    shareOpen.set(true);
+    navigationStore.openShare();
   }
 
   async function copyShareLink(): Promise<void> {
@@ -1414,8 +1429,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   function openPlaceShare(): void {
-    placeShareError.set(null);
-    placeShareOpen.set(true);
+    navigationStore.openPlaceShare();
   }
 
   async function copyPlaceLink(): Promise<void> {
@@ -1461,25 +1475,23 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   function closePoster(): void {
-    posterSeq += 1;
-    posterOpen.set(false);
-    posterStatus.set(null);
+    navigationStore.closePoster();
     posterModel = null;
   }
 
   async function generatePoster(model: PosterModel): Promise<void> {
-    posterSeq += 1;
-    const seq = posterSeq;
+    const generation = navigationStore.beginPoster();
     posterModel = model;
-    posterStatus.set(null);
-    posterState.set({ kind: "loading" });
-    posterOpen.set(true);
     const result = await renderPoster(model);
-    if (seq !== posterSeq) return;
+    if (!navigationStore.isCurrentPosterGeneration(generation)) return;
     if (result.ok) {
-      posterState.set({ kind: "ready", artifact: result.artifact, title: model.title });
+      navigationStore.setPosterState(generation, {
+        kind: "ready",
+        artifact: result.artifact,
+        title: model.title,
+      });
     } else {
-      posterState.set({ kind: "error", message: result.message });
+      navigationStore.setPosterState(generation, { kind: "error", message: result.message });
     }
   }
 
@@ -1526,411 +1538,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   // ---- Publish & edit (H01–H05, H09–H12) --------------------------------
-
-  function currentDraft(): ActivityDraft {
-    return {
-      title: draftTitle(),
-      description: draftDescription(),
-      locationId: draftLocationId(),
-      type: draftType(),
-      tagIds: draftTagIds(),
-      startDate: draftStartDate(),
-      startTime: draftStartTime(),
-      endDate: draftEndDate(),
-      endTime: draftEndTime(),
-      capacity: draftCapacity(),
-      isMultiStop: draftMultiStop(),
-    };
-  }
-
-  function resetDraft(draft: ActivityDraft): void {
-    draftTitle.set(draft.title);
-    draftDescription.set(draft.description);
-    draftLocationId.set(draft.locationId);
-    draftType.set(draft.type);
-    draftTagIds.set(draft.tagIds);
-    draftStartDate.set(draft.startDate);
-    draftStartTime.set(draft.startTime);
-    draftEndDate.set(draft.endDate);
-    draftEndTime.set(draft.endTime);
-    draftCapacity.set(draft.capacity);
-    draftMultiStop.set(draft.isMultiStop);
-  }
-
-  function toggleDraftTag(id: string): void {
-    const current = draftTagIds();
-    draftTagIds.set(
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-    );
-  }
-
-  function draftLocationLabel(): string {
-    const id = draftLocationId();
-    if (id === null) return PUBLISH_COPY.locationPlaceholder;
-    const fromList = publishLocations().find((item) => item.id === id);
-    if (fromList) return `${cityName()} · ${fromList.name}`;
-    const original = editOriginal();
-    if (original && original.primary_location.id === id) {
-      return `${cityName()} · ${original.primary_location.name}`;
-    }
-    return id;
-  }
-
-  async function ensurePublishedLocations(): Promise<void> {
-    if (publishLocationsLoaded() || publishLocationsLoading()) return;
-    const seq = ++locationSeq;
-    publishLocationsLoading.set(true);
-    publishLocationsError.set(null);
-    try {
-      const list = await catalog.ensureCities();
-      const cityId = list[0]?.id ?? null;
-      if (!cityId) throw new Error("no-city");
-      const items: LocationPublic[] = [];
-      let cursor: string | null = null;
-      for (let page = 0; page < 5; page++) {
-        const result = await listLocations({ cityId, cursor, limit: 50 });
-        items.push(...result.items);
-        cursor = result.next_cursor;
-        if (cursor === null) break;
-      }
-      if (seq !== locationSeq) return;
-      publishLocations.set(items);
-      publishLocationsLoaded.set(true);
-    } catch (error) {
-      if (seq !== locationSeq) return;
-      publishLocationsError.set(errorText(error));
-    } finally {
-      if (seq === locationSeq) publishLocationsLoading.set(false);
-    }
-  }
-
-  function openLocationPicker(): void {
-    if (editKeyLocked()) return;
-    locationDraft.set(draftLocationId());
-    locationDialogOpen.set(true);
-    if (!publishLocationsLoaded()) void ensurePublishedLocations();
-  }
-
-  function applyLocationPicker(): void {
-    const id = locationDraft();
-    if (id === null) return;
-    draftLocationId.set(id);
-    locationDialogOpen.set(false);
-  }
-
-  function startPublish(): void {
-    publishStep.set("form");
-    publishBusy.set(false);
-    publishError.set(null);
-    publishResult.set(null);
-    publishRequest = null;
-    locationDialogOpen.set(false);
-    editOriginal.set(null);
-    resetDraft(emptyDraft());
-    void ensurePublishedLocations();
-    void catalog.ensureTags();
-  }
-
-  function nextPublishStep(): void {
-    const checked = validateActivityDraft(currentDraft(), "Asia/Shanghai");
-    if (!checked.ok) {
-      publishError.set(checked.error);
-      return;
-    }
-    publishError.set(null);
-    publishStep.set("review");
-  }
-
-  function publishFailureCopy(code: string): DraftError {
-    if (code === "invalid_schedule") {
-      return { title: "活动时间设置不正确", hint: PUBLISH_COPY.scheduleHint };
-    }
-    if (code === "location_not_available") {
-      return { title: errorMessage(code), hint: "主地点当前不可发布，请重新选择。" };
-    }
-    if (code === "unknown_tag") {
-      return { title: errorMessage(code), hint: "请返回修改标签后再发布。" };
-    }
-    if (code === "validation_failed") {
-      return { title: errorMessage(code), hint: "请返回修改后再发布。" };
-    }
-    if (code === "request_key_conflict") {
-      return { title: errorMessage(code), hint: "请重试发布。" };
-    }
-    return { title: errorMessage(code), hint: "" };
-  }
-
-  async function submitPublish(): Promise<void> {
-    if (publishBusy()) return;
-    const checked = validateActivityDraft(currentDraft(), "Asia/Shanghai");
-    if (!checked.ok) {
-      publishError.set(checked.error);
-      publishStep.set("form");
-      return;
-    }
-    const value = checked.value;
-    const fingerprint = JSON.stringify(value);
-    if (publishRequest === null || publishRequest.fingerprint !== fingerprint) {
-      publishRequest = { key: newRequestKey(), fingerprint };
-    }
-    publishBusy.set(true);
-    publishError.set(null);
-    try {
-      const created = await publishActivity({
-        request_key: publishRequest.key,
-        title: value.title,
-        description: value.description,
-        primary_location_id: value.primary_location_id,
-        type: value.type,
-        tag_ids: value.tag_ids,
-        starts_at: value.starts_at,
-        ends_at: value.ends_at,
-        capacity: value.capacity,
-        is_multi_stop: value.is_multi_stop,
-      });
-      activityCache[created.id] = created;
-      publishResult.set(created);
-      publishRequest = null;
-      publishStep.set("done");
-    } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.code === "unauthenticated") {
-          session.set(null);
-          navigate({
-            name: "login",
-            next: routeToPath({ name: "publish" }),
-            mode: "sign-in",
-          });
-          return;
-        }
-        publishError.set(publishFailureCopy(error.code));
-        if (error.code === "request_key_conflict") publishRequest = null;
-      } else {
-        publishError.set({
-          title: PUBLISH_COPY.networkTitle,
-          hint: PUBLISH_COPY.networkHint,
-        });
-      }
-    } finally {
-      publishBusy.set(false);
-    }
-  }
-
-  async function loadEdit(id: string): Promise<void> {
-    editId.set(id);
-    editStep.set("form");
-    editLoading.set(true);
-    editLoadError.set(null);
-    editError.set(null);
-    editErrorReload.set(false);
-    editBusy.set(false);
-    editOriginal.set(null);
-    resetDraft(emptyDraft());
-    try {
-      const current = await getActivity(id);
-      if (editId() !== id) return;
-      activityCache[id] = current;
-      const viewer = current.viewer;
-      if (viewer === null || viewer.role !== "host") {
-        if (viewer === null) {
-          await loadSession();
-          if (editId() !== id) return;
-          if (session() !== null) editLoadError.set(EDIT_COPY.notHost);
-        } else {
-          editLoadError.set(EDIT_COPY.notHost);
-        }
-        return;
-      }
-      if (viewer.can_edit !== true) {
-        if (current.confirmed_at !== null) editLoadError.set(EDIT_COPY.confirmedLocked);
-        else if (
-          current.lifecycle === "cancelled" ||
-          current.lifecycle === "ended" ||
-          current.lifecycle === "unformed"
-        ) {
-          editLoadError.set(EDIT_COPY.terminalLocked);
-        } else {
-          editLoadError.set(EDIT_COPY.notEditable);
-        }
-        return;
-      }
-      editOriginal.set(current);
-      resetDraft(draftFromActivity(current));
-      void ensurePublishedLocations();
-      void catalog.ensureTags();
-    } catch (error) {
-      if (editId() !== id) return;
-      editLoadError.set(
-        error instanceof ApiError && error.code === "not_found"
-          ? EDIT_COPY.notFound
-          : errorText(error),
-      );
-    } finally {
-      if (editId() === id) editLoading.set(false);
-    }
-  }
-
-  function editTimezone(): string {
-    return editOriginal()?.timezone || "Asia/Shanghai";
-  }
-
-  function editKeyLocked(): boolean {
-    const original = editOriginal();
-    return original !== null && original.going_count > 1;
-  }
-
-  function nextEditStep(): void {
-    const original = editOriginal();
-    if (original === null) return;
-    const checked = validateActivityDraft(currentDraft(), editTimezone());
-    if (!checked.ok) {
-      editError.set(checked.error);
-      editErrorReload.set(false);
-      return;
-    }
-    if (changedFieldLabels(original, checked.value).length === 0) {
-      editError.set({ title: EDIT_COPY.noChanges, hint: EDIT_COPY.noChangesHint });
-      editErrorReload.set(false);
-      return;
-    }
-    editError.set(null);
-    editErrorReload.set(false);
-    editStep.set("review");
-  }
-
-  async function reloadEdit(): Promise<void> {
-    const id = editId();
-    if (id === null) return;
-    try {
-      const fresh = await getActivity(id);
-      if (editId() !== id) return;
-      activityCache[id] = fresh;
-      if (fresh.viewer?.role !== "host") {
-        editOriginal.set(null);
-        editLoadError.set(EDIT_COPY.notHost);
-        return;
-      }
-      if (fresh.viewer.can_edit !== true) {
-        editOriginal.set(null);
-        if (fresh.confirmed_at !== null) editLoadError.set(EDIT_COPY.confirmedLocked);
-        else if (
-          fresh.lifecycle === "cancelled" ||
-          fresh.lifecycle === "ended" ||
-          fresh.lifecycle === "unformed"
-        ) {
-          editLoadError.set(EDIT_COPY.terminalLocked);
-        } else {
-          editLoadError.set(EDIT_COPY.notEditable);
-        }
-        return;
-      }
-      editOriginal.set(fresh);
-      editError.set(null);
-      editErrorReload.set(false);
-    } catch (error) {
-      editError.set({
-        title: error instanceof ApiError ? errorMessage(error.code) : EDIT_COPY.networkTitle,
-        hint: error instanceof ApiError ? "" : EDIT_COPY.networkHint,
-      });
-    }
-  }
-
-  async function handleEditFailure(error: ApiError, original: ActivityDetail): Promise<void> {
-    const code = error.code;
-    if (code === "unauthenticated") {
-      session.set(null);
-      navigate({
-        name: "login",
-        next: `/activities/${encodeURIComponent(original.id)}/edit`,
-        mode: "sign-in",
-      });
-      return;
-    }
-    if (code === "plan_changed") {
-      editError.set({ title: EDIT_COPY.planChangedTitle, hint: EDIT_COPY.planChangedHint });
-      editErrorReload.set(true);
-      try {
-        const fresh = await getActivity(original.id);
-        if (editId() !== original.id) return;
-        activityCache[original.id] = fresh;
-        if (fresh.viewer?.role === "host" && fresh.viewer.can_edit === true) {
-          editOriginal.set(fresh);
-        } else {
-          editOriginal.set(null);
-          if (fresh.viewer?.role !== "host") editLoadError.set(EDIT_COPY.notHost);
-          else if (fresh.confirmed_at !== null) editLoadError.set(EDIT_COPY.confirmedLocked);
-          else if (
-            fresh.lifecycle === "cancelled" ||
-            fresh.lifecycle === "ended" ||
-            fresh.lifecycle === "unformed"
-          ) {
-            editLoadError.set(EDIT_COPY.terminalLocked);
-          } else editLoadError.set(EDIT_COPY.notEditable);
-        }
-      } catch {
-        // The user can still press 重新核对 to reload.
-      }
-      return;
-    }
-    if (code === "activity_locked") {
-      editError.set({ title: EDIT_COPY.lockedTitle, hint: EDIT_COPY.lockedHint });
-      editErrorReload.set(true);
-      return;
-    }
-    if (code === "capacity_below_going") {
-      const going = original.going_count;
-      editError.set({ title: EDIT_COPY.capacityTitle(going), hint: EDIT_COPY.capacityHint(going) });
-      editErrorReload.set(true);
-      return;
-    }
-    if (code === "activity_terminal") {
-      editError.set({ title: EDIT_COPY.lockedTitle, hint: EDIT_COPY.terminalLocked });
-      editErrorReload.set(true);
-      return;
-    }
-    if (code === "invalid_schedule") {
-      editError.set({ title: errorMessage(code), hint: PUBLISH_COPY.scheduleHint });
-      editErrorReload.set(false);
-      return;
-    }
-    editError.set({ title: errorMessage(code), hint: "" });
-    editErrorReload.set(code === "not_found");
-  }
-
-  async function submitEdit(): Promise<void> {
-    const original = editOriginal();
-    if (original === null || editBusy()) return;
-    const checked = validateActivityDraft(currentDraft(), editTimezone());
-    if (!checked.ok) {
-      editError.set(checked.error);
-      editErrorReload.set(false);
-      editStep.set("form");
-      return;
-    }
-    const patch: PatchActivityInput = buildActivityPatch(original, checked.value);
-    if (Object.keys(patch).length <= 1) {
-      editError.set({ title: EDIT_COPY.noChanges, hint: EDIT_COPY.noChangesHint });
-      editStep.set("form");
-      return;
-    }
-    editBusy.set(true);
-    editError.set(null);
-    editErrorReload.set(false);
-    try {
-      const updated = await patchActivity(original.id, patch);
-      activityCache[updated.id] = updated;
-      navigate({ name: "activity", id: updated.id });
-      notice.set(EDIT_COPY.updated);
-    } catch (error) {
-      if (error instanceof ApiError) {
-        await handleEditFailure(error, original);
-      } else {
-        editError.set({ title: EDIT_COPY.networkTitle, hint: EDIT_COPY.networkHint });
-      }
-    } finally {
-      editBusy.set(false);
-    }
-  }
 
   // ---- My trips (J01–J04) -----------------------------------------------
 
@@ -3400,110 +3007,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     }
   }
 
-  async function runVerifyEmail(token: string | null): Promise<void> {
-    const seq = ++verifySeq;
-    if (token === null || token.length === 0) {
-      verifyPhase.set("missing");
-      return;
-    }
-    verifyPhase.set("loading");
-    try {
-      await verifyEmailToken(token);
-      if (seq !== verifySeq) return;
-      verifyPhase.set("success");
-    } catch (error) {
-      if (seq !== verifySeq) return;
-      if (error instanceof ApiError) {
-        const code = error.code.toLowerCase();
-        const detail = `${String(error.problem?.title ?? "")} ${String(
-          error.problem?.detail ?? "",
-        )}`.toLowerCase();
-        if (
-          error.status === 401 ||
-          code.includes("expired") ||
-          detail.includes("expired") ||
-          detail.includes("过期")
-        ) {
-          verifyPhase.set("expired");
-        } else if (error.status === 400 || error.status === 404 || code.includes("invalid")) {
-          verifyPhase.set("invalid");
-        } else {
-          verifyPhase.set("network");
-        }
-      } else {
-        verifyPhase.set("network");
-      }
-    }
-  }
-
-  function startResetPassword(token: string | null): void {
-    resetSeq++;
-    resetToken.set(token);
-    resetPasswordValue.set("");
-    resetConfirmValue.set("");
-    resetBusy.set(false);
-    resetError.set(null);
-    resetPhase.set(token !== null && token.length > 0 ? "form" : "missing");
-  }
-
-  async function submitResetPassword(): Promise<void> {
-    const token = resetToken();
-    if (token === null || token.length === 0 || resetBusy()) return;
-    const value = resetPasswordValue();
-    const confirmation = resetConfirmValue();
-    resetError.set(null);
-    if (value.length < 8) {
-      resetError.set(PHASE2_COPY.resetTooShort);
-      return;
-    }
-    if (value.length > 128) {
-      resetError.set("密码不能超过 128 位");
-      return;
-    }
-    if (value !== confirmation) {
-      resetError.set(PHASE2_COPY.resetMismatch);
-      return;
-    }
-    const seq = resetSeq;
-    resetBusy.set(true);
-    try {
-      await resetPasswordWithToken(token, value);
-      if (seq !== resetSeq) return;
-      resetPasswordValue.set("");
-      resetConfirmValue.set("");
-      resetPhase.set("success");
-    } catch (error) {
-      if (seq !== resetSeq) return;
-      if (error instanceof ApiError) {
-        const code = error.code.toLowerCase();
-        const detail = `${String(error.problem?.title ?? "")} ${String(
-          error.problem?.detail ?? "",
-        )}`.toLowerCase();
-        if (
-          error.status === 401 ||
-          code.includes("expired") ||
-          detail.includes("expired") ||
-          detail.includes("过期")
-        ) {
-          resetPhase.set("expired");
-        } else if (error.status === 404 || code.includes("invalid")) {
-          resetPhase.set("invalid");
-        } else if (error.status === 400 || code === "validation_failed") {
-          // Replaying a consumed or expired reset token is a validation error.
-          resetPhase.set("expired");
-        } else if (error.status === 429) {
-          resetError.set(errorMessage(error.code));
-        } else {
-          resetError.set(errorMessage(error.code));
-        }
-      } else {
-        resetError.set("网络异常，请稍后重试");
-      }
-    } finally {
-      if (seq === resetSeq) resetBusy.set(false);
-    }
-  }
-
   async function pollForeground(): Promise<void> {
     if (pollingForeground || session() === null) return;
     pollingForeground = true;
@@ -3572,30 +3075,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     return target;
   }
 
-  async function loadLoginSummary(next: Route & { name: "login" }): Promise<void> {
-    const target = parseRoute(next.next);
-    if (target === null || target.name !== "activity") {
-      loginSummary.set(null);
-      return;
-    }
-    const cached = activityCache[target.id];
-    if (cached) {
-      loginSummary.set(cached);
-      return;
-    }
-    loginSummary.set(null);
-    try {
-      const loaded = await getActivity(target.id);
-      activityCache[target.id] = loaded;
-      const cur = route();
-      if (cur.name === "login" && cur.next === next.next) {
-        loginSummary.set(loaded);
-      }
-    } catch {
-      // The summary is optional; the login form still works.
-    }
-  }
-
   let lastCatalogPage: "discover" | "places" | null = null;
 
   function enterRoute(next: Route, previous?: Route): void {
@@ -3616,7 +3095,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       else void loadPlaces(true);
       void catalog.ensureTags();
     } else if (next.name === "place") void loadPlace(next.id);
-    else if (next.name === "login") void loadLoginSummary(next);
     else if (next.name === "messages") {
       void loadConversations(true);
       void refreshUnread();
@@ -3628,51 +3106,15 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       ensureConversationsForPane();
       void loadNotice(next.id);
     } else if (next.name === "ask_host") void loadAskHost(next.activityId);
-    else if (next.name === "verify_email") void runVerifyEmail(next.token);
-    else if (next.name === "reset_password") startResetPassword(next.token);
+    enterAuthRoute(next);
   }
 
-  function navigate(
-    input: RouteInput,
-    updateAddress = true,
-    options: { history?: "push" | "replace"; recordBack?: boolean } = {},
-  ): void {
-    let next = normalizeRoute(input);
-    if (runtime !== null) {
-      // Native hosts render the in-app login form and skip Web-only identity pages.
-      if (isWebOnlyIdentityRoute(next)) return;
-    }
-    const previous = route();
-    const nextPath = routeToPath(next);
-    const previousPath = routeToPath(previous);
-    if (options.recordBack !== false) {
-      if (!updateAddress || isTopLevelRoute(next) || isIdentityRoute(next)) {
-        backStack.set([]);
-      } else if (previousPath !== nextPath && !isIdentityRoute(previous)) {
-        const stack = backStack();
-        const loopAt = stack.findIndex((entry) => routeToPath(entry.route) === nextPath);
-        if (loopAt >= 0) {
-          backStack.set(stack.slice(0, loopAt));
-        } else {
-          const entry: BackEntry = {
-            route: previous,
-            activityId: selectedActivityId(),
-            placeId: selectedPlaceId(),
-          };
-          backStack.set([...stack, entry].slice(-BACK_STACK_LIMIT));
-        }
-      }
-    }
+  function applyRouteTransition(next: Route, previous: Route): void {
     actionError.set(null);
     notice.set(null);
     loginError.set(null);
-    route.set(next);
+    posterModel = null;
     confirmDialog.set(null);
-    shareOpen.set(false);
-    shareError.set(null);
-    placeShareOpen.set(false);
-    placeShareError.set(null);
-    closePoster();
     cityDialogOpen.set(false);
     locationDialogOpen.set(false);
     tagSheetOpen.set(false);
@@ -3723,30 +3165,20 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       resetPlaceDetail();
     }
 
-    if (next.name === "login") {
-      password.set("");
-      loginMode.set(next.mode);
-      loginError.set(null);
-    }
-    if (next.name !== "login") loginSummary.set(null);
-
-    if (updateAddress) writeAddress(nextPath, options.history ?? "push");
     enterRoute(next, previous);
   }
 
+  function navigate(
+    input: RouteInput,
+    updateAddress = true,
+    options: { history?: "push" | "replace"; recordBack?: boolean } = {},
+  ): void {
+    navigationStore.navigate(input, updateAddress, options);
+  }
+
   function goBack(fallback: Route): void {
-    const currentPath = routeToPath(route());
-    const stack = backStack();
-    let index = stack.length - 1;
-    while (index >= 0 && routeToPath(stack[index].route) === currentPath) index--;
-    if (index < 0) {
-      backStack.set([]);
-      navigate(fallback, true, { history: "replace", recordBack: false });
-      return;
-    }
-    const target = stack[index];
-    backStack.set(stack.slice(0, index));
-    navigate(target.route, true, { history: "replace", recordBack: false });
+    const target = navigationStore.goBack(fallback);
+    if (target === null) return;
     if (
       target.route.name === "places" &&
       !desktopPlaces() &&
@@ -3756,57 +3188,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       selectPlace(target.placeId);
     } else if (target.route.name === "discover" && target.activityId !== null) {
       selectActivity(target.activityId);
-    }
-  }
-
-  async function submitLogin(): Promise<void> {
-    if (loginBusy()) return;
-    const current = route();
-    const emailValue = email().trim();
-    if (emailValue.length === 0 || password().length === 0) {
-      loginError.set("请输入邮箱和密码");
-      return;
-    }
-    loginBusy.set(true);
-    loginError.set(null);
-    try {
-      if (runtime !== null) {
-        // Native hosts: authenticate in place and continue to `next`.
-        if (loginMode() === "sign-up") {
-          await runtime.signUpWithPassword(emailValue, password());
-        } else {
-          await runtime.signInWithPassword(emailValue, password());
-        }
-        const user = await runtime.getSession();
-        session.set(user);
-        sessionReady.set(true);
-        password.set("");
-        const nextPath = current.name === "login" ? current.next : "/";
-        navigate(loginDestination(nextPath));
-        return;
-      }
-      const result =
-        loginMode() === "sign-up"
-          ? await signUpWithEmail(emailValue, password())
-          : await signInWithEmail(emailValue, password());
-      if (result.user && typeof result.user.id === "string") {
-        session.set({
-          id: result.user.id,
-          email: result.user.email ?? null,
-          name: result.user.name ?? null,
-          nickname: result.user.nickname ?? null,
-        });
-        sessionReady.set(true);
-      } else {
-        void loadSession();
-      }
-      password.set("");
-      const nextPath = current.name === "login" ? current.next : "/";
-      navigate(loginDestination(nextPath));
-    } catch (error) {
-      loginError.set(errorText(error));
-    } finally {
-      loginBusy.set(false);
     }
   }
 
@@ -4473,11 +3854,9 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
 
   if (start.name === "login") {
     void loadSession();
-    void loadLoginSummary(start);
-  } else if (start.name === "verify_email") {
-    void runVerifyEmail(start.token);
-  } else if (start.name === "reset_password") {
-    startResetPassword(start.token);
+    enterRoute(start);
+  } else if (start.name === "verify_email" || start.name === "reset_password") {
+    enterRoute(start);
   } else {
     void loadSession();
     void catalog.ensureCities().catch(() => undefined);

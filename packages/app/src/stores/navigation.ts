@@ -23,6 +23,8 @@ export interface NavigationStoreOptions {
   getBackContext?: () => NavigationBackContext;
   /** Allows a host to reject routes that it does not render. */
   canNavigate?: (route: Route) => boolean;
+  /** Runs after the store commits a route so the host can load the new surface. */
+  onNavigate?: (next: Route, previous: Route) => void;
   /** Kept outside the store so web, native and tests can provide their own URL adapter. */
   writeUrl?: NavigationUrlWriter;
   normalize?: (route: RouteInput) => Route;
@@ -146,6 +148,7 @@ export function createNavigationStore(options: NavigationStoreOptions = {}) {
     route.set(next);
     closeTransientModals();
     if (updateAddress) writeUrl(nextPath, routeOptions.history ?? "push");
+    options.onNavigate?.(next, previous);
     return true;
   }
 

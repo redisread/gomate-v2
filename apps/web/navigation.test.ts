@@ -31,6 +31,19 @@ test("navigation keeps URL writes injectable and normalizes the initial route", 
   expect(writes.at(-1)).toEqual({ path: "/messages", history: "replace" });
 });
 
+test("navigation calls the transition hook after committing a route", () => {
+  const transitions: Array<{ next: Route; previous: Route }> = [];
+  const store = createNavigationStore({
+    initialRoute: discover,
+    onNavigate: (next, previous) => transitions.push({ next, previous }),
+  });
+
+  store.navigate(activity("a1"));
+
+  expect(transitions).toEqual([{ next: activity("a1"), previous: discover }]);
+  expect(store.route()).toEqual(activity("a1"));
+});
+
 test("navigation preserves the capped back stack rules", () => {
   let context = { activityId: null as string | null, placeId: null as string | null };
   const store = createNavigationStore({ initialRoute: discover, getBackContext: () => context });
