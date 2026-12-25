@@ -714,6 +714,18 @@
             },
             "type": "array"
           },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },

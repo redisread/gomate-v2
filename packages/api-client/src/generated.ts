@@ -3495,6 +3495,8 @@ export interface components {
             description: string;
             id: string;
             images: string[];
+            latitude?: number | null;
+            longitude?: number | null;
             name: string;
             open_activity_count: number;
             region_id: string;

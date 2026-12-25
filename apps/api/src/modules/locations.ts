@@ -101,7 +101,8 @@ export async function listPublicLocations(
     params.push(input.cursor);
   }
   const rows = await env.DB.prepare(
-    `SELECT l.id, l.region_id, l.name, l.description, l.address, l.suitable_activity_types, l.images,
+    `SELECT l.id, l.region_id, l.name, l.description, l.address, l.latitude, l.longitude,
+          l.suitable_activity_types, l.images,
           ${OPEN_ACTIVITY_COUNT_SQL} AS open_activity_count
      FROM location l
     WHERE l.region_id = ? AND l.status = 'published'${filters}
@@ -115,6 +116,8 @@ export async function listPublicLocations(
       name: string;
       description: string;
       address: string | null;
+      latitude: number | null;
+      longitude: number | null;
       suitable_activity_types: string;
       images: string;
       open_activity_count: number;
@@ -131,6 +134,8 @@ export async function listPublicLocations(
     name: r.name,
     description: r.description,
     address: r.address,
+    latitude: r.latitude ?? null,
+    longitude: r.longitude ?? null,
     suitable_activity_types: JSON.parse(r.suitable_activity_types) as string[],
     tags: tagsByLocation.get(r.id) ?? [],
     images: JSON.parse(r.images) as string[],
@@ -143,7 +148,8 @@ export async function listPublicLocations(
 export async function getPublicLocation(env: Env, id: string) {
   const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT l.id, l.region_id, l.name, l.description, l.address, l.suitable_activity_types, l.images,
+    `SELECT l.id, l.region_id, l.name, l.description, l.address, l.latitude, l.longitude,
+          l.suitable_activity_types, l.images,
           l.status,
           ${OPEN_ACTIVITY_COUNT_SQL} AS open_activity_count,
           EXISTS (SELECT 1 FROM activity a2 WHERE a2.primary_location_id = l.id) AS referenced
@@ -156,6 +162,8 @@ export async function getPublicLocation(env: Env, id: string) {
       name: string;
       description: string;
       address: string | null;
+      latitude: number | null;
+      longitude: number | null;
       suitable_activity_types: string;
       images: string;
       status: string;
@@ -172,6 +180,8 @@ export async function getPublicLocation(env: Env, id: string) {
     name: row.name,
     description: row.description,
     address: row.address,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
     suitable_activity_types: JSON.parse(row.suitable_activity_types) as string[],
     tags: tagsByLocation.get(row.id) ?? [],
     images: JSON.parse(row.images) as string[],
