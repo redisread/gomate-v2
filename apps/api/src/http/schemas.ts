@@ -59,6 +59,8 @@ export const LocationPublicSchema = z
     name: z.string(),
     description: z.string(),
     address: z.string().nullable(),
+    latitude: z.number().nullable().optional(),
+    longitude: z.number().nullable().optional(),
     suitable_activity_types: z.array(z.enum(["travel", "citywalk", "hiking", "food_and_drink"])),
     tags: z.array(TagSchema),
     images: z.array(z.string()),

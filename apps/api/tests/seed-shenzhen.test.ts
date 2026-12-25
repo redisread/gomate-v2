@@ -17,6 +17,8 @@ interface LocationItem {
   name: string;
   description: string;
   address: string | null;
+  latitude: number | null;
+  longitude: number | null;
   suitable_activity_types: string[];
   images: string[];
   open_activity_count: number;
@@ -150,9 +152,15 @@ describe("Shenzhen seed migration", () => {
       expect(item.region_id).toBe(SEED_CITY_ID);
       expect(item.open_activity_count).toBe(0);
       expect(item.images).toEqual([]);
-      expect(item).not.toHaveProperty("latitude");
-      expect(item).not.toHaveProperty("longitude");
+      expect(typeof item.latitude === "number" || item.latitude === null).toBe(true);
+      expect(typeof item.longitude === "number" || item.longitude === null).toBe(true);
     }
+    const waterfront = body.items.find((l) => l.name === "深圳湾公园")!;
+    expect(waterfront.latitude).toBe(22.486);
+    expect(waterfront.longitude).toBe(113.9455);
+    const bookStall = body.items.find((l) => l.name === "中心书城旧书摊")!;
+    expect(bookStall.latitude).toBeNull();
+    expect(bookStall.longitude).toBeNull();
 
     const sunsetTag = tagItems.find((t) => t.name === "看日落")!;
     const sunset = await api(`/v1/locations?city_id=${SEED_CITY_ID}&tag_ids=${sunsetTag.id}`);
@@ -160,9 +168,12 @@ describe("Shenzhen seed migration", () => {
     const sunsetItems = ((await sunset.json()) as { items: LocationItem[] }).items;
     expect(sunsetItems.map((l) => l.name).sort()).toEqual(["大鹏所城", "深圳湾公园"].sort());
 
-    const bookStall = body.items.find((l) => l.name === "中心书城旧书摊")!;
     const detail = await api(`/v1/locations/${bookStall.id}`);
     expect(detail.status).toBe(200);
     expect(await detail.json()).toEqual(bookStall);
+
+    const waterfrontDetail = await api(`/v1/locations/${waterfront.id}`);
+    expect(waterfrontDetail.status).toBe(200);
+    expect(await waterfrontDetail.json()).toEqual(waterfront);
   });
 });
