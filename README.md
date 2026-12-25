@@ -22,52 +22,32 @@ GoMate 是一款同城地点发现与活动约伴应用，帮助用户发现地�
 | 后端服务 | `apps/api` | Hono、Better Auth、D1、R2、Cron 与可替换的 Resend 兼容发信适配器 |
 
 ```mermaid
-flowchart TB
-  subgraph clients["客户端宿主层"]
-    web["Web 浏览器\napps/web: Static Assets / PWA\nhost.js: IndexedDB 桥"]
-    mobile["移动端\napps/mobile (iOS / Android)\next/gomate-native: SecureStore / LocalDb / PosterAlbum"]
+flowchart LR
+  subgraph Client["客户端（一套 TSX 共享界面）"]
+    Web["Web 端\napps/web · IndexedDB"]
+    Mobile["iOS / Android\napps/mobile · SQLite / Keychain"]
+    App["共享应用层\npackages/app · api-client"]
+    Web --> App
+    Mobile --> App
   end
 
-  subgraph shared["共享前端与契约层"]
-    app["packages/app\nNSH v0.11 TSX 共享界面\nlocal-store: 离线缓存 / outbox"]
-    client["packages/api-client\nOpenAPI 3.1 快照 / 生成类型\n薄 HTTP 客户端"]
+  subgraph CF["Cloudflare Workers"]
+    WebW["Web Worker\n静态资源 · /v1 同源代理"]
+    ApiW["API Worker\nHono 模块 · Better Auth\n公开缓存 · Cron"]
+    WebW -->|"Service Binding · Cookie"| ApiW
   end
 
-  subgraph edge["Cloudflare Workers 边缘与三入口隔离层"]
-    webworker["gomate-v2-web Worker\nStatic Assets / 严格 SPA 回退\n/.well-known/*"]
-    subgraph apiworker["gomate-v2-api Worker"]
-      webentry["WebEntry\n仅 Service Binding 可达\nHttpOnly Cookie / Better Auth /v1/auth/*"]
-      default["default\n公开 API 域 / Bearer Token\n仅开放 /v1/auth/native/*"]
-      cache["PublicCache\n4 个公开只读 GET\nWorkers Cache"]
-      routes["Hono 7 个按域子路由\nhttp/routes/*"]
-      modules["领域模块\nmodules/*"]
-      cron["Cron\n每 5 分钟\n未成团处理 / 确认提醒 / 邮件投递"]
-    end
+  subgraph Data["存储与外发"]
+    D1[("Cloudflare D1\n主数据库")]
+    R2[("Cloudflare R2\n头像媒体")]
+    Mail["Resend\n邮件通知"]
   end
 
-  subgraph data["数据与外部服务层"]
-    d1["Cloudflare D1\n权威主库 / 原子 batch"]
-    r2["Cloudflare R2\n头像媒体"]
-    mail["可替换邮件适配器\nResend HTTP / 降级站内通知"]
-  end
-
-  web --> app
-  mobile --> app
-  app --> client
-  client -->|"Web 同源 /v1/*"| webworker
-  client -->|"移动端 Bearer /v1/*"| default
-  webworker -->|"/v1/* via Service Binding"| webentry
-  webentry --> cache
-  webentry --> routes
-  default --> cache
-  default --> routes
-  cache -->|"miss 回源"| routes
-  routes --> modules
-  modules --> d1
-  modules --> r2
-  modules --> mail
-  cron --> d1
-  cron --> mail
+  App -->|"Web 同源"| WebW
+  App -->|"移动端 Bearer"| ApiW
+  ApiW --> D1
+  ApiW --> R2
+  ApiW --> Mail
 ```
 
 API 的入口隔离、认证、缓存与 Cloudflare 资源配置见 [API 说明](apps/api/README.md)。Web 的 Service Binding、PWA、域名允许列表与静态资源行为见 [Web 说明](apps/web/README.md)。
