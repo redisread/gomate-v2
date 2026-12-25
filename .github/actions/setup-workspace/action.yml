@@ -1,0 +1,42 @@
+name: Setup workspace
+description: Install pnpm, Node.js, optional NSH, and workspace dependencies
+inputs:
+  install:
+    description: Install locked workspace dependencies
+    required: false
+    default: "true"
+  setup-nsh:
+    description: Install NSH using the repository version pin
+    required: false
+    default: "false"
+  components:
+    description: Space-separated NSH components to install
+    required: false
+    default: ""
+  node-version:
+    description: Node.js version
+    required: false
+    default: "22"
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: pnpm
+    - name: Read NSH version
+      id: nsh-version
+      if: inputs.setup-nsh == 'true'
+      shell: bash
+      run: echo "version=$(tr -d '[:space:]' < .nsh_version)" >> "$GITHUB_OUTPUT"
+    - name: Set up NSH
+      if: inputs.setup-nsh == 'true'
+      uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+      with:
+        version: ${{ steps.nsh-version.outputs.version }}
+        components: ${{ inputs.components }}
+    - name: Install dependencies
+      if: inputs.install == 'true'
+      shell: bash
+      run: pnpm install --frozen-lockfile

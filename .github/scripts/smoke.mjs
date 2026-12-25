@@ -15,8 +15,67 @@ async function get(url, accept) {
   return response;
 }
 
+async function checkPreview(commit) {
+  const checks = [
+    [
+      "api preview health",
+      async () => {
+        const body = await (
+          await get("https://api-preview.gomate.live/healthz", "application/json")
+        ).json();
+        if (body?.ok !== true || body?.environment !== "preview" || body.commit !== commit) {
+          throw new Error(`unexpected health body: ${JSON.stringify(body)}`);
+        }
+      },
+    ],
+    [
+      "web preview",
+      async () => {
+        const html = await (await get("https://web-preview.gomate.live/", "text/html")).text();
+        if (!html.includes(`<meta name="gomate-commit" content="${commit}">`)) {
+          throw new Error("response is not GoMate HTML");
+        }
+      },
+    ],
+    [
+      "legacy web preview fallback",
+      async () => {
+        await get("https://gomate-v2-web-preview.wujiahong2013.workers.dev/", "text/html");
+      },
+    ],
+    [
+      "legacy api preview fallback",
+      async () => {
+        await get(
+          "https://gomate-v2-api-preview.wujiahong2013.workers.dev/healthz",
+          "application/json",
+        );
+      },
+    ],
+  ];
+  const results = await Promise.allSettled(
+    checks.map(async ([name, check]) => {
+      try {
+        await check();
+        return `ok: ${name}`;
+      } catch (error) {
+        throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }),
+  );
+  const failures = results
+    .filter((result) => result.status === "rejected")
+    .map((result) => result.reason.message);
+  if (failures.length > 0) throw new Error(failures.join("; "));
+  for (const result of results) console.log(result.value);
+}
+
 export async function smoke(component, version, commit, read = readFileSync) {
   if (!version || !commit) throw new Error("Missing release identity");
+  if (component === "preview") {
+    await checkPreview(commit);
+    return;
+  }
   if (component === "api") {
     const body = await (await get("https://api.gomate.live/healthz", "application/json")).json();
     if (

@@ -1,0 +1,126 @@
+name: Setup native Rust
+description: Install Rust and NSH, configure sccache, and restore native build caches
+inputs:
+  rust-target:
+    description: Space-separated Rust targets to install
+    required: false
+    default: ""
+  components:
+    description: Space-separated NSH components to install
+    required: false
+    default: ""
+  cache-key:
+    description: Prefix for the registry and NSH cache
+    required: false
+    default: "nsh-rust-mobile"
+  target-cache-key:
+    description: Prefix for the archived native target cache
+    required: false
+    default: "nsh-target-mobile-debug-v3"
+outputs:
+  target-cache-hit:
+    description: Whether the archived native target cache was restored
+    value: ${{ steps.target-cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Install Rust targets and rustfmt
+      shell: bash
+      env:
+        RUST_TARGET: ${{ inputs.rust-target }}
+      run: |
+        set -euo pipefail
+        rustup default stable
+        rustup component add rustfmt
+        if [[ -n "$RUST_TARGET" ]]; then
+          read -r -a targets <<< "$RUST_TARGET"
+          rustup target add "${targets[@]}"
+        fi
+        RUSTFMT="$(command -v rustfmt)"
+        test -x "$RUSTFMT"
+        echo "RUSTFMT=$RUSTFMT" >> "$GITHUB_ENV"
+        rustc --version
+        "$RUSTFMT" --version
+    - name: Read Rust toolchain version
+      id: rust-version
+      shell: bash
+      run: |
+        version="$(rustc -vV | awk '/^release:/{release=$2} /^host:/{host=$2} END{print release "-" host}')"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Set up sccache
+      id: sccache
+      continue-on-error: true
+      uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      with:
+        version: v0.21.0
+    - name: Configure sccache and lean profiles
+      if: steps.sccache.outcome == 'success'
+      shell: bash
+      run: |
+        {
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_GHA_ENABLED=true"
+          echo "SCCACHE_IDLE_TIMEOUT=0"
+          echo "CARGO_INCREMENTAL=0"
+          echo "CARGO_PROFILE_DEV_DEBUG=0"
+          echo "CARGO_PROFILE_TEST_DEBUG=0"
+          echo "CARGO_PROFILE_RELEASE_DEBUG=0"
+        } >> "$GITHUB_ENV"
+    - name: Configure lean profiles without sccache
+      if: steps.sccache.outcome != 'success'
+      shell: bash
+      run: |
+        {
+          echo "CARGO_PROFILE_DEV_DEBUG=0"
+          echo "CARGO_PROFILE_TEST_DEBUG=0"
+          echo "CARGO_PROFILE_RELEASE_DEBUG=0"
+        } >> "$GITHUB_ENV"
+    - name: Read NSH version
+      id: nsh-version
+      shell: bash
+      run: echo "version=$(tr -d '[:space:]' < .nsh_version)" >> "$GITHUB_OUTPUT"
+    - name: Set up NSH
+      uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+      with:
+        version: ${{ steps.nsh-version.outputs.version }}
+        components: ${{ inputs.components }}
+    - name: Cache NSH and Cargo artifacts
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.nsh/nshms
+          ~/.nsh/builds
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+        key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ hashFiles('.nsh_version', '.github/actions/setup-native-rust/action.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml') }}
+        restore-keys: |
+          ${{ inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+          nsh-rust-mobile-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+          nsh-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-
+    - name: Cache native build targets
+      id: target-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: nsh-target-cache.tar.zst
+        key: ${{ inputs.target-cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-version.outputs.version }}-${{ steps.nsh-version.outputs.version }}-${{ hashFiles('.nsh_version', '.github/actions/setup-native-rust/action.yml', 'apps/mobile/nsh.json', 'apps/mobile/nsh.lock', 'ext/gomate-native/Cargo.toml', 'ext/gomate-native/Cargo.lock', 'ext/gomate-native/src/**') }}
+    - name: Restore native build targets
+      shell: bash
+      run: |
+        set -euo pipefail
+        while IFS= read -r -d '' file; do
+          touch -t 200001010000 "$file"
+        done < <(git ls-files -z -- apps/mobile/nsh.json apps/mobile/nsh.lock ext/gomate-native/Cargo.toml ext/gomate-native/Cargo.lock 'ext/gomate-native/src/**')
+        if [[ ! -f nsh-target-cache.tar.zst ]]; then
+          echo "No cached native build targets"
+          exit 0
+        fi
+        tar_bin=tar
+        if command -v gtar >/dev/null 2>&1; then tar_bin=gtar; fi
+        unzstd -c nsh-target-cache.tar.zst | "$tar_bin" -xf - -P --delay-directory-restore
+        rm -f nsh-target-cache.tar.zst
+    - name: Assert Rust format environment
+      shell: bash
+      run: |
+        test -n "${RUSTFMT:-}"
+        test -x "$RUSTFMT"

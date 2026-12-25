@@ -65,6 +65,12 @@ run_case "pull_request: API-only skips native" false pull_request 7 "" "" \
 run_case "pull_request: release workflow-only skips native" false pull_request 7 "" "" \
   $'.github/workflows/release.yml\n.github/scripts/release.mjs\n' 0
 
+run_case "pull_request: shared native action runs native" true pull_request 7 "" "" \
+  $'.github/actions/setup-native-rust/action.yml\n' 0
+
+run_case "pull_request: NSH version change runs native" true pull_request 7 "" "" \
+  $'.nsh_version\n' 0
+
 run_case "pull_request: mobile change runs native" true pull_request 7 "" "" \
   $'apps/mobile/App.tsx\n' 0
 

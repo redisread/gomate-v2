@@ -299,3 +299,21 @@ test("Web smoke checks both routes and exact deployed bundle, including stale ca
   bundle = "old";
   await assert.rejects(verify(), /content mismatch/);
 });
+
+test("preview smoke checks the primary endpoints and workers.dev fallbacks", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    if (url.endsWith("/healthz")) {
+      return Response.json({ ok: true, environment: "preview", commit: "abc" });
+    }
+    return new Response('<meta name="gomate-commit" content="abc">', { status: 200 });
+  });
+  await smoke("preview", "dev", "abc");
+  assert.deepEqual(calls.sort(), [
+    "https://api-preview.gomate.live/healthz",
+    "https://gomate-v2-api-preview.wujiahong2013.workers.dev/healthz",
+    "https://gomate-v2-web-preview.wujiahong2013.workers.dev/",
+    "https://web-preview.gomate.live/",
+  ]);
+});

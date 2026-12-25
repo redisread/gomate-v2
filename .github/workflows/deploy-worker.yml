@@ -13,7 +13,7 @@ on:
         type: string
         default: ''
       web_artifact:
-        description: Prebuilt Web dist artifact ID from deploy-prod
+        description: Prebuilt Web dist artifact ID from release
         type: string
         default: ''
     outputs:
@@ -42,17 +42,10 @@ jobs:
         with:
           ref: ${{ env.RELEASE_COMMIT }}
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-workspace
         with:
-          node-version: 22
-          cache: pnpm
-      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
-        if: inputs.component == 'web'
-        with:
-          version: v0.11.0
+          setup-nsh: ${{ inputs.component == 'web' }}
           components: web
-      - run: pnpm install --frozen-lockfile
       - name: Download prebuilt Web assets
         if: inputs.component == 'web' && inputs.web_artifact != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -71,8 +64,14 @@ jobs:
           for file in .well-known/apple-app-site-association .well-known/assetlinks.json; do
             cmp "static/$file" "dist/$file"
           done
-      - if: inputs.component == 'api' && inputs.restore == ''
-        run: bash .github/scripts/install-age.sh
+      - name: Install age for production backup
+        if: inputs.component == 'api' && inputs.restore == ''
+        run: |
+          file="$RUNNER_TEMP/age.tar.gz"
+          curl -fsSL --retry 3 https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o "$file"
+          printf '%s  %s\n' 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd "$file" | sha256sum -c -
+          tar xzf "$file" -C "$RUNNER_TEMP" age/age age/age-keygen
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
       - name: Block pending migrations and encrypt D1 export
         if: inputs.component == 'api' && inputs.restore == ''
         id: backup
@@ -103,7 +102,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bash .github/scripts/deploy.sh
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse HEAD) == "$RELEASE_COMMIT" ]]
+          case "$COMPONENT" in
+            api) pnpm --filter @gomate/api exec wrangler deploy --config wrangler.jsonc \
+                --var "RELEASE_VERSION:$RELEASE_VERSION" --var "RELEASE_COMMIT:$RELEASE_COMMIT" ;;
+            web) pnpm --filter @gomate/web exec wrangler deploy --config wrangler.jsonc ;;
+            *) exit 1 ;;
+          esac
       - name: Verify live version, commit and content
         if: inputs.restore == ''
         id: smoke
@@ -136,7 +143,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bash .github/scripts/deploy.sh
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse HEAD) == "$RELEASE_COMMIT" ]]
+          case "$COMPONENT" in
+            api) pnpm --filter @gomate/api exec wrangler deploy --config wrangler.jsonc \
+                --var "RELEASE_VERSION:$RELEASE_VERSION" --var "RELEASE_COMMIT:$RELEASE_COMMIT" ;;
+            web) pnpm --filter @gomate/web exec wrangler deploy --config wrangler.jsonc ;;
+            *) exit 1 ;;
+          esac
       - name: Verify recovery
         id: recovery
         if: ${{ !cancelled() && steps.redeploy.outcome == 'success' }}
