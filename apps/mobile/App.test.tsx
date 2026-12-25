@@ -311,7 +311,7 @@ test("switching the in-app form to sign-up posts to the native sign-up endpoint 
   expect(header(meRequest as Req, "authorization")).toBe("Bearer at-new");
 });
 
-test("wrong password shows 邮箱或密码不正确 and leaves the guest session untouched", async () => {
+test("wrong password shows the mapped copy and leaves the guest session untouched", async () => {
   const store = fakeStore();
   const app = await launch(store, {
     ...apiRoutes(),
@@ -326,7 +326,7 @@ test("wrong password shows 邮箱或密码不正确 and leaves the guest session
   await app.press("id:sign-in");
 
   await app.waitFor("id:login-error");
-  expect(app.texts()).toContain("邮箱或密码不正确");
+  expect(app.texts()).toContain("邮箱或密码不太对，再核对一下？");
   expect(app.shows("id:login-page")).toBe(true);
   expect(app.shows("id:app-shell")).toBe(false);
   expect(app.enabled("id:sign-in")).toBe(true);
@@ -336,7 +336,7 @@ test("wrong password shows 邮箱或密码不正确 and leaves the guest session
   expect(app.openedUrls().length).toBe(0);
 });
 
-test("duplicate sign-up shows 该邮箱已注册，请直接登录 and stays signed out", async () => {
+test("duplicate sign-up shows the mapped copy and stays signed out", async () => {
   const store = fakeStore();
   const app = await launch(store, {
     ...apiRoutes(),
@@ -353,7 +353,7 @@ test("duplicate sign-up shows 该邮箱已注册，请直接登录 and stays sig
   await app.press("id:sign-in");
 
   await app.waitFor("id:login-error");
-  expect(app.texts()).toContain("该邮箱已注册，请直接登录");
+  expect(app.texts()).toContain("这个邮箱已经注册过啦，直接登录就行");
   expect(app.shows("id:app-shell")).toBe(false);
   expect(store.data.size).toBe(0);
   expect(store.calls.some((call) => call.op === "set")).toBe(false);
@@ -364,17 +364,17 @@ test("native credential failures map rate limits, inactive accounts, validation 
     {
       name: "rate limited",
       response: { ...problem(429, "rate_limited"), headers: { "Retry-After": "60" } },
-      copy: "操作太频繁，请稍后再试",
+      copy: "点得太快啦，歇几秒再试试",
     },
     {
       name: "account inactive",
       response: problem(403, "account_inactive"),
-      copy: "账号已停用，无法执行此操作",
+      copy: "这个账号目前已停用，暂时没法操作",
     },
     {
       name: "validation",
       response: problem(400, "validation_failed"),
-      copy: "填写的信息不符合要求，请检查后重试",
+      copy: "有几项内容不太对劲，检查一下再提交吧",
     },
     {
       name: "network",
@@ -663,7 +663,7 @@ test("the verification email action calls the native bearer endpoint and reports
   await app.waitFor("id:me-content");
   await app.waitFor("id:me-send-verification");
   await app.press("id:me-send-verification");
-  await app.waitFor("text:已发送，请查收邮箱；没收到可以看看垃圾邮件");
+  await app.waitFor("text:验证邮件已寄出，去收件箱看看吧（没找到的话翻翻垃圾箱）。");
   expect(verificationCalls).toBe(1);
   expect(verificationAuth).toBe("Bearer at-1");
   expect(verificationMethod).toBe("POST");

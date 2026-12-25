@@ -544,7 +544,9 @@ export function createMessagesViews(props: MessagesScreenProps) {
               >
                 会话不存在或无法查看
               </Text>
-              <Text class="text-base text-muted-foreground">对方或会话已不可用。</Text>
+              <Text class="text-base text-muted-foreground">
+                这个对话找不到了，或者对方已停用。
+              </Text>
               <View
                 testID="conversation-back"
                 role="button"
@@ -889,7 +891,7 @@ export function createMessagesViews(props: MessagesScreenProps) {
                 {sendError() ?? ""}
               </Text>
             </If>
-            <Text class="text-xs text-muted-foreground">输入只保存在本账号的当前会话。</Text>
+            <Text class="text-xs text-muted-foreground">没发出的草稿会自动帮你留在这里。</Text>
             <View class="flex-row items-end gap-2">
               <Input
                 testID="message-input"

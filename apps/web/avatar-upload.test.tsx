@@ -296,7 +296,7 @@ test("avatar succeeds but PATCH fails: avatar stays, retry sends only PATCH", as
   await app.press("id:profile-edit-save");
   await app.waitFor("id:profile-error");
   expect(order).toEqual(["avatar", "patch"]);
-  expect(app.texts()).toContain("服务暂时不可用，请稍后重试");
+  expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
   // Still editing: the saved avatar no longer counts as unsaved, the nickname does.
   expect(app.shows("id:profile-edit-page")).toBe(true);
   expect(app.value("id:profile-nickname")).toBe("林默二号");
@@ -555,7 +555,7 @@ test("generated avatar 429 keeps the draft in the edit page and can be retried",
   await app.waitUntil(() => app.texts().includes("换一个"));
   await app.press("id:profile-edit-save");
   await app.waitFor("id:profile-error");
-  expect(app.texts()).toContain("操作太频繁，请稍后再试");
+  expect(app.texts()).toContain("点得太快啦，歇几秒再试试");
   expect(app.shows("id:profile-edit-page")).toBe(true);
   // The draft survives the failed save and stays retryable.
   expect(app.texts()).toContain("换一个");

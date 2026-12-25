@@ -820,7 +820,7 @@ export function GuestHome(props: GuestHomeProps) {
                 textAlign: "center",
               }}
             >
-              {`从${props.cityName()}的 ${props.places().length} 个地点里等概率抽一个，不按热度排名。`}
+              {`从${props.cityName()}的 ${props.places().length} 个好去处里随机抽一签，不看热度，全凭缘分。`}
             </Text>
           </If>
           <View
@@ -1148,8 +1148,8 @@ export function GuestHome(props: GuestHomeProps) {
                 }}
               >
                 {props.drawnK() > 0
-                  ? `每个地点机会均等，不按热度排名 · 已避开最近 ${props.drawnK()} 个`
-                  : "每个地点机会均等，不按热度排名"}
+                  ? `每个地方机会均等，不拼热度 · 已避开刚抽过的 ${props.drawnK()} 个`
+                  : "每个地方机会均等，不拼热度"}
               </Text>
             </View>
           );
@@ -1256,7 +1256,9 @@ export function GuestHome(props: GuestHomeProps) {
                   textAlign: "center",
                 }}
               >
-                抽完可以「再抽一个」，会避开你刚抽到的地点
+                {props.drawnK() > 0
+                  ? `每个地方机会均等，不拼热度 · 已避开刚抽过的 ${props.drawnK()} 个`
+                  : "每个地方机会均等，不拼热度"}
               </Text>
             </If>
             <If when={!props.placesLoading() && props.places().length === 0}>
@@ -1270,7 +1272,7 @@ export function GuestHome(props: GuestHomeProps) {
                   textAlign: "center",
                 }}
               >
-                {`${props.cityName()}还没有公开地点，过几天再来看看。`}
+                {`${props.cityName()}的新地点还在踩点整理中，过几天再来看看吧。`}
               </Text>
             </If>
           </If>
@@ -1488,7 +1490,7 @@ export function GuestHome(props: GuestHomeProps) {
               color: C().muted,
             }}
           >
-            这几天还没有可加入的活动，先去地点看看，或者登录后发起一场。
+            这几天暂时还没人攒局。先逛逛地点找找灵感，或者登录后你来当第一个发起人？
           </Text>
         </If>
 
@@ -1696,7 +1698,7 @@ export function GuestHome(props: GuestHomeProps) {
               color: C().muted,
             }}
           >
-            可加入的活动最多的地方
+            最近最热闹、活动最多的好去处
           </Text>
         </If>
 
@@ -1727,7 +1729,7 @@ export function GuestHome(props: GuestHomeProps) {
             testID="guest-hot-places-empty"
             style={{ marginTop: 14, fontSize: 14, color: C().muted }}
           >
-            还没有地点
+            这里还在等第一个宝藏地点
           </Text>
         </If>
 
@@ -1837,7 +1839,7 @@ export function GuestHome(props: GuestHomeProps) {
               maxWidth: wide ? 640 : undefined,
             }}
           >
-            登录后可以加入活动、发起自己的行程、和同行者聊天。只是逛逛的话，不用登录。
+            登录后就能加入活动、自己攒局、进群聊安排。只想先随便逛逛？不登录也完全欢迎。
           </Text>
           <Text
             style={{
@@ -1847,7 +1849,7 @@ export function GuestHome(props: GuestHomeProps) {
               color: C().muted,
             }}
           >
-            登录后进入你的「发现」页：行程、消息都在那里。
+            登录后直达「发现」页，约好的行程和群消息都在那儿等你。
           </Text>
         </View>
         <View

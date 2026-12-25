@@ -250,7 +250,7 @@ test("appearance page renders four palettes and three modes; picking applies tok
     "跟随系统",
     "浅色",
     "深色",
-    "跟随系统时随设备的浅色/深色外观自动切换。",
+    "选「跟随系统」，就会跟着手机或电脑的日夜模式自动切换。",
   ]) {
     expect(app.texts()).toContain(label);
   }

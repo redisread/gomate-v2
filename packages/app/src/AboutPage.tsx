@@ -295,27 +295,27 @@ function AboutIcon(props: { name: AboutIconName; size: number; color: string }) 
   );
 }
 
-const STEP_TITLES = ["找到想去的地方", "看清时间、地点与队伍状态", "和节奏相符的人一起出发"];
+const STEP_TITLES = ["挑个顺眼的地方", "看清安排，不猜盲盒", "找对节奏，一起出门"];
 const STEP_BODIES = [
-  "从城市与周边值得探索的地点里挑一个，或者让首页帮你随手抽一个。",
-  "出发时间、集合地点、还空着几个位，点开就能看明白。",
-  "加入合适的队伍，或者自己发起一场，把同行的人凑齐。",
+  "翻翻城里和周边的好去处；选择困难的话，直接让首页帮你抽一签。",
+  "几点集合、去哪儿、还剩几个位，点开一目了然。",
+  "看中哪场就加入；没碰上合心意的，自己攒个局也行。",
 ];
 
 const FEATURE_ICONS: AboutIconName[] = ["compass", "users", "check"];
-const FEATURE_TITLES = ["发现地点", "找到或发起队伍", "一起准备出发"];
+const FEATURE_TITLES = ["逛逛城里的好去处", "加入队伍，或自己攒局", "在群里碰个头"];
 const FEATURE_BODIES = [
-  "浏览城市与周边值得探索的地点，提前了解路线特色、活动类型和实用信息。",
-  "按地点和出发时间查看队伍，清楚掌握招募状态、人数和活动安排。",
-  "加入后通过行动清单确认集合、装备与分工，让临行前的信息保持一致。",
+  "看看每个地方有什么好玩的、怎么走最舒服，先种个草。",
+  "挑一场时间合适的加入，或者把你想去的地方发出来，等合拍的人来碰头。",
+  "加入后进活动群和大家打个招呼，集合地点、见面方式提前在公告里对齐。",
 ];
 
 const PRINCIPLE_ICONS: AboutIconName[] = ["eye", "heart", "shield"];
-const PRINCIPLE_TITLES = ["信息透明", "尊重边界", "安全优先"];
+const PRINCIPLE_TITLES = ["把话说明白", "相处留余地", "安全放第一"];
 const PRINCIPLE_BODIES = [
-  "发布者尽量说清地点、时间、强度、人数与集合安排，参与者在加入前充分了解计划。",
-  "每个人都可以表达偏好、提出问题或退出计划；友善沟通比勉强同行更重要。",
-  "根据天气、路线难度和个人状态做判断，准备必要装备，并为变化保留余地。",
+  "发起人写清楚去哪、几点见、大概要走多远；想加入的人先看明白再决定，谁都不踩坑。",
+  "出发前欢迎多问几句，临时去不了也直接说一声。合得来就一起走，不勉强最自在。",
+  "看天出门、量力而行；天气或路况不对劲时，果断改期不硬撑。",
 ];
 
 const ABOUT_EMAIL = "hi@gomate.live";
@@ -702,8 +702,7 @@ export function AboutPage(props: AboutPageProps) {
             maxWidth: isWide ? 640 : undefined,
           }}
         >
-          GoMate
-          是一个极简的「地点组队」平台，把值得探索的地点、明确的出发安排和合适的同行者放在一起。
+          把想去的地方、说好的时间和合拍的人凑在一起，周末就这么出发。
         </Text>
       </View>
     );
@@ -712,7 +711,7 @@ export function AboutPage(props: AboutPageProps) {
   function howItWorks() {
     return (
       <View style={{ marginTop: wide() ? 64 : 44 }}>
-        {sectionHead("HOW IT WORKS", "一次清晰的出发")}
+        {sectionHead("HOW IT WORKS", "三步，把周末安排上")}
         <View style={gridStyle()}>
           {stepCard(0)}
           {stepCard(1)}
@@ -749,7 +748,7 @@ export function AboutPage(props: AboutPageProps) {
               color: C().ink,
             }}
           >
-            降低从想法到出发之间的阻力
+            让「改天去看看」，真的变成这周末
           </Text>
           <Text
             style={{
@@ -759,8 +758,7 @@ export function AboutPage(props: AboutPageProps) {
               color: C().ink2,
             }}
           >
-            一个地点可能来自朋友推荐、一张照片或一次临时起意，但真正出发还需要路线信息、时间安排和同行伙伴。GoMate
-            希望把这些分散的环节收拢成清楚、可行动的计划。
+            刷到一张好看的照片、听朋友随口安利了一家老店，心里动了念头，却常常因为没人同行、懒得查路线而不了了之。我们想把「去哪、几点见、和谁去」摆到一页纸上，让出门变回一件轻松的小事。
           </Text>
         </View>
       </View>
@@ -770,7 +768,7 @@ export function AboutPage(props: AboutPageProps) {
   function whatYouCanDo() {
     return (
       <View style={{ marginTop: wide() ? 64 : 44 }}>
-        {sectionHead("WHAT YOU CAN DO", "GoMate 能帮你做什么")}
+        {sectionHead("WHAT YOU CAN DO", "在这里，你可以")}
         <View style={gridStyle()}>
           {featureCard(0)}
           {featureCard(1)}
@@ -787,7 +785,7 @@ export function AboutPage(props: AboutPageProps) {
         {sectionHead(
           "COMMUNITY",
           "社区原则",
-          "同行，从清楚和尊重开始。GoMate 不替你决定去哪，也不把陌生人简单地拼在一起。我们希望每次组队都建立在完整信息、真实沟通和彼此尊重之上。",
+          "出门图的是开心和安心。我们不硬凑局，也不搞盲盒社交——说清计划、坦诚沟通、彼此舒服，才是最好的同行。",
         )}
         <View style={gridStyle()}>
           {principleCard(0)}
@@ -830,7 +828,7 @@ export function AboutPage(props: AboutPageProps) {
                 color: C().ink,
               }}
             >
-              出发前，请保持自己的判断
+              安全提醒：出门前自己多留个心眼
             </Text>
             <Text
               style={{
@@ -841,7 +839,7 @@ export function AboutPage(props: AboutPageProps) {
               }}
             >
               GoMate
-              提供地点信息和组队协作工具，不是旅行社、户外领队或紧急救援服务。路线条件和队伍安排可能变化，请在出发前自行核实天气、交通、开放状态与风险，并对自己的决定负责。
+              只提供地点信息和约伴工具，不是旅行社，也不提供领队或救援服务。天气、交通和场地开放随时可能变化，出发前记得自己核实路况和风险，照顾好自己。
             </Text>
           </View>
         </View>
@@ -891,7 +889,7 @@ export function AboutPage(props: AboutPageProps) {
                 color: C().ink,
               }}
             >
-              一起把出发变得更简单
+              想聊聊？写封信给我们
             </Text>
             <Text
               style={{
@@ -902,7 +900,7 @@ export function AboutPage(props: AboutPageProps) {
                 maxWidth: isWide ? 600 : undefined,
               }}
             >
-              如果你有产品反馈、内容纠错、社区建议或合作想法，欢迎发送邮件，我们会尽快回复。
+              发现哪儿写错了、有想推荐的宝藏地点，或者单纯想聊聊产品想法，随时来信，我们都会认真看。
             </Text>
           </View>
           <View

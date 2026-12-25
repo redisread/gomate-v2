@@ -1308,7 +1308,7 @@ export function GoMateApp(
     if (dialog.kind === "confirm") return ACTION_COPY.confirmTitle;
     if (dialog.kind === "cancel") return ACTION_COPY.cancelTitle;
     if (dialog.kind === "signout") return ME_COPY.signOutTitle;
-    if (dialog.kind === "signout_unsent") return "有未发送消息";
+    if (dialog.kind === "signout_unsent") return "还有消息没发出去";
     if (dialog.kind === "discard_profile") return ME_COPY.discardTitle;
     return actionCopy(ACTION_COPY.removeTitle, { nickname: dialog.nickname });
   }
@@ -1321,7 +1321,7 @@ export function GoMateApp(
     if (dialog.kind === "cancel") return ACTION_COPY.cancelBody;
     if (dialog.kind === "signout") return ME_COPY.signOutBody;
     if (dialog.kind === "signout_unsent") {
-      return `还有 ${dialog.count} 条消息尚未发送。退出登录会清除本机缓存和待发送消息。`;
+      return `还有 ${dialog.count} 条消息正在排队发送，现在退出登录会一并清空，确定要退吗？`;
     }
     if (dialog.kind === "discard_profile") {
       const avatarChanged = profileAvatarDirty();
@@ -4650,7 +4650,7 @@ export function GoMateApp(
           >
             {title}
           </Text>
-          <Text class="text-base text-muted-foreground">登录后查看。</Text>
+          <Text class="text-base text-muted-foreground">登录之后，这里就能看啦。</Text>
           <View
             testID="require-login"
             role="button"

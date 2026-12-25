@@ -458,7 +458,7 @@ export function LoginScreen(props: LoginScreenProps) {
 
         <View class="gap-3">
           <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-            {targetActivity() ? "会话 / 保留原活动" : "登录 / 注册"}
+            {targetActivity() ? "登录后直接回到刚才那场活动" : "登录 / 注册"}
           </Text>
           <Text
             testID="login-title"

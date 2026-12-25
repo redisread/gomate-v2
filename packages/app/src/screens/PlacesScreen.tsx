@@ -513,7 +513,9 @@ export function PlacesList(props: PlacesListProps) {
   return (
     <View class={props.compact() ? "gap-2" : "gap-4"}>
       <If when={!props.compact()}>
-        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">地点 / 地点列表</Text>
+        <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
+          地点 · 城市好去处
+        </Text>
       </If>
       <View class="flex-row items-baseline justify-between gap-2">
         <Text
@@ -589,8 +591,8 @@ export function PlacesList(props: PlacesListProps) {
             <If when={props.decorations().includes("tree")}>
               <ChristmasTree testID="festive-tree" size={30} />
             </If>
-            <Text class="text-base font-bold text-foreground">这座城市还没有开放的地点</Text>
-            <Text class="text-sm text-muted-foreground">等有新的地点开放后再来看看。</Text>
+            <Text class="text-base font-bold text-foreground">这座城还在探路中</Text>
+            <Text class="text-sm text-muted-foreground">等我们踩好点，新地点就会亮出来。</Text>
           </View>
         </If>
       </If>
@@ -898,7 +900,7 @@ export function PlaceDetail(props: PlaceDetailProps) {
         />
         <If when={!props.split()}>
           <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-            地点 / 地点介绍
+            地点 · 详细介绍
           </Text>
         </If>
         <View class="flex-row items-start justify-between gap-3">

@@ -227,9 +227,7 @@ export function DiscoverList(props: DiscoverListProps) {
 
   return (
     <View class="gap-4">
-      <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
-        发现 / 找可加入的活动
-      </Text>
+      <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">发现 · 近期可加入</Text>
       <Text
         role="header"
         accessibilityLevel={1}
@@ -393,7 +391,9 @@ export function DiscoverTagSheet(props: DiscoverTagSheetProps) {
           >
             今天想怎么出门？
           </Text>
-          <Text class="text-sm text-muted-foreground">挑几个今天想玩的，选中的标签都会满足。</Text>
+          <Text class="text-sm text-muted-foreground">
+            挑几个今天想玩的，会帮你找出同时符合的场次。
+          </Text>
         </View>
         <View
           testID="tag-sheet-close"

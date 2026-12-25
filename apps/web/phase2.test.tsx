@@ -138,7 +138,7 @@ test("publish form validates each field and reviews the arrangement before submi
   expect(app.texts()).toContain("活动标题 *");
   expect(app.texts()).toContain("主地点 *");
   expect(app.texts()).toContain("起止时间 * · 深圳时间");
-  expect(app.texts()).toContain("总容量（含你） *");
+  expect(app.texts()).toContain("计划人数（含你自己） *");
   expect(app.texts()).toContain("主要玩法 · 单选");
   expect(app.texts()).toContain("公共标签 · 可多选");
   expect(app.shows("id:publish-type-citywalk")).toBe(true);
@@ -147,7 +147,7 @@ test("publish form validates each field and reviews the arrangement before submi
   await app.press("id:publish-next");
   await app.waitFor("id:publish-error");
   expect(app.texts()).toContain("请填写活动标题");
-  expect(app.texts()).toContain("活动标题为必填项。");
+  expect(app.texts()).toContain("起个标题，让别人一眼知道要去玩什么。");
 
   await app.type("id:publish-title", "南头古城巷弄散步");
   await app.press("id:publish-next");
@@ -155,7 +155,7 @@ test("publish form validates each field and reviews the arrangement before submi
 
   await app.press("id:publish-location");
   await app.waitFor("id:location-option-loc-1");
-  expect(app.texts()).toContain("只选一处。途经地点写在路线说明里。");
+  expect(app.texts()).toContain("选最核心的那一处就好，沿途经过的地方写在路线说明里。");
   expect(app.texts()).toContain("深圳湾公园");
   await app.press("id:location-option-loc-2");
   await app.press("id:location-apply");
@@ -174,15 +174,15 @@ test("publish form validates each field and reviews the arrangement before submi
   await app.type("id:publish-end-time", "16:00");
   await app.type("id:publish-capacity", "5");
   await app.press("id:publish-next");
-  await app.waitUntil(() => app.texts().includes("结束须晚于开始"));
-  expect(app.texts()).toContain("修改结束时间后再继续。");
+  await app.waitUntil(() => app.texts().includes("结束时间要比开始晚"));
+  expect(app.texts()).toContain("检查一下结束时间吧。");
 
   await app.clear("id:publish-end-time");
   await app.type("id:publish-end-time", "18:00");
   await app.clear("id:publish-capacity");
   await app.type("id:publish-capacity", "1");
   await app.press("id:publish-next");
-  await app.waitUntil(() => app.texts().includes("总容量需为 2–100 人"));
+  await app.waitUntil(() => app.texts().includes("人数需在 2–100 人之间"));
   await app.clear("id:publish-capacity");
   await app.type("id:publish-capacity", "5");
 
@@ -194,13 +194,13 @@ test("publish form validates each field and reviews the arrangement before submi
   await app.press("id:publish-next");
   await app.waitFor("id:publish-summary");
   expect(app.texts()).toContain("核对安排");
-  expect(app.texts()).toContain("主地点与玩法已选 · 你计入总人数。");
+  expect(app.texts()).toContain("地点和玩法都选好了 · 总人数里已经算上你。");
   expect(app.texts()).toContain("尚未发布");
   expect(app.texts()).toContain("SAT 12 / 26 · 深圳时间");
   expect(app.texts()).toContain("16:30 — 18:00");
   expect(app.texts()).toContain("主地点\u3000深圳 · 深圳湾公园");
   expect(app.texts()).toContain("标签\u3000古建、摄影");
-  expect(app.texts()).toContain("总容量 5 人");
+  expect(app.texts()).toContain("计划人数 5 人");
   expect(postBodies.length).toBe(0);
 
   await app.press("id:publish-back");
@@ -223,8 +223,8 @@ test("publish form validates each field and reviews the arrangement before submi
   expect(body.capacity).toBe(5);
   expect(body.is_multi_stop).toBe(true);
 
-  expect(app.texts()).toContain("活动已经发布");
-  expect(app.texts()).toContain("你是第一位同行者。活动群已建立，尚未确认成行。");
+  expect(app.texts()).toContain("活动已经发出去啦");
+  expect(app.texts()).toContain("你是第一位成员，活动群也建好了。等人齐了记得回来确认成行哦。");
   expect(app.texts()).toContain("管理这场活动");
   expect(app.texts()).toContain("查看公开详情");
 });
@@ -252,12 +252,14 @@ test("publish retries reuse the request key and a conflict clears it", async () 
   // First attempt conflicts: the key is dropped and the user can retry.
   await app.press("id:publish-submit");
   await app.waitFor("id:publish-error");
-  expect(app.texts()).toContain("请求冲突，请重试");
+  expect(app.texts()).toContain("刚刚的操作撞车了，再试一次就好");
 
   // Second attempt gets a fresh key and fails with a server error; a third
   // attempt with the same draft reuses that key.
   await app.press("id:publish-submit");
-  await app.waitUntil(() => calls === 2 && app.texts().includes("服务暂时不可用，请稍后重试"));
+  await app.waitUntil(
+    () => calls === 2 && app.texts().includes("服务器刚刚开了个小差，稍后再试试吧"),
+  );
   await app.press("id:publish-submit");
   await app.waitFor("id:publish-success-title");
   expect(postKeys.length).toBe(3);
@@ -282,7 +284,7 @@ test("publish requires sign-in and returns to the publish form afterwards", asyn
   });
   const app = await launch("/activities/new", network);
   await app.waitFor("id:require-login");
-  expect(app.texts()).toContain("登录后发起活动。");
+  expect(app.texts()).toContain("登录后，就能发起自己的活动啦。");
   await app.press("id:require-login");
   await app.waitFor("id:login-title");
   await app.type("id:email", "linmo@example.com");
@@ -322,15 +324,15 @@ test("edit form locks place and schedule after members join and patches only cha
   expect(app.value("id:edit-title")).toBe("南头古城巷弄散步");
   expect(app.shows("id:edit-start-date")).toBe(false);
   expect(app.shows("id:edit-location")).toBe(true);
-  expect(app.texts()).toContain("主地点 · 已有报名，已锁定");
-  expect(app.texts()).toContain("起止时间 · 已有报名，已锁定");
+  expect(app.texts()).toContain("主地点（已有伙伴报名，不可修改）");
+  expect(app.texts()).toContain("起止时间（已有伙伴报名，不可修改）");
   expect(app.texts()).toContain("深圳 · 南头古城");
   expect(app.texts()).toContain("2026-12-26 16:30 — 2026-12-26 18:00");
   expect(app.texts()).toContain("已有报名记录，主地点和时间已锁定。");
 
   await app.press("id:edit-next");
   await app.waitFor("id:edit-error");
-  expect(app.texts()).toContain("没有修改任何内容");
+  expect(app.texts()).toContain("还没改动任何内容");
 
   await app.type("id:edit-title", "（夜游）");
   await app.type("id:edit-description", "带手电。");
@@ -394,8 +396,8 @@ test("edit refreshes on plan_changed and reports locked and capacity errors", as
   await app.waitFor("id:edit-diff");
   await app.press("id:edit-save");
   await app.waitFor("id:edit-error");
-  expect(app.texts()).toContain("活动安排有更新");
-  expect(app.texts()).toContain("已为你刷新最新信息，请核对后再保存。");
+  expect(app.texts()).toContain("活动信息刚刚有变化");
+  expect(app.texts()).toContain("已经帮你拉了最新版，看一眼再保存吧。");
   await app.press("id:edit-reload");
   await app.waitUntil(() => !app.shows("id:edit-error"));
   await app.press("id:edit-save");
@@ -463,7 +465,7 @@ test("edit entry rejects non-hosts and activities that are no longer editable", 
     }),
   );
   await confirmed.waitFor("id:edit-load-error");
-  expect(confirmed.texts()).toContain("活动已确认成行，不能再编辑安排。");
+  expect(confirmed.texts()).toContain("已经确认成行啦，安排锁定不能再改，有补充可以直接在群里说。");
 });
 
 test("my trips filters by when and role, paginates with a cursor, and keeps cancelled hosted activities", async () => {
@@ -539,7 +541,7 @@ test("my trips filters by when and role, paginates with a cursor, and keeps canc
   });
   const app = await launch("/trips", network);
   await app.waitFor("id:trip-item-trip-1");
-  expect(app.texts()).toContain("行程 / 我的行程");
+  expect(app.texts()).toContain("行程 · 即将出发");
   expect(app.texts()).toContain("我的行程");
   expect(app.texts()).toContain("我发起的 · 待确认成行");
   expect(app.texts()).toContain("已加入");
@@ -588,10 +590,10 @@ test("my trips filters by when and role, paginates with a cursor, and keeps canc
   // Past tab shows an error with retry, then the history list.
   await app.press("id:trips-tab-past");
   await app.waitFor("id:trips-error");
-  expect(app.texts()).toContain("服务暂时不可用，请稍后重试");
+  expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
   await app.press("id:trips-retry");
   await app.waitFor("id:trip-item-trip-4");
-  expect(app.texts()).toContain("行程 / 历史行程");
+  expect(app.texts()).toContain("行程 · 走过的路");
   expect(app.texts()).toContain("已加入 · 已结束");
   expect(new URL(requests[requests.length - 1] ?? "").searchParams.get("when")).toBe("past");
 
@@ -605,17 +607,17 @@ test("my trips empty state offers discover and publish, and publish opens from t
   });
   const app = await launch("/trips", network);
   await app.waitFor("id:trips-empty");
-  expect(app.texts()).toContain("还没有约");
-  expect(app.texts()).toContain("加入或发起一场活动后，会出现在这里。");
+  expect(app.texts()).toContain("日历还是空的");
+  expect(app.texts()).toContain("加入或自己发起一场活动，你的周末安排就会躺在这里。");
   expect(app.shows("id:trips-empty-discover")).toBe(true);
 
   await app.press("id:trips-tab-past");
-  await app.waitUntil(() => app.texts().includes("还没有历史行程"));
-  expect(app.texts()).toContain("参加过的活动会留在这里，方便回看当时的安排。");
+  await app.waitUntil(() => app.texts().includes("还没有走过的记录"));
+  expect(app.texts()).toContain("一起去过的活动都会留在这里，以后翻翻也挺有意思。");
   expect(app.shows("id:trips-empty-publish")).toBe(false);
 
   await app.press("id:trips-tab-upcoming");
-  await app.waitUntil(() => app.texts().includes("还没有约"));
+  await app.waitUntil(() => app.texts().includes("日历还是空的"));
   await app.press("id:trips-empty-publish");
   await app.waitFor("id:publish-title");
   expect(app.texts()).toContain("发起活动");
@@ -658,7 +660,7 @@ test("me is a read-only profile and the narrow edit page validates, saves with a
   expect(app.value("id:profile-bio")).toBe("");
   expect(app.texts()).toContain("2/30");
   expect(app.texts()).toContain("0/200");
-  expect(app.texts()).toContain("昵称会显示在你的行程和消息里；简介会显示在这个页面。");
+  expect(app.texts()).toContain("大家会在活动和群里看到你的昵称，简介则展示在你的主页。");
   expect(app.enabled("id:profile-edit-save")).toBe(false);
   expect(app.accessibility("id:profile-edit-save")?.disabled).toBe(true);
 
@@ -766,7 +768,7 @@ test("profile save failure keeps the draft and saving disables Save against doub
   await app.type("id:profile-nickname", "林默二号");
   await app.press("id:profile-edit-save");
   await app.waitFor("id:profile-error");
-  expect(app.texts()).toContain("服务暂时不可用，请稍后重试");
+  expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
   expect(app.shows("id:profile-edit-page")).toBe(true);
   expect(app.value("id:profile-nickname")).toBe("林默二号");
   expect(app.enabled("id:profile-edit-save")).toBe(true);
@@ -863,7 +865,7 @@ test("account email card sends verification, counts down 60 seconds, and reports
   const app = await launch("/me", network, { manualClock: true });
   await app.waitFor("id:me-account-card");
   expect(app.texts()).toContain("未验证");
-  expect(app.texts()).toContain("验证邮箱后，活动成行或取消的通知邮件才能送达。");
+  expect(app.texts()).toContain("验证一下邮箱，活动成行或取消的通知才能第一时间发给你。");
   expect(app.texts()).toContain("发送验证邮件");
   expect(app.enabled("id:me-send-verification")).toBe(true);
 
@@ -876,7 +878,9 @@ test("account email card sends verification, counts down 60 seconds, and reports
   expect(sendCalls).toBe(1);
 
   await app.clock!.runFor(400);
-  await app.waitUntil(() => app.texts().includes("已发送，请查收邮箱；没收到可以看看垃圾邮件"));
+  await app.waitUntil(() =>
+    app.texts().includes("验证邮件已寄出，去收件箱看看吧（没找到的话翻翻垃圾箱）。"),
+  );
   expect(app.texts()).toContain("60 秒后可重新发送");
   expect(app.enabled("id:me-send-verification")).toBe(false);
   await app.clock!.runFor(1000);
@@ -999,7 +1003,7 @@ test("me sign-out row confirms with the new copy and signs out", async () => {
   await app.press("id:sign-out");
   await app.waitFor("id:confirm-title");
   expect(app.texts()).toContain("退出当前账号？");
-  expect(app.texts()).toContain("退出后需重新登录才能查看行程与消息。所选城市仍保存在本设备。");
+  expect(app.texts()).toContain("退出后需要重新登录才能看行程和消息；你选的城市我们会替你记着。");
   expect(app.texts()).toContain("继续使用");
   await app.press("id:confirm-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-title"));
@@ -1012,5 +1016,5 @@ test("me sign-out row confirms with the new copy and signs out", async () => {
   await app.waitFor("id:require-login");
   expect(signOutCalls).toBe(1);
   expect(app.shows("id:me-account-card")).toBe(false);
-  expect(app.texts()).toContain("登录后查看「我的」");
+  expect(app.texts()).toContain("先登录，认领你的主页");
 });

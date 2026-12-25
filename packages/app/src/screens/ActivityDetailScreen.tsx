@@ -95,7 +95,9 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
   };
   const descriptionText = (): string => {
     const c = current();
-    return c && c.description.length > 0 ? c.description : "发起人还没有补充说明。";
+    return c && c.description.length > 0
+      ? c.description
+      : "发起人还没写路线说明，好奇的话可以先问问 TA。";
   };
   const cannotJoinText = (): string => {
     const c = current();
@@ -418,7 +420,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
               </View>
               <If when={hasRemovableMembers()}>
                 <Text class="text-xs text-muted-foreground">
-                  悬停或按住头像看名字 · 点按成员头像可移除
+                  按住或悬停头像看名字 · 点成员头像可管理
                 </Text>
               </If>
             </If>
@@ -646,7 +648,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
             </If>
             <If when={lifecycle() === "pending_confirmation" && viewer()?.can_confirm === true}>
               <Text class="text-xs text-muted-foreground">
-                确认成行后立即停止招募，不再接受加入。
+                确认成行后会立刻停止招募，大家也会收到通知。
               </Text>
             </If>
             <If when={stateCopy() !== null && viewer()?.can_confirm !== true}>

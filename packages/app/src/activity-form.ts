@@ -88,12 +88,15 @@ export function validateActivityDraft(
 ): { ok: true; value: ValidDraft } | { ok: false; error: DraftError } {
   const title = normalizeTitle(draft.title);
   if (title.length === 0) {
-    return { ok: false, error: { title: "请填写活动标题", hint: "活动标题为必填项。" } };
+    return {
+      ok: false,
+      error: { title: "请填写活动标题", hint: "起个标题，让别人一眼知道要去玩什么。" },
+    };
   }
   if (title.length > 60) {
     return {
       ok: false,
-      error: { title: "活动标题不能超过 60 字", hint: "请缩短标题后再继续。" },
+      error: { title: "活动标题不能超过 60 字", hint: "标题控制在 60 字以内，简短一点更醒目。" },
     };
   }
 
@@ -101,7 +104,7 @@ export function validateActivityDraft(
   if (description.length > 2000) {
     return {
       ok: false,
-      error: { title: "路线与说明不能超过 2000 字", hint: "请精简路线与说明后再继续。" },
+      error: { title: "路线与说明不能超过 2000 字", hint: "说明超过 2000 字啦，稍微精简一下吧。" },
     };
   }
 
@@ -113,7 +116,7 @@ export function validateActivityDraft(
   }
 
   if (draft.type.length === 0) {
-    return { ok: false, error: { title: "请选择主要玩法", hint: "主要玩法为必填项。" } };
+    return { ok: false, error: { title: "请选择主要玩法", hint: "挑一个最贴近的玩法吧。" } };
   }
 
   const startsAt = localDateTimeToIso(draft.startDate, draft.startTime, timezone);
@@ -128,12 +131,12 @@ export function validateActivityDraft(
     };
   }
   if (Date.parse(endsAt) <= Date.parse(startsAt)) {
-    return { ok: false, error: { title: "结束须晚于开始", hint: "修改结束时间后再继续。" } };
+    return { ok: false, error: { title: "结束时间要比开始晚", hint: "检查一下结束时间吧。" } };
   }
   if (Date.parse(startsAt) <= nowMs) {
     return {
       ok: false,
-      error: { title: "开始时间须晚于现在", hint: "修改时间后再继续。" },
+      error: { title: "开始时间得是未来的时间", hint: "没法穿越回过去出发，换个以后的时间吧。" },
     };
   }
 
@@ -147,7 +150,7 @@ export function validateActivityDraft(
   ) {
     return {
       ok: false,
-      error: { title: "总容量需为 2–100 人", hint: "总名额包含你自己。" },
+      error: { title: "人数需在 2–100 人之间", hint: "算上你自己，至少 2 个人才成团哦。" },
     };
   }
 
@@ -187,7 +190,7 @@ export function changedFieldLabels(original: ActivityDetail, value: ValidDraft):
   ) {
     labels.push("标签");
   }
-  if (value.capacity !== original.capacity) labels.push("总容量");
+  if (value.capacity !== original.capacity) labels.push("计划人数");
   if (value.is_multi_stop !== original.is_multi_stop) labels.push("多站路线");
   if (value.primary_location_id !== original.primary_location.id) labels.push("主地点");
   if (
