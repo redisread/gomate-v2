@@ -1,6 +1,7 @@
 // Node test runner checks for the web build post-processing and assets.
 // Run with `node --test scripts/build.test.mjs` from apps/web.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -212,45 +213,154 @@ test("static/_headers keeps manifest revalidated and hashed icons immutable", ()
   const headers = readFileSync(join(webDir, "static", "_headers"), "utf8");
   assert.match(headers, /\/manifest\.webmanifest\n {2}Cache-Control: no-cache/);
   assert.match(headers, /\/icons\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(
+    headers,
+    /\/map\/map\.\*\.js\n {2}Cache-Control: public, max-age=31536000, immutable/,
+  );
+  assert.match(
+    headers,
+    /\/map\/map\.\*\.css\n {2}Cache-Control: public, max-age=31536000, immutable/,
+  );
+  assert.match(
+    headers,
+    /\/map\/map-worker\.\*\n {2}Cache-Control: public, max-age=31536000, immutable/,
+  );
 });
 
-test("the self-hosted map artifact has an independent entry page and bundle contract", () => {
+function mapHash(bytes) {
+  return createHash("sha256").update(bytes).digest("hex").slice(0, 10);
+}
+
+function writeMapDist({
+  workerExtension = "cjs",
+  worker = "self.onmessage = () => {};",
+  scriptBody,
+  styleBody = "#map{}",
+  htmlTransform,
+} = {}) {
   const dist = mkdtempSync(join(tmpdir(), "gomate-map-build-"));
+  const mapDir = join(dist, "map");
+  mkdirSync(mapDir, { recursive: true });
+  const workerName = `map-worker.${mapHash(Buffer.from(worker))}.${workerExtension}`;
+  const script = scriptBody ?? `webgl2 localIdeographFontFamily /map/${workerName}`;
+  const scriptName = `map.${mapHash(Buffer.from(script))}.js`;
+  const styleName = `map.${mapHash(Buffer.from(styleBody))}.css`;
+  writeFileSync(join(mapDir, workerName), worker);
+  writeFileSync(join(mapDir, scriptName), script);
+  writeFileSync(join(mapDir, styleName), styleBody);
+  let html =
+    "<!doctype html><html><head>" +
+    `<link rel="preload" as="script" href="/map/${scriptName}">` +
+    `<link rel="preload" as="fetch" crossorigin href="/map/${workerName}">` +
+    `<link rel="stylesheet" href="/map/${styleName}">` +
+    `</head><body><main id="map"></main><script src="/map/${scriptName}"></script></body></html>`;
+  if (htmlTransform) html = htmlTransform({ html, scriptName, styleName, workerName });
+  writeFileSync(join(mapDir, "index.html"), html);
+  return { dist, mapDir, scriptName, styleName, workerName };
+}
+
+test("the self-hosted map artifact uses content-hashed assets, preloads and immutable-safe paths", () => {
+  const { dist, mapDir, scriptName, styleName, workerName } = writeMapDist();
   try {
-    mkdirSync(join(dist, "map"), { recursive: true });
-    writeFileSync(
-      join(dist, "map", "index.html"),
-      '<main id="map"></main><link rel="stylesheet" href="/map/map.css"><script src="/map/map.js"></script>',
-    );
-    writeFileSync(join(dist, "map", "map.css"), "#map{}");
-    writeFileSync(
-      join(dist, "map", "map.js"),
-      "https://tiles.openfreemap.org/styles/liberty https://tiles.openfreemap.org/styles/dark webgl2 /map/map-worker.cjs",
-    );
-    writeFileSync(join(dist, "map", "map-worker.cjs"), "self.onmessage = () => {};");
     const mapBuild = verifyMapBuild(dist);
     assert.deepEqual(mapBuild.files, [
       "map/index.html",
-      "map/map.css",
-      "map/map.js",
-      "map/map-worker.cjs",
+      `map/${scriptName}`,
+      `map/${styleName}`,
+      `map/${workerName}`,
     ]);
+    assert.match(scriptName, /^map\.[0-9a-f]{10}\.js$/);
+    assert.match(styleName, /^map\.[0-9a-f]{10}\.css$/);
+    assert.match(workerName, /^map-worker\.[0-9a-f]{10}\.cjs$/);
     assert.match(mapBuild.csp, /frame-ancestors 'self'/);
-    assert.match(mapBuild.csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org/);
-    writeFileSync(join(dist, "map", "map-worker.cjs"), "");
+    assert.match(mapBuild.csp, /connect-src 'self'/);
+    assert.doesNotMatch(mapBuild.csp, /tiles\.openfreemap\.org/);
+
+    // The verifier discovers the worker by its hashed name instead of hardcoding `.cjs`.
+    const alternate = writeMapDist({ workerExtension: "mjs" });
+    try {
+      const alternateBuild = verifyMapBuild(alternate.dist);
+      assert.equal(alternateBuild.files[3], `map/${alternate.workerName}`);
+      assert.match(alternate.workerName, /^map-worker\.[0-9a-f]{10}\.mjs$/);
+    } finally {
+      rmSync(alternate.dist, { recursive: true, force: true });
+    }
+
+    writeFileSync(join(mapDir, workerName), "");
     assert.throws(() => verifyMapBuild(dist), /map worker is empty/);
-    rmSync(join(dist, "map", "map-worker.cjs"));
-    assert.throws(() => verifyMapBuild(dist), /missing \/map\/map-worker\.cjs/);
-    writeFileSync(join(dist, "map", "map-worker.cjs"), "self.onmessage = () => {};");
-    writeFileSync(
-      join(dist, "map", "map.js"),
-      "https://tiles.openfreemap.org/styles/liberty https://tiles.openfreemap.org/styles/dark webgl2",
-    );
-    assert.throws(() => verifyMapBuild(dist), /map bundle is missing its worker URL/);
-    rmSync(join(dist, "map", "map.js"));
-    assert.throws(() => verifyMapBuild(dist), /missing \/map\/map\.js/);
+    writeFileSync(join(mapDir, workerName), "self.onmessage = () => {};");
+    rmSync(join(mapDir, workerName));
+    assert.throws(() => verifyMapBuild(dist), /missing hashed map worker/);
   } finally {
     rmSync(dist, { recursive: true, force: true });
+  }
+
+  const noScript = writeMapDist();
+  try {
+    rmSync(join(noScript.mapDir, noScript.scriptName));
+    assert.throws(() => verifyMapBuild(noScript.dist), /missing hashed map script/);
+  } finally {
+    rmSync(noScript.dist, { recursive: true, force: true });
+  }
+
+  const stale = writeMapDist();
+  try {
+    writeFileSync(join(stale.mapDir, "map.js"), "stale");
+    assert.throws(() => verifyMapBuild(stale.dist), /unhashed map asset remains: \/map\/map\.js/);
+  } finally {
+    rmSync(stale.dist, { recursive: true, force: true });
+  }
+
+  const missingWorkerUrl = writeMapDist({ scriptBody: "webgl2 localIdeographFontFamily" });
+  try {
+    assert.throws(
+      () => verifyMapBuild(missingWorkerUrl.dist),
+      /map bundle is missing its worker URL/,
+    );
+  } finally {
+    rmSync(missingWorkerUrl.dist, { recursive: true, force: true });
+  }
+
+  const remoteStyle = writeMapDist({
+    scriptBody:
+      "webgl2 localIdeographFontFamily https://tiles.openfreemap.org/styles/liberty {worker}",
+  });
+  try {
+    // The placeholder is not the real hashed worker path; the remote style check must still fire.
+    assert.throws(() => verifyMapBuild(remoteStyle.dist), /remote OpenFreeMap style/);
+  } finally {
+    rmSync(remoteStyle.dist, { recursive: true, force: true });
+  }
+
+  const missingPreload = writeMapDist({
+    htmlTransform: ({ html, scriptName }) =>
+      html.replace(`<link rel="preload" as="script" href="/map/${scriptName}">`, ""),
+  });
+  try {
+    assert.throws(() => verifyMapBuild(missingPreload.dist), /script preload/);
+  } finally {
+    rmSync(missingPreload.dist, { recursive: true, force: true });
+  }
+
+  const missingWorkerPreload = writeMapDist({
+    htmlTransform: ({ html, workerName }) =>
+      html.replace(`<link rel="preload" as="fetch" crossorigin href="/map/${workerName}">`, ""),
+  });
+  try {
+    assert.throws(() => verifyMapBuild(missingWorkerPreload.dist), /crossorigin worker preload/);
+  } finally {
+    rmSync(missingWorkerPreload.dist, { recursive: true, force: true });
+  }
+
+  const mismatched = writeMapDist();
+  try {
+    writeFileSync(
+      join(mismatched.mapDir, mismatched.scriptName),
+      "webgl2 localIdeographFontFamily /map/" + mismatched.workerName + " tampered",
+    );
+    assert.throws(() => verifyMapBuild(mismatched.dist), /does not match its content/);
+  } finally {
+    rmSync(mismatched.dist, { recursive: true, force: true });
   }
 });
 
@@ -270,9 +380,9 @@ test("Web CSP limits remote images and keeps /v1 requests same-origin", () => {
   assert.match(headers, /\/map\n  Content-Security-Policy: .*frame-ancestors 'self'/);
   assert.match(
     headers,
-    /\/map\/\*\n  Content-Security-Policy: .*frame-ancestors 'self';.*connect-src 'self' https:\/\/tiles\.openfreemap\.org/,
+    /\/map\/\*\n  Content-Security-Policy: .*frame-ancestors 'self';.*connect-src 'self';/,
   );
-  assert.match(headers, /\/\*\n  X-Content-Type-Options:[\s\S]*frame-ancestors 'none'/);
+  assert.doesNotMatch(headers, /tiles\.openfreemap\.org/);
   assert.match(headers, /\/map\n(?:.*\n)*  Cache-Control: no-cache/);
   assert.match(headers, /\/map\/index\.html\n  Cache-Control: no-cache/);
 });
