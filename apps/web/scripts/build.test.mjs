@@ -225,23 +225,23 @@ test("the self-hosted map artifact has an independent entry page and bundle cont
     writeFileSync(join(dist, "map", "map.css"), "#map{}");
     writeFileSync(
       join(dist, "map", "map.js"),
-      "https://tiles.openfreemap.org/styles/liberty https://tiles.openfreemap.org/styles/dark webgl2 /map/map-worker.js",
+      "https://tiles.openfreemap.org/styles/liberty https://tiles.openfreemap.org/styles/dark webgl2 /map/map-worker.cjs",
     );
-    writeFileSync(join(dist, "map", "map-worker.js"), "self.onmessage = () => {};");
+    writeFileSync(join(dist, "map", "map-worker.cjs"), "self.onmessage = () => {};");
     const mapBuild = verifyMapBuild(dist);
     assert.deepEqual(mapBuild.files, [
       "map/index.html",
       "map/map.css",
       "map/map.js",
-      "map/map-worker.js",
+      "map/map-worker.cjs",
     ]);
     assert.match(mapBuild.csp, /frame-ancestors 'self'/);
     assert.match(mapBuild.csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org/);
-    writeFileSync(join(dist, "map", "map-worker.js"), "");
+    writeFileSync(join(dist, "map", "map-worker.cjs"), "");
     assert.throws(() => verifyMapBuild(dist), /map worker is empty/);
-    rmSync(join(dist, "map", "map-worker.js"));
-    assert.throws(() => verifyMapBuild(dist), /missing \/map\/map-worker\.js/);
-    writeFileSync(join(dist, "map", "map-worker.js"), "self.onmessage = () => {};");
+    rmSync(join(dist, "map", "map-worker.cjs"));
+    assert.throws(() => verifyMapBuild(dist), /missing \/map\/map-worker\.cjs/);
+    writeFileSync(join(dist, "map", "map-worker.cjs"), "self.onmessage = () => {};");
     writeFileSync(
       join(dist, "map", "map.js"),
       "https://tiles.openfreemap.org/styles/liberty https://tiles.openfreemap.org/styles/dark webgl2",
