@@ -147,6 +147,7 @@ function createShellViews(props: ShellScreenProps) {
   const { ui, identity, layout, appearance, slots, guest } = props;
   const route = () => ui.route();
   const narrow = () => ui.narrow();
+  const mobileGuest = () => ui.mobileGuest();
   const session = () => identity.session();
   const me = () => identity.me();
   const networkOnline = () => layout.networkOnline();
@@ -298,13 +299,13 @@ function createShellViews(props: ShellScreenProps) {
                   <View
                     testID="topbar-narrow"
                     class={
-                      props.mobileGuest()
+                      mobileGuest()
                         ? "flex-row items-center gap-2 border-b border-border bg-(--bg-soft) px-3 py-3"
                         : "flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
                     }
                     style={{ position: "relative" }}
                   >
-                    <If when={props.mobileGuest()}>
+                    <If when={mobileGuest()}>
                       <View
                         testID="guest-login"
                         role="button"
@@ -321,14 +322,13 @@ function createShellViews(props: ShellScreenProps) {
                       </Text>
                       <If
                         when={
-                          hasDecoration("tree") &&
-                          (!props.mobileGuest() || windowSize().width >= 375)
+                          hasDecoration("tree") && (!mobileGuest() || windowSize().width >= 375)
                         }
                       >
                         <ChristmasTree testID="festive-tree" size={24} />
                       </If>
                     </View>
-                    <If when={props.mobileGuest()}>
+                    <If when={mobileGuest()}>
                       <View class="flex-1" />
                     </If>
                     <If when={showNarrowCitySwitch()}>
