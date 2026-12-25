@@ -21,7 +21,7 @@ export type ConfirmDialog =
   | { kind: "signout_unsent"; count: number }
   | { kind: "discard_profile" };
 
-export interface DialogsScreenProps extends SnowDecorationProps {
+interface DialogsScreenWiring extends SnowDecorationProps {
   meScreenProps: MeScreenProps;
   narrow: Accessor<boolean>;
   tags: Accessor<Tag[]>;
@@ -89,6 +89,90 @@ export interface DialogsScreenProps extends SnowDecorationProps {
   onSaveAnnouncement: () => Promise<void>;
   onAskWithdrawAnnouncement: () => void;
   onConfirmWithdrawAnnouncement: () => Promise<void>;
+}
+
+export interface DialogsScreenProps extends SnowDecorationProps {
+  profile: Pick<DialogsScreenWiring, "meScreenProps" | "profileEditing">;
+  catalog: Pick<
+    DialogsScreenWiring,
+    | "tags"
+    | "decorations"
+    | "cities"
+    | "citiesError"
+    | "citiesLoaded"
+    | "currentCityId"
+    | "onApplyCity"
+  >;
+  discover: Pick<
+    DialogsScreenWiring,
+    | "discoverFilterState"
+    | "discoverItems"
+    | "tagSheetOpen"
+    | "tagSheetDraft"
+    | "onCloseTagSheet"
+    | "onToggleTagSheetDraft"
+    | "onConfirmTagSheet"
+  >;
+  places: Pick<
+    DialogsScreenWiring,
+    | "placesTagSheetOpen"
+    | "placesTagSheetDraft"
+    | "onClosePlaceTagSheet"
+    | "onTogglePlaceTagSheetDraft"
+    | "onConfirmPlaceTagSheet"
+  >;
+  activity: Pick<
+    DialogsScreenWiring,
+    | "locationDialogOpen"
+    | "locationDraft"
+    | "publishLocations"
+    | "publishLocationsLoading"
+    | "publishLocationsError"
+    | "onApplyLocationPicker"
+    | "confirmDialog"
+    | "confirmTitle"
+    | "confirmBody"
+    | "confirmActionLabel"
+    | "confirmCancelLabel"
+    | "onRunConfirmDialog"
+  >;
+  sharing: Pick<
+    DialogsScreenWiring,
+    | "shareOpen"
+    | "shareUrl"
+    | "shareError"
+    | "canSystemShare"
+    | "posterEntryVisible"
+    | "onCopyShareLink"
+    | "onShareSystem"
+    | "onOpenActivityPoster"
+    | "placeShareOpen"
+    | "placeShareUrlValue"
+    | "placeShareError"
+    | "onCopyPlaceLink"
+    | "onSharePlaceSystem"
+    | "onOpenPlacePoster"
+    | "posterOpen"
+    | "posterState"
+    | "posterStatus"
+    | "posterExportHost"
+    | "onRunPosterAction"
+    | "onRetryPoster"
+    | "onClosePoster"
+  >;
+  messaging: Pick<
+    DialogsScreenWiring,
+    | "conversation"
+    | "announcementEditorOpen"
+    | "withdrawDialogOpen"
+    | "announcementDraft"
+    | "announcementBusy"
+    | "announcementError"
+    | "onCloseAnnouncementEditor"
+    | "onSaveAnnouncement"
+    | "onAskWithdrawAnnouncement"
+    | "onConfirmWithdrawAnnouncement"
+  >;
 }
 
 export function renderDialogs(props: DialogsScreenProps) {
