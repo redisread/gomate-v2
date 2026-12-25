@@ -29,7 +29,7 @@ import { TABS, type TabKey } from "./tabs";
 type ViewElement = ReturnType<typeof View>;
 type AnimatedValue = ReturnType<typeof import("nsh").createAnimatedValue>;
 
-export interface ShellScreenProps extends SnowDecorationProps {
+interface ShellScreenWiring extends SnowDecorationProps {
   route: Accessor<Route>;
   narrow: Accessor<boolean>;
   mobileGuest: Accessor<boolean>;
@@ -75,6 +75,58 @@ export interface ShellScreenProps extends SnowDecorationProps {
   onDrawGuestPlace: () => void;
 }
 
+export interface ShellScreenProps extends SnowDecorationProps {
+  ui: Pick<
+    ShellScreenWiring,
+    | "route"
+    | "narrow"
+    | "mobileGuest"
+    | "cityName"
+    | "openCityDialog"
+    | "navigate"
+    | "publicPathForLogin"
+    | "accountNickname"
+    | "accountInitial"
+  >;
+  identity: Pick<ShellScreenWiring, "session" | "me">;
+  layout: Pick<
+    ShellScreenWiring,
+    | "networkOnline"
+    | "profileEditing"
+    | "profileNotice"
+    | "narrowPanActivation"
+    | "narrowSwipeHandlers"
+    | "dragX"
+    | "selectedTab"
+    | "pressTab"
+    | "unread"
+  >;
+  appearance: Pick<
+    ShellScreenWiring,
+    "appearanceResolved" | "effectiveScheme" | "appearancePref" | "onSetFestiveDecorations"
+  >;
+  slots: Pick<ShellScreenWiring, "pageContent" | "renderDialogs" | "profileEditPage">;
+  guest: Pick<
+    ShellScreenWiring,
+    | "guestCityName"
+    | "guestPlaces"
+    | "guestPlacesLoading"
+    | "guestPlacesError"
+    | "guestActivities"
+    | "guestActivitiesLoading"
+    | "guestActivitiesError"
+    | "guestDrawnPlace"
+    | "guestDrawnK"
+    | "guestDrawTick"
+    | "guestExpandedActivities"
+    | "guestExpandedPlaces"
+    | "onOpenGuestLogin"
+    | "onLoadGuestPlaces"
+    | "onLoadGuestActivities"
+    | "onDrawGuestPlace"
+  >;
+}
+
 export function renderShell(props: ShellScreenProps) {
   return createShellViews(props).renderShell();
 }
@@ -92,49 +144,50 @@ export function renderAboutPage(props: ShellScreenProps) {
 }
 
 function createShellViews(props: ShellScreenProps) {
-  const route = () => props.route();
-  const narrow = () => props.narrow();
-  const session = () => props.session();
-  const me = () => props.me();
-  const networkOnline = () => props.networkOnline();
-  const profileEditing = () => props.profileEditing();
-  const profileNotice = () => props.profileNotice();
-  const narrowPanActivation = () => props.narrowPanActivation();
-  const narrowSwipeHandlers = props.narrowSwipeHandlers;
-  const dragX = props.dragX;
-  const selectedTab = () => props.selectedTab();
-  const pressTab = (key: TabKey) => props.pressTab(key);
-  const unreadTotal = () => (session() === null ? 0 : props.unread().total);
+  const { ui, identity, layout, appearance, slots, guest } = props;
+  const route = () => ui.route();
+  const narrow = () => ui.narrow();
+  const session = () => identity.session();
+  const me = () => identity.me();
+  const networkOnline = () => layout.networkOnline();
+  const profileEditing = () => layout.profileEditing();
+  const profileNotice = () => layout.profileNotice();
+  const narrowPanActivation = () => layout.narrowPanActivation();
+  const narrowSwipeHandlers = layout.narrowSwipeHandlers;
+  const dragX = layout.dragX;
+  const selectedTab = () => layout.selectedTab();
+  const pressTab = (key: TabKey) => layout.pressTab(key);
+  const unreadTotal = () => (session() === null ? 0 : layout.unread().total);
   const hasDecoration = props.hasDecoration;
-  const cityName = () => props.cityName();
-  const openCityDialog = () => props.openCityDialog();
-  const navigate = props.navigate;
-  const publicPathForLogin = () => props.publicPathForLogin();
-  const accountNickname = () => props.accountNickname();
-  const accountInitial = () => props.accountInitial();
-  const pageContent = () => props.pageContent();
-  const renderDialogs = () => props.renderDialogs();
-  const profileEditPage = () => props.profileEditPage();
-  const appearanceResolved = () => props.appearanceResolved();
-  const effectiveScheme = () => props.effectiveScheme();
-  const appearancePref = () => props.appearancePref();
-  const setFestiveDecorations = (enabled: boolean) => props.onSetFestiveDecorations(enabled);
-  const guestCityName = () => props.guestCityName();
-  const guestPlaces = () => props.guestPlaces();
-  const guestPlacesLoading = () => props.guestPlacesLoading();
-  const guestPlacesError = () => props.guestPlacesError();
-  const guestActivities = () => props.guestActivities();
-  const guestActivitiesLoading = () => props.guestActivitiesLoading();
-  const guestActivitiesError = () => props.guestActivitiesError();
-  const guestDrawnPlace = () => props.guestDrawnPlace();
-  const guestDrawnK = () => props.guestDrawnK();
-  const guestDrawTick = () => props.guestDrawTick();
-  const guestExpandedActivities = props.guestExpandedActivities;
-  const guestExpandedPlaces = props.guestExpandedPlaces;
-  const openGuestLogin = (mode: "sign-in" | "sign-up") => props.onOpenGuestLogin(mode);
-  const loadGuestPlaces = () => props.onLoadGuestPlaces();
-  const loadGuestActivities = () => props.onLoadGuestActivities();
-  const drawGuestPlace = () => props.onDrawGuestPlace();
+  const cityName = () => ui.cityName();
+  const openCityDialog = () => ui.openCityDialog();
+  const navigate = ui.navigate;
+  const publicPathForLogin = () => ui.publicPathForLogin();
+  const accountNickname = () => ui.accountNickname();
+  const accountInitial = () => ui.accountInitial();
+  const pageContent = () => slots.pageContent();
+  const renderDialogs = () => slots.renderDialogs();
+  const profileEditPage = () => slots.profileEditPage();
+  const appearanceResolved = () => appearance.appearanceResolved();
+  const effectiveScheme = () => appearance.effectiveScheme();
+  const appearancePref = () => appearance.appearancePref();
+  const setFestiveDecorations = (enabled: boolean) => appearance.onSetFestiveDecorations(enabled);
+  const guestCityName = () => guest.guestCityName();
+  const guestPlaces = () => guest.guestPlaces();
+  const guestPlacesLoading = () => guest.guestPlacesLoading();
+  const guestPlacesError = () => guest.guestPlacesError();
+  const guestActivities = () => guest.guestActivities();
+  const guestActivitiesLoading = () => guest.guestActivitiesLoading();
+  const guestActivitiesError = () => guest.guestActivitiesError();
+  const guestDrawnPlace = () => guest.guestDrawnPlace();
+  const guestDrawnK = () => guest.guestDrawnK();
+  const guestDrawTick = () => guest.guestDrawTick();
+  const guestExpandedActivities = guest.guestExpandedActivities;
+  const guestExpandedPlaces = guest.guestExpandedPlaces;
+  const openGuestLogin = (mode: "sign-in" | "sign-up") => guest.onOpenGuestLogin(mode);
+  const loadGuestPlaces = () => guest.onLoadGuestPlaces();
+  const loadGuestActivities = () => guest.onLoadGuestActivities();
+  const drawGuestPlace = () => guest.onDrawGuestPlace();
 
   // Real iOS hosts only: the system UITabBar (Liquid Glass on iOS 26+). The
   // Web/desktop hosts and the headless test runner keep the self-drawn bar.
