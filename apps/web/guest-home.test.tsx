@@ -304,21 +304,19 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.shows("id:app-shell")).toBe(false);
   expect(guestApp.texts()).toContain("深圳 ⌄");
   expect(guestApp.texts()).toContain("周末号外 · 深圳");
-  expect(guestApp.texts()).toContain(
-    "把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。",
-  );
+  expect(guestApp.texts()).toContain("从深圳的 5 个好去处里随机抽一签，不看热度，全凭缘分。");
   expect(guestApp.texts()).toContain("浏览公开地点和活动无需登录");
   expect(guestApp.texts()).toContain("下一站，交给一点偶然");
   expect(guestApp.texts()).toContain("深圳 · 5 个地点");
   expect(guestApp.texts()).toContain("会遇见怎样的风景？");
-  expect(guestApp.texts()).toContain("从深圳的 5 个地点里等概率抽一个，不按热度排名。");
+  expect(guestApp.texts()).toContain("从深圳的 5 个好去处里随机抽一签，不看热度，全凭缘分。");
   expect(guestApp.texts()).toContain("帮我选个地方");
-  expect(guestApp.texts()).toContain("抽完可以「再抽一个」，会避开你刚抽到的地点");
+  expect(guestApp.texts()).toContain("每个地方机会均等，不拼热度");
   expect(guestApp.texts()).toContain("想加入？先认个门。");
   expect(guestApp.texts()).toContain(
-    "登录后可以加入活动、发起自己的行程、和同行者聊天。只是逛逛的话，不用登录。",
+    "登录后就能加入活动、自己攒局、进群聊安排。只想先随便逛逛？不登录也完全欢迎。",
   );
-  expect(guestApp.texts()).toContain("登录后进入你的「发现」页：行程、消息都在那里。");
+  expect(guestApp.texts()).toContain("登录后直达「发现」页，约好的行程和群消息都在那儿等你。");
   expect(guestApp.texts()).toContain("发现有趣的地方，找到同行的人。");
   expect(guestApp.texts()).toContain("© 2026 GoMate 版权所有");
   expect(guestApp.texts()).toContain("回到顶部");
@@ -419,8 +417,8 @@ test("hot activities and places follow the display rules and expand/collapse", a
   expect(pos(hotTexts, "大鹏所城")).toBeGreaterThan(pos(hotTexts, "深圳湾公园"));
   expect(hotTexts).toContain("2 个活动可加入");
   expect(hotTexts).toContain("1 个活动可加入");
-  expect(hotTexts).toContain("暂无活动，先去踩个点");
-  expect(hotTexts).toContain("可加入的活动最多的地方");
+  expect(hotTexts).toContain("这里暂时还没有活动，先去踩个点");
+  expect(hotTexts).toContain("最近最热闹、活动最多的好去处");
   expect(hotTexts).toContain("全部地点 →");
 
   // Expand all activities: API order, title and link copy change, subtitle hides.
@@ -451,7 +449,7 @@ test("hot activities and places follow the display rules and expand/collapse", a
   expect(pos(allPlaces, "华侨城创意园")).toBeGreaterThan(pos(allPlaces, "深圳湾公园"));
   expect(pos(allPlaces, "深圳湾公园")).toBeGreaterThan(pos(allPlaces, "大鹏所城"));
   expect(pos(allPlaces, "大鹏所城")).toBeGreaterThan(pos(allPlaces, "南头古城"));
-  expect(allPlaces.filter((text) => text === "暂无活动，先去踩个点").length).toBe(3);
+  expect(allPlaces.filter((text) => text === "这里暂时还没有活动，先去踩个点").length).toBe(3);
 
   await app.press("id:guest-places-toggle");
   await app.waitUntil(() => app.texts().includes("热门地点") && app.texts().includes("全部地点 →"));
@@ -464,7 +462,7 @@ test("drawing a place stays on the page, avoids recent places and updates the fa
   await app.waitFor("id:guest-draw-count");
   await app.waitFor("id:guest-draw");
   const requestsBefore = app.requests().length;
-  const fairBase = "每个地点机会均等，不按热度排名";
+  const fairBase = "每个地方机会均等，不拼热度";
   const byName = new Map(szPlaces().map((item) => [item.name, item]));
   const seen: string[] = [];
 
@@ -496,7 +494,7 @@ test("drawing a place stays on the page, avoids recent places and updates the fa
     expect(app.texts()).toContain(
       drawn.open_activity_count > 0
         ? `${drawn.open_activity_count} 个活动可加入`
-        : "暂无活动，先去踩个点",
+        : "这里暂时还没有活动，先去踩个点",
     );
     const labels = Array.from(
       new Set(drawn.suitable_activity_types.map((type) => activityTypeLabel(type))),
@@ -507,7 +505,7 @@ test("drawing a place stays on the page, avoids recent places and updates the fa
     if (labels.length > 2) {
       expect(app.texts()).not.toContain(labels[2]!);
     }
-    const expectedFair = index === 0 ? fairBase : `${fairBase} · 已避开最近 ${index} 个`;
+    const expectedFair = index === 0 ? fairBase : `${fairBase} · 已避开刚抽过的 ${index} 个`;
     expect(app.texts()).toContain(expectedFair);
   }
   expect(seen.length).toBe(5);
@@ -579,7 +577,7 @@ test("city switch reloads lists, clears the draw and expansion, and keeps the re
   const app = await launch("/", baseNetwork());
   await app.waitFor("id:guest-home");
   await app.waitFor("id:guest-draw-count");
-  const fairBase = "每个地点机会均等，不按热度排名";
+  const fairBase = "每个地方机会均等，不拼热度";
 
   // Draw four distinct Shenzhen places.
   const drawn: string[] = [];
@@ -672,7 +670,7 @@ test("city switch reloads lists, clears the draw and expansion, and keeps the re
   await app.press("id:guest-draw-button");
   await app.waitFor("id:guest-result-card");
   expect(resultName(app)).toBe(remainingSz);
-  expect(app.texts()).toContain(`${fairBase} · 已避开最近 4 个`);
+  expect(app.texts()).toContain(`${fairBase} · 已避开刚抽过的 4 个`);
 });
 
 test("login and register entries keep the guest path and land on D01", async () => {
@@ -769,7 +767,7 @@ test("loading states show copy and retries are independent for places and activi
   expect(activityCalls).toBe(1);
 
   await app.waitFor("id:guest-places-error");
-  expect(app.texts()).toContain("服务暂时不可用，请稍后重试");
+  expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
   expect(app.shows("id:guest-places-retry")).toBe(true);
   expect(app.shows("id:guest-hot-places-retry")).toBe(true);
   expect(app.shows("id:guest-draw-count")).toBe(false);
@@ -783,7 +781,7 @@ test("loading states show copy and retries are independent for places and activi
   expect(app.shows("id:guest-places-error")).toBe(false);
 
   await app.waitFor("id:guest-activities-error");
-  expect(app.texts()).toContain("服务暂时不可用，请稍后重试");
+  expect(app.texts()).toContain("服务器刚刚开了个小差，稍后再试试吧");
   expect(app.shows("id:guest-activities-retry")).toBe(true);
   expect(app.shows("id:guest-deck")).toBe(true);
 
@@ -804,14 +802,16 @@ test("empty cities show the specified copy without expand entries", async () => 
   );
   await app.waitFor("id:guest-home");
   await app.waitFor("id:guest-places-empty");
-  expect(app.texts()).toContain("深圳还没有公开地点，过几天再来看看。");
+  expect(app.texts()).toContain("深圳的新地点还在踩点整理中，过几天再来看看吧。");
   expect(app.texts()).toContain("深圳 · 0 个地点");
   expect(app.shows("id:guest-draw-button")).toBe(false);
   expect(app.shows("id:guest-deck")).toBe(false);
   await app.waitFor("id:guest-hot-places-empty");
-  expect(app.texts()).toContain("还没有地点");
+  expect(app.texts()).toContain("这里还在等第一个宝藏地点");
   await app.waitFor("id:guest-activities-empty");
-  expect(app.texts()).toContain("这几天还没有可加入的活动，先去地点看看，或者登录后发起一场。");
+  expect(app.texts()).toContain(
+    "这几天暂时还没人攒局。先逛逛地点找找灵感，或者登录后你来当第一个发起人？",
+  );
   expect(app.shows("id:guest-activities-toggle")).toBe(false);
   expect(app.shows("id:guest-places-toggle")).toBe(false);
 });
@@ -876,7 +876,7 @@ test("drawing still shows the result when the user prefers reduced motion", asyn
   await app.press("id:guest-draw-button");
   await app.waitFor("id:guest-result-card");
   expect(resultName(app).length).toBeGreaterThan(0);
-  expect(app.texts()).toContain("每个地点机会均等，不按热度排名");
+  expect(app.texts()).toContain("每个地方机会均等，不拼热度");
 });
 
 type Layout = NonNullable<ReturnType<TestApp["layout"]>>;
@@ -1071,7 +1071,7 @@ test("guest result card omits the tagline and route for a short description", as
   expect(app.shows("id:guest-result-route")).toBe(false);
   expect(app.shows("id:guest-result-desc")).toBe(true);
   expect(app.texts()).toContain(SHORT_DESCRIPTION);
-  expect(app.texts()).toContain("暂无活动，先去踩个点");
+  expect(app.texts()).toContain("这里暂时还没有活动，先去踩个点");
   expect(app.texts()).toContain("城市漫步");
   const desc = app.layout("id:guest-result-desc");
   if (desc === null) throw new Error("missing description layout");
@@ -1261,7 +1261,7 @@ test("guest result card moves focus to 再抽一个 after drawing", async () => 
   await app.waitFor("id:guest-result-card");
   const drawn = resultName(app);
   await app.keyboard.press("Enter");
-  await app.waitUntil(() => app.texts().some((text) => text.includes("已避开最近 1 个")));
+  await app.waitUntil(() => app.texts().some((text) => text.includes("已避开刚抽过的 1 个")));
   expect(resultName(app)).not.toBe(drawn);
 });
 

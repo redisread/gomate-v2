@@ -646,7 +646,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
             </If>
             <If when={lifecycle() === "pending_confirmation" && viewer()?.can_confirm === true}>
               <Text class="text-xs text-muted-foreground">
-                确认成行后立即停止招募，不再接受加入。
+                确认成行后会立刻停止招募，大家也会收到通知。
               </Text>
             </If>
             <If when={stateCopy() !== null && viewer()?.can_confirm !== true}>

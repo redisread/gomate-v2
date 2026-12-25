@@ -344,7 +344,7 @@ function draftSummaryCard(
         {`标签　${draftTagNames(draft, value.tag_ids)}`}
       </Text>
       <Text testID={`${prefix}-summary-capacity`} class="text-sm text-foreground">
-        {`总容量 ${value.capacity} 人`}
+        {`计划人数 ${value.capacity} 人`}
       </Text>
       <If when={value.is_multi_stop}>
         <Text testID={`${prefix}-summary-multi-stop`} class="text-sm text-muted-foreground">
@@ -727,7 +727,7 @@ export function EditScreen(props: EditScreenProps) {
           {`${activityDateLine(value.starts_at, timezone)}　${activityTimeRange(value.starts_at, value.ends_at, timezone)}`}
         </Text>
         <Text class="text-sm text-muted-foreground">
-          {`总容量 ${value.capacity} 人　·　${props.draft.locationLabel()}`}
+          {`计划人数 ${value.capacity} 人　·　${props.draft.locationLabel()}`}
         </Text>
         {draftErrorBlock("edit", props.error(), true, props.errorReload, props.onReload)}
         <View class="gap-2">

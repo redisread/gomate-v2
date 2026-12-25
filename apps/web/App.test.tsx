@@ -222,7 +222,7 @@ test("join refreshes on plan_changed and keeps the join explicit", async () => {
   await app.waitFor("id:join");
   await app.press("id:join");
   await app.waitFor("id:action-error");
-  expect(app.texts()).toContain("活动安排有更新，已刷新最新信息，请确认后再加入");
+  expect(app.texts()).toContain("活动信息刚刚有变化，已刷新最新信息，请确认后再加入");
   // The detail is reloaded so the next join uses the new plan revision.
   const gets = app
     .requests()
@@ -260,7 +260,7 @@ test("a failed sign-in shows the mapped message and stays on the login page", as
   await app.type("id:password", "wrong-password");
   await app.press("id:sign-in");
   await app.waitFor("id:login-error");
-  expect(app.texts()).toContain("邮箱或密码不正确");
+  expect(app.texts()).toContain("邮箱或密码不太对，再核对一下？");
   expect(app.shows("id:login-title")).toBe(true);
 });
 

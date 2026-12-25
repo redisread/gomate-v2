@@ -4,18 +4,18 @@ import { BrandMark } from "../warm-ui";
 const prompts = {
   me: {
     heading: "",
-    title: "登录后查看「我的」",
-    description: "登录或注册后，可以管理个人资料、查看你的行程和消息。",
+    title: "先登录，认领你的主页",
+    description: "登录后，资料、行程和消息都由你自己掌握。",
   },
   trips: {
     heading: "我的行程",
-    title: "登录后查看你的行程",
-    description: "你发起或参加的行程，以及活动同行的消息，都会出现在这里。",
+    title: "你的周末行程，都在这儿",
+    description: "登录后，参加过和发起的活动都会在这里等你。",
   },
   messages: {
     heading: "消息",
-    title: "登录后查看你的消息",
-    description: "登录后查看活动和同行者的消息。",
+    title: "同行者的消息都在这里",
+    description: "加入活动后，大家的消息会在这里碰头。",
   },
 };
 

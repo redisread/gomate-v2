@@ -223,7 +223,7 @@ function createShellViews(props: ShellScreenProps) {
             class="border-b border-(--amber-border) bg-(--amber-soft) px-4 py-2"
           >
             <Text class="text-xs font-semibold text-(--amber-ink)">
-              当前离线，正在显示已缓存的内容；新消息会在恢复网络后自动发送。
+              现在没有网络，先给你看之前缓存的内容；你发的新消息会在联网后自动送出。
             </Text>
           </View>
         </If>

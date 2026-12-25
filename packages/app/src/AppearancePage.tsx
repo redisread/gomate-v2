@@ -180,7 +180,7 @@ export function AppearancePage(props: AppearancePageProps) {
             }`}
           </Text>
           <Text class="text-[13px] leading-snug text-(--ink-2)">
-            节日期间显示节日限定配色与装饰；关闭节日装饰或节日结束后，使用你选择的主题和深浅色。
+            节日期间会自动换上限定配色和小装饰；如果想早点切回平时，关掉下方开关就行，节日结束后也会自动恢复。
           </Text>
         </View>
       </If>
@@ -249,7 +249,7 @@ export function AppearancePage(props: AppearancePageProps) {
         </View>
         <View class="border-t border-(--line-2) px-4 py-3">
           <Text class="text-[13px] leading-snug text-muted-foreground">
-            跟随系统时随设备的浅色/深色外观自动切换。
+            选「跟随系统」，就会跟着手机或电脑的日夜模式自动切换。
           </Text>
         </View>
       </View>
@@ -284,14 +284,14 @@ export function AppearancePage(props: AppearancePageProps) {
         </View>
         <View class="border-t border-(--line-2) px-4 py-3">
           <Text class="text-[13px] leading-snug text-muted-foreground">
-            节日期间会换上限定配色与装饰；关闭后回到你选择的主题，并记住这个选择。
+            开启后会在节日期间悄悄下点雪、换上氛围配色；关掉就立刻回到你选的主题，我们也会记住你的偏好。
           </Text>
         </View>
       </View>
 
       <If when={props.syncError !== null}>
         <Text testID="appearance-sync-hint" class="px-1 text-[13px] leading-snug text-destructive">
-          {`保存到账号失败，已先在本机生效：${props.syncError ?? ""}`}
+          {`暂时没同步到云端，已先在这台设备上生效：${props.syncError ?? ""}`}
         </Text>
       </If>
     </View>

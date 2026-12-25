@@ -177,8 +177,8 @@ test("wide places: auto-selects the first place, compact rows, result count and 
   expect(app.shows("id:location-count-loc-2")).toBe(false);
   expect(app.texts().join("|")).not.toContain("暂无活动");
   // Breadcrumbs stay narrow-only.
-  expect(app.texts().join("|")).not.toContain("地点 / 地点列表");
-  expect(app.texts().join("|")).not.toContain("地点 / 地点介绍");
+  expect(app.texts().join("|")).not.toContain("地点 · 城市好去处");
+  expect(app.texts().join("|")).not.toContain("地点 · 详细介绍");
   // Detail pane: wider column with the share entry beside the place name.
   expect(app.texts("id:place-share")).toEqual(["分享地点 ↗"]);
   await app.waitFor("id:place-activity-count");
@@ -293,7 +293,7 @@ test("narrow places stays a full card list without auto-selection", async () => 
   expect(app.shows("id:places-type-scroll")).toBe(true);
   expect(app.shows("id:places-type-wrap")).toBe(false);
   expect(app.shows("id:places-result-count")).toBe(false);
-  expect(app.texts()).toContain("地点 / 地点列表");
+  expect(app.texts()).toContain("地点 · 城市好去处");
   // Narrow cards keep the full description, all tags (+overflow) and "暂无活动".
   const card1 = app.texts("id:location-card-loc-1").join("|");
   expect(card1).toContain("街巷里是城墙遗迹");
@@ -303,7 +303,7 @@ test("narrow places stays a full card list without auto-selection", async () => 
   await app.press("id:location-card-loc-1");
   await app.waitFor("id:place-name");
   expect(app.shows("id:place-back")).toBe(true);
-  expect(app.texts()).toContain("地点 / 地点介绍");
+  expect(app.texts()).toContain("地点 · 详细介绍");
   expect(app.shows("id:place-share")).toBe(true);
   const back = app.layout("id:place-back");
   const share = app.layout("id:place-share");
@@ -423,6 +423,6 @@ test("native wide windows and signed-out web keep manual selection and the full 
     await app.press("id:location-card-loc-2");
     await app.waitFor("id:place-empty");
     expect(app.shows("id:place-see-places")).toBe(true);
-    expect(app.texts()).toContain("地点 / 地点介绍");
+    expect(app.texts()).toContain("地点 · 详细介绍");
   }
 });

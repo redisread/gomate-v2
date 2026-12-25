@@ -113,7 +113,7 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   await app.waitFor("id:activity-card-act-1");
   expect(app.texts()).toContain("GoMate");
   expect(app.texts()).toContain("深圳 ⌄");
-  expect(app.texts()).toContain("发现 / 找可加入的活动");
+  expect(app.texts()).toContain("发现 · 近期可加入");
   expect(app.texts()).toContain("想出门，和谁一起去？");
   expect(app.texts()).toContain("深圳 · 3 个活动可加入");
   for (const tab of ["discover", "places", "trips", "messages", "me"]) {
@@ -194,8 +194,8 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   expect(app.texts()).toContain("只列出已开放的城市，发现与地点一起切换。");
   expect(app.texts()).toContain("深圳");
   expect(app.texts()).toContain("当前城市 ✓");
-  expect(app.texts()).toContain("目前仅开放深圳，更多城市开放后会出现在这里。");
-  expect(app.texts()).toContain("使用所选城市");
+  expect(app.texts()).toContain("目前先在深圳营业，更多城市正在路上。");
+  expect(app.texts()).toContain("切换过去");
   await app.press("id:city-option-city-sz");
   await app.press("id:city-apply");
   await app.waitUntil(
@@ -327,7 +327,7 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
 
   const app = await launch("/places", network);
   await app.waitFor("id:location-card-loc-1");
-  expect(app.texts()).toContain("地点 / 地点列表");
+  expect(app.texts()).toContain("地点 · 城市好去处");
   expect(app.texts()).toContain("逛深圳的地点");
   expect(app.texts()).toContain("南头古城");
   expect(app.texts()).toContain("街巷里是城墙遗迹、老屋和小店。");
@@ -339,7 +339,7 @@ test("P01/P02/P08 narrow places: list, detail with its activities, empty state a
   await app.press("id:location-card-loc-1");
   await app.waitFor("id:place-name");
   expect(app.texts()).toContain("南头古城");
-  expect(app.texts()).toContain("地点 / 地点介绍");
+  expect(app.texts()).toContain("地点 · 详细介绍");
   expect(app.texts()).toContain("这里的活动");
   expect(app.texts()).toContain("2 个活动");
   await app.waitFor("id:activity-card-act-2");
@@ -582,7 +582,7 @@ test("A02 member view: join carries plan_revision, leave confirms first, and the
 
   const app = await launch("/activities/act-1", network);
   await app.waitFor("id:activity-title");
-  expect(app.texts()).toContain("已登录，还空着 2 个位；还没替你报名。");
+  expect(app.texts()).toContain("回来啦，还空着 2 个位——等你点一下才算报名。");
   expect(app.shows("id:join")).toBe(true);
   expect(app.shows("id:joined-status")).toBe(false);
 
@@ -590,7 +590,7 @@ test("A02 member view: join carries plan_revision, leave confirms first, and the
   await app.waitFor("id:joined-status");
   expect(joinBodies).toEqual([{ plan_revision: 1 }]);
   expect(app.texts()).toContain("已加入，等发起人确认成行");
-  expect(app.texts()).toContain("等发起人确认成行，不自动进群。");
+  expect(app.texts()).toContain("已占好位，等发起人确认成行；随时可以点下方进群打个招呼。");
   expect(app.shows("id:enter-group")).toBe(true);
   expect(app.shows("id:leave")).toBe(true);
   expect(app.texts()).toContain("4 / 5 人同行");
@@ -610,10 +610,12 @@ test("A02 member view: join carries plan_revision, leave confirms first, and the
   // A04: leaving asks first; cancelling the dialog sends nothing.
   await app.press("id:leave");
   await app.waitFor("id:confirm-title");
-  expect(app.texts()).toContain("退出这场散步？");
-  expect(app.texts()).toContain("你的名额将释放，活动群不再可见。与发起人的私聊不受影响。");
+  expect(app.texts()).toContain("确定要退出这场活动吗？");
+  expect(app.texts()).toContain(
+    "退出后空位会留给其他想来的人，活动群也会随之关闭；和发起人的私聊不受影响。",
+  );
   expect(app.texts()).toContain("确定退出");
-  expect(app.texts()).toContain("留在活动");
+  expect(app.texts()).toContain("先留着");
   await app.press("id:confirm-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-title"));
   expect(leaveBodies.length).toBe(0);
@@ -744,9 +746,9 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   // H06 confirm: cancel first, then conflict -> refresh -> retry with the new revision.
   await app.press("id:confirm");
   await app.waitFor("id:confirm-title");
-  expect(app.texts()).toContain("确定这场成行？");
+  expect(app.texts()).toContain("确定就这么出发啦？");
   expect(app.texts()).toContain(
-    "确认后立即停止招募。即使有人退出，也不会重新开放；成员会收到正式通知。",
+    "确认后会立刻停止招募（就算后续有人退出也不会再开放），同时会给每位同行者发一条正式成行通知。",
   );
   expect(app.texts()).toContain("确认成行并停止招募");
   expect(app.texts()).toContain("再等等");
@@ -758,7 +760,7 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   await app.waitFor("id:confirm-action");
   await app.press("id:confirm-action");
   await app.waitFor("id:action-error");
-  expect(app.texts()).toContain("活动安排有更新，已刷新最新信息，请确认后再加入");
+  expect(app.texts()).toContain("活动信息刚刚有变化，已刷新最新信息，请确认后再加入");
   expect(confirmBodies).toEqual([{ plan_revision: 1 }]);
 
   await app.press("id:confirm");
@@ -774,8 +776,8 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   // H08 remove a member: pressing the avatar opens confirm first, then succeeds.
   await app.press("id:member-m-2");
   await app.waitFor("id:confirm-title");
-  expect(app.texts()).toContain("将阿禾移出这场活动？");
-  expect(app.texts()).toContain("对方将收到通知，失去群权限，也不能自行重新加入。");
+  expect(app.texts()).toContain("要把 阿禾 移出这场活动吗？");
+  expect(app.texts()).toContain("移出后会通知对方，对方将无法再看活动群，也不能自行重新加入。");
   expect(app.texts()).toContain("移除成员");
   expect(app.texts()).toContain("保留成员");
   await app.press("id:confirm-cancel");
@@ -797,15 +799,15 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   await app.press("id:confirm-action");
   await app.waitFor("id:action-error");
   expect(removeError).toBe(true);
-  expect(app.texts()).toContain("对方不是当前有效成员");
+  expect(app.texts()).toContain("对方已经不在这场活动里了");
   expect(app.shows("id:member-m-3")).toBe(true);
 
   // H07 cancel: confirm and send.
   await app.press("id:cancel-activity");
   await app.waitFor("id:confirm-title");
-  expect(app.texts()).toContain("取消这场活动？");
+  expect(app.texts()).toContain("确定取消这场活动吗？");
   expect(app.texts()).toContain(
-    "原报名记录会保留，成员将收到通知。如需另发新活动，报名不会自动转移。",
+    "大家会第一时间收到取消通知。原报名记录会留作纪念；如果改期重发，需要大家重新报名。",
   );
   expect(app.texts()).toContain("确定取消活动");
   expect(app.texts()).toContain("保留活动");
@@ -813,7 +815,7 @@ test("host view: confirm (plan_changed refreshes and retries), cancel, and membe
   await app.waitUntil(() => app.texts().includes("活动已取消"));
   expect(cancelBodies).toEqual([{}]);
   expect(app.shows("id:cancel-activity")).toBe(false);
-  await app.waitUntil(() => app.texts().includes("不用前往主地点。"));
+  await app.waitUntil(() => app.texts().includes("发起人已取消这场活动，不用去集合啦。"));
 });
 
 test("anonymous full activity shows the blocked state and leads to other activities", async () => {
@@ -833,7 +835,7 @@ test("anonymous full activity shows the blocked state and leads to other activit
   await app.waitFor("id:activity-state");
   expect(app.shows("id:activity-full-badge")).toBe(true);
   expect(app.texts()).toContain("已满员 · 5/5 人");
-  expect(app.texts()).toContain("这场已满，未能加入。");
+  expect(app.texts()).toContain("这场已满员，去看看别的场次吧。");
   expect(app.shows("id:login-to-join")).toBe(false);
   await app.press("id:see-other-activities");
   await app.waitFor("id:activity-card-act-9");
@@ -1003,8 +1005,8 @@ test("A03 share dialog copies the public activity link and shows the notice", as
   await app.waitFor("id:activity-title");
   await app.press("id:share-activity");
   await app.waitFor("id:share-title");
-  expect(app.texts()).toContain("把这次活动分享出去");
-  expect(app.texts()).toContain("分享公开活动页的链接。链接不含群聊或成员名单。");
+  expect(app.texts()).toContain("叫上朋友一起去");
+  expect(app.texts()).toContain("分享的是公开活动页，放心，不会露出群聊和成员名单。");
   expect(app.texts()).toContain(`${ORIGIN}/activities/act-1`);
   expect(app.texts()).toContain("复制活动链接");
   expect(app.texts()).toContain("取消");
@@ -1057,11 +1059,11 @@ test("S01/S02: shared activity link signs in and returns to the same activity wi
   await app.waitFor("id:activity-title");
   await app.press("id:login-to-join");
   await app.waitFor("id:login-title");
-  expect(app.texts()).toContain("会话 / 保留原活动");
+  expect(app.texts()).toContain("登录后直接回到刚才那场活动");
   expect(app.texts()).toContain("登录后，回到这场活动");
   expect(app.texts()).toContain("南头古城巷弄散步");
   expect(app.texts()).toContain("周六 16:30 · 深圳");
-  expect(app.texts()).toContain("登录不会自动加入。回来后，由你决定。");
+  expect(app.texts()).toContain("登录不会自动替你报名，回来后想不想去你说了算。");
   expect(app.texts()).toContain("继续登录");
   expect(app.texts()).toContain("取消，回公开详情");
 
@@ -1069,7 +1071,7 @@ test("S01/S02: shared activity link signs in and returns to the same activity wi
   await app.press("id:toggle-auth-mode");
   await app.waitUntil(() => app.texts().includes("注册后，回到这场活动"));
   expect(app.texts()).toContain("南头古城巷弄散步");
-  expect(app.texts()).toContain("登录不会自动加入。回来后，由你决定。");
+  expect(app.texts()).toContain("登录不会自动替你报名，回来后想不想去你说了算。");
   expect(app.texts()).toContain("取消，回公开详情");
   await app.press("id:toggle-auth-mode");
   await app.waitUntil(() => app.texts().includes("登录后，回到这场活动"));
@@ -1085,7 +1087,7 @@ test("S01/S02: shared activity link signs in and returns to the same activity wi
   await app.type("id:password", "secret123");
   await app.press("id:sign-in");
   await app.waitFor("id:join");
-  expect(app.texts()).toContain("已登录，还空着 2 个位；还没替你报名。");
+  expect(app.texts()).toContain("回来啦，还空着 2 个位——等你点一下才算报名。");
   expect(app.requests().some((request) => request.url.endsWith("/join"))).toBe(false);
 
   await app.press("id:join");
@@ -1118,7 +1120,7 @@ test("registering from the shared activity link returns to that activity without
   await app.type("id:password", "secret123");
   await app.press("id:sign-in");
   await app.waitFor("id:join");
-  expect(app.texts()).toContain("已登录，还空着 2 个位；还没替你报名。");
+  expect(app.texts()).toContain("回来啦，还空着 2 个位——等你点一下才算报名。");
   expect(app.requests().filter((request) => request.url.endsWith("/join")).length).toBe(0);
   expect(
     app.requests().filter((request) => request.url.endsWith("/auth/sign-up/email")).length,
@@ -1160,7 +1162,7 @@ test("login next stays on site and guest tabs prompt for sign-in first", async (
   const app = await launch("/login?next=https%3A%2F%2Fevil.example", network);
   await app.waitFor("id:login-title");
   expect(app.texts()).toContain("登录 GoMate");
-  expect(app.texts()).toContain("使用邮箱和密码登录，继续使用 GoMate。");
+  expect(app.texts()).toContain("输入邮箱和密码，继续你的周末计划。");
   await app.type("id:email", "linmo@example.com");
   await app.type("id:password", "secret123");
   await app.press("id:sign-in");

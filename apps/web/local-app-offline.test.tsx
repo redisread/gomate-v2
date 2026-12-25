@@ -342,7 +342,7 @@ test("permanent send failure shows a failed bubble with retry and discard", asyn
   await app.type("id:message-input", "带伞了吗");
   await app.press("id:message-send");
   await app.waitFor("id:outbox-list");
-  await app.waitUntil(() => app.texts().includes("消息未确认送达"));
+  await app.waitUntil(() => app.texts().includes("这条消息没发出去"));
   expect(app.texts()).toContain("重试本条");
   expect(app.texts()).toContain("丢弃");
 
@@ -381,7 +381,7 @@ test("discard removes a failed queued message without sending it", async () => {
   await app.type("id:message-input", "还能发吗");
   await app.press("id:message-send");
   await app.waitFor("id:outbox-list");
-  await app.waitUntil(() => app.texts().includes("消息未确认送达"));
+  await app.waitUntil(() => app.texts().includes("这条消息没发出去"));
   await app.press("丢弃");
   await app.waitUntil(() => !app.shows("id:outbox-list"));
   expect(calls).toBe(1);
@@ -447,8 +447,8 @@ test("logout with unsent messages asks for confirmation", async () => {
   await app.press("id:sign-out");
   await app.waitFor("id:confirm-dialog");
   expect(app.shows("id:confirm-title")).toBe(true);
-  expect(app.texts()).toContain("有未发送消息");
-  expect(app.texts()).toContain("还有 1 条消息尚未发送。退出登录会清除本机缓存和待发送消息。");
+  expect(app.texts()).toContain("还有消息没发出去");
+  expect(app.texts()).toContain("还有 1 条消息正在排队发送，现在退出登录会一并清空，确定要退吗？");
   await app.press("id:confirm-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-dialog"));
 });

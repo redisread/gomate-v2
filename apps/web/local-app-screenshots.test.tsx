@@ -170,7 +170,7 @@ test("local-store-screenshots: offline readable, queued pending, recovered, fail
   await app.type("id:message-input", "这条会被拒绝");
   await app.press("id:message-send");
   await app.waitFor("id:outbox-list");
-  await app.waitUntil(() => app.texts().includes("消息未确认送达"));
+  await app.waitUntil(() => app.texts().includes("这条消息没发出去"));
   expect(app.texts()).toContain("重试本条");
   expect(app.texts()).toContain("丢弃");
   await capture(app, "04-local-permanent-failure.png");

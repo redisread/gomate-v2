@@ -278,7 +278,7 @@ test("M04 group conversation: fresh state, paging, read join_no + stale retry, s
   await app.type("id:message-input", "我带水了");
   await app.press("id:message-send");
   await app.waitFor("id:send-failed");
-  expect(app.texts()).toContain("消息未确认送达");
+  expect(app.texts()).toContain("这条消息没发出去");
   await app.press("id:retry-send");
   await app.waitFor("id:message-m-3");
   expect(app.texts()).toContain("我带水了");
@@ -357,7 +357,7 @@ test("M06 read-only terminal group hides composer; M07 lost group access shows p
   const app = await launch("/messages/conv-group", readOnlyNet);
   await app.waitFor("id:read-only-banner");
   expect(app.shows("id:message-input")).toBe(false);
-  expect(app.texts()).toContain("已结束 · 群聊只读，不再接收新消息。");
+  expect(app.texts()).toContain("这场活动已经结束啦，群聊改为只读，聊天记录还留着供回味。");
 
   let gone = false;
   const lostNet = shell({
@@ -378,7 +378,7 @@ test("M06 read-only terminal group hides composer; M07 lost group access shows p
   gone = true;
   await app2.press("id:conversation-conv-group");
   await app2.waitFor("id:group-access-lost");
-  expect(app2.texts()).toContain("你已不在这个群里");
+  expect(app2.texts()).toContain("你现在不在这个群里了");
   expect(app2.shows("id:message-input")).toBe(false);
   await app2.press("id:view-public-activity");
   await app2.waitFor("id:activity-title");
@@ -455,7 +455,7 @@ test("M02/M03/M08 direct chat: ask-host first question, awaiting reply and block
   expect(typeof (askBody as { op_key: string }).op_key).toBe("string");
   await app.waitFor("id:awaiting-reply");
   expect(app.shows("id:message-input")).toBe(false);
-  expect(app.texts()).toContain("等待对方回复后，再继续聊天。");
+  expect(app.texts()).toContain("招呼已经打过去了，等对方回复后就能畅聊啦。");
   // Block and report entries are retired from the chat UI.
   expect(app.shows("id:open-block-dialog")).toBe(false);
   expect(app.shows("id:report-message-m-1")).toBe(false);
@@ -563,7 +563,7 @@ test("N01-N04 notices: filters, read all, detail reads live activity and member_
 
   await app.press("id:notice-n-1");
   await app.waitFor("id:notice-title");
-  expect(app.texts()).toContain("这场散步，确认成行");
+  expect(app.texts()).toContain("好消息，这场确认成行啦");
   await app.waitUntil(() => activityReads >= 1 && readNoticeCalls >= 1);
   await app.waitUntil(() => app.texts().includes("改到深圳湾公园"));
   await app.press("id:notice-open-activity");
@@ -575,7 +575,11 @@ test("N01-N04 notices: filters, read all, detail reads live activity and member_
   expect(removedApp.texts()).toContain("你已被移出这场活动");
   expect(removedApp.shows("id:notice-lead")).toBe(false);
   expect(removedApp.shows("id:notice-removed-note")).toBe(true);
-  expect(removedApp.texts().some((text) => text.includes("已无法查看活动群。"))).toBe(true);
+  expect(
+    removedApp
+      .texts()
+      .some((text) => text.includes("已无法再查看活动群，和发起人的私聊不受影响。")),
+  ).toBe(true);
   await removedApp.press("id:notice-open-activity");
   await removedApp.waitFor("id:activity-title");
 });
@@ -593,7 +597,7 @@ test("identity landing pages: verify-email states and reset-password validation/
 
   const expired = await launch("/verify-email?token=expired-token", verifyNet);
   await expired.waitFor("id:verify-expired-title");
-  expect(expired.texts()).toContain("请回到 GoMate，在「我的」里重新发送验证邮件。");
+  expect(expired.texts()).toContain("这条链接已经超时啦，回「我的」页面重新发一封就好。");
   expect(expired.shows("id:verify-reobtain")).toBe(true);
   expect(expired.texts().join("\n").includes("expired-token")).toBe(false);
 
@@ -839,8 +843,8 @@ test("null nicknames: activity detail host and members fall back by role, remova
 
   await app.press("id:member-u-3");
   await app.waitFor("id:confirm-title");
-  expect(app.texts()).toContain("将同行者移出这场活动？");
-  expect(app.texts()).toContain("对方将收到通知，失去群权限，也不能自行重新加入。");
+  expect(app.texts()).toContain("要把 同行者 移出这场活动吗？");
+  expect(app.texts()).toContain("移出后会通知对方，对方将无法再看活动群，也不能自行重新加入。");
   await app.press("id:confirm-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-title"));
   expect(removeCalls.length).toBe(0);

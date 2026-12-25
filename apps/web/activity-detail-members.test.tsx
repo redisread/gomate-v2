@@ -194,13 +194,13 @@ test("activity-detail-members: hover and press show name tips; removable avatars
   await app.press("id:member-u-2");
   await app.waitFor("id:confirm-title");
   expect(app.shows("id:member-tip-u-1")).toBe(false);
-  expect(app.texts()).toContain("将小鹿移出这场活动？");
+  expect(app.texts()).toContain("要把 小鹿 移出这场活动吗？");
   await app.press("id:confirm-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-title"));
 
   await app.press("id:member-u-1");
   await app.waitFor("id:confirm-title");
-  expect(app.texts()).toContain("将林默移出这场活动？");
+  expect(app.texts()).toContain("要把 林默 移出这场活动吗？");
   await app.press("id:confirm-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-title"));
 });

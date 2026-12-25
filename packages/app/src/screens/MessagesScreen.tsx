@@ -544,7 +544,9 @@ export function createMessagesViews(props: MessagesScreenProps) {
               >
                 会话不存在或无法查看
               </Text>
-              <Text class="text-base text-muted-foreground">对方或会话已不可用。</Text>
+              <Text class="text-base text-muted-foreground">
+                这个对话找不到了，或者对方已停用。
+              </Text>
               <View
                 testID="conversation-back"
                 role="button"

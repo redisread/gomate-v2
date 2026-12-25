@@ -96,7 +96,7 @@ test("each private guest tab keeps its destination through cancel and sign in", 
   for (const [key, heading, target] of [
     ["trips", "我的行程", "trips-empty"],
     ["messages", "消息", "messages-empty"],
-    ["me", "登录后查看「我的」", "me-account-card"],
+    ["me", "先登录，认领你的主页", "me-account-card"],
   ] as const) {
     const app = await launch(`/${key}`);
     await app.waitFor(`id:guest-${key}`);

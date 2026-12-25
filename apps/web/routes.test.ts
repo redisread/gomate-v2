@@ -268,7 +268,7 @@ test("UI copy follows the shared terminology table", () => {
   expect(lifecycleLabel("cancelled")).toBe("已取消");
   expect(lifecycleLabel("unformed")).toBe("未成行");
   expect(lifecycleLabel("something_new")).toBe("活动");
-  expect(lifecycleDescription("pending_confirmation")).toBe("尚未确认，到开始时再判断");
+  expect(lifecycleDescription("pending_confirmation")).toBe("等发起人确认成行");
   expect(activityTypeLabel("citywalk")).toBe("城市漫步");
   expect(activityTypeLabel("travel")).toBe("旅行");
   expect(activityTypeLabel("unknown")).toBe("活动");
@@ -362,11 +362,11 @@ test("activity draft validation and edit diff follow contract §3.2", () => {
     [{ locationId: null }, "请选择主地点"],
     [{ type: "" }, "请选择主要玩法"],
     [{ endTime: "16:00" }, "结束须晚于开始"],
-    [{ startDate: "2026-12-01" }, "开始时间须晚于现在"],
+    [{ startDate: "2026-12-01" }, "开始时间得是未来的时间"],
     [{ startDate: "2026-13-01" }, "请填写正确的起止时间"],
-    [{ capacity: "1" }, "总容量需为 2–100 人"],
-    [{ capacity: "101" }, "总容量需为 2–100 人"],
-    [{ capacity: "4.5" }, "总容量需为 2–100 人"],
+    [{ capacity: "1" }, "人数需在 2–100 人之间"],
+    [{ capacity: "101" }, "人数需在 2–100 人之间"],
+    [{ capacity: "4.5" }, "人数需在 2–100 人之间"],
     [{ description: "字".repeat(2001) }, "路线与说明不能超过 2000 字"],
   ];
   for (const [patch, title] of cases) {
@@ -416,7 +416,7 @@ test("activity draft validation and edit diff follow contract §3.2", () => {
   );
   expect(edited.ok).toBe(true);
   if (edited.ok) {
-    expect(changedFieldLabels(original, edited.value)).toEqual(["活动标题", "标签", "总容量"]);
+    expect(changedFieldLabels(original, edited.value)).toEqual(["活动标题", "标签", "计划人数"]);
     expect(buildActivityPatch(original, edited.value)).toEqual({
       plan_revision: 3,
       title: "南头古城夜游",
@@ -427,15 +427,15 @@ test("activity draft validation and edit diff follow contract §3.2", () => {
 });
 
 test("problem codes map to Chinese messages without exposing API titles", () => {
-  expect(errorMessage("invalid_credentials")).toBe("邮箱或密码不正确");
+  expect(errorMessage("invalid_credentials")).toBe("邮箱或密码不太对，再核对一下？");
   expect(errorMessage("activity_full")).toBe("这场已满，未能加入");
-  expect(errorMessage("plan_changed")).toBe("活动安排有更新，已刷新最新信息，请确认后再加入");
+  expect(errorMessage("plan_changed")).toBe("活动信息刚刚有变化，已刷新最新信息，请确认后再加入");
   expect(errorMessage("recruitment_closed")).toBe("招募已关闭，无法加入");
   expect(errorMessage("activity_started")).toBe("活动已开始，无法加入");
   expect(errorMessage("activity_cancelled")).toBe("活动已取消");
   expect(errorMessage("removed_cannot_rejoin")).toBe("你已被移除，无法再次加入");
-  expect(errorMessage("city_not_open")).toBe("这个城市尚未开放");
-  expect(errorMessage("unknown_future_code")).toBe("操作未成功，请稍后重试");
+  expect(errorMessage("city_not_open")).toBe("这座城市还在筹备中，敬请期待");
+  expect(errorMessage("unknown_future_code")).toBe("刚刚没操作成功，稍后再试一次吧");
 });
 
 test("phase 2 conversation, notice and identity routes round-trip", () => {
