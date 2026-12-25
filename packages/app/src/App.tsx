@@ -1,11 +1,6 @@
 /**
- * GoMate shared UI — Phase 1 Web:
- * R01 navigation shell (narrow bottom tabs / wide sidebar + split panes),
- * D01/D01W discover with D05 city switch, P01/P02 places, A02 activity detail
- * (anonymous / member / host), A03 share, S01/S02 login return, and the
- * join/leave/confirm/cancel/remove actions. The native sign-in pages
- * `/login?oauth_query` and `/consent` keep their Phase 0 behaviour
- * (docs/design-oauth-consent.md, contract §8).
+ * GoMate shared UI — navigation shell, discovery, places, activities,
+ * authentication, messaging, profile and platform-specific flows.
  */
 
 import {
@@ -18,7 +13,6 @@ import {
   host,
   lifecycle,
   network,
-  openUrl,
   PanResponder,
   Picker,
   platform,
@@ -46,7 +40,6 @@ import {
   getLocation,
   getMe,
   getNotice,
-  getPublicOAuthClient,
   getTags,
   getUnread,
   getWebSession,
@@ -71,7 +64,6 @@ import {
   signInWithEmail,
   signOutWeb,
   signUpWithEmail,
-  submitOAuthConsent,
   unblockUser,
   updateConversationAnnouncement,
   uploadAvatar,
@@ -105,7 +97,6 @@ import { cityDisplayName } from "./format";
 import {
   ACTION_COPY,
   actionCopy,
-  CONSENT_COPY,
   EDIT_COPY,
   errorMessage,
   ME_COPY,
@@ -113,15 +104,6 @@ import {
   POSTER_COPY,
   PUBLISH_COPY,
 } from "./messages";
-import {
-  classifyConsentError,
-  isAllowedCallbackUrl,
-  isAllowedRedirectUri,
-  isOAuthQueryExpired,
-  parseOAuthQuery,
-  scopeCopy,
-  type ConsentFailure,
-} from "./oauth";
 import type { DraftAccessors } from "./screens/PublishEditScreen";
 import { TripsScreen } from "./screens/TripsScreen";
 import { pageContent, type PageContentScreenProps } from "./screens/PageContentScreen";
@@ -133,7 +115,6 @@ import {
   type ShellScreenProps,
 } from "./screens/ShellScreen";
 import type { TabKey } from "./screens/tabs";
-import { ConsentScreen, type ConsentView } from "./screens/ConsentScreen";
 import {
   renderDialogs,
   type ConfirmDialog,
@@ -238,7 +219,6 @@ import type {
   Unread,
 } from "./types";
 
-const DEFAULT_APP_NAME = "GoMate 应用";
 const WIDE_BREAKPOINT = 900;
 const PAGE_LIMIT = 20;
 
@@ -283,41 +263,13 @@ function initialRoute(): Route {
   return DEFAULT_ROUTE;
 }
 
-function failureOf(error: unknown): ConsentFailure {
-  if (error instanceof ApiError) return classifyConsentError(error.code, error.status);
-  return "generic";
-}
-
-/**
- * Hands a validated callback URL to the system. A new tab (`openUrl`) is the
- * normal path; when the browser blocks it (iOS ASWebAuthenticationSession, or
- * a first-time Safari consent page), the web host navigates the top-level
- * page so the system intercepts the app's custom scheme.
- */
-async function deliverCallback(url: string): Promise<boolean> {
-  try {
-    if ((await openUrl(url)).opened) return true;
-  } catch {
-    // Fall through to top-level navigation on the web.
-  }
-  if (platform.os !== "web") return false;
-  try {
-    await host.call("navigate.top", { url });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function errorText(error: unknown): string {
   return error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试";
 }
 
 /** Identity pages that only exist on the Web site; native hosts never render them. */
 function isWebOnlyIdentityRoute(route: Route): boolean {
-  return (
-    route.name === "consent" || route.name === "verify_email" || route.name === "reset_password"
-  );
+  return route.name === "verify_email" || route.name === "reset_password";
 }
 
 /** Identity routes: Web-only pages plus `/login` (rendered in-app on native). */
@@ -353,20 +305,6 @@ function isEmailAlreadyVerifiedError(error: unknown): boolean {
   return Array.isArray(issues) && issues.some((issue) => issue.code === "EMAIL_ALREADY_VERIFIED");
 }
 
-/** `window.close()` is best effort in the Web sandbox; failure has no effect. */
-function closeThisPage(): void {
-  try {
-    const scope = globalThis as unknown as {
-      close?: () => void;
-      window?: { close?: () => void };
-    };
-    if (typeof scope.window?.close === "function") scope.window.close();
-    else if (typeof scope.close === "function") scope.close();
-  } catch {
-    // Nothing to close here (or the browser refused): the page stays as it is.
-  }
-}
-
 export function GoMateApp(
   props: {
     initialRoute?: Route;
@@ -384,8 +322,8 @@ export function GoMateApp(
   setAppRuntime(runtime);
   const initial = props.initialRoute ?? initialRoute();
   // Native hosts render `/login` in place with the email + password form; the
-  // Web-only identity pages (consent, email verification, password reset) are
-  // never shown natively and fall back home.
+  // Web-only identity pages (email verification and password reset) are never
+  // shown natively and fall back home.
   const start = runtime !== null && isWebOnlyIdentityRoute(initial) ? DEFAULT_ROUTE : initial;
   const route = signal<Route>(start);
   // In-app back stack for secondary pages. Deep links and browser history
@@ -716,7 +654,7 @@ export function GoMateApp(
 
   function onConversationUnauthenticated(): void {
     session.set(null);
-    navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
+    navigate({ name: "login", next: routeToPath(route()), mode: "sign-in" });
   }
 
   const conversationLocalView: ConversationLocalView = {
@@ -761,18 +699,13 @@ export function GoMateApp(
   let lastSessionId: string | null = null;
   let pollingForeground = false;
 
-  // Sign-in (S01/S02) and the OAuth consent pages.
+  // Sign-in (S01/S02).
   const email = signal("");
   const password = signal("");
   const loginBusy = signal(false);
   const loginError = signal<string | null>(null);
   const loginMode = signal<"sign-in" | "sign-up">(start.name === "login" ? start.mode : "sign-in");
   const loginSummary = signal<ActivityPublic | null>(null);
-  const consent = signal<ConsentView>({ phase: "loading" });
-  const consentBusy = signal(false);
-  const consentAction = signal<"accept" | "cancel" | null>(null);
-  const consentError = signal<string | null>(null);
-  const consentGeneration = signal(0);
 
   // ---- Shell data -------------------------------------------------------
 
@@ -1100,7 +1033,7 @@ export function GoMateApp(
   }
 
   function openGuestLogin(mode: "sign-in" | "sign-up"): void {
-    navigate({ name: "login", next: publicPathForLogin(), oauthQuery: null, mode });
+    navigate({ name: "login", next: publicPathForLogin(), mode });
   }
 
   function openCityDialog(): void {
@@ -1539,7 +1472,6 @@ export function GoMateApp(
           navigate({
             name: "login",
             next: `/activities/${encodeURIComponent(targetId)}`,
-            oauthQuery: null,
             mode: "sign-in",
           });
         }
@@ -2111,7 +2043,6 @@ export function GoMateApp(
           navigate({
             name: "login",
             next: routeToPath({ name: "publish" }),
-            oauthQuery: null,
             mode: "sign-in",
           });
           return;
@@ -2255,7 +2186,6 @@ export function GoMateApp(
       navigate({
         name: "login",
         next: `/activities/${encodeURIComponent(original.id)}/edit`,
-        oauthQuery: null,
         mode: "sign-in",
       });
       return;
@@ -3118,7 +3048,7 @@ export function GoMateApp(
   function handleConversationError(id: string, error: unknown): void {
     if (error instanceof ApiError && error.code === "unauthenticated") {
       session.set(null);
-      navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
+      navigate({ name: "login", next: routeToPath(route()), mode: "sign-in" });
       return;
     }
     if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
@@ -3224,7 +3154,7 @@ export function GoMateApp(
       messagesLoading.set(false);
       if (error instanceof ApiError && error.code === "unauthenticated") {
         session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
+        navigate({ name: "login", next: routeToPath(route()), mode: "sign-in" });
         return;
       }
       if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
@@ -3494,7 +3424,6 @@ export function GoMateApp(
           navigate({
             name: "login",
             next: routeToPath(route()),
-            oauthQuery: null,
             mode: "sign-in",
           });
           return;
@@ -3621,7 +3550,6 @@ export function GoMateApp(
           navigate({
             name: "login",
             next: routeToPath(route()),
-            oauthQuery: null,
             mode: "sign-in",
           });
           return;
@@ -3669,7 +3597,6 @@ export function GoMateApp(
           navigate({
             name: "login",
             next: routeToPath(route()),
-            oauthQuery: null,
             mode: "sign-in",
           });
           return;
@@ -3700,7 +3627,7 @@ export function GoMateApp(
     } catch (error) {
       if (error instanceof ApiError && error.code === "unauthenticated") {
         session.set(null);
-        navigate({ name: "login", next: routeToPath(route()), oauthQuery: null, mode: "sign-in" });
+        navigate({ name: "login", next: routeToPath(route()), mode: "sign-in" });
         return;
       }
       sendError.set(error instanceof ApiError ? errorMessage(error.code) : "网络异常，请稍后重试");
@@ -3854,7 +3781,6 @@ export function GoMateApp(
         navigate({
           name: "login",
           next: routeToPath(route()),
-          oauthQuery: null,
           mode: "sign-in",
         });
       },
@@ -3909,7 +3835,6 @@ export function GoMateApp(
         navigate({
           name: "login",
           next: `/activities/${encodeURIComponent(activityId)}`,
-          oauthQuery: null,
           mode: "sign-in",
         });
       },
@@ -3962,7 +3887,6 @@ export function GoMateApp(
           navigate({
             name: "login",
             next: `/activities/${encodeURIComponent(cur.activityId)}`,
-            oauthQuery: null,
             mode: "sign-in",
           });
           return;
@@ -4126,183 +4050,6 @@ export function GoMateApp(
     }
   }
 
-  // ---- Consent (Phase 0, docs/design-oauth-consent.md) ------------------
-
-  function resetConsent(): void {
-    consentGeneration.set(consentGeneration() + 1);
-    consentBusy.set(false);
-    consentAction.set(null);
-    consentError.set(null);
-  }
-
-  async function loadConsent(oauthQuery: string | null): Promise<void> {
-    const generation = consentGeneration() + 1;
-    consentGeneration.set(generation);
-    const stillHere = (): boolean =>
-      route().name === "consent" && consentGeneration() === generation;
-    consentError.set(null);
-    consentBusy.set(false);
-    consentAction.set(null);
-    consent.set({ phase: "loading" });
-
-    const info = parseOAuthQuery(oauthQuery);
-    if (!oauthQuery || info === null || !info.clientId || !info.redirectUri) {
-      consent.set({ phase: "expired" });
-      return;
-    }
-    // Defense in depth (design §5/§6.4): block a foreign callback before any
-    // consent submission can be made from this page.
-    if (!isAllowedRedirectUri(info.redirectUri)) {
-      consent.set({ phase: "abnormal" });
-      return;
-    }
-    if (isOAuthQueryExpired(info)) {
-      consent.set({ phase: "expired" });
-      return;
-    }
-
-    let sessionResult;
-    try {
-      sessionResult = await getWebSession();
-    } catch (error) {
-      if (!stillHere()) return;
-      const failure = failureOf(error);
-      if (failure === "unauthenticated") {
-        navigate({ name: "login", next: "/", oauthQuery, mode: "sign-in" });
-      } else if (failure === "expired") {
-        consent.set({ phase: "expired" });
-      } else if (failure === "abnormal") {
-        consent.set({ phase: "abnormal" });
-      } else {
-        consent.set({ phase: "failed" });
-      }
-      return;
-    }
-    if (!stillHere()) return;
-    if (sessionResult === null) {
-      navigate({ name: "login", next: "/", oauthQuery, mode: "sign-in" });
-      return;
-    }
-
-    let appName = DEFAULT_APP_NAME;
-    try {
-      const client = await getPublicOAuthClient(info.clientId);
-      const name = typeof client.client_name === "string" ? client.client_name.trim() : "";
-      if (name.length > 0) appName = name;
-    } catch (error) {
-      if (!stillHere()) return;
-      const failure = failureOf(error);
-      if (failure === "unauthenticated") {
-        navigate({ name: "login", next: "/", oauthQuery, mode: "sign-in" });
-        return;
-      }
-      if (failure === "expired") {
-        consent.set({ phase: "expired" });
-        return;
-      }
-      if (failure === "abnormal") {
-        consent.set({ phase: "abnormal" });
-        return;
-      }
-      // The name is decoration: a missing or failed lookup falls back to the
-      // generic name and the server still verifies the query on submit.
-      appName = DEFAULT_APP_NAME;
-    }
-    if (!stillHere()) return;
-
-    const user = sessionResult.user;
-    const account = user.email || user.nickname || user.name || "";
-    consent.set({
-      phase: "ready",
-      appName,
-      redirectUri: info.redirectUri,
-      scopes: info.scopes,
-      account,
-      oauthQuery: info.raw,
-      state: info.state,
-    });
-  }
-
-  async function submitConsent(accept: boolean): Promise<void> {
-    const view = consent();
-    if (view.phase !== "ready" || consentBusy()) return;
-    consentBusy.set(true);
-    consentAction.set(accept ? "accept" : "cancel");
-    consentError.set(null);
-    try {
-      const result = await submitOAuthConsent(accept, view.oauthQuery);
-      const url = typeof result.url === "string" ? result.url : "";
-      if (result.redirect !== true || url.length === 0 || !isAllowedCallbackUrl(url)) {
-        consentBusy.set(false);
-        consentAction.set(null);
-        consentError.set(CONSENT_COPY.submitFailed);
-        return;
-      }
-      const params = new URL(url).searchParams;
-      if (accept) {
-        const code = params.get("code") ?? "";
-        const returnedState = params.get("state");
-        if (code.length === 0 || (view.state !== null && returnedState !== view.state)) {
-          consentBusy.set(false);
-          consentAction.set(null);
-          consentError.set(CONSENT_COPY.submitFailed);
-          return;
-        }
-      }
-      if (!(await deliverCallback(url))) {
-        consentBusy.set(false);
-        consentAction.set(null);
-        consentError.set(CONSENT_COPY.submitFailed);
-        return;
-      }
-      // The callback URL is now with the system (a new tab or the top-level
-      // page hands the scheme to the native app): this page enters a terminal
-      // state with no actions and no further requests, so a single-use code
-      // cannot be submitted again.
-      consentBusy.set(false);
-      consentAction.set(null);
-      consentError.set(null);
-      consent.set({ phase: accept ? "accepted" : "cancelled" });
-    } catch (error) {
-      const failure = failureOf(error);
-      if (failure === "unauthenticated") {
-        consentBusy.set(false);
-        consentAction.set(null);
-        navigate({ name: "login", next: "/", oauthQuery: view.oauthQuery, mode: "sign-in" });
-      } else if (failure === "expired") {
-        consentBusy.set(false);
-        consentAction.set(null);
-        consent.set({ phase: "expired" });
-      } else if (failure === "abnormal") {
-        consentBusy.set(false);
-        consentAction.set(null);
-        consent.set({ phase: "abnormal" });
-      } else {
-        consentBusy.set(false);
-        consentAction.set(null);
-        consentError.set(CONSENT_COPY.submitFailed);
-      }
-    }
-  }
-
-  async function switchAccount(): Promise<void> {
-    const view = consent();
-    if (view.phase !== "ready" || consentBusy()) return;
-    consentBusy.set(true);
-    consentError.set(null);
-    try {
-      await signOutWeb();
-      session.set(null);
-      clearPrivateState();
-      clearUserPreferences();
-      preferredCityId.set(null);
-      navigate({ name: "login", next: "/", oauthQuery: view.oauthQuery, mode: "sign-in" });
-    } catch {
-      consentBusy.set(false);
-      consentError.set(CONSENT_COPY.submitFailed);
-    }
-  }
-
   // ---- Routing ----------------------------------------------------------
 
   function loginDestination(nextPath: string): Route {
@@ -4310,7 +4057,6 @@ export function GoMateApp(
     if (
       target === null ||
       target.name === "login" ||
-      target.name === "consent" ||
       target.name === "verify_email" ||
       target.name === "reset_password"
     ) {
@@ -4335,7 +4081,6 @@ export function GoMateApp(
   }
 
   async function loadLoginSummary(next: Route & { name: "login" }): Promise<void> {
-    if (next.oauthQuery !== null) return;
     const target = parseRoute(next.next);
     if (target === null || target.name !== "activity") {
       loginSummary.set(null);
@@ -4351,7 +4096,7 @@ export function GoMateApp(
       const loaded = await getActivity(target.id);
       activityCache[target.id] = loaded;
       const cur = route();
-      if (cur.name === "login" && cur.oauthQuery === null && cur.next === next.next) {
+      if (cur.name === "login" && cur.next === next.next) {
         loginSummary.set(loaded);
       }
     } catch {
@@ -4380,7 +4125,6 @@ export function GoMateApp(
       void catalog.ensureTags();
     } else if (next.name === "place") void loadPlace(next.id);
     else if (next.name === "login") void loadLoginSummary(next);
-    else if (next.name === "consent") void loadConsent(next.oauthQuery);
     else if (next.name === "messages") {
       void loadConversations(true);
       void refreshUnread();
@@ -4403,12 +4147,8 @@ export function GoMateApp(
   ): void {
     let next = normalizeRoute(input);
     if (runtime !== null) {
-      // Native hosts never show the Web-only identity pages; `/login` renders
-      // the in-app form, so any OAuth query is dropped.
+      // Native hosts render the in-app login form and skip Web-only identity pages.
       if (isWebOnlyIdentityRoute(next)) return;
-      if (next.name === "login" && next.oauthQuery !== null) {
-        next = { name: "login", next: next.next, oauthQuery: null, mode: next.mode };
-      }
     }
     const previous = route();
     const nextPath = routeToPath(next);
@@ -4435,7 +4175,6 @@ export function GoMateApp(
     notice.set(null);
     loginError.set(null);
     route.set(next);
-    resetConsent();
     confirmDialog.set(null);
     shareOpen.set(false);
     shareError.set(null);
@@ -4478,8 +4217,6 @@ export function GoMateApp(
       members.set([]);
       membersError.set(null);
       membersLoading.set(false);
-    } else if (next.name === "consent") {
-      // The consent page keeps its own state until loadConsent resets it.
     } else {
       selectedActivityId.set(null);
       detail.set(null);
@@ -4572,14 +4309,8 @@ export function GoMateApp(
         void loadSession();
       }
       password.set("");
-      if (current.name === "login" && current.oauthQuery !== null) {
-        // Native sign-in: never read `next`; continue to consent with the
-        // signed query exactly as received.
-        navigate({ name: "consent", oauthQuery: current.oauthQuery });
-      } else {
-        const nextPath = current.name === "login" ? current.next : "/";
-        navigate(loginDestination(nextPath));
-      }
+      const nextPath = current.name === "login" ? current.next : "/";
+      navigate(loginDestination(nextPath));
     } catch (error) {
       loginError.set(errorText(error));
     } finally {
@@ -4600,7 +4331,7 @@ export function GoMateApp(
       (key === "trips" || key === "messages" || key === "me") &&
       session() === null
     ) {
-      navigate({ name: "login", next: routeToPath(target), oauthQuery: null, mode: "sign-in" });
+      navigate({ name: "login", next: routeToPath(target), mode: "sign-in" });
       return;
     }
     if (key === "trips") {
@@ -4945,7 +4676,6 @@ export function GoMateApp(
       cur.name === "notice" ||
       cur.name === "ask_host" ||
       cur.name === "login" ||
-      cur.name === "consent" ||
       cur.name === "verify_email" ||
       cur.name === "reset_password" ||
       cur.name === "about"
@@ -5038,9 +4768,9 @@ export function GoMateApp(
     const cur = route();
     const ready = sessionReady();
     if (!ready) {
-      // Starts on /consent, /verify-email or /reset-password never ran the
-      // session check; if the visitor then reaches the shell without signing
-      // in, run it now instead of staying on the startup state.
+      // Verification and reset pages never run the session check. If the
+      // visitor then reaches the shell without signing in, run it now instead
+      // of staying on the startup state.
       if (!isIdentityRoute(cur)) {
         untracked(() => {
           void loadSession();
@@ -5284,9 +5014,7 @@ export function GoMateApp(
     // Some hosts have no address bar yet; host params seed the first route.
   }
 
-  if (start.name === "consent") {
-    void loadConsent(start.oauthQuery);
-  } else if (start.name === "login") {
+  if (start.name === "login") {
     void loadSession();
     void loadLoginSummary(start);
   } else if (start.name === "verify_email") {
@@ -5298,11 +5026,6 @@ export function GoMateApp(
     void catalog.ensureCities().catch(() => undefined);
     enterRoute(start);
   }
-
-  const consentScopes = (): ReturnType<typeof scopeCopy> => {
-    const view = consent();
-    return view.phase === "ready" ? scopeCopy(view.scopes) : { identity: null, offline: false };
-  };
 
   // ---- Render helpers ---------------------------------------------------
 
@@ -5377,7 +5100,7 @@ export function GoMateApp(
   // ---- Phase 2 views ----------------------------------------------------
 
   function goToLogin(): void {
-    navigate({ name: "login", next: "/", oauthQuery: null, mode: "sign-in" });
+    navigate({ name: "login", next: "/", mode: "sign-in" });
   }
 
   const messagesScreenProps: MessagesScreenProps = {
@@ -5465,7 +5188,6 @@ export function GoMateApp(
               navigate({
                 name: "login",
                 next: routeToPath(cur),
-                oauthQuery: null,
                 mode: "sign-in",
               });
             }}
@@ -5826,20 +5548,6 @@ export function GoMateApp(
 
   return (
     <View class="flex-1 bg-background">
-      <If when={route().name === "consent"}>
-        <ConsentScreen
-          consent={consent}
-          consentScopes={consentScopes}
-          consentBusy={consentBusy}
-          consentAction={consentAction}
-          consentError={consentError}
-          hasDecoration={hasDecoration}
-          onCloseThisPage={closeThisPage}
-          onSwitchAccount={switchAccount}
-          onSubmitConsent={submitConsent}
-        />
-      </If>
-
       <If when={route().name === "login"}>
         <View
           testID="login-swipe-surface"
@@ -5850,7 +5558,6 @@ export function GoMateApp(
           <View testID="login-swipe-content" class="flex-1" style={{ translate: dragX }}>
             <LoginScreen
               route={route}
-              nativeRuntime={runtime !== null}
               cityName={cityName}
               email={email}
               password={password}

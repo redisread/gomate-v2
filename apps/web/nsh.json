@@ -20,7 +20,6 @@
     "picker": true,
     "host": [
       "web.build",
-      "navigate.top",
       "idb.open",
       "idb.get",
       "idb.put",

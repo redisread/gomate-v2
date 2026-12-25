@@ -155,7 +155,7 @@ export function openTestApp(
     handlers?: Record<string, unknown | ((data: unknown) => unknown)>;
   } = {},
 ) {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: options.platform ?? "web",
     width: options.width ?? 390,
     height: options.height ?? 844,

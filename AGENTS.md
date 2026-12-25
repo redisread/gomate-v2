@@ -36,7 +36,7 @@ Agent 在本仓库工作的约定。改动前先读 [README.md](README.md) 与�
 
 ## 未使用代码与依赖检查（knip）
 
-- 根 `knip.json` 适配 NSH 约定（`App.tsx`、`*.test.tsx`、`oauth-test-entry.tsx` 等作为入口，`ignoreDependencies`/`ignoreBinaries` 只放宽 NSH 虚拟依赖与 `nsh.json` 清单里的原生模块：`nsh`、`cloudflare`、`nsh-oauth2`、`gomate-native`）。原生模块的 TypeScript 声明由 `nsh check` 生成在各自 `.nsh/` 里，本地跑过 `nsh check` 后能解析、全新 CI checkout 的 `workspace` job 里不能，所以 `knip` 脚本带 `--no-config-hints`，避免配置提示随本机 `.nsh` 是否存在而漂移。新代码不要留下未使用的文件、导出或依赖；本地用 `pnpm knip` 自检。
+- 根 `knip.json` 适配 NSH 约定（`App.tsx`、`app-test-entry.tsx`、`*.test.tsx` 等作为入口，`ignoreDependencies`/`ignoreBinaries` 只放宽 NSH 虚拟依赖与 `nsh.json` 清单里的原生模块：`nsh`、`cloudflare`、`gomate-native`）。原生模块的 TypeScript 声明由 `nsh check` 生成在各自 `.nsh/` 里，本地跑过 `nsh check` 后能解析、全新 CI checkout 的 `workspace` job 里不能，所以 `knip` 脚本带 `--no-config-hints`，避免配置提示随本机 `.nsh` 是否存在而漂移。新代码不要留下未使用的文件、导出或依赖；本地用 `pnpm knip` 自检。
 - CI 的 `workspace` job 通过 turbo 任务 `//#knip` 执行 knip（输入覆盖全仓 tracked 文件，排除 `**/*.md` 与 `docs/**`；PR 上根包始终纳入，所以涉及任意包源码都会真实执行，纯文档改动按缓存命中跳过）；确属 NSH 约定或虚拟依赖的，在 `knip.json` 写明原因后再忽略，不要为过检查改动公共契约行为。
 
 ## 原生构建与 Rust 工具链

@@ -1,6 +1,8 @@
 # 原生宿主与登录 spike（#8）记录
 
-状态：spike 完成，待 Steve 验收。对应契约 §8、`docs/design-oauth-consent.md`。
+> **历史归档**：本文记录早期原生宿主与浏览器 OAuth 登录方案，不代表当前实现。现行原生端已改用应用内 `POST /v1/auth/native/sign-in` 与 `POST /v1/auth/native/sign-up`，OAuth token 刷新与撤销由原生运行时直接调用 API。
+
+状态：历史 spike 记录。对应契约 §8、`docs/design-oauth-consent.md`。
 
 > **现行客户端配置（#103）** 下文记录 #8 当时的实现。桌面与手机现通过 `https://api.gomate.live` 在 App 内登录、注册和访问业务接口。刷新、撤销与分享链接默认使用 `https://gomate.live`。两个宿主的 `network.hosts` 只允许这两个域名和封面来源 `cos.gomate.live`、`images.unsplash.com`。测试可通过 `host.params.auth_base` 和 `host.params.api_base` 显式指定地址。
 >

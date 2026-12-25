@@ -115,7 +115,7 @@ function signedInShell(overrides: Record<string, unknown> = {}): Net {
 }
 
 async function launch(start: string, network: Net, width = 390) {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width,
     height: 844,

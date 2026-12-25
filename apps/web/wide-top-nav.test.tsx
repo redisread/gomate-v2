@@ -109,7 +109,7 @@ function shell(overrides: Record<string, unknown> = {}) {
 }
 
 async function launch(start: string, network: Net, width: number, height = 800) {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width,
     height,

@@ -120,7 +120,7 @@ function launch(
   network: Net,
   options: { colorScheme?: "light" | "dark"; storage?: Record<string, string> } = {},
 ): Promise<App> {
-  return open("./oauth-test-entry.tsx", {
+  return open("./app-test-entry.tsx", {
     platform: "web",
     width,
     height,

@@ -94,9 +94,7 @@ function loginGate(
       <View
         testID="require-login"
         role="button"
-        onPress={() =>
-          navigate({ name: "login", next: nextPath, oauthQuery: null, mode: "sign-in" })
-        }
+        onPress={() => navigate({ name: "login", next: nextPath, mode: "sign-in" })}
         class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)"
       >
         <Text class="text-base font-bold text-primary-foreground">登录</Text>

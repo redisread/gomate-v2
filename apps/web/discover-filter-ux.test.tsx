@@ -91,7 +91,7 @@ async function launchWithActivityStub() {
       return { status: 200, body: { items: [a1, a2], next_cursor: null } };
     },
   });
-  const app = await open("./oauth-test-entry.tsx", {
+  const app = await open("./app-test-entry.tsx", {
     platform: "web",
     width: 390,
     height: 844,

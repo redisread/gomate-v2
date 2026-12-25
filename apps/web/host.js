@@ -5,11 +5,6 @@
  * nsh Web runtime runs the app's JS in its own sandbox realm without
  * `indexedDB`, so the app's local store reaches these functions through
  * `host.call` (`capabilities.host` whitelists the names).
- *
- * `navigate.top` hands a GoMate callback URL to the top-level page when
- * `openUrl` (`window.open`) is blocked, as in an iOS ASWebAuthenticationSession
- * sheet or a first-time Safari consent page. The system browser then
- * intercepts the custom scheme and returns the callback to the app.
  */
 
 const RECORDS_STORE = "records";
@@ -34,26 +29,6 @@ const PRIVACY_ERROR_NAMES = new Set(["SecurityError", "InvalidStateError", "NotA
 // Errors cross the app's `host.call` as their message only, so the class the
 // app needs to tell expected fallbacks from failures is a code in the message.
 const ERROR_PREFIX = "gomate-local-store";
-
-/** Mirrors `isAllowedCallbackUrl` in packages/app/src/oauth.ts. */
-export function isAllowedCallbackUrl(url) {
-  if (typeof url !== "string" || url.length === 0) return false;
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  const scheme = parsed.protocol.toLowerCase();
-  return (
-    (scheme === "gomate-auth:" || scheme === "gomate:") &&
-    parsed.hostname === "auth" &&
-    parsed.pathname === "/callback" &&
-    parsed.username === "" &&
-    parsed.password === "" &&
-    parsed.port === ""
-  );
-}
 
 function localStoreError(code, message) {
   return new Error(`${ERROR_PREFIX}:${code}: ${message}`);
@@ -478,14 +453,6 @@ export function createHost(_player, env = globalThis) {
           return version
             ? `Web ${version}${commit && commit !== "unknown" ? ` · ${commit.slice(0, 8)}` : ""}`
             : "";
-        }
-        case "navigate.top": {
-          const url = typeof args === "object" && args !== null ? args.url : null;
-          if (!isAllowedCallbackUrl(url)) throw new Error("disallowed callback URL");
-          const location = env.location;
-          if (!location) throw new Error("top-level navigation is unavailable");
-          location.href = url;
-          return { navigated: true };
         }
         case "idb.open":
           return idb.open(args);

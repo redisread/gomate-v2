@@ -282,38 +282,6 @@ export async function getWebSession(): Promise<WebSession | null> {
   return data && typeof data === "object" && data.user ? data : null;
 }
 
-/** Public fields of an OAuth client (Better Auth 1.7.31 `public-client`). */
-export interface PublicOAuthClient {
-  client_id?: string;
-  client_name?: string | null;
-}
-
-export async function getPublicOAuthClient(clientId: string): Promise<PublicOAuthClient> {
-  const { data } = await apiRequest<PublicOAuthClient>(
-    `/v1/auth/oauth2/public-client?client_id=${encodeURIComponent(clientId)}`,
-    { origin: apiOrigin() },
-  );
-  return data ?? {};
-}
-
-export interface ConsentResult {
-  redirect?: boolean;
-  url?: string;
-}
-
-/** Submits `/consent` to Better Auth; the signed `oauth_query` goes back verbatim. */
-export async function submitOAuthConsent(
-  accept: boolean,
-  oauthQuery: string,
-): Promise<ConsentResult> {
-  const { data } = await apiRequest<ConsentResult>("/v1/auth/oauth2/consent", {
-    origin: apiOrigin(),
-    method: "POST",
-    body: { accept, oauth_query: oauthQuery },
-  });
-  return data ?? {};
-}
-
 export async function signOutWeb(): Promise<void> {
   await apiRequest<unknown>("/v1/auth/sign-out", {
     origin: apiOrigin(),

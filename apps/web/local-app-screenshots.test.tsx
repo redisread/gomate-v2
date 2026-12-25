@@ -131,7 +131,7 @@ test("local-store-screenshots: offline readable, queued pending, recovered, fail
       return { status: 201, body: sent };
     },
   };
-  const app = await open("./oauth-test-entry.tsx", {
+  const app = await open("./app-test-entry.tsx", {
     platform: "web",
     width: 390,
     height: 844,

@@ -19,7 +19,6 @@ GoMate 是一款同城地点发现与活动约伴应用，帮助用户发现地�
 | API 契约与客户端 | `packages/api-client` | OpenAPI 3.1 契约、生成类型与薄 HTTP 客户端 |
 | Web 宿主 | `apps/web` | Workers Static Assets、PWA 资源与同源 `/v1` Service Binding |
 | 移动端宿主 | `apps/mobile`、`ext/gomate-native` | iOS / Android 宿主、平台能力与安全存储 |
-| OAuth 支持 | `vendor/nsh-oauth2` | 原生 OAuth 请求与回调支持 |
 | 后端服务 | `apps/api` | Hono、Better Auth、D1、R2、KV、Cron 与可替换的 Resend 兼容发信适配器 |
 
 API 的入口隔离、认证、缓存与 Cloudflare 资源配置见 [API 说明](apps/api/README.md)。Web 的 Service Binding、PWA、域名允许列表与静态资源行为见 [Web 说明](apps/web/README.md)。
@@ -36,7 +35,6 @@ packages/
 ├── app/                 # 共享 TSX 界面与用户流程
 └── api-client/          # OpenAPI 契约、生成类型与 HTTP 客户端
 ext/gomate-native/       # GoMate 原生模块
-vendor/nsh-oauth2/       # vendored 原生 OAuth 支持
 
 docs/                    # 设计、验收、契约与发布文档
 scripts/                 # 仓库级辅助脚本
