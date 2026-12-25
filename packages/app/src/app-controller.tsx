@@ -169,7 +169,6 @@ import {
   loadNoticeWithLocal,
   loadNoticesWithLocal,
   loadOlderMessagesWithLocal,
-  LocalLifecycle,
   refreshConversationQuietWithLocal,
   refreshConversationsFullWithLocal,
   refreshConversationsQuietWithLocal,
@@ -182,6 +181,7 @@ import {
   createCatalogStore,
   createDiscoverStore,
   createMeStore,
+  createMessagingStore,
   createPlacesStore,
   createSessionStore,
   createTripsStore,
@@ -214,7 +214,6 @@ import type {
   Me,
   Message,
   Notice,
-  Unread,
 } from "./types";
 
 const WIDE_BREAKPOINT = 900;
@@ -557,91 +556,78 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   } = meStore;
 
   // Phase 2 messaging and formal notices (product-ui 06/07, contract §4–§5).
-  const unread = signal<Unread>({ total: 0, direct: 0, activity_group: 0, notices: 0 });
-  let unreadSeq = 0;
-
-  const conversations = signal<Conversation[]>([]);
-  const conversationsCursor = signal<string | null>(null);
-  const conversationsLoading = signal(false);
-  const conversationsLoadingMore = signal(false);
-  const conversationsError = signal<string | null>(null);
-  let conversationsSeq = 0;
-
-  const conversation = signal<Conversation | null>(null);
-  const conversationLoading = signal(false);
-  const conversationError = signal<string | null>(null);
-  const conversationAccessLost = signal(false);
-  const conversationLostKind = signal<"activity_group" | "direct" | null>(null);
-  const conversationLostActivityId = signal<string | null>(null);
-  let conversationSeq = 0;
-
-  const messages = signal<Message[]>([]);
-  const messagesCursor = signal<string | null>(null);
-  const messagesLoading = signal(false);
-  const messagesLoadingOlder = signal(false);
-  const messagesError = signal<string | null>(null);
-  let messagesSeq = 0;
-
-  const directContextId = signal<string | null>(null);
-  const directContextActivity = signal<ActivityDetail | null>(null);
-  let directContextSeq = 0;
-  let directContextRequested: string | null = null;
-
-  const composerText = signal("");
-  const sendBusy = signal(false);
-  const sendError = signal<string | null>(null);
-  const failedSend = signal<{ opKey: string; body: string; message: string } | null>(null);
-  // Unsent local outbox rows of the signed-in user (pending sending / failed).
-  const outboxItems = signal<OutboxItem[]>([]);
-  // Local cache/send-queue lifecycle for the current signed-in user.
-  const localLifecycle = new LocalLifecycle({
-    host: localStoreHost,
-    now: clockNow,
+  // The store owns the signals and local cache/outbox lifecycle. The legacy
+  // loader adapters below remain as compatibility shims while the screen
+  // contracts converge on this domain object.
+  const messagingStore = createMessagingStore({
+    session,
+    route,
+    navigate,
+    errorText,
+    localStoreHost,
     networkOnline,
-    onOutboxItems: (items) => outboxItems.set(items),
-    outboxView: { route, conversation, messages, conversations, ensureDirectContext },
-    onSent: (item, message) => {
-      if (item.kind !== "ask_host") return;
-      const cur = route();
-      if (cur.name !== "ask_host" || cur.activityId !== item.activity_id) return;
-      askBody.set("");
-      askError.set(null);
-      askBusy.set(false);
-      askFailed.set(null);
-      navigate({ name: "conversation", id: message.conversation_id });
-    },
+    now: clockNow,
     untracked: (fn) => untracked(fn),
   });
-
-  const announcementEditorOpen = signal(false);
-  const announcementDraft = signal("");
-  const announcementBusy = signal(false);
-  const announcementError = signal<string | null>(null);
-  const withdrawDialogOpen = signal(false);
-
-  const notices = signal<Notice[]>([]);
-  const noticesCursor = signal<string | null>(null);
-  const noticesLoading = signal(false);
-  const noticesLoadingMore = signal(false);
-  const noticesError = signal<string | null>(null);
-  const noticesUnreadCount = signal(0);
-  const noticesFilter = signal<"all" | "unread">("all");
-  const noticesReadAllDone = signal(false);
+  const {
+    unread,
+    conversations,
+    conversationsCursor,
+    conversationsLoading,
+    conversationsLoadingMore,
+    conversationsError,
+    conversation,
+    conversationLoading,
+    conversationError,
+    conversationAccessLost,
+    conversationLostKind,
+    conversationLostActivityId,
+    messages,
+    messagesCursor,
+    messagesLoading,
+    messagesLoadingOlder,
+    messagesError,
+    directContextId,
+    directContextActivity,
+    composerText,
+    sendBusy,
+    sendError,
+    failedSend,
+    outboxItems,
+    announcementEditorOpen,
+    announcementDraft,
+    announcementBusy,
+    announcementError,
+    withdrawDialogOpen,
+    notices,
+    noticesCursor,
+    noticesLoading,
+    noticesLoadingMore,
+    noticesError,
+    noticesUnreadCount,
+    noticesFilter,
+    noticesReadAllDone,
+    noticeDetail,
+    noticeActivity,
+    noticeLoading,
+    noticeError,
+    askActivity,
+    askActivityLoading,
+    askActivityError,
+    askBody,
+    askBusy,
+    askError,
+    askFailed,
+    localLifecycle,
+  } = messagingStore;
+  let unreadSeq = 0;
+  let conversationsSeq = 0;
+  let conversationSeq = 0;
+  let messagesSeq = 0;
+  let directContextSeq = 0;
+  let directContextRequested: string | null = null;
   let noticesSeq = 0;
-
-  const noticeDetail = signal<Notice | null>(null);
-  const noticeActivity = signal<ActivityDetail | null>(null);
-  const noticeLoading = signal(false);
-  const noticeError = signal<string | null>(null);
   let noticeSeq = 0;
-
-  const askActivity = signal<ActivityDetail | null>(null);
-  const askActivityLoading = signal(false);
-  const askActivityError = signal<string | null>(null);
-  const askBody = signal("");
-  const askBusy = signal(false);
-  const askError = signal<string | null>(null);
-  const askFailed = signal<{ opKey: string; body: string } | null>(null);
   let askSeq = 0;
 
   function onConversationUnauthenticated(): void {
