@@ -1,3 +1,4 @@
+export * from "./activity-form";
 export * from "./catalog";
 export * from "./discover";
 export * from "./me";
