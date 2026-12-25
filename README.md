@@ -24,47 +24,48 @@ GoMate 是一款同城地点发现与活动约伴应用，帮助用户发现地�
 ```mermaid
 flowchart TB
   subgraph clients["客户端宿主层"]
-    web["Web 浏览器 / apps/web / Static Assets / PWA / host.js IndexedDB 桥"]
-    mobile["移动端 / apps/mobile / iOS + Android / ext/gomate-native / SecureStore / LocalDb SQLite / PosterAlbum"]
+    web["Web 浏览器\napps/web: Static Assets / PWA\nhost.js: IndexedDB 桥"]
+    mobile["移动端\napps/mobile (iOS / Android)\next/gomate-native: SecureStore / LocalDb / PosterAlbum"]
   end
 
   subgraph shared["共享前端与契约层"]
-    app["packages/app / NSH v0.11 TSX 共享界面 / local-store 离线缓存与 outbox"]
-    client["packages/api-client / OpenAPI 3.1 快照 / 生成类型 / 薄 HTTP 客户端"]
+    app["packages/app\nNSH v0.11 TSX 共享界面\nlocal-store: 离线缓存 / outbox"]
+    client["packages/api-client\nOpenAPI 3.1 快照 / 生成类型\n薄 HTTP 客户端"]
   end
 
   subgraph edge["Cloudflare Workers 边缘与三入口隔离层"]
-    webworker["gomate-v2-web Worker / 静态资源 / 严格 SPA 回退 / /.well-known/*"]
-    apiworker["gomate-v2-api Worker"]
-    webentry["WebEntry / 仅 Service Binding 可达 / HttpOnly Cookie / Better Auth /v1/auth/*"]
-    default["default / 公开 API 域 / Bearer Token /v1/auth/native/*"]
-    cache["PublicCache / 4 个公开只读 GET / Workers Cache"]
-    routes["Hono 7 个按域子路由 / http/routes/*"]
-    modules["领域模块 / modules/*"]
-    cron["Cron / 每 5 分钟 / 未成团处理、确认提醒、邮件投递"]
+    webworker["gomate-v2-web Worker\nStatic Assets / 严格 SPA 回退\n/.well-known/*"]
+    subgraph apiworker["gomate-v2-api Worker"]
+      webentry["WebEntry\n仅 Service Binding 可达\nHttpOnly Cookie / Better Auth /v1/auth/*"]
+      default["default\n公开 API 域 / Bearer Token\n仅开放 /v1/auth/native/*"]
+      cache["PublicCache\n4 个公开只读 GET\nWorkers Cache"]
+      routes["Hono 7 个按域子路由\nhttp/routes/*"]
+      modules["领域模块\nmodules/*"]
+      cron["Cron\n每 5 分钟\n未成团处理 / 确认提醒 / 邮件投递"]
+    end
   end
 
   subgraph data["数据与外部服务层"]
-    d1["Cloudflare D1 / 权威主库 / 原子 batch"]
-    r2["Cloudflare R2 / 头像媒体"]
-    mail["可替换邮件适配器 / Resend HTTP / 降级站内通知"]
+    d1["Cloudflare D1\n权威主库 / 原子 batch"]
+    r2["Cloudflare R2\n头像媒体"]
+    mail["可替换邮件适配器\nResend HTTP / 降级站内通知"]
   end
 
   web --> app
   mobile --> app
   app --> client
-  client --> webworker
-  client --> default
+  client -->|"Web 同源 /v1/*"| webworker
+  client -->|"移动端 Bearer /v1/*"| default
   webworker -->|"/v1/* via Service Binding"| webentry
-  apiworker --> webentry
-  apiworker --> default
-  apiworker --> cache
+  webentry --> cache
   webentry --> routes
   default --> cache
   default --> routes
+  cache -->|"miss 回源"| routes
   routes --> modules
   modules --> d1
   modules --> r2
+  modules --> mail
   cron --> d1
   cron --> mail
 ```
@@ -86,7 +87,7 @@ ext/gomate-native/       # GoMate 原生模块
 
 docs/                    # 设计、验收、契约与发布文档
 scripts/                 # 仓库级辅助脚本
-.github/                # Composite Actions 与 GitHub Actions 工作流
+.github/                 # Composite Actions 与 GitHub Actions 工作流
 ```
 
 项目遵循以下架构边界。
