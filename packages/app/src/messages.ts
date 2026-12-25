@@ -126,7 +126,7 @@ export const ACTION_COPY = {
   anonymousHint: "发起人确认后才算正式成行；有疑问可以先私聊，不占名额。",
   memberPending: "已加入，等发起人确认成行",
   memberNote: "已占好位，等发起人确认成行；随时可以点下方进群打个招呼。",
-  signInReturnHint: "已经登录好了，等你点一下才算报名。",
+  signInReturnHint: "回来啦，还空着 {spots} 个位——等你点一下才算报名。",
   leaveTitle: "确定要退出这场活动吗？",
   leaveBody: "退出后空位会留给其他想来的人，活动群也会随之关闭；和发起人的私聊不受影响。",
   leaveConfirm: "确定退出",
