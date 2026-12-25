@@ -1,5 +1,6 @@
 import { signal } from "nsh";
 import type { PreparedAvatarImage } from "../avatar-image";
+import { ME_COPY } from "../messages";
 import type { Me } from "../types";
 import { createRequestSequence } from "./sequence";
 
@@ -45,6 +46,26 @@ export interface AppearanceSyncOptions {
   persistAppearance: (appearance: unknown) => void;
 }
 
+export interface MeStoreOptions {
+  getProfile: () => Promise<Me>;
+  isCurrent: () => boolean;
+  errorText: (error: unknown) => string;
+  isUnauthenticated: (error: unknown) => boolean;
+  onUnauthenticated: () => void;
+  onProfile: (profile: Me) => void;
+  uploadAvatar: (blob: Blob, fileName: string) => Promise<Me>;
+  saveGeneratedAvatar: (seed: string) => Promise<Me>;
+  deleteAvatar: () => Promise<Me>;
+  patchProfile: (input: { nickname: string; bio: string | null }) => Promise<Me>;
+  avatarErrorText?: (error: unknown) => string | null;
+  savedText: string;
+  sendVerification: () => Promise<void>;
+  isAlreadyVerified: (error: unknown) => boolean;
+  isRateLimited: (error: unknown) => number | null;
+}
+
+export type MeStore = ReturnType<typeof createMeStore>;
+
 export function createMeStore(preferredCityId: string | null) {
   const profile = signal<Me | null>(null);
   const loading = signal(false);
@@ -68,6 +89,7 @@ export function createMeStore(preferredCityId: string | null) {
   const cityId = signal<string | null>(preferredCityId);
   const profileSequence = createRequestSequence();
   const verificationSequence = createRequestSequence();
+  let configured: MeStoreOptions | null = null;
 
   async function load(options: MeLoadOptions): Promise<void> {
     const seq = profileSequence.next();
@@ -300,6 +322,97 @@ export function createMeStore(preferredCityId: string | null) {
     }
   }
 
+  function configure(options: MeStoreOptions): void {
+    configured = options;
+  }
+
+  async function reload(): Promise<void> {
+    const options = configured;
+    if (options === null) return;
+    await load({
+      getProfile: options.getProfile,
+      isCurrent: options.isCurrent,
+      errorText: options.errorText,
+      isUnauthenticated: options.isUnauthenticated,
+      onUnauthenticated: options.onUnauthenticated,
+      onLoaded: options.onProfile,
+    });
+  }
+
+  async function save(): Promise<void> {
+    const options = configured;
+    if (options === null) return;
+    await saveProfile({
+      getProfile: profile,
+      uploadAvatar: options.uploadAvatar,
+      saveGeneratedAvatar: options.saveGeneratedAvatar,
+      deleteAvatar: options.deleteAvatar,
+      patchProfile: options.patchProfile,
+      onProfile: options.onProfile,
+      isUnauthenticated: options.isUnauthenticated,
+      onUnauthenticated: options.onUnauthenticated,
+      errorText: options.errorText,
+      avatarErrorText: options.avatarErrorText,
+      savedText: options.savedText,
+    });
+  }
+
+  async function sendVerificationConfigured(): Promise<void> {
+    const options = configured;
+    const email = profile()?.email;
+    if (options === null || email === null || email === undefined || email.length === 0) return;
+    await sendVerification({
+      send: options.sendVerification,
+      isAlreadyVerified: options.isAlreadyVerified,
+      reloadProfile: options.getProfile,
+      onProfile: options.onProfile,
+      isRateLimited: options.isRateLimited,
+    });
+  }
+
+  function saveDisabled(): boolean {
+    return !profileDirty() || saving() || avatarPicking();
+  }
+
+  function avatarPreview(getDefaultUrl: (seed: string) => string): string | null {
+    const draft = avatarFile();
+    if (draft !== null) return draft.previewUrl;
+    const seed = avatarGeneratedSeed();
+    if (seed !== null) return getDefaultUrl(seed);
+    if (avatarRemoved()) return null;
+    return profile()?.avatar_url ?? null;
+  }
+
+  function avatarResetVisible(): boolean {
+    if (avatarFile() !== null || avatarGeneratedSeed() !== null) return true;
+    if (avatarRemoved()) return false;
+    return (profile()?.avatar_url ?? null) !== null;
+  }
+
+  function emailNoteText(): string {
+    const feedback = emailFeedback();
+    if (feedback === "sent") return ME_COPY.verificationSent;
+    if (feedback === "rate_limited") return ME_COPY.verificationRateLimited;
+    if (feedback === "failed") return ME_COPY.verificationFailed;
+    return ME_COPY.unverifiedNote;
+  }
+
+  function emailNoteIsError(): boolean {
+    const feedback = emailFeedback();
+    return feedback === "rate_limited" || feedback === "failed";
+  }
+
+  function verificationLinkDisabled(): boolean {
+    return verificationSending() || verificationCooldown() > 0;
+  }
+
+  function verificationLinkLabel(): string {
+    if (verificationSending()) return ME_COPY.verificationSending;
+    const seconds = verificationCooldown();
+    if (seconds > 0) return ME_COPY.verificationCooldown(seconds);
+    return verificationSent() ? ME_COPY.resendVerification : ME_COPY.sendVerification;
+  }
+
   function reset(): void {
     clearProfile();
     loading.set(false);
@@ -350,6 +463,17 @@ export function createMeStore(preferredCityId: string | null) {
     saveProfile,
     sendVerification,
     syncAppearance,
+    configure,
+    reload,
+    save,
+    sendVerificationConfigured,
+    saveDisabled,
+    avatarPreview,
+    avatarResetVisible,
+    emailNoteText,
+    emailNoteIsError,
+    verificationLinkDisabled,
+    verificationLinkLabel,
     resetDraft,
     resetVerification,
     reset,

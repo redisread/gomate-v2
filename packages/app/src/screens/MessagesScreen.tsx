@@ -7,116 +7,77 @@ import type { OutboxAskHostItem, OutboxItem, OutboxMessageItem } from "../local-
 import { directChatTitle, errorMessage, groupAnnouncementLabel, PHASE2_COPY } from "../messages";
 import { displayNickname } from "../people";
 import type { Route, RouteInput } from "../routes";
-import type { ActivityDetail, Conversation, Message } from "../types";
+import type { ActivityDetail, Conversation } from "../types";
 import { UserAvatar } from "../warm-ui";
-import type { Accessor, SignalBox } from "./access";
+import type { Accessor } from "./access";
+import type { MessagingStore } from "../stores/messaging";
 import type { SnowDecorationProps } from "./decorations";
 
 export interface MessagesScreenProps extends SnowDecorationProps {
-  route: Accessor<Route>;
-  narrow: Accessor<boolean>;
-  session: Accessor<WebSession["user"] | null>;
-  currentCityId: Accessor<string | null>;
-  accountNickname: Accessor<string>;
-  activityCache: Record<string, ActivityDetail>;
-  navigate: (input: RouteInput) => void;
-  goBack: (fallback: Route) => void;
-  unread: Accessor<{ total: number; direct: number; activity_group: number; notices: number }>;
-  conversations: Accessor<Conversation[]>;
-  conversationsCursor: Accessor<string | null>;
-  conversationsLoading: Accessor<boolean>;
-  conversationsLoadingMore: Accessor<boolean>;
-  conversationsError: Accessor<string | null>;
-  conversation: Accessor<Conversation | null>;
-  conversationLoading: Accessor<boolean>;
-  conversationError: Accessor<string | null>;
-  conversationAccessLost: Accessor<boolean>;
-  conversationLostKind: Accessor<"activity_group" | "direct" | null>;
-  conversationLostActivityId: Accessor<string | null>;
-  messages: Accessor<Message[]>;
-  messagesCursor: Accessor<string | null>;
-  messagesLoading: Accessor<boolean>;
-  messagesLoadingOlder: Accessor<boolean>;
-  messagesError: Accessor<string | null>;
-  directContextId: Accessor<string | null>;
-  directContextActivity: Accessor<ActivityDetail | null>;
-  composerText: SignalBox<string>;
-  sendBusy: Accessor<boolean>;
-  sendError: SignalBox<string | null>;
-  failedSend: Accessor<{ opKey: string; body: string; message: string } | null>;
-  outboxItems: Accessor<OutboxItem[]>;
-  askActivity: Accessor<ActivityDetail | null>;
-  askActivityLoading: Accessor<boolean>;
-  askActivityError: Accessor<string | null>;
-  askBody: SignalBox<string>;
-  askBusy: Accessor<boolean>;
-  askError: SignalBox<string | null>;
-  onLoadConversations: (reset: boolean) => Promise<void>;
-  onLoadConversation: (id: string) => Promise<void>;
-  onLoadOlderMessages: () => Promise<void>;
-  onOpenAnnouncementEditor: () => void;
-  onUnblockPeer: (peerId: string) => Promise<void>;
-  onRetryFailedSend: () => void;
-  onSubmitMessage: () => void;
-  onRetryOutbox: (item: OutboxItem) => Promise<void>;
-  onDiscardOutbox: (item: OutboxItem) => Promise<void>;
-  onSubmitAskHost: () => Promise<void>;
-  directAwaitingReply: (conv: Conversation) => boolean;
-  canCompose: (conv: Conversation | null) => boolean;
+  navigation: {
+    route: Accessor<Route>;
+    narrow: Accessor<boolean>;
+    navigate: (input: RouteInput) => void;
+    goBack: (fallback: Route) => void;
+  };
+  identity: {
+    session: Accessor<WebSession["user"] | null>;
+    currentCityId: Accessor<string | null>;
+    accountNickname: Accessor<string>;
+    activityCache: Record<string, ActivityDetail>;
+  };
+  messaging: MessagingStore;
 }
 
 export function createMessagesViews(props: MessagesScreenProps) {
-  const route = () => props.route();
-  const narrow = () => props.narrow();
-  const session = () => props.session();
-  const currentCityId = () => props.currentCityId();
-  const accountNickname = () => props.accountNickname();
-  const activityCache = props.activityCache;
-  const navigate: MessagesScreenProps["navigate"] = (input) => props.navigate(input);
-  const goBack = (fallback: Route) => props.goBack(fallback);
-  const unread = () => props.unread();
-  const conversations = () => props.conversations();
-  const conversationsCursor = () => props.conversationsCursor();
-  const conversationsLoading = () => props.conversationsLoading();
-  const conversationsLoadingMore = () => props.conversationsLoadingMore();
-  const conversationsError = () => props.conversationsError();
-  const conversation = () => props.conversation();
-  const conversationLoading = () => props.conversationLoading();
-  const conversationError = () => props.conversationError();
-  const conversationAccessLost = () => props.conversationAccessLost();
-  const conversationLostKind = () => props.conversationLostKind();
-  const conversationLostActivityId = () => props.conversationLostActivityId();
-  const messages = () => props.messages();
-  const messagesCursor = () => props.messagesCursor();
-  const messagesLoading = () => props.messagesLoading();
-  const messagesLoadingOlder = () => props.messagesLoadingOlder();
-  const messagesError = () => props.messagesError();
-  const directContextId = () => props.directContextId();
-  const directContextActivity = () => props.directContextActivity();
-  const composerText = props.composerText;
-  const sendBusy = () => props.sendBusy();
-  const sendError = props.sendError;
-  const failedSend = () => props.failedSend();
-  const outboxItems = () => props.outboxItems();
-  const askActivity = () => props.askActivity();
-  const askActivityLoading = () => props.askActivityLoading();
-  const askActivityError = () => props.askActivityError();
-  const askBody = props.askBody;
-  const askBusy = () => props.askBusy();
-  const askError = props.askError;
+  const { navigation, identity, messaging } = props;
+  const { route, narrow, navigate, goBack } = navigation;
+  const { session, currentCityId, accountNickname, activityCache } = identity;
+  const {
+    unread,
+    conversations,
+    conversationsCursor,
+    conversationsLoading,
+    conversationsLoadingMore,
+    conversationsError,
+    conversation,
+    conversationLoading,
+    conversationError,
+    conversationAccessLost,
+    conversationLostKind,
+    conversationLostActivityId,
+    messages,
+    messagesCursor,
+    messagesLoading,
+    messagesLoadingOlder,
+    messagesError,
+    directContextId,
+    directContextActivity,
+    composerText,
+    sendBusy,
+    sendError,
+    failedSend,
+    outboxItems,
+    askActivity,
+    askActivityLoading,
+    askActivityError,
+    askBody,
+    askBusy,
+    askError,
+    loadConversations,
+    loadConversation,
+    loadOlderMessages,
+    openAnnouncementEditor,
+    unblockPeer,
+    retryFailedSend,
+    submitMessage,
+    retryOutbox,
+    discardOutbox,
+    submitAskHost,
+    directAwaitingReply,
+    canCompose,
+  } = messaging;
   const hasDecoration = props.hasDecoration;
-  const loadConversations = (reset: boolean) => props.onLoadConversations(reset);
-  const loadConversation = (id: string) => props.onLoadConversation(id);
-  const loadOlderMessages = () => props.onLoadOlderMessages();
-  const openAnnouncementEditor = () => props.onOpenAnnouncementEditor();
-  const unblockPeer = (peerId: string) => props.onUnblockPeer(peerId);
-  const retryFailedSend = () => props.onRetryFailedSend();
-  const submitMessage = () => props.onSubmitMessage();
-  const retryOutbox = (item: OutboxItem) => props.onRetryOutbox(item);
-  const discardOutbox = (item: OutboxItem) => props.onDiscardOutbox(item);
-  const submitAskHost = () => props.onSubmitAskHost();
-  const directAwaitingReply = (conv: Conversation) => props.directAwaitingReply(conv);
-  const canCompose = (conv: Conversation | null) => props.canCompose(conv);
 
   function conversationTitle(conv: Conversation): string {
     if (conv.kind === "activity_group") {

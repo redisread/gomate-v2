@@ -1,5 +1,6 @@
 import { platform, Text, View, windowSize } from "nsh";
-import type { PanActivation, TouchProps } from "nsh";
+import type { PanActivation } from "nsh";
+import type { TouchProps } from "nsh";
 import { Icon, isAvailable, TabBar } from "nsh/mobile";
 import type { TabBarItem } from "nsh/mobile";
 import {
@@ -25,11 +26,12 @@ import {
   tabIndexFor,
 } from "./native-tabbar";
 import { TABS, type TabKey } from "./tabs";
+import type { AppearanceStore, MeStore, PlacesStore } from "../stores";
 
 type ViewElement = ReturnType<typeof View>;
 type AnimatedValue = ReturnType<typeof import("nsh").createAnimatedValue>;
 
-export interface ShellScreenProps extends SnowDecorationProps {
+interface ShellScreenWiring extends SnowDecorationProps {
   route: Accessor<Route>;
   narrow: Accessor<boolean>;
   mobileGuest: Accessor<boolean>;
@@ -38,8 +40,8 @@ export interface ShellScreenProps extends SnowDecorationProps {
   networkOnline: Accessor<boolean>;
   profileEditing: Accessor<boolean>;
   profileNotice: Accessor<string | null>;
-  narrowPanActivation: () => PanActivation | undefined;
   narrowSwipeHandlers: TouchProps;
+  narrowPanActivation: () => PanActivation | undefined;
   dragX: AnimatedValue;
   selectedTab: Accessor<TabKey>;
   pressTab: (key: TabKey) => void;
@@ -75,6 +77,51 @@ export interface ShellScreenProps extends SnowDecorationProps {
   onDrawGuestPlace: () => void;
 }
 
+export interface ShellScreenProps extends SnowDecorationProps {
+  ui: Pick<
+    ShellScreenWiring,
+    | "route"
+    | "narrow"
+    | "mobileGuest"
+    | "cityName"
+    | "openCityDialog"
+    | "navigate"
+    | "publicPathForLogin"
+    | "accountNickname"
+    | "accountInitial"
+  >;
+  identity: {
+    session: Accessor<WebSession["user"] | null>;
+    me: MeStore;
+  };
+  layout: Pick<
+    ShellScreenWiring,
+    | "networkOnline"
+    | "profileEditing"
+    | "profileNotice"
+    | "narrowSwipeHandlers"
+    | "narrowPanActivation"
+    | "dragX"
+    | "selectedTab"
+    | "pressTab"
+    | "unread"
+  >;
+  appearance: {
+    store: AppearanceStore;
+    onSetFestiveDecorations: (enabled: boolean) => void;
+  };
+  slots: Pick<ShellScreenWiring, "pageContent" | "renderDialogs" | "profileEditPage">;
+  guest: {
+    store: PlacesStore;
+    guestCityName: Accessor<string>;
+    guestDrawnPlace: Accessor<LocationPublic | null>;
+    onOpenGuestLogin: (mode: "sign-in" | "sign-up") => void;
+    onLoadGuestPlaces: () => Promise<void>;
+    onLoadGuestActivities: () => Promise<void>;
+    onDrawGuestPlace: () => void;
+  };
+}
+
 export function renderShell(props: ShellScreenProps) {
   return createShellViews(props).renderShell();
 }
@@ -92,49 +139,51 @@ export function renderAboutPage(props: ShellScreenProps) {
 }
 
 function createShellViews(props: ShellScreenProps) {
-  const route = () => props.route();
-  const narrow = () => props.narrow();
-  const session = () => props.session();
-  const me = () => props.me();
-  const networkOnline = () => props.networkOnline();
-  const profileEditing = () => props.profileEditing();
-  const profileNotice = () => props.profileNotice();
-  const narrowPanActivation = () => props.narrowPanActivation();
-  const narrowSwipeHandlers = props.narrowSwipeHandlers;
-  const dragX = props.dragX;
-  const selectedTab = () => props.selectedTab();
-  const pressTab = (key: TabKey) => props.pressTab(key);
-  const unreadTotal = () => (session() === null ? 0 : props.unread().total);
+  const { ui, identity, layout, appearance, slots, guest } = props;
+  const route = () => ui.route();
+  const narrow = () => ui.narrow();
+  const mobileGuest = () => ui.mobileGuest();
+  const session = () => identity.session();
+  const me = () => identity.me.profile();
+  const networkOnline = () => layout.networkOnline();
+  const profileEditing = () => layout.profileEditing();
+  const profileNotice = () => layout.profileNotice();
+  const narrowSwipeHandlers = layout.narrowSwipeHandlers;
+  const narrowPanActivation = layout.narrowPanActivation;
+  const dragX = layout.dragX;
+  const selectedTab = () => layout.selectedTab();
+  const pressTab = (key: TabKey) => layout.pressTab(key);
+  const unreadTotal = () => (session() === null ? 0 : layout.unread().total);
   const hasDecoration = props.hasDecoration;
-  const cityName = () => props.cityName();
-  const openCityDialog = () => props.openCityDialog();
-  const navigate = props.navigate;
-  const publicPathForLogin = () => props.publicPathForLogin();
-  const accountNickname = () => props.accountNickname();
-  const accountInitial = () => props.accountInitial();
-  const pageContent = () => props.pageContent();
-  const renderDialogs = () => props.renderDialogs();
-  const profileEditPage = () => props.profileEditPage();
-  const appearanceResolved = () => props.appearanceResolved();
-  const effectiveScheme = () => props.effectiveScheme();
-  const appearancePref = () => props.appearancePref();
-  const setFestiveDecorations = (enabled: boolean) => props.onSetFestiveDecorations(enabled);
-  const guestCityName = () => props.guestCityName();
-  const guestPlaces = () => props.guestPlaces();
-  const guestPlacesLoading = () => props.guestPlacesLoading();
-  const guestPlacesError = () => props.guestPlacesError();
-  const guestActivities = () => props.guestActivities();
-  const guestActivitiesLoading = () => props.guestActivitiesLoading();
-  const guestActivitiesError = () => props.guestActivitiesError();
-  const guestDrawnPlace = () => props.guestDrawnPlace();
-  const guestDrawnK = () => props.guestDrawnK();
-  const guestDrawTick = () => props.guestDrawTick();
-  const guestExpandedActivities = props.guestExpandedActivities;
-  const guestExpandedPlaces = props.guestExpandedPlaces;
-  const openGuestLogin = (mode: "sign-in" | "sign-up") => props.onOpenGuestLogin(mode);
-  const loadGuestPlaces = () => props.onLoadGuestPlaces();
-  const loadGuestActivities = () => props.onLoadGuestActivities();
-  const drawGuestPlace = () => props.onDrawGuestPlace();
+  const cityName = () => ui.cityName();
+  const openCityDialog = () => ui.openCityDialog();
+  const navigate = ui.navigate;
+  const publicPathForLogin = () => ui.publicPathForLogin();
+  const accountNickname = () => ui.accountNickname();
+  const accountInitial = () => ui.accountInitial();
+  const pageContent = () => slots.pageContent();
+  const renderDialogs = () => slots.renderDialogs();
+  const profileEditPage = () => slots.profileEditPage();
+  const appearanceResolved = () => appearance.store.appearanceResolved();
+  const effectiveScheme = () => appearance.store.effectiveScheme();
+  const appearancePref = () => appearance.store.appearancePref();
+  const setFestiveDecorations = (enabled: boolean) => appearance.onSetFestiveDecorations(enabled);
+  const guestCityName = () => guest.guestCityName();
+  const guestPlaces = () => guest.store.guestPlaces();
+  const guestPlacesLoading = () => guest.store.guestPlacesLoading();
+  const guestPlacesError = () => guest.store.guestPlacesError();
+  const guestActivities = () => guest.store.guestActivities();
+  const guestActivitiesLoading = () => guest.store.guestActivitiesLoading();
+  const guestActivitiesError = () => guest.store.guestActivitiesError();
+  const guestDrawnPlace = () => guest.guestDrawnPlace();
+  const guestDrawnK = () => guest.store.guestDrawnK();
+  const guestDrawTick = () => guest.store.guestDrawTick();
+  const guestExpandedActivities = guest.store.guestExpandedActivities;
+  const guestExpandedPlaces = guest.store.guestExpandedPlaces;
+  const openGuestLogin = (mode: "sign-in" | "sign-up") => guest.onOpenGuestLogin(mode);
+  const loadGuestPlaces = () => guest.onLoadGuestPlaces();
+  const loadGuestActivities = () => guest.onLoadGuestActivities();
+  const drawGuestPlace = () => guest.onDrawGuestPlace();
 
   // Real iOS hosts only: the system UITabBar (Liquid Glass on iOS 26+). The
   // Web/desktop hosts and the headless test runner keep the self-drawn bar.
@@ -245,13 +294,13 @@ function createShellViews(props: ShellScreenProps) {
                   <View
                     testID="topbar-narrow"
                     class={
-                      props.mobileGuest()
+                      mobileGuest()
                         ? "flex-row items-center gap-2 border-b border-border bg-(--bg-soft) px-3 py-3"
                         : "flex-row items-center justify-between border-b border-border bg-(--bg-soft) px-5 py-3"
                     }
                     style={{ position: "relative" }}
                   >
-                    <If when={props.mobileGuest()}>
+                    <If when={mobileGuest()}>
                       <View
                         testID="guest-login"
                         role="button"
@@ -268,14 +317,13 @@ function createShellViews(props: ShellScreenProps) {
                       </Text>
                       <If
                         when={
-                          hasDecoration("tree") &&
-                          (!props.mobileGuest() || windowSize().width >= 375)
+                          hasDecoration("tree") && (!mobileGuest() || windowSize().width >= 375)
                         }
                       >
                         <ChristmasTree testID="festive-tree" size={24} />
                       </If>
                     </View>
-                    <If when={props.mobileGuest()}>
+                    <If when={mobileGuest()}>
                       <View class="flex-1" />
                     </If>
                     <If when={showNarrowCitySwitch()}>

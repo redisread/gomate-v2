@@ -4,6 +4,7 @@ import { ChristmasTree } from "../festive";
 import { activityTimeRange, tripDateLabel } from "../format";
 import { TRIPS_COPY, lifecycleLabel } from "../messages";
 import type { ActivityDetail } from "../types";
+import type { TripsStore } from "../stores/trips";
 
 function tripStatusText(item: ActivityDetail): string {
   const role = item.viewer?.role ?? "none";
@@ -67,33 +68,21 @@ function TripCard(props: { item: () => ActivityDetail; onPress: (id: string) => 
 }
 
 export interface TripsScreenProps {
-  when: () => "upcoming" | "past";
-  items: () => ActivityDetail[];
-  role: () => "joined" | "hosted" | null;
-  loading: () => boolean;
-  loadingMore: () => boolean;
-  cursor: () => string | null;
-  error: () => string | null;
+  trips: TripsStore;
   decorations: () => readonly FestiveDecoration[];
-  onSetWhen: (when: "upcoming" | "past") => void;
-  onSetRole: (role: "joined" | "hosted" | null) => void;
-  onRetry: () => void;
-  onLoadMore: () => void;
   onNewActivity: () => void;
   onOpenDiscover: () => void;
   onPressActivity: (id: string) => void;
 }
 
 export function TripsScreen(props: TripsScreenProps) {
-  const past = (): boolean => tripsWhen() === "past";
-  const items = (): ActivityDetail[] => tripsItems();
-  const tripsWhen = () => props.when();
-  const tripsItems = () => props.items();
-  const tripsRole = () => props.role();
-  const tripsLoading = () => props.loading();
-  const tripsLoadingMore = () => props.loadingMore();
-  const tripsError = () => props.error();
-  const tripsCursor = () => props.cursor();
+  const past = (): boolean => props.trips.when() === "past";
+  const items = (): ActivityDetail[] => props.trips.items();
+  const tripsRole = () => props.trips.role();
+  const tripsLoading = () => props.trips.loading();
+  const tripsLoadingMore = () => props.trips.loadingMore();
+  const tripsError = () => props.trips.error();
+  const tripsCursor = () => props.trips.cursor();
   return (
     <View class="gap-4">
       <Text class="text-xs font-semibold tracking-wide text-(--amber-ink)">
@@ -111,7 +100,7 @@ export function TripsScreen(props: TripsScreenProps) {
           testID="trips-tab-upcoming"
           role="tab"
           accessibilityState={{ selected: !past() }}
-          onPress={() => props.onSetWhen("upcoming")}
+          onPress={() => props.trips.setWhen("upcoming")}
           class={
             !past()
               ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
@@ -130,7 +119,7 @@ export function TripsScreen(props: TripsScreenProps) {
           testID="trips-tab-past"
           role="tab"
           accessibilityState={{ selected: past() }}
-          onPress={() => props.onSetWhen("past")}
+          onPress={() => props.trips.setWhen("past")}
           class={
             past()
               ? "min-h-11 flex-1 items-center justify-center rounded-(--radius-chip) bg-primary px-3 py-2"
@@ -151,7 +140,7 @@ export function TripsScreen(props: TripsScreenProps) {
           testID="trips-filter-all"
           role="button"
           accessibilityState={{ selected: tripsRole() === null }}
-          onPress={() => props.onSetRole(null)}
+          onPress={() => props.trips.setRole(null)}
           class={
             tripsRole() === null
               ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
@@ -172,7 +161,7 @@ export function TripsScreen(props: TripsScreenProps) {
           testID="trips-filter-joined"
           role="button"
           accessibilityState={{ selected: tripsRole() === "joined" }}
-          onPress={() => props.onSetRole("joined")}
+          onPress={() => props.trips.setRole("joined")}
           class={
             tripsRole() === "joined"
               ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
@@ -193,7 +182,7 @@ export function TripsScreen(props: TripsScreenProps) {
           testID="trips-filter-hosted"
           role="button"
           accessibilityState={{ selected: tripsRole() === "hosted" }}
-          onPress={() => props.onSetRole("hosted")}
+          onPress={() => props.trips.setRole("hosted")}
           class={
             tripsRole() === "hosted"
               ? "min-h-11 items-center justify-center rounded-(--radius-chip) bg-primary px-4 py-2"
@@ -236,7 +225,7 @@ export function TripsScreen(props: TripsScreenProps) {
           <View
             testID="trips-retry"
             role="button"
-            onPress={props.onRetry}
+            onPress={() => void props.trips.reload()}
             class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
           >
             <Text class="text-sm font-semibold text-(--ink-2)">{TRIPS_COPY.retry}</Text>
@@ -295,7 +284,7 @@ export function TripsScreen(props: TripsScreenProps) {
             <View
               testID="trips-load-more-retry"
               role="button"
-              onPress={props.onLoadMore}
+              onPress={() => void props.trips.loadMore()}
               class="min-h-11 self-start items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-4 py-2 active:bg-(--amber-soft)"
             >
               <Text class="text-sm font-semibold text-(--ink-2)">{TRIPS_COPY.retry}</Text>
@@ -307,7 +296,7 @@ export function TripsScreen(props: TripsScreenProps) {
             testID="trips-load-more"
             role="button"
             accessibilityState={{ disabled: tripsLoadingMore() }}
-            onPress={props.onLoadMore}
+            onPress={() => void props.trips.loadMore()}
             class="min-h-11 w-full items-center justify-center rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)"
           >
             <Text class="text-sm font-semibold text-(--ink-2)">

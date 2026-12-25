@@ -21,6 +21,7 @@ import type {
   Notice,
   Tag,
 } from "../types";
+import type { DiscoverStore, MessagingStore, PlacesStore } from "../stores";
 import type { ConfirmDialog } from "./DialogsScreen";
 import { DiscoverList } from "./DiscoverScreen";
 import { EditScreen, PublishScreen, type DraftAccessors } from "./PublishEditScreen";
@@ -40,7 +41,7 @@ import { screenSnowCap, type SnowDecorationProps } from "./decorations";
 
 type ViewElement = ReturnType<typeof View>;
 
-export interface PageContentScreenProps extends SnowDecorationProps {
+interface PageContentScreenWiring extends SnowDecorationProps {
   route: Accessor<Route>;
   narrow: Accessor<boolean>;
   mobileGuest: Accessor<boolean>;
@@ -162,128 +163,245 @@ export interface PageContentScreenProps extends SnowDecorationProps {
   reloadEdit: () => Promise<void>;
 }
 
+export interface PageContentScreenProps extends SnowDecorationProps {
+  common: Pick<
+    PageContentScreenWiring,
+    | "route"
+    | "narrow"
+    | "mobileGuest"
+    | "session"
+    | "cityName"
+    | "currentCityId"
+    | "currentActivityId"
+    | "currentPlaceId"
+    | "goBack"
+    | "navigate"
+    | "protectedContent"
+  >;
+  catalog: Pick<PageContentScreenWiring, "tags">;
+  appearance: Pick<
+    PageContentScreenWiring,
+    | "typePulse"
+    | "appearanceResolved"
+    | "appearancePref"
+    | "appearanceSyncError"
+    | "setFestiveDecorations"
+    | "setThemePreference"
+    | "setModePreference"
+  >;
+  messagesScreenProps: MessagesScreenProps;
+  meScreenProps: MeScreenProps;
+  notices: MessagingStore;
+  discover: {
+    store: DiscoverStore;
+    filterState: () => { type: string | null; tagIds: string[] };
+    applyFilters: (type: string | null, tagIds: string[]) => void;
+    pressType: (value: string) => void;
+    addTag: (id: string) => void;
+    removeTag: (id: string) => void;
+    openTagSheet: () => void;
+  };
+  places: {
+    store: PlacesStore;
+    filterState: () => PlaceFilterState;
+    desktop: Accessor<boolean>;
+    selectPlace: (id: string) => void;
+    searchFocused: SignalBox<boolean>;
+    changeSearch: (value: string) => void;
+    commitSearch: (raw: string) => void;
+    clearSearch: () => void;
+    pressType: (value: string) => void;
+    toggleOpenOnly: () => void;
+    clearFilters: () => void;
+    addTag: (id: string) => void;
+    removeTag: (id: string) => void;
+    openTagSheet: () => void;
+  };
+  activity: Pick<
+    PageContentScreenWiring,
+    | "discoverRouteForBack"
+    | "placesRouteForBack"
+    | "detail"
+    | "loading"
+    | "loadError"
+    | "busy"
+    | "pendingKind"
+    | "actionError"
+    | "notice"
+    | "members"
+    | "membersLoading"
+    | "membersError"
+    | "memberTipId"
+    | "loadActivity"
+    | "loadMembers"
+    | "openShare"
+    | "join"
+    | "openConfirm"
+    | "openPlaceShare"
+  >;
+  publish: Pick<
+    PageContentScreenWiring,
+    | "draftAccessors"
+    | "currentDraft"
+    | "publishStep"
+    | "publishBusy"
+    | "publishError"
+    | "publishResult"
+    | "nextPublishStep"
+    | "submitPublish"
+  >;
+  edit: Pick<
+    PageContentScreenWiring,
+    | "editId"
+    | "editOriginal"
+    | "editLoading"
+    | "editLoadError"
+    | "editStep"
+    | "editBusy"
+    | "editError"
+    | "editErrorReload"
+    | "editKeyLocked"
+    | "nextEditStep"
+    | "submitEdit"
+    | "reloadEdit"
+  >;
+}
+
 export function pageContent(props: PageContentScreenProps) {
-  const route = () => props.route();
-  const narrow = () => props.narrow();
-  const session = () => props.session();
-  const cityName = () => props.cityName();
-  const currentCityId = () => props.currentCityId();
-  const currentActivityId = () => props.currentActivityId();
-  const currentPlaceId = () => props.currentPlaceId();
-  const goBack = (fallback: Route) => props.goBack(fallback);
-  const navigate = props.navigate;
+  const {
+    common,
+    catalog,
+    appearance,
+    notices: noticesStore,
+    discover,
+    places,
+    activity,
+    publish,
+    edit,
+  } = props;
+  const route = () => common.route();
+  const narrow = () => common.narrow();
+  const session = () => common.session();
+  const cityName = () => common.cityName();
+  const currentCityId = () => common.currentCityId();
+  const currentActivityId = () => common.currentActivityId();
+  const currentPlaceId = () => common.currentPlaceId();
+  const goBack = (fallback: Route) => common.goBack(fallback);
+  const navigate = common.navigate;
   const protectedContent = (kind: "trips" | "messages" | "me", heading?: string) =>
-    props.protectedContent(kind, heading);
-  const draftAccessors = props.draftAccessors;
+    common.protectedContent(kind, heading);
+  const draftAccessors = publish.draftAccessors;
   const messagesScreenProps = props.messagesScreenProps;
   const meScreenProps = props.meScreenProps;
-  const tags = () => props.tags();
-  const typePulse = props.typePulse;
-  const appearanceResolved = () => props.appearanceResolved();
-  const appearancePref = () => props.appearancePref();
-  const appearanceSyncError = () => props.appearanceSyncError();
-  const setFestiveDecorations = (enabled: boolean) => props.setFestiveDecorations(enabled);
-  const setThemePreference = (theme: AppearanceThemeId) => props.setThemePreference(theme);
-  const setModePreference = (mode: AppearanceMode) => props.setModePreference(mode);
-  const notices = () => props.notices();
-  const noticesFilter = props.noticesFilter;
-  const noticesUnreadCount = () => props.noticesUnreadCount();
-  const noticesReadAllDone = () => props.noticesReadAllDone();
-  const noticesLoading = () => props.noticesLoading();
-  const noticesError = () => props.noticesError();
-  const noticesCursor = () => props.noticesCursor();
-  const noticesLoadingMore = () => props.noticesLoadingMore();
-  const noticeDetail = () => props.noticeDetail();
-  const noticeActivity = () => props.noticeActivity();
-  const noticeLoading = () => props.noticeLoading();
-  const noticeError = () => props.noticeError();
-  const readAllNotices = () => props.readAllNotices();
-  const loadNotices = (reset: boolean) => props.loadNotices(reset);
-  const markNoticeReadById = (item: Notice) => props.markNoticeReadById(item);
-  const discoverItems = () => props.discoverItems();
-  const discoverCursor = () => props.discoverCursor();
-  const discoverLoading = () => props.discoverLoading();
-  const discoverLoadingMore = () => props.discoverLoadingMore();
-  const discoverError = () => props.discoverError();
-  const selectedActivityId = () => props.selectedActivityId();
-  const discoverFilterState = () => props.discoverFilterState();
-  const loadDiscover = (reset: boolean, cityOverride?: string | null) =>
-    props.loadDiscover(reset, cityOverride);
-  const selectActivity = (id: string) => props.selectActivity(id);
-  const applyDiscoverFilters = (type: string | null, tagIds: string[]) =>
-    props.applyDiscoverFilters(type, tagIds);
-  const pressDiscoverType = (value: string) => props.pressDiscoverType(value);
-  const addDiscoverTag = (id: string) => props.addDiscoverTag(id);
-  const removeDiscoverTag = (id: string) => props.removeDiscoverTag(id);
-  const openTagSheet = () => props.openTagSheet();
-  const placesItems = () => props.placesItems();
-  const placesCursor = () => props.placesCursor();
-  const placesLoading = () => props.placesLoading();
-  const placesLoadingMore = () => props.placesLoadingMore();
-  const placesError = () => props.placesError();
-  const placesFilterState = () => props.placesFilterState();
-  const selectedPlaceId = props.selectedPlaceId;
-  const placesSearchFocused = props.placesSearchFocused;
-  const placesSearchInput = () => props.placesSearchInput();
-  const changePlacesSearch = (value: string) => props.changePlacesSearch(value);
-  const commitPlacesSearch = (raw: string) => props.commitPlacesSearch(raw);
-  const clearPlacesSearch = () => props.clearPlacesSearch();
-  const pressPlaceType = (value: string) => props.pressPlaceType(value);
-  const togglePlacesOpenOnly = () => props.togglePlacesOpenOnly();
-  const clearPlaceFilters = () => props.clearPlaceFilters();
-  const addPlaceTag = (id: string) => props.addPlaceTag(id);
-  const removePlaceTag = (id: string) => props.removePlaceTag(id);
-  const openPlaceTagSheet = () => props.openPlaceTagSheet();
-  const loadPlaces = (reset: boolean, cityOverride?: string | null) =>
-    props.loadPlaces(reset, cityOverride);
-  const selectPlace = (id: string) => props.selectPlace(id);
-  const placeDetail = () => props.placeDetail();
-  const placeLoading = () => props.placeLoading();
-  const placeError = () => props.placeError();
-  const placeActivities = () => props.placeActivities();
-  const placeActivitiesCursor = () => props.placeActivitiesCursor();
-  const placeActivitiesLoading = () => props.placeActivitiesLoading();
-  const placeActivitiesError = () => props.placeActivitiesError();
-  const discoverRouteForBack = () => props.discoverRouteForBack();
-  const placesRouteForBack = () => props.placesRouteForBack();
-  const detail = () => props.detail();
-  const loading = () => props.loading();
-  const loadError = () => props.loadError();
-  const busy = () => props.busy();
-  const pendingKind = () => props.pendingKind();
-  const actionError = () => props.actionError();
-  const notice = () => props.notice();
-  const members = () => props.members();
-  const membersLoading = () => props.membersLoading();
-  const membersError = () => props.membersError();
-  const memberTipId = props.memberTipId;
-  const loadActivity = (id: string) => props.loadActivity(id);
-  const loadMembers = (id: string) => props.loadMembers(id);
-  const openShare = () => props.openShare();
-  const join = () => props.join();
-  const openConfirm = (dialog: ConfirmDialog) => props.openConfirm(dialog);
-  const openPlaceShare = () => props.openPlaceShare();
-  const loadPlace = (id: string) => props.loadPlace(id);
-  const loadPlaceActivities = (id: string, reset: boolean) => props.loadPlaceActivities(id, reset);
-  const currentDraft = () => props.currentDraft();
-  const publishStep = props.publishStep;
-  const publishBusy = () => props.publishBusy();
-  const publishError = props.publishError;
-  const publishResult = () => props.publishResult();
-  const nextPublishStep = () => props.nextPublishStep();
-  const submitPublish = () => props.submitPublish();
-  const editId = () => props.editId();
-  const editOriginal = () => props.editOriginal();
-  const editLoading = () => props.editLoading();
-  const editLoadError = () => props.editLoadError();
-  const editStep = props.editStep;
-  const editBusy = () => props.editBusy();
-  const editError = props.editError;
-  const editErrorReload = props.editErrorReload;
-  const editKeyLocked = () => props.editKeyLocked();
-  const nextEditStep = () => props.nextEditStep();
-  const submitEdit = () => props.submitEdit();
-  const reloadEdit = () => props.reloadEdit();
+  const tags = () => catalog.tags();
+  const typePulse = appearance.typePulse;
+  const appearanceResolved = () => appearance.appearanceResolved();
+  const appearancePref = () => appearance.appearancePref();
+  const appearanceSyncError = () => appearance.appearanceSyncError();
+  const setFestiveDecorations = (enabled: boolean) => appearance.setFestiveDecorations(enabled);
+  const setThemePreference = (theme: AppearanceThemeId) => appearance.setThemePreference(theme);
+  const setModePreference = (mode: AppearanceMode) => appearance.setModePreference(mode);
+  const notices = () => noticesStore.notices();
+  const noticesFilter = noticesStore.noticesFilter;
+  const noticesUnreadCount = () => noticesStore.noticesUnreadCount();
+  const noticesReadAllDone = () => noticesStore.noticesReadAllDone();
+  const noticesLoading = () => noticesStore.noticesLoading();
+  const noticesError = () => noticesStore.noticesError();
+  const noticesCursor = () => noticesStore.noticesCursor();
+  const noticesLoadingMore = () => noticesStore.noticesLoadingMore();
+  const noticeDetail = () => noticesStore.noticeDetail();
+  const noticeActivity = () => noticesStore.noticeActivity();
+  const noticeLoading = () => noticesStore.noticeLoading();
+  const noticeError = () => noticesStore.noticeError();
+  const readAllNotices = () => noticesStore.readAllNotices();
+  const loadNotices = (reset: boolean) =>
+    reset ? noticesStore.loadNotices(true) : noticesStore.loadNotices(false);
+  const markNoticeReadById = (item: Notice) => noticesStore.markNoticeReadById(item);
+  const discoverStore = discover.store;
+  const discoverItems = () => discoverStore.items();
+  const discoverCursor = () => discoverStore.cursor();
+  const discoverLoading = () => discoverStore.loading();
+  const discoverLoadingMore = () => discoverStore.loadingMore();
+  const discoverError = () => discoverStore.error();
+  const selectedActivityId = () => discoverStore.selectedActivityId();
+  const discoverFilterState = discover.filterState;
+  const loadDiscover = (reset: boolean) =>
+    reset ? discoverStore.reload() : discoverStore.loadMore();
+  const selectActivity = (id: string) => discoverStore.selectActivity(id);
+  const applyDiscoverFilters = discover.applyFilters;
+  const pressDiscoverType = discover.pressType;
+  const addDiscoverTag = discover.addTag;
+  const removeDiscoverTag = discover.removeTag;
+  const openTagSheet = discover.openTagSheet;
+  const placesStore = places.store;
+  const placesItems = () => placesStore.items();
+  const placesCursor = () => placesStore.cursor();
+  const placesLoading = () => placesStore.loading();
+  const placesLoadingMore = () => placesStore.loadingMore();
+  const placesError = () => placesStore.error();
+  const placesFilterState = places.filterState;
+  const selectedPlaceId = placesStore.selectedPlaceId;
+  const placesSearchFocused = places.searchFocused;
+  const placesSearchInput = () => placesStore.searchInput();
+  const changePlacesSearch = places.changeSearch;
+  const commitPlacesSearch = places.commitSearch;
+  const clearPlacesSearch = places.clearSearch;
+  const pressPlaceType = places.pressType;
+  const togglePlacesOpenOnly = places.toggleOpenOnly;
+  const clearPlaceFilters = places.clearFilters;
+  const addPlaceTag = places.addTag;
+  const removePlaceTag = places.removeTag;
+  const openPlaceTagSheet = places.openTagSheet;
+  const loadPlaces = (reset: boolean) => (reset ? placesStore.reload() : placesStore.loadMore());
+  const selectPlace = places.selectPlace;
+  const placeDetail = () => placesStore.detail();
+  const placeLoading = () => placesStore.detailLoading();
+  const placeError = () => placesStore.detailError();
+  const placeActivities = () => placesStore.activities();
+  const placeActivitiesCursor = () => placesStore.activitiesCursor();
+  const placeActivitiesLoading = () => placesStore.activitiesLoading();
+  const placeActivitiesError = () => placesStore.activitiesError();
+  const discoverRouteForBack = () => activity.discoverRouteForBack();
+  const placesRouteForBack = () => activity.placesRouteForBack();
+  const detail = () => activity.detail();
+  const loading = () => activity.loading();
+  const loadError = () => activity.loadError();
+  const busy = () => activity.busy();
+  const pendingKind = () => activity.pendingKind();
+  const actionError = () => activity.actionError();
+  const notice = () => activity.notice();
+  const members = () => activity.members();
+  const membersLoading = () => activity.membersLoading();
+  const membersError = () => activity.membersError();
+  const memberTipId = activity.memberTipId;
+  const loadActivity = (id: string) => activity.loadActivity(id);
+  const loadMembers = (id: string) => activity.loadMembers(id);
+  const openShare = () => activity.openShare();
+  const join = () => activity.join();
+  const openConfirm = (dialog: ConfirmDialog) => activity.openConfirm(dialog);
+  const openPlaceShare = () => activity.openPlaceShare();
+  const loadPlace = (id: string) => placesStore.loadPlace(id);
+  const loadPlaceActivities = (id: string, reset: boolean) =>
+    placesStore.loadPlaceActivities(id, reset);
+  const currentDraft = () => publish.currentDraft();
+  const publishStep = publish.publishStep;
+  const publishBusy = () => publish.publishBusy();
+  const publishError = publish.publishError;
+  const publishResult = () => publish.publishResult();
+  const nextPublishStep = () => publish.nextPublishStep();
+  const submitPublish = () => publish.submitPublish();
+  const editId = () => edit.editId();
+  const editOriginal = () => edit.editOriginal();
+  const editLoading = () => edit.editLoading();
+  const editLoadError = () => edit.editLoadError();
+  const editStep = edit.editStep;
+  const editBusy = () => edit.editBusy();
+  const editError = edit.editError;
+  const editErrorReload = edit.editErrorReload;
+  const editKeyLocked = () => edit.editKeyLocked();
+  const nextEditStep = () => edit.nextEditStep();
+  const submitEdit = () => edit.submitEdit();
+  const reloadEdit = () => edit.reloadEdit();
   const snowCap = (testID: string, thickness = 9, mounds: 2 | 3 | 4 = 2) =>
     screenSnowCap(props.hasDecoration, testID, thickness, mounds);
 
@@ -369,7 +487,7 @@ export function pageContent(props: PageContentScreenProps) {
       loadingMore={placesLoadingMore}
       filterState={placesFilterState}
       selectedId={selectedPlaceId}
-      compact={props.desktopPlaces}
+      compact={places.desktop}
       tags={tags}
       decorations={() => appearanceResolved().decorations}
       searchFocused={placesSearchFocused}
@@ -404,7 +522,7 @@ export function pageContent(props: PageContentScreenProps) {
 
   const activityDetailView = (
     <ActivityDetailContent
-      narrowGuest={props.mobileGuest}
+      narrowGuest={common.mobileGuest}
       showBack={() => route().name === "activity"}
       detail={detail}
       loading={loading}
@@ -441,9 +559,9 @@ export function pageContent(props: PageContentScreenProps) {
   );
   const placeDetailView = (
     <PlaceDetail
-      narrowGuest={props.mobileGuest}
+      narrowGuest={common.mobileGuest}
       showBack={() => route().name === "place"}
-      split={() => route().name === "places" && props.desktopPlaces()}
+      split={() => route().name === "places" && places.desktop()}
       notice={notice}
       loading={placeLoading}
       error={placeError}
@@ -537,7 +655,7 @@ export function pageContent(props: PageContentScreenProps) {
           <View
             testID="places-list-pane"
             class={
-              props.desktopPlaces()
+              places.desktop()
                 ? "w-[420px] border-r border-border"
                 : "w-[380px] border-r border-border"
             }
@@ -547,7 +665,7 @@ export function pageContent(props: PageContentScreenProps) {
             <Scroll
               testID="places-list-scroll"
               class="flex-1"
-              contentClass={props.desktopPlaces() ? "p-3" : "p-5"}
+              contentClass={places.desktop() ? "p-3" : "p-5"}
             >
               <View class="w-full gap-4">{placesListView}</View>
             </Scroll>
@@ -557,7 +675,7 @@ export function pageContent(props: PageContentScreenProps) {
             <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
               <View
                 class={
-                  props.desktopPlaces()
+                  places.desktop()
                     ? "w-full max-w-[720px] self-center gap-4"
                     : "w-full max-w-[560px] self-center gap-4"
                 }

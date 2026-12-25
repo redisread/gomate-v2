@@ -11,17 +11,19 @@ import { profileEditDialog, type MeScreenProps } from "./MeScreen";
 import { PlacesTagSheet } from "./PlacesScreen";
 import { PosterDialog, type PosterDialogState } from "../poster-dialog";
 import type { PosterExportHost } from "../poster-export";
+import type {
+  ConfirmDialog,
+  ConfirmStore,
+  DiscoverStore,
+  MessagingStore,
+  NavigationStore,
+  PlacesStore,
+  SharingStore,
+} from "../stores";
 
-export type ConfirmDialog =
-  | { kind: "leave" }
-  | { kind: "confirm" }
-  | { kind: "cancel" }
-  | { kind: "remove"; userId: string; nickname: string }
-  | { kind: "signout" }
-  | { kind: "signout_unsent"; count: number }
-  | { kind: "discard_profile" };
+export type { ConfirmDialog } from "../stores";
 
-export interface DialogsScreenProps extends SnowDecorationProps {
+interface DialogsScreenWiring extends SnowDecorationProps {
   meScreenProps: MeScreenProps;
   narrow: Accessor<boolean>;
   tags: Accessor<Tag[]>;
@@ -91,77 +93,124 @@ export interface DialogsScreenProps extends SnowDecorationProps {
   onConfirmWithdrawAnnouncement: () => Promise<void>;
 }
 
+export interface DialogsScreenProps extends SnowDecorationProps {
+  profile: Pick<DialogsScreenWiring, "meScreenProps" | "profileEditing">;
+  catalog: Pick<
+    DialogsScreenWiring,
+    | "tags"
+    | "decorations"
+    | "cityDialogOpen"
+    | "cityDraft"
+    | "cities"
+    | "citiesError"
+    | "citiesLoaded"
+    | "currentCityId"
+    | "onApplyCity"
+  >;
+  discover: {
+    store: DiscoverStore;
+    filterState: () => { type: string | null; tagIds: string[] };
+    onCloseTagSheet: () => void;
+    onToggleTagSheetDraft: (id: string) => void;
+    onConfirmTagSheet: () => void;
+  };
+  places: {
+    store: PlacesStore;
+    onClosePlaceTagSheet: () => void;
+    onTogglePlaceTagSheetDraft: (id: string) => void;
+    onConfirmPlaceTagSheet: () => void;
+  };
+  activity: {
+    locationDialogOpen: SignalBox<boolean>;
+    locationDraft: SignalBox<string | null>;
+    publishLocations: Accessor<LocationPublic[]>;
+    publishLocationsLoading: Accessor<boolean>;
+    publishLocationsError: Accessor<string | null>;
+    onApplyLocationPicker: () => void;
+    confirm: ConfirmStore;
+  };
+  navigation: NavigationStore;
+  sharing: SharingStore;
+  posterExportHost: PosterExportHost | null;
+  messaging: MessagingStore;
+}
+
 export function renderDialogs(props: DialogsScreenProps) {
   return createDialogViews(props).renderDialogs();
 }
 
 function createDialogViews(props: DialogsScreenProps) {
-  const meScreenProps = props.meScreenProps;
-  const narrow = () => props.narrow();
-  const tags = () => props.tags();
-  const decorations = () => props.decorations();
-  const discoverFilterState = () => props.discoverFilterState();
-  const discoverItems = () => props.discoverItems();
-  const tagSheetOpen = () => props.tagSheetOpen();
-  const tagSheetDraft = props.tagSheetDraft;
-  const closeTagSheet = () => props.onCloseTagSheet();
-  const toggleTagSheetDraft = (id: string) => props.onToggleTagSheetDraft(id);
-  const confirmTagSheet = () => props.onConfirmTagSheet();
-  const placesTagSheetOpen = () => props.placesTagSheetOpen();
-  const placesTagSheetDraft = props.placesTagSheetDraft;
-  const closePlaceTagSheet = () => props.onClosePlaceTagSheet();
-  const togglePlaceTagSheetDraft = (id: string) => props.onTogglePlaceTagSheetDraft(id);
-  const confirmPlaceTagSheet = () => props.onConfirmPlaceTagSheet();
-  const profileEditing = () => props.profileEditing();
-  const cityDialogOpen = props.cityDialogOpen;
-  const cityDraft = props.cityDraft;
-  const cities = () => props.cities();
-  const citiesError = () => props.citiesError();
-  const citiesLoaded = () => props.citiesLoaded();
-  const currentCityId = () => props.currentCityId();
-  const applyCity = () => props.onApplyCity();
-  const locationDialogOpen = props.locationDialogOpen;
-  const locationDraft = props.locationDraft;
-  const publishLocations = () => props.publishLocations();
-  const publishLocationsLoading = () => props.publishLocationsLoading();
-  const publishLocationsError = () => props.publishLocationsError();
-  const applyLocationPicker = () => props.onApplyLocationPicker();
-  const confirmDialog = props.confirmDialog;
-  const confirmTitle = () => props.confirmTitle();
-  const confirmBody = () => props.confirmBody();
-  const confirmActionLabel = () => props.confirmActionLabel();
-  const confirmCancelLabel = () => props.confirmCancelLabel();
-  const runConfirmDialog = () => props.onRunConfirmDialog();
-  const shareOpen = props.shareOpen;
-  const shareUrl = () => props.shareUrl();
-  const shareError = () => props.shareError();
-  const canSystemShare = () => props.canSystemShare();
-  const posterEntryVisible = () => props.posterEntryVisible();
-  const copyShareLink = () => props.onCopyShareLink();
-  const shareSystem = () => props.onShareSystem();
-  const openActivityPoster = () => props.onOpenActivityPoster();
-  const placeShareOpen = props.placeShareOpen;
-  const placeShareUrlValue = () => props.placeShareUrlValue();
-  const placeShareError = () => props.placeShareError();
-  const copyPlaceLink = () => props.onCopyPlaceLink();
-  const sharePlaceSystem = () => props.onSharePlaceSystem();
-  const openPlacePoster = () => props.onOpenPlacePoster();
-  const posterOpen = () => props.posterOpen();
-  const posterState = () => props.posterState();
-  const posterStatus = () => props.posterStatus();
-  const runPosterAction = (kind: "save" | "share" | "copy") => props.onRunPosterAction(kind);
-  const retryPoster = () => props.onRetryPoster();
-  const closePoster = () => props.onClosePoster();
-  const conversation = () => props.conversation();
-  const announcementEditorOpen = () => props.announcementEditorOpen();
-  const withdrawDialogOpen = props.withdrawDialogOpen;
-  const announcementDraft = props.announcementDraft;
-  const announcementBusy = () => props.announcementBusy();
-  const announcementError = props.announcementError;
-  const closeAnnouncementEditor = () => props.onCloseAnnouncementEditor();
-  const saveAnnouncement = () => props.onSaveAnnouncement();
-  const askWithdrawAnnouncement = () => props.onAskWithdrawAnnouncement();
-  const confirmWithdrawAnnouncement = () => props.onConfirmWithdrawAnnouncement();
+  const { profile, catalog, discover, places, activity, sharing, messaging } = props;
+  const meScreenProps = profile.meScreenProps;
+  const narrow = () => meScreenProps.narrow();
+  const tags = () => catalog.tags();
+  const decorations = () => catalog.decorations();
+  const discoverStore = discover.store;
+  const discoverFilterState = discover.filterState;
+  const discoverItems = () => discoverStore.items();
+  const tagSheetOpen = () => discoverStore.tagSheetOpen();
+  const tagSheetDraft = discoverStore.tagSheetDraft;
+  const closeTagSheet = () => discover.onCloseTagSheet();
+  const toggleTagSheetDraft = (id: string) => discover.onToggleTagSheetDraft(id);
+  const confirmTagSheet = () => discover.onConfirmTagSheet();
+  const placesStore = places.store;
+  const placesTagSheetOpen = () => placesStore.tagSheetOpen();
+  const placesTagSheetDraft = placesStore.tagSheetDraft;
+  const closePlaceTagSheet = () => places.onClosePlaceTagSheet();
+  const togglePlaceTagSheetDraft = (id: string) => places.onTogglePlaceTagSheetDraft(id);
+  const confirmPlaceTagSheet = () => places.onConfirmPlaceTagSheet();
+  const profileEditing = () => profile.profileEditing();
+  const cityDialogOpen = catalog.cityDialogOpen;
+  const cityDraft = catalog.cityDraft;
+  const cities = () => catalog.cities();
+  const citiesError = () => catalog.citiesError();
+  const citiesLoaded = () => catalog.citiesLoaded();
+  const currentCityId = () => catalog.currentCityId();
+  const applyCity = () => catalog.onApplyCity();
+  const locationDialogOpen = activity.locationDialogOpen;
+  const locationDraft = activity.locationDraft;
+  const publishLocations = () => activity.publishLocations();
+  const publishLocationsLoading = () => activity.publishLocationsLoading();
+  const publishLocationsError = () => activity.publishLocationsError();
+  const applyLocationPicker = () => activity.onApplyLocationPicker();
+  const confirmDialog = activity.confirm.dialog;
+  const confirmTitle = () => activity.confirm.title();
+  const confirmBody = () => activity.confirm.body();
+  const confirmActionLabel = () => activity.confirm.actionLabel();
+  const confirmCancelLabel = () => activity.confirm.cancelLabel();
+  const runConfirmDialog = () => activity.confirm.run();
+  const navigation = props.navigation;
+  const shareOpen = navigation.shareOpen;
+  const shareUrl = () => sharing.shareUrl();
+  const shareError = () => navigation.shareError();
+  const canSystemShare = () => sharing.canSystemShare();
+  const posterEntryVisible = () => sharing.posterEntryVisible();
+  const copyShareLink = () => sharing.copyActivityLink();
+  const shareSystem = () => sharing.shareActivitySystem();
+  const openActivityPoster = () => sharing.openActivityPoster();
+  const placeShareOpen = navigation.placeShareOpen;
+  const placeShareUrlValue = () => sharing.placeShareUrlValue();
+  const placeShareError = () => navigation.placeShareError();
+  const copyPlaceLink = () => sharing.copyPlaceLink();
+  const sharePlaceSystem = () => sharing.sharePlaceSystem();
+  const openPlacePoster = () => sharing.openPlacePoster();
+  const posterOpen = () => navigation.posterOpen();
+  const posterState = () => navigation.posterState();
+  const posterStatus = () => navigation.posterStatus();
+  const runPosterAction = (kind: "save" | "share" | "copy") => sharing.runPosterAction(kind);
+  const retryPoster = () => sharing.retryPoster();
+  const closePoster = () => sharing.closePoster();
+  const posterExportHost = props.posterExportHost;
+  const conversation = () => messaging.conversation();
+  const announcementEditorOpen = () => messaging.announcementEditorOpen();
+  const withdrawDialogOpen = messaging.withdrawDialogOpen;
+  const announcementDraft = messaging.announcementDraft;
+  const announcementBusy = () => messaging.announcementBusy();
+  const announcementError = messaging.announcementError;
+  const closeAnnouncementEditor = () => messaging.closeAnnouncementEditor();
+  const saveAnnouncement = () => messaging.saveAnnouncement();
+  const askWithdrawAnnouncement = () => messaging.askWithdrawAnnouncement();
+  const confirmWithdrawAnnouncement = () => messaging.confirmWithdrawAnnouncement();
   const dialogSnow = () => screenDialogSnow(props.hasDecoration);
 
   function renderPhase2Dialogs() {
@@ -754,7 +803,7 @@ function createDialogViews(props: DialogsScreenProps) {
           <PosterDialog
             state={posterState()}
             status={posterStatus()}
-            posterExportHost={props.posterExportHost}
+            posterExportHost={posterExportHost}
             onSave={() => {
               void runPosterAction("save");
             }}

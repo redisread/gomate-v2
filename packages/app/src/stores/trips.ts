@@ -12,6 +12,9 @@ export interface TripsLoadOptions {
   onUnauthenticated: () => void;
 }
 
+export type TripsStoreOptions = Omit<TripsLoadOptions, "reset">;
+export type TripsStore = ReturnType<typeof createTripsStore>;
+
 export function createTripsStore() {
   const items = signal<ActivityDetail[]>([]);
   const cursor = signal<string | null>(null);
@@ -21,6 +24,7 @@ export function createTripsStore() {
   const when = signal<"upcoming" | "past">("upcoming");
   const role = signal<"joined" | "hosted" | null>(null);
   const sequence = createRequestSequence();
+  let configured: TripsStoreOptions | null = null;
 
   async function load(options: TripsLoadOptions): Promise<void> {
     const seq = sequence.next();
@@ -68,6 +72,30 @@ export function createTripsStore() {
     error.set(null);
   }
 
+  function configure(options: TripsStoreOptions): void {
+    configured = options;
+  }
+
+  async function reload(): Promise<void> {
+    if (configured !== null) await load({ ...configured, reset: true });
+  }
+
+  async function loadMore(): Promise<void> {
+    if (configured !== null) await load({ ...configured, reset: false });
+  }
+
+  function setWhen(next: "upcoming" | "past"): void {
+    if (when() === next) return;
+    when.set(next);
+    void reload();
+  }
+
+  function setRole(next: "joined" | "hosted" | null): void {
+    if (role() === next) return;
+    role.set(next);
+    void reload();
+  }
+
   return {
     items,
     cursor,
@@ -77,6 +105,11 @@ export function createTripsStore() {
     when,
     role,
     sequence,
+    configure,
+    setWhen,
+    setRole,
+    reload,
+    loadMore,
     load,
     reset,
   };
