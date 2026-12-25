@@ -50,6 +50,11 @@ jobs:
             echo 'run=true' >> "$GITHUB_OUTPUT"
             exit 0
           }
+          if [ -z "$files" ]; then
+            echo 'Changed-file list is empty; running CI metadata checks.' >&2
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           run=false
           while IFS= read -r file; do
             case "$file" in

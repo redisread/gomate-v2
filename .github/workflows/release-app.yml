@@ -145,9 +145,6 @@ jobs:
         with:
           ref: ${{ needs.metadata.outputs.sha }}
           persist-credentials: false
-      - uses: ./.github/actions/setup-workspace
-        with:
-          install: false
       - name: Set up Java for Android
         if: matrix.target == 'android'
         uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.3.0
