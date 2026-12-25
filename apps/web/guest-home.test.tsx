@@ -304,7 +304,9 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.shows("id:app-shell")).toBe(false);
   expect(guestApp.texts()).toContain("深圳 ⌄");
   expect(guestApp.texts()).toContain("周末号外 · 深圳");
-  expect(guestApp.texts()).toContain("从深圳的 5 个好去处里随机抽一签，不看热度，全凭缘分。");
+  expect(guestApp.texts()).toContain(
+    "把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。",
+  );
   expect(guestApp.texts()).toContain("浏览公开地点和活动无需登录");
   expect(guestApp.texts()).toContain("下一站，交给一点偶然");
   expect(guestApp.texts()).toContain("深圳 · 5 个地点");
@@ -417,7 +419,7 @@ test("hot activities and places follow the display rules and expand/collapse", a
   expect(pos(hotTexts, "大鹏所城")).toBeGreaterThan(pos(hotTexts, "深圳湾公园"));
   expect(hotTexts).toContain("2 个活动可加入");
   expect(hotTexts).toContain("1 个活动可加入");
-  expect(hotTexts).toContain("这里暂时还没有活动，先去踩个点");
+  expect(hotTexts).toContain("暂无活动，先去踩个点");
   expect(hotTexts).toContain("最近最热闹、活动最多的好去处");
   expect(hotTexts).toContain("全部地点 →");
 
@@ -449,7 +451,7 @@ test("hot activities and places follow the display rules and expand/collapse", a
   expect(pos(allPlaces, "华侨城创意园")).toBeGreaterThan(pos(allPlaces, "深圳湾公园"));
   expect(pos(allPlaces, "深圳湾公园")).toBeGreaterThan(pos(allPlaces, "大鹏所城"));
   expect(pos(allPlaces, "大鹏所城")).toBeGreaterThan(pos(allPlaces, "南头古城"));
-  expect(allPlaces.filter((text) => text === "这里暂时还没有活动，先去踩个点").length).toBe(3);
+  expect(allPlaces.filter((text) => text === "暂无活动，先去踩个点").length).toBe(3);
 
   await app.press("id:guest-places-toggle");
   await app.waitUntil(() => app.texts().includes("热门地点") && app.texts().includes("全部地点 →"));
@@ -494,7 +496,7 @@ test("drawing a place stays on the page, avoids recent places and updates the fa
     expect(app.texts()).toContain(
       drawn.open_activity_count > 0
         ? `${drawn.open_activity_count} 个活动可加入`
-        : "这里暂时还没有活动，先去踩个点",
+        : "暂无活动，先去踩个点",
     );
     const labels = Array.from(
       new Set(drawn.suitable_activity_types.map((type) => activityTypeLabel(type))),
@@ -1071,7 +1073,7 @@ test("guest result card omits the tagline and route for a short description", as
   expect(app.shows("id:guest-result-route")).toBe(false);
   expect(app.shows("id:guest-result-desc")).toBe(true);
   expect(app.texts()).toContain(SHORT_DESCRIPTION);
-  expect(app.texts()).toContain("这里暂时还没有活动，先去踩个点");
+  expect(app.texts()).toContain("暂无活动，先去踩个点");
   expect(app.texts()).toContain("城市漫步");
   const desc = app.layout("id:guest-result-desc");
   if (desc === null) throw new Error("missing description layout");

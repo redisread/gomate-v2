@@ -582,7 +582,7 @@ test("A02 member view: join carries plan_revision, leave confirms first, and the
 
   const app = await launch("/activities/act-1", network);
   await app.waitFor("id:activity-title");
-  expect(app.texts()).toContain("回来啦，还空着 2 个位——等你点一下才算报名。");
+  expect(app.texts()).toContain("已经登录好了，等你点一下才算报名。");
   expect(app.shows("id:join")).toBe(true);
   expect(app.shows("id:joined-status")).toBe(false);
 
@@ -1087,7 +1087,7 @@ test("S01/S02: shared activity link signs in and returns to the same activity wi
   await app.type("id:password", "secret123");
   await app.press("id:sign-in");
   await app.waitFor("id:join");
-  expect(app.texts()).toContain("回来啦，还空着 2 个位——等你点一下才算报名。");
+  expect(app.texts()).toContain("已经登录好了，等你点一下才算报名。");
   expect(app.requests().some((request) => request.url.endsWith("/join"))).toBe(false);
 
   await app.press("id:join");
@@ -1120,7 +1120,7 @@ test("registering from the shared activity link returns to that activity without
   await app.type("id:password", "secret123");
   await app.press("id:sign-in");
   await app.waitFor("id:join");
-  expect(app.texts()).toContain("回来啦，还空着 2 个位——等你点一下才算报名。");
+  expect(app.texts()).toContain("已经登录好了，等你点一下才算报名。");
   expect(app.requests().filter((request) => request.url.endsWith("/join")).length).toBe(0);
   expect(
     app.requests().filter((request) => request.url.endsWith("/auth/sign-up/email")).length,

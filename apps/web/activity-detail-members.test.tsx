@@ -164,7 +164,7 @@ test("activity-detail-members: hover and press show name tips; removable avatars
   );
   // Only the header count and the host hint are text; member names live in tips.
   expect(app.texts()).toContain("6 人");
-  expect(app.texts()).toContain("悬停或按住头像看名字 · 点按成员头像可移除");
+  expect(app.texts()).toContain("按住或悬停头像看名字 · 点成员头像可管理");
   expect(app.texts()).not.toContain("林默");
   expect(app.texts()).not.toContain("小鹿");
   expect(app.accessibility("id:member-u-1")?.role).toBe("button");
@@ -208,7 +208,7 @@ test("activity-detail-members: hover and press show name tips; removable avatars
 test("activity-detail-members: plain member presses toggle tips only, with no hint or removable role", async () => {
   const app = await launchLoaded(viewer());
   expect(app.texts()).toContain("6 人");
-  expect(app.texts().join("\n")).not.toContain("悬停或按住头像看名字");
+  expect(app.texts().join("\n")).not.toContain("按住或悬停头像看名字");
   expect(app.accessibility("id:member-u-1")?.role).not.toBe("button");
   expect(app.accessibility("id:member-u-host")?.role).not.toBe("button");
 

@@ -105,7 +105,7 @@ function placeTypeLabels(place: LocationPublic): string[] {
 function placeCountText(place: LocationPublic): string {
   return place.open_activity_count > 0
     ? `${place.open_activity_count} 个活动可加入`
-    : "这里暂时还没有活动，先去踩个点";
+    : "暂无活动，先去踩个点";
 }
 
 // ---- Line icons, drawn as views so every platform ships them -------------
@@ -595,7 +595,7 @@ export function GuestHome(props: GuestHomeProps) {
             maxWidth: wide ? 500 : undefined,
           }}
         >
-          {`从${props.cityName()}的 ${props.places().length} 个好去处里随机抽一签，不看热度，全凭缘分。`}
+          把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。
         </Text>
         <If when={props.drawn() !== null}>
           <View

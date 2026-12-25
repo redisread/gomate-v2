@@ -448,6 +448,9 @@ test("M02/M03/M08 direct chat: ask-host first question, awaiting reply and block
   const app = await launch("/activities/act-1/ask-host", network);
   await app.waitFor("id:ask-host-context");
   expect(app.texts()).toContain("与小满的私聊");
+  expect(app.texts()).toContain("向发起人打个招呼");
+  expect(app.texts()).toContain("想先问点什么？");
+  expect(app.texts()).toContain("对方回复前可以先发一条消息，把想确认的事一次问清楚。");
   await app.type("id:ask-host-body", "你好，想确认一下路线");
   await app.press("id:ask-first-submit");
   await app.waitFor("id:conversation-title");

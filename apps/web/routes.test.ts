@@ -361,7 +361,7 @@ test("activity draft validation and edit diff follow contract §3.2", () => {
     [{ title: "字".repeat(61) }, "活动标题不能超过 60 字"],
     [{ locationId: null }, "请选择主地点"],
     [{ type: "" }, "请选择主要玩法"],
-    [{ endTime: "16:00" }, "结束须晚于开始"],
+    [{ endTime: "16:00" }, "结束时间要比开始晚"],
     [{ startDate: "2026-12-01" }, "开始时间得是未来的时间"],
     [{ startDate: "2026-13-01" }, "请填写正确的起止时间"],
     [{ capacity: "1" }, "人数需在 2–100 人之间"],

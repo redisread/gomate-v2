@@ -131,7 +131,7 @@ export function validateActivityDraft(
     };
   }
   if (Date.parse(endsAt) <= Date.parse(startsAt)) {
-    return { ok: false, error: { title: "结束须晚于开始", hint: "检查一下结束时间吧。" } };
+    return { ok: false, error: { title: "结束时间要比开始晚", hint: "检查一下结束时间吧。" } };
   }
   if (Date.parse(startsAt) <= nowMs) {
     return {

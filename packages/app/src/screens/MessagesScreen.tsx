@@ -891,7 +891,7 @@ export function createMessagesViews(props: MessagesScreenProps) {
                 {sendError() ?? ""}
               </Text>
             </If>
-            <Text class="text-xs text-muted-foreground">输入只保存在本账号的当前会话。</Text>
+            <Text class="text-xs text-muted-foreground">没发出的草稿会自动帮你留在这里。</Text>
             <View class="flex-row items-end gap-2">
               <Input
                 testID="message-input"

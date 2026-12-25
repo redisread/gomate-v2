@@ -174,7 +174,7 @@ test("publish form validates each field and reviews the arrangement before submi
   await app.type("id:publish-end-time", "16:00");
   await app.type("id:publish-capacity", "5");
   await app.press("id:publish-next");
-  await app.waitUntil(() => app.texts().includes("结束须晚于开始"));
+  await app.waitUntil(() => app.texts().includes("结束时间要比开始晚"));
   expect(app.texts()).toContain("检查一下结束时间吧。");
 
   await app.clear("id:publish-end-time");
