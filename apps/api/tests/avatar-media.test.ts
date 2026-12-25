@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   expandMediaJson,
   expandMediaUrl,
@@ -59,6 +59,16 @@ describe("expandMediaUrl", () => {
 });
 
 describe("expandMediaJson", () => {
+  it("skips JSON parsing when the body has no stored avatar path", () => {
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      expect(expandMediaJson(ORIGIN, JSON.stringify({ ok: true, items: [] }))).toBeNull();
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
   it("expands avatar_url, image and picture fields, including nested arrays", () => {
     const input = JSON.stringify({
       user_id: SEED,

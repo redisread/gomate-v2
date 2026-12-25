@@ -3,8 +3,6 @@ export interface Env {
   DB: D1Database;
   /** Public media bucket; unused by the Phase 0 routes. */
   MEDIA?: R2Bucket;
-  /** Stale-tolerant public config; never used for auth decisions. */
-  CONFIG?: KVNamespace;
   /** Application origin (gomate-web). Better Auth baseURL and cookie/CORS origin. */
   APP_URL: string;
   /** Better Auth secret; supplied as a Worker secret, never committed. */

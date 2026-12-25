@@ -33,7 +33,6 @@
     }
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "gomate-v2-media" }],
-  "kv_namespaces": [{ "binding": "CONFIG", "id": "ae8b1f7743a94288a413966489deb620" }],
   "env": {
     "preview": {
       "name": "gomate-v2-api-preview",
@@ -62,8 +61,7 @@
           "database_id": "0b4108b5-8dd8-4eae-8404-8a3710c45c77"
         }
       ],
-      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "gomate-v2-media-preview" }],
-      "kv_namespaces": [{ "binding": "CONFIG", "id": "94930461dfda4e2f987d7522170f7c16" }]
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "gomate-v2-media-preview" }]
     }
   }
 }
