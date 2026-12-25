@@ -1,6 +1,6 @@
 /**
  * Offline showcase fixture for `test/poster-export-native.test.tsx`: drives the
- * native poster export host (`packages/app/src/poster-export-native.ts`) with
+ * native poster export host (`packages/app/src/poster/poster-export-native.ts`) with
  * injected fake native dependencies across all platforms and prints which cases
  * failed. No real photo library, share sheet, clipboard or filesystem is used.
  */

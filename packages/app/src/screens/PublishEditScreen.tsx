@@ -6,11 +6,11 @@ import {
   type ActivityDraft,
   type DraftError,
   type ValidDraft,
-} from "../activity-form";
-import { activityDateLine, activityTimeRange } from "../format";
-import { ACTIVITY_TYPES, EDIT_COPY, PUBLISH_COPY, activityTypeLabel } from "../messages";
-import type { Route, RouteInput } from "../routes";
-import type { ActivityDetail, Tag } from "../types";
+} from "../core/activity-form";
+import { activityDateLine, activityTimeRange } from "../core/format";
+import { ACTIVITY_TYPES, EDIT_COPY, PUBLISH_COPY, activityTypeLabel } from "../core/messages";
+import type { Route, RouteInput } from "../navigation/routes";
+import type { ActivityDetail, Tag } from "../core/types";
 
 export interface DraftAccessors {
   title: () => string;

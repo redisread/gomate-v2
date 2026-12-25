@@ -9,7 +9,7 @@
  */
 
 import { mount, signal, Text, View } from "nsh";
-import { prepareAvatarImage } from "@gomate/app/avatar-image";
+import { prepareAvatarImage } from "@gomate/app/profile";
 
 const PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mP4z8AARwzEcQCukw/xOF6MEQAAAABJRU5ErkJggg==";

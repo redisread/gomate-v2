@@ -10,11 +10,11 @@
       "entry": [
         "App.tsx",
         "host.js",
-        "app-test-entry.tsx",
-        "component-test-entry.tsx",
-        "poster-test-entry.tsx",
+        "tests/app-test-entry.tsx",
+        "tests/component-test-entry.tsx",
+        "tests/poster-test-entry.tsx",
         "map/map.js",
-        "*.test.{ts,tsx}",
+        "tests/**/*.test.{ts,tsx}",
         "worker/*.ts",
         "scripts/*.mjs"
       ]

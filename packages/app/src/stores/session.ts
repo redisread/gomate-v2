@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import type { WebSession } from "../api";
+import type { WebSession } from "../app/api";
 
 export interface SessionLoadOptions {
   getSession: () => Promise<WebSession["user"] | null>;

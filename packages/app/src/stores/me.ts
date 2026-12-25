@@ -1,7 +1,7 @@
 import { signal } from "nsh";
-import type { PreparedAvatarImage } from "../avatar-image";
-import { ME_COPY } from "../messages";
-import type { Me } from "../types";
+import type { PreparedAvatarImage } from "../profile/avatar-image";
+import { ME_COPY } from "../core/messages";
+import type { Me } from "../core/types";
 import { createRequestSequence } from "./sequence";
 
 export interface MeLoadOptions {

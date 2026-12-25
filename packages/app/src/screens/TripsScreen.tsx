@@ -1,9 +1,9 @@
 import { Text, View } from "nsh";
-import type { FestiveDecoration } from "../appearance-campaigns";
-import { ChristmasTree } from "../festive";
-import { activityTimeRange, tripDateLabel } from "../format";
-import { TRIPS_COPY, lifecycleLabel } from "../messages";
-import type { ActivityDetail } from "../types";
+import type { FestiveDecoration } from "../appearance/appearance-campaigns";
+import { ChristmasTree } from "../appearance/festive";
+import { activityTimeRange, tripDateLabel } from "../core/format";
+import { TRIPS_COPY, lifecycleLabel } from "../core/messages";
+import type { ActivityDetail } from "../core/types";
 import type { TripsStore } from "../stores/trips";
 
 function tripStatusText(item: ActivityDetail): string {

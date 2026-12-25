@@ -1,8 +1,8 @@
 import { Text, token, View } from "nsh";
-import { activityListTime } from "../format";
-import { activityCardStatus, hostCredit } from "../messages";
-import type { ActivityPublic } from "../types";
-import { PlaceCover } from "../warm-ui";
+import { activityListTime } from "../core/format";
+import { activityCardStatus, hostCredit } from "../core/messages";
+import type { ActivityPublic } from "../core/types";
+import { PlaceCover } from "../appearance/warm-ui";
 
 export function ActivityCard(props: {
   item: () => ActivityPublic;

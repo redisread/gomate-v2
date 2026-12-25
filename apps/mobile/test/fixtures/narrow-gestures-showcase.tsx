@@ -7,7 +7,7 @@
 
 import { host, mount, safeArea, View } from "nsh";
 import { GoMateApp } from "@gomate/app";
-import { parseRoute } from "@gomate/app/routes";
+import { parseRoute } from "@gomate/app/navigation";
 
 const USER = { id: "u-me", email: "linmo@example.com", name: "林默", nickname: "林默" };
 

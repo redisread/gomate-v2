@@ -1,6 +1,12 @@
 import { signal } from "nsh";
-import type { PosterDialogState } from "../poster-dialog";
-import { DEFAULT_ROUTE, normalizeRoute, routeToPath, type Route, type RouteInput } from "../routes";
+import type { PosterDialogState } from "../poster/poster-dialog";
+import {
+  DEFAULT_ROUTE,
+  normalizeRoute,
+  routeToPath,
+  type Route,
+  type RouteInput,
+} from "../navigation/routes";
 
 /** Maximum entries kept in the in-app back stack. */
 export const BACK_STACK_LIMIT = 30;

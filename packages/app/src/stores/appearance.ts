@@ -11,10 +11,10 @@ import {
   type AppearanceMode,
   type AppearancePreference,
   type AppearanceThemeId,
-} from "../appearance";
-import type { PreferenceStorage } from "../preferences";
-import type { FestiveDecoration } from "../appearance-campaigns";
-import type { StateSignal } from "../local-lifecycle";
+} from "../appearance/appearance";
+import type { PreferenceStorage } from "../core/preferences";
+import type { FestiveDecoration } from "../appearance/appearance-campaigns";
+import type { StateSignal } from "../local/local-lifecycle";
 
 export interface AppearanceStoreOptions {
   storage?: PreferenceStorage | null;

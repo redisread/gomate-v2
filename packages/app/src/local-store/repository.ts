@@ -6,7 +6,7 @@
  * and ordered scans.
  */
 
-import type { ActivityDetail, Conversation, Message, Notice } from "../types";
+import type { ActivityDetail, Conversation, Message, Notice } from "../core/types";
 import {
   LOCAL_SCHEMA_VERSION,
   META_CONVERSATIONS_SYNC_KEY,
