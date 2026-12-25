@@ -518,3 +518,5 @@ export function createActivityFormStore(options: ActivityFormStoreOptions) {
     submitEdit,
   };
 }
+
+export type ActivityFormStore = ReturnType<typeof createActivityFormStore>;

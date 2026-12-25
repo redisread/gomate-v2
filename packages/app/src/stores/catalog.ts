@@ -46,3 +46,5 @@ export function createCatalogStore(options: CatalogStoreOptions) {
 
   return { cities, citiesLoaded, citiesError, tags, tagsLoaded, cache };
 }
+
+export type CatalogStore = ReturnType<typeof createCatalogStore>;
