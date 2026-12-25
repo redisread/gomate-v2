@@ -14,7 +14,7 @@ import {
   type MailMessage,
   type MailSendResult,
 } from "../mail";
-import { iso } from "./activities";
+import { decodeCursor, encodeCursor, iso } from "./shared";
 
 type Notice = z.infer<typeof NoticeSchema>;
 type NoticeReadResult = z.infer<typeof NoticeReadResultSchema>;
@@ -87,31 +87,20 @@ function toNoticeDto(row: NoticeRow): Notice {
 }
 
 function encodeNoticeCursor(createdAt: number, id: string): string {
-  const bytes = new TextEncoder().encode(JSON.stringify([createdAt, id]));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+  return encodeCursor([createdAt, id]);
 }
 
 function decodeNoticeCursor(cursor: string): { createdAt: number; id: string } {
-  try {
-    const normalized = cursor.replace(/-/gu, "+").replace(/_/gu, "/");
-    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-    if (
-      Array.isArray(parsed) &&
-      parsed.length === 2 &&
-      typeof parsed[0] === "number" &&
-      Number.isSafeInteger(parsed[0]) &&
-      typeof parsed[1] === "string" &&
-      parsed[1].length > 0
-    ) {
-      return { createdAt: parsed[0], id: parsed[1] };
-    }
-  } catch {
-    // Fall through to validation_failed.
+  const parsed = decodeCursor(cursor);
+  if (
+    Array.isArray(parsed) &&
+    parsed.length === 2 &&
+    typeof parsed[0] === "number" &&
+    Number.isSafeInteger(parsed[0]) &&
+    typeof parsed[1] === "string" &&
+    parsed[1].length > 0
+  ) {
+    return { createdAt: parsed[0], id: parsed[1] };
   }
   throw new ApiError("validation_failed", {
     errors: [{ path: "query.cursor", code: "invalid_value" }],

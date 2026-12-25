@@ -1,20 +1,13 @@
 import type { z } from "@hono/zod-openapi";
 import type { Env } from "../env";
 import { ApiError } from "../http/problem";
-import type {
-  BlockedUserSchema,
-  ConversationSchema,
-  MessageReportResultSchema,
-  MessageSchema,
-  ReadStateSchema,
-} from "../http/schemas";
+import type { ConversationSchema, MessageSchema, ReadStateSchema } from "../http/schemas";
 import { consumeThrottle, THROTTLE_POLICIES } from "../throttle";
-import { computeLifecycle, iso } from "./activities";
+import { computeLifecycle } from "./activities";
+import { decodeCursor, encodeCursor, iso, placeholders } from "./shared";
 
 type Conversation = z.infer<typeof ConversationSchema>;
 type Message = z.infer<typeof MessageSchema>;
-type MessageReportResult = z.infer<typeof MessageReportResultSchema>;
-type BlockedUser = z.infer<typeof BlockedUserSchema>;
 type ReadState = z.infer<typeof ReadStateSchema>;
 type Lifecycle = NonNullable<Conversation["activity"]>["lifecycle"];
 
@@ -231,34 +224,6 @@ async function unreadStats(
   return { count: row?.n ?? 0, first: row?.first ?? null };
 }
 
-interface LastMessageRow {
-  id: number;
-  kind: MessageKind;
-  body: string | null;
-  hidden_at: number | null;
-  created_at: number;
-  sender_nickname: string | null;
-}
-
-async function loadLastMessage(
-  env: Env,
-  conversationId: string,
-  lowerBound: number | null,
-): Promise<LastMessageRow | null> {
-  const base = `SELECT m.id, m.kind, m.body, m.hidden_at, m.created_at, u.nickname AS sender_nickname
-                  FROM message m
-                  LEFT JOIN users u ON u.id = m.sender_user_id
-                 WHERE m.conversation_id = ?`;
-  if (lowerBound == null) {
-    return env.DB.prepare(`${base} ORDER BY m.id DESC LIMIT 1`)
-      .bind(conversationId)
-      .first<LastMessageRow>();
-  }
-  return env.DB.prepare(`${base} AND m.id > ? ORDER BY m.id DESC LIMIT 1`)
-    .bind(conversationId, lowerBound)
-    .first<LastMessageRow>();
-}
-
 async function getBlockFlags(
   env: Env,
   first: string,
@@ -317,135 +282,13 @@ async function loadPeer(env: Env, userId: string) {
     }>();
 }
 
-async function buildConversation(
-  env: Env,
-  access: ConversationAccess,
-  viewerId: string,
-  now: number,
-): Promise<Conversation> {
-  const conversation = access.conversation;
-  const lastRead = await getLastRead(env, conversation.id, viewerId);
-  const stats = await unreadStats(env, access, viewerId, lastRead);
-
-  if (access.kind === "direct") {
-    const peerId = access.peerId!;
-    const [peer, blocks, dmRequest, lastMessage] = await Promise.all([
-      loadPeer(env, peerId),
-      getBlockFlags(env, viewerId, peerId),
-      loadDmRequest(env, conversation.id),
-      loadLastMessage(env, conversation.id, null),
-    ]);
-    let awaitingRequester = false;
-    if (dmRequest?.sender_user_id === viewerId) {
-      awaitingRequester = !(await recipientHasReplied(env, conversation.id, peerId));
-    }
-    const peerActive = peer?.status === "active" && peer?.deleted_at == null;
-    const blockedByMe = blocks.firstBlockedSecond;
-    const blockedMe = blocks.secondBlockedFirst;
-    return {
-      id: conversation.id,
-      kind: "direct",
-      activity_id: null,
-      activity: null,
-      peer: {
-        user_id: peerId,
-        nickname: peer?.nickname ?? null,
-        avatar_url: peer?.image ?? null,
-      },
-      announcement: null,
-      membership: null,
-      last_read_message_id: String(lastRead),
-      first_unread_message_id: stats.first != null ? String(stats.first) : null,
-      unread_count: stats.count,
-      last_message: lastMessage
-        ? {
-            id: String(lastMessage.id),
-            kind: lastMessage.kind,
-            preview: lastMessage.hidden_at != null ? "" : (lastMessage.body ?? ""),
-            sender_nickname: lastMessage.sender_nickname,
-            created_at: iso(lastMessage.created_at)!,
-          }
-        : null,
-      can_send: !blockedByMe && !blockedMe && peerActive && !awaitingRequester,
-      can_change_announcement: false,
-      read_only: false,
-      blocked_by_me: blockedByMe,
-      blocked_me: blockedMe,
-      created_at: iso(conversation.created_at)!,
-      updated_at: iso(conversation.updated_at)!,
-    };
-  }
-
-  const activity = access.activity!;
-  const lifecycle = computeLifecycle(activity, now);
-  const terminal = isTerminalLifecycle(lifecycle);
-  const lowerBound = access.afterMessageId ?? 0;
-  const lastMessage = await loadLastMessage(env, conversation.id, lowerBound);
-  let announcement: Conversation["announcement"] = null;
-  if (conversation.announcement_body != null) {
-    const event = await env.DB.prepare(
-      `SELECT created_at FROM message
-        WHERE conversation_id = ? AND kind = 'announcement_changed' AND op_key = ?
-        ORDER BY id DESC LIMIT 1`,
-    )
-      .bind(conversation.id, `announcement:${conversation.announcement_revision}`)
-      .first<{ created_at: number }>();
-    announcement = {
-      body: conversation.announcement_body,
-      revision: conversation.announcement_revision,
-      updated_at: iso(event?.created_at ?? conversation.created_at)!,
-    };
-  }
-  return {
-    id: conversation.id,
-    kind: "activity_group",
-    activity_id: conversation.activity_id,
-    activity: {
-      id: activity.id,
-      title: activity.title,
-      lifecycle,
-      starts_at: iso(activity.starts_at)!,
-      timezone: activity.timezone,
-    },
-    peer: null,
-    announcement,
-    membership: {
-      join_no: access.joinNo!,
-      after_message_id: String(lowerBound),
-      role: access.role!,
-    },
-    last_read_message_id: String(lastRead),
-    first_unread_message_id: stats.first != null ? String(stats.first) : null,
-    unread_count: stats.count,
-    last_message: lastMessage
-      ? {
-          id: String(lastMessage.id),
-          kind: lastMessage.kind,
-          preview: lastMessage.hidden_at != null ? "" : (lastMessage.body ?? ""),
-          sender_nickname: lastMessage.sender_nickname,
-          created_at: iso(lastMessage.created_at)!,
-        }
-      : null,
-    can_send: !terminal,
-    can_change_announcement: access.role === "host" && !terminal,
-    read_only: terminal,
-    blocked_by_me: false,
-    blocked_me: false,
-    created_at: iso(conversation.created_at)!,
-    updated_at: iso(conversation.updated_at)!,
-  };
-}
-
 /**
  * Opaque pagination cursor. `syncedAt` pins the incremental-sync watermark
  * sampled before the first query so every page of one pagination sequence
  * returns the same `synced_at`.
  */
 function encodeConversationCursor(sortAt: number, id: string, syncedAt: number): string {
-  const bytes = new TextEncoder().encode(JSON.stringify([sortAt, id, syncedAt]));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+  return encodeCursor([sortAt, id, syncedAt]);
 }
 
 function decodeConversationCursor(cursor: string): {
@@ -453,30 +296,24 @@ function decodeConversationCursor(cursor: string): {
   id: string;
   syncedAt: number | null;
 } {
-  try {
-    const normalized = cursor.replace(/-/gu, "+").replace(/_/gu, "/");
-    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-    if (
-      Array.isArray(parsed) &&
-      (parsed.length === 2 || parsed.length === 3) &&
-      typeof parsed[0] === "number" &&
-      Number.isFinite(parsed[0]) &&
-      typeof parsed[1] === "string"
-    ) {
-      let syncedAt: number | null = null;
-      if (parsed.length === 3) {
-        if (typeof parsed[2] !== "number" || !Number.isFinite(parsed[2]) || parsed[2] <= 0) {
-          throw new Error("invalid watermark");
-        }
-        syncedAt = parsed[2];
+  const parsed = decodeCursor(cursor);
+  if (
+    Array.isArray(parsed) &&
+    (parsed.length === 2 || parsed.length === 3) &&
+    typeof parsed[0] === "number" &&
+    Number.isFinite(parsed[0]) &&
+    typeof parsed[1] === "string"
+  ) {
+    let syncedAt: number | null = null;
+    if (parsed.length === 3) {
+      if (typeof parsed[2] !== "number" || !Number.isFinite(parsed[2]) || parsed[2] <= 0) {
+        throw new ApiError("validation_failed", {
+          errors: [{ path: "query.cursor", code: "invalid_value" }],
+        });
       }
-      return { sortAt: parsed[0], id: parsed[1], syncedAt };
+      syncedAt = parsed[2];
     }
-  } catch {
-    // Fall through to validation_failed.
+    return { sortAt: parsed[0], id: parsed[1], syncedAt };
   }
   throw new ApiError("validation_failed", {
     errors: [{ path: "query.cursor", code: "invalid_value" }],
@@ -506,9 +343,7 @@ interface ConversationPageRow {
   am_group_after_message_id: number | null;
 }
 
-function pageMarks(count: number): string {
-  return Array.from({ length: count }, () => "?").join(", ");
-}
+const pageMarks = placeholders;
 
 /**
  * Loads everything listConversations needs for one page of conversation ids in
@@ -887,8 +722,10 @@ export async function getConversation(
   viewerId: string,
   conversationId: string,
 ): Promise<Conversation> {
-  const access = await resolveConversationAccess(env, conversationId, viewerId);
-  return buildConversation(env, access, viewerId, Date.now());
+  const items = await loadConversationPage(env, viewerId, [conversationId], Date.now());
+  const conversation = items[0];
+  if (!conversation) throw new ApiError("not_found");
+  return conversation;
 }
 
 export async function updateAnnouncement(
@@ -1112,10 +949,6 @@ async function getMessageByOpKey(
   return env.DB.prepare(`${MESSAGE_SELECT} WHERE m.conversation_id = ? AND m.op_key = ?`)
     .bind(conversationId, opKey)
     .first<MessageRow>();
-}
-
-async function getMessageById(env: Env, id: number): Promise<MessageRow | null> {
-  return env.DB.prepare(`${MESSAGE_SELECT} WHERE m.id = ?`).bind(id).first<MessageRow>();
 }
 
 function sameMessageContent(
@@ -1705,142 +1538,4 @@ export async function askHost(
     }
   }
   throw new ApiError("internal_error");
-}
-
-export async function createBlock(
-  env: Env,
-  blockerUserId: string,
-  targetUserId: string,
-): Promise<void> {
-  if (targetUserId === blockerUserId) {
-    throw new ApiError("validation_failed", {
-      errors: [{ path: "body.user_id", code: "invalid_value" }],
-    });
-  }
-  const target = await env.DB.prepare("SELECT 1 AS ok FROM users WHERE id = ?")
-    .bind(targetUserId)
-    .first<{ ok: number }>();
-  if (!target) throw new ApiError("not_found");
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO user_block (blocker_user_id, blocked_user_id, created_at)
-     VALUES (?, ?, ?)`,
-  )
-    .bind(blockerUserId, targetUserId, Date.now())
-    .run();
-}
-
-export async function removeBlock(
-  env: Env,
-  blockerUserId: string,
-  targetUserId: string,
-): Promise<void> {
-  await env.DB.prepare("DELETE FROM user_block WHERE blocker_user_id = ? AND blocked_user_id = ?")
-    .bind(blockerUserId, targetUserId)
-    .run();
-}
-
-export async function listBlocks(
-  env: Env,
-  blockerUserId: string,
-): Promise<{ items: BlockedUser[] }> {
-  const rows = await env.DB.prepare(
-    `SELECT ub.blocked_user_id, u.nickname, u.image, ub.created_at
-       FROM user_block ub
-       JOIN users u ON u.id = ub.blocked_user_id
-      WHERE ub.blocker_user_id = ?
-      ORDER BY ub.created_at DESC, ub.blocked_user_id ASC`,
-  )
-    .bind(blockerUserId)
-    .all<{
-      blocked_user_id: string;
-      nickname: string | null;
-      image: string | null;
-      created_at: number;
-    }>();
-  return {
-    items: (rows.results ?? []).map((row) => ({
-      user_id: row.blocked_user_id,
-      nickname: row.nickname,
-      avatar_url: row.image,
-      created_at: iso(row.created_at)!,
-    })),
-  };
-}
-
-async function isMessageReadable(
-  env: Env,
-  message: MessageRow,
-  viewerId: string,
-): Promise<boolean> {
-  if (message.hidden_at != null) return false;
-  const conversation = await loadConversationRow(env, message.conversation_id);
-  if (!conversation) return false;
-  if (conversation.kind === "direct") {
-    return conversation.dm_low_user_id === viewerId || conversation.dm_high_user_id === viewerId;
-  }
-  const activity = await loadConversationActivity(env, conversation.activity_id);
-  if (!activity) return false;
-  if (activity.host_user_id === viewerId) return true;
-  const membership = await env.DB.prepare(
-    `SELECT 1 AS ok FROM activity_member
-      WHERE activity_id = ? AND user_id = ? AND left_at IS NULL
-        AND group_after_message_id < ?
-      LIMIT 1`,
-  )
-    .bind(activity.id, viewerId, message.id)
-    .first<{ ok: number }>();
-  return membership?.ok === 1;
-}
-
-export async function reportMessage(
-  env: Env,
-  reporterId: string,
-  messageIdRaw: string,
-  input: { message_reason: string; note?: string | undefined },
-): Promise<{ status: 200 | 201; report: MessageReportResult }> {
-  if (!/^\d+$/u.test(messageIdRaw)) throw new ApiError("message_not_readable");
-  const messageId = Number(messageIdRaw);
-  if (!Number.isSafeInteger(messageId)) throw new ApiError("message_not_readable");
-  const message = await getMessageById(env, messageId);
-  if (!message || message.sender_user_id == null || message.sender_user_id === reporterId) {
-    throw new ApiError("message_not_readable");
-  }
-  if (!(await isMessageReadable(env, message, reporterId))) {
-    throw new ApiError("message_not_readable");
-  }
-
-  const existing = await env.DB.prepare(
-    `SELECT id, status FROM message_report
-      WHERE message_id = ? AND reporter_user_id = ?`,
-  )
-    .bind(messageId, reporterId)
-    .first<{ id: string; status: MessageReportResult["status"] }>();
-  if (existing) {
-    return { status: 200, report: { id: existing.id, status: existing.status } };
-  }
-
-  const id = crypto.randomUUID();
-  const trimmedNote = input.note?.trim();
-  const note = trimmedNote ? trimmedNote : null;
-  try {
-    await env.DB.prepare(
-      `INSERT INTO message_report
-         (id, reporter_user_id, message_id, message_reason, note, status, created_at)
-       VALUES (?, ?, ?, ?, ?, 'open', ?)`,
-    )
-      .bind(id, reporterId, messageId, input.message_reason, note, Date.now())
-      .run();
-  } catch (error) {
-    const raced = await env.DB.prepare(
-      `SELECT id, status FROM message_report
-        WHERE message_id = ? AND reporter_user_id = ?`,
-    )
-      .bind(messageId, reporterId)
-      .first<{ id: string; status: MessageReportResult["status"] }>();
-    if (raced) {
-      return { status: 200, report: { id: raced.id, status: raced.status } };
-    }
-    throw error;
-  }
-  return { status: 201, report: { id, status: "open" } };
 }

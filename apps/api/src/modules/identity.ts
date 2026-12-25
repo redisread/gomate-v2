@@ -1,7 +1,7 @@
 import type { SessionUser } from "../auth";
 import type { Env } from "../env";
 import { ApiError } from "../http/problem";
-import { iso } from "./activities";
+import { iso } from "./shared";
 
 export const APPEARANCE_THEMES = ["warm", "forest", "sea", "sakura"] as const;
 export const APPEARANCE_MODES = ["system", "light", "dark"] as const;
@@ -108,6 +108,16 @@ export async function patchMe(
     .bind(next.nickname, next.bio, next.gender, JSON.stringify(appearance), Date.now(), user.id)
     .run();
   return { ...next, extra: { ...user.extra, appearance } };
+}
+
+export async function setAvatarImage(
+  env: Env,
+  userId: string,
+  image: string | null,
+): Promise<void> {
+  await env.DB.prepare("UPDATE users SET image = ?, updated_at = ? WHERE id = ?")
+    .bind(image, Date.now(), userId)
+    .run();
 }
 
 export async function getUnread(env: Env, userId: string) {
