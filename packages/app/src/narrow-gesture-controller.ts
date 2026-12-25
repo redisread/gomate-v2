@@ -1,11 +1,4 @@
-import {
-  Easing,
-  PanResponder,
-  windowSize,
-  type GestureResponderEvent,
-  type PanActivation,
-  type TouchProps,
-} from "nsh";
+import { Easing, PanResponder, windowSize, type GestureResponderEvent, type TouchProps } from "nsh";
 import {
   decideNarrowSwipe,
   GESTURE_TAB_ORDER,
@@ -67,16 +60,6 @@ export function createNarrowGestureController(options: NarrowGestureControllerOp
       return -1;
     }
     return GESTURE_TAB_ORDER.indexOf(route.name as (typeof GESTURE_TAB_ORDER)[number]);
-  }
-
-  function panActivation(): PanActivation | undefined {
-    if (!options.gesturesAllowed() || options.overlayOpen()) return undefined;
-    const cur = options.route();
-    if (tabIndex(cur) >= 0) return { activeOffsetX: 12, failOffsetY: 10 };
-    if (options.backAction(cur) !== null) {
-      return { activeOffsetX: 12, failOffsetY: 10, direction: "right", edge: "left" };
-    }
-    return undefined;
   }
 
   function width(): number {
@@ -282,7 +265,6 @@ export function createNarrowGestureController(options: NarrowGestureControllerOp
   });
 
   return {
-    panActivation,
     handlers: { ...responder.panHandlers, onTouchStartCapture: touchStart } as TouchProps,
   };
 }

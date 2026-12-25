@@ -1,7 +1,11 @@
 import { signal } from "nsh";
 import type { ActivityPublic, LocationPublic, Paged } from "../types";
 import type { Route } from "../routes";
-import { normalizePlaceSearchQuery, type PlaceFilterState } from "../place-filters";
+import {
+  isPlaceFilterType,
+  normalizePlaceSearchQuery,
+  type PlaceFilterState,
+} from "../place-filters";
 import { toggleDiscoverTagId } from "../discover-filters";
 import { createRequestSequence } from "./sequence";
 
@@ -47,6 +51,28 @@ export interface GuestLoadOptions {
   errorText: (error: unknown) => string;
 }
 
+export interface PlacesStoreOptions {
+  search: PlacesSearchOptions;
+  pulseType?: () => void;
+  resolveCity: () => Promise<string | null>;
+  fetchPage: (input: {
+    cityId: string;
+    cursor: string | null;
+    filters: PlaceFilterState;
+  }) => Promise<Paged<LocationPublic>>;
+  isCurrent: () => boolean;
+  errorText: (error: unknown) => string;
+  onCity: (cityId: string) => void;
+  onComplete?: () => void;
+  fetchPlace: (id: string) => Promise<LocationPublic>;
+  placeIsCurrent: (id: string) => boolean;
+  fetchActivitiesPage: (id: string, cursor: string | null) => Promise<Paged<ActivityPublic>>;
+  isNotFound: (error: unknown) => boolean;
+  guest: GuestLoadOptions;
+}
+
+export type PlacesStore = ReturnType<typeof createPlacesStore>;
+
 export function createPlacesStore(initialSearch = "") {
   const items = signal<LocationPublic[]>([]);
   const cursor = signal<string | null>(null);
@@ -86,6 +112,7 @@ export function createPlacesStore(initialSearch = "") {
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   let guestPlacesCityId: string | null = null;
   let guestActivitiesCityId: string | null = null;
+  let configured: PlacesStoreOptions | null = null;
 
   function clearSearchTimer(): void {
     if (searchTimer !== null) {
@@ -379,6 +406,146 @@ export function createPlacesStore(initialSearch = "") {
     guestExpandedPlaces.set(false);
   }
 
+  function configure(options: PlacesStoreOptions): void {
+    configured = options;
+  }
+
+  async function reload(): Promise<void> {
+    const options = configured;
+    if (options === null) return;
+    await load({
+      reset: true,
+      resolveCity: options.resolveCity,
+      fetchPage: (cityId, cursor) =>
+        options.fetchPage({
+          cityId,
+          cursor,
+          filters:
+            options.search.readRoute().name === "places"
+              ? filterState(options.search)
+              : { q: "", type: null, tagIds: [], hasOpen: false },
+        }),
+      isCurrent: options.isCurrent,
+      errorText: options.errorText,
+      onCity: options.onCity,
+      onComplete: options.onComplete,
+    });
+  }
+
+  async function loadMore(): Promise<void> {
+    const options = configured;
+    if (options === null) return;
+    await load({
+      reset: false,
+      resolveCity: options.resolveCity,
+      fetchPage: (cityId, cursor) =>
+        options.fetchPage({ cityId, cursor, filters: filterState(options.search) }),
+      isCurrent: options.isCurrent,
+      errorText: options.errorText,
+      onCity: options.onCity,
+      onComplete: options.onComplete,
+    });
+  }
+
+  function getFilterState(): PlaceFilterState {
+    const options = configured;
+    if (options === null) return { q: "", type: null, tagIds: [], hasOpen: false };
+    return filterState(options.search);
+  }
+
+  function applyConfiguredFilters(patch: Partial<PlaceFilterState>): void {
+    configured?.search && applyFilters(patch, configured.search);
+  }
+
+  function commitConfiguredSearch(raw: string): void {
+    if (configured !== null) commitSearch(raw, configured.search);
+  }
+
+  function changeConfiguredSearch(value: string): void {
+    if (configured !== null) changeSearch(value, configured.search);
+  }
+
+  function clearConfiguredSearch(): void {
+    if (configured !== null) clearSearch(configured.search);
+  }
+
+  function clearConfiguredFilters(): void {
+    if (configured !== null) clearFilters(configured.search);
+  }
+
+  function pressType(value: string): void {
+    const current = getFilterState();
+    const next = current.type === value ? null : isPlaceFilterType(value) ? value : null;
+    if (next !== null) configured?.pulseType?.();
+    applyConfiguredFilters({ type: next });
+  }
+
+  function toggleOpenOnly(): void {
+    applyConfiguredFilters({ hasOpen: !getFilterState().hasOpen });
+  }
+
+  function addTag(id: string): void {
+    const current = getFilterState();
+    if (current.tagIds.includes(id)) return;
+    applyConfiguredFilters({ tagIds: [...current.tagIds, id] });
+  }
+
+  function removeTag(id: string): void {
+    const current = getFilterState();
+    applyConfiguredFilters({ tagIds: current.tagIds.filter((value) => value !== id) });
+  }
+
+  function openTagSheetConfigured(): void {
+    tagSheetDraft.set([...getFilterState().tagIds]);
+    tagSheetOpen.set(true);
+  }
+
+  function closeTagSheetConfigured(): void {
+    tagSheetOpen.set(false);
+    tagSheetDraft.set([]);
+  }
+
+  function confirmTagSheetConfigured(): void {
+    const draft = [...tagSheetDraft()];
+    closeTagSheetConfigured();
+    applyConfiguredFilters({ tagIds: draft });
+  }
+
+  async function loadPlace(id: string): Promise<void> {
+    const options = configured;
+    if (options === null) return;
+    resetDetail();
+    await loadDetail(id, {
+      isCurrent: () => options.placeIsCurrent(id),
+      fetchPlace: options.fetchPlace,
+      loadActivities: (placeId) => {
+        void loadPlaceActivities(placeId, true);
+      },
+      errorText: options.errorText,
+      isNotFound: options.isNotFound,
+    });
+  }
+
+  async function loadPlaceActivities(id: string, reset: boolean): Promise<void> {
+    const options = configured;
+    if (options === null) return;
+    await loadActivities({
+      id,
+      reset,
+      isCurrent: () => options.placeIsCurrent(id),
+      fetchPage: options.fetchActivitiesPage,
+      errorText: options.errorText,
+    });
+  }
+
+  async function loadGuestPlacesConfigured(): Promise<void> {
+    if (configured !== null) await loadGuestPlaces(configured.guest);
+  }
+
+  async function loadGuestActivitiesConfigured(): Promise<void> {
+    if (configured !== null) await loadGuestActivities(configured.guest);
+  }
+
   return {
     items,
     cursor,
@@ -429,5 +596,25 @@ export function createPlacesStore(initialSearch = "") {
     loadGuestPlaces,
     loadGuestActivities,
     resetGuestCity,
+    configure,
+    reload,
+    loadMore,
+    getFilterState,
+    applyConfiguredFilters,
+    commitConfiguredSearch,
+    changeConfiguredSearch,
+    clearConfiguredSearch,
+    clearConfiguredFilters,
+    pressType,
+    toggleOpenOnly,
+    addTag,
+    removeTag,
+    openTagSheetConfigured,
+    closeTagSheetConfigured,
+    confirmTagSheetConfigured,
+    loadPlace,
+    loadPlaceActivities,
+    loadGuestPlacesConfigured,
+    loadGuestActivitiesConfigured,
   };
 }

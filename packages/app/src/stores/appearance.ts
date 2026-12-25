@@ -1,6 +1,7 @@
 import { colorScheme, computed, reduceMotion, signal } from "nsh";
 import {
   appearanceTimerDelay,
+  loadStoredAppearance,
   normalizeAppearance,
   persistCachedAppearance,
   readCachedAppearance,
@@ -33,6 +34,8 @@ export interface AppearanceStoreOptions {
   getProfile?: () => Promise<unknown>;
 }
 
+export type AppearanceStore = ReturnType<typeof createAppearanceStore>;
+
 export function createAppearanceStore(options: AppearanceStoreOptions) {
   const now = options.now ?? (() => Date.now());
   const appearancePref = signal<AppearancePreference>(readCachedAppearance(options.storage));
@@ -41,6 +44,11 @@ export function createAppearanceStore(options: AppearanceStoreOptions) {
   let appearancePatchSeq = 0;
   let localTouched = false;
   let accountSeen = false;
+
+  void loadStoredAppearance().then((cached) => {
+    if (cached === null || localTouched || accountSeen) return;
+    if (!sameAppearance(appearancePref(), cached)) appearancePref.set(cached);
+  });
 
   const appearanceResolved = computed(
     () =>

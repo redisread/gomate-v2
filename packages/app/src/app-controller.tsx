@@ -47,12 +47,7 @@ import {
 } from "./api";
 import { defaultAvatarUrl, randomAvatarSeed, sessionFromProfile } from "./avatar";
 import { prepareAvatarImage, type AvatarImageIssue } from "./avatar-image";
-import {
-  isPlaceFilterType,
-  normalizePlaceSearchQuery,
-  toggleDiscoverTagId,
-  type PlaceFilterState,
-} from "./place-filters";
+import { normalizePlaceSearchQuery } from "./place-filters";
 import { cityDisplayName } from "./format";
 import { EDIT_COPY, errorMessage, ME_COPY } from "./messages";
 import type { DraftAccessors } from "./screens/PublishEditScreen";
@@ -249,17 +244,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
 
   // Discover (D01/D01W).
   const discoverStore = createDiscoverStore();
-  const {
-    items: discoverItems,
-    cursor: discoverCursor,
-    loading: discoverLoading,
-    loadingMore: discoverLoadingMore,
-    error: discoverError,
-    selectedActivityId,
-    tagSheetOpen,
-    tagSheetDraft,
-    typePulse,
-  } = discoverStore;
+  const { selectedActivityId, tagSheetOpen, tagSheetDraft, typePulse } = discoverStore;
 
   // Activity detail (A02/A03, and the wide discover detail pane) is owned by discover.
   const {
@@ -280,23 +265,15 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     profileTextDirty,
     profileAvatarDirty,
     actions: {
-      leave,
-      confirm,
-      cancel: cancelActivityAction,
-      removeMember,
+      leave: () => discoverStore.leaveCurrent(),
+      confirm: () => discoverStore.confirmCurrent(),
+      cancel: () => discoverStore.cancelCurrent(),
+      removeMember: (userId, nickname) => discoverStore.removeCurrentMember(userId, nickname),
       signOut: signOutAccount,
       discardProfile: discardProfileEdit,
     },
   });
-  const {
-    dialog: confirmDialog,
-    open: openConfirm,
-    title: confirmTitle,
-    body: confirmBody,
-    actionLabel: confirmActionLabel,
-    cancelLabel: confirmCancelLabel,
-    run: runConfirmDialog,
-  } = confirmStore;
+  const { dialog: confirmDialog, open: openConfirm } = confirmStore;
   const activityCache: Record<string, ActivityDetail> = {};
 
   // Places (P01/P02) and the guest home state live in one places domain store.
@@ -313,23 +290,11 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     tagSheetDraft: placesTagSheetDraft,
     selectedPlaceId,
     detail: placeDetail,
-    detailLoading: placeLoading,
-    detailError: placeError,
-    activities: placeActivities,
-    activitiesCursor: placeActivitiesCursor,
-    activitiesLoading: placeActivitiesLoading,
-    activitiesError: placeActivitiesError,
     guestPlaces,
     guestPlacesLoading,
-    guestPlacesError,
-    guestActivities,
-    guestActivitiesLoading,
-    guestActivitiesError,
     guestDrawnId,
     guestDrawnK,
     guestDrawTick,
-    guestExpandedActivities,
-    guestExpandedPlaces,
   } = placesStore;
 
   const navigationStore = createNavigationStore({
@@ -342,16 +307,8 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     writeUrl: writeAddress,
     onNavigate: applyRouteTransition,
   });
-  const {
-    route,
-    shareOpen,
-    shareError,
-    placeShareOpen,
-    placeShareError,
-    posterOpen,
-    posterState,
-    posterStatus,
-  } = navigationStore;
+  const { route, shareOpen, shareError, placeShareOpen, placeShareError, posterOpen } =
+    navigationStore;
 
   const sharingStore = createSharingStore({
     navigation: navigationStore,
@@ -372,23 +329,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     posterExportHost: platformHost.posterExport,
     onNotice: (message) => notice.set(message),
   });
-  const {
-    shareUrl,
-    placeShareUrlValue,
-    canSystemShare,
-    posterEntryVisible,
-    openShare,
-    openPlaceShare,
-    copyActivityLink: copyShareLink,
-    shareActivitySystem: shareSystem,
-    copyPlaceLink,
-    sharePlaceSystem,
-    openActivityPoster,
-    openPlacePoster,
-    retryPoster,
-    runPosterAction,
-    closePoster,
-  } = sharingStore;
+  const { openShare, openPlaceShare, closePoster } = sharingStore;
 
   const authStore = createAuthStore({
     runtime,
@@ -512,42 +453,24 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   const cityDialogOpen = signal(false);
   const cityDraft = signal<string | null>(null);
 
-  // Trips (J01–J04) own their list state and request ordering.
+  // Trips (J01–J04) own their list state, filters, and request ordering.
   const tripsStore = createTripsStore();
-  const {
-    items: tripsItems,
-    cursor: tripsCursor,
-    loading: tripsLoading,
-    loadingMore: tripsLoadingMore,
-    error: tripsError,
-    when: tripsWhen,
-    role: tripsRole,
-  } = tripsStore;
   // Me / profile (S06/S07, contract §1) owns profile drafts and verification.
   const meStore = createMeStore(readCityPreference(platformHost.storage ?? undefined));
   const {
     profile: me,
-    loading: meLoading,
-    error: meError,
     editing: profileEditing,
-    draftNickname: profileDraftNickname,
-    draftBio: profileDraftBio,
     saving: profileSaving,
     saveError: profileError,
     notice: profileNotice,
-    avatarFile: profileAvatarFile,
     avatarGeneratedSeed: profileAvatarGeneratedSeed,
-    avatarRemoved: profileAvatarRemoved,
     avatarPicking: profileAvatarPicking,
-    verificationSending,
-    verificationSent,
     verificationCooldown,
-    emailFeedback,
     cityId: preferredCityId,
   } = meStore;
 
   const appearanceStore = createAppearanceStore({
-    storage: platformHost.storage,
+    storage: platformHost.storage ?? undefined,
     now: clockNow,
     session,
     errorText,
@@ -568,7 +491,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
           appearanceStore.appearancePref.set(appearance);
         },
         persistAppearance: (next) =>
-          persistCachedAppearance(next as AppearancePreference, platformHost.storage),
+          persistCachedAppearance(next as AppearancePreference, platformHost.storage ?? undefined),
       });
     },
   });
@@ -577,7 +500,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     appearanceSyncError,
     appearanceResolved,
     hasDecoration,
-    effectiveScheme,
     adoptServerAppearance,
     syncAccountAppearance,
     setFestiveDecorations,
@@ -601,46 +523,37 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   const {
     unread,
     conversationsLoading,
-    conversation,
     conversationLoading,
     askActivityLoading,
     announcementEditorOpen,
-    announcementDraft,
-    announcementBusy,
-    announcementError,
     withdrawDialogOpen,
-    notices,
-    noticesCursor,
     noticesLoading,
-    noticesLoadingMore,
-    noticesError,
-    noticesUnreadCount,
-    noticesFilter,
-    noticesReadAllDone,
-    noticeDetail,
-    noticeActivity,
     noticeLoading,
-    noticeError,
     localLifecycle,
     refreshUnread,
     loadConversations,
     refreshConversationsFullQuiet,
     ensureConversationsForPane,
     loadConversation,
-    closeAnnouncementEditor,
-    saveAnnouncement,
-    askWithdrawAnnouncement,
-    confirmWithdrawAnnouncement,
     loadNotices,
-    markNoticeReadById,
     loadNotice,
-    readAllNotices,
     loadAskHost,
     removeActivityConversationsLocally,
     localClientForSession,
     pollForeground,
     resetPrivateState,
   } = messagingStore;
+
+  tripsStore.configure({
+    getClient: localClientForSession,
+    pageLimit: PAGE_LIMIT,
+    isCurrent: () => route().name === "trips",
+    onUnauthenticated: () => {
+      session.set(null);
+      meStore.clearProfile();
+      tripsStore.reset();
+    },
+  });
 
   let lastSessionId: string | null = null;
 
@@ -700,37 +613,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   // ---- Discover ---------------------------------------------------------
-
-  async function loadDiscover(reset: boolean, cityOverride?: string | null): Promise<void> {
-    const cur = route();
-    if (cur.name !== "discover") return;
-    await discoverStore.load({
-      reset,
-      resolveCity: async () => {
-        let cityId = cityOverride !== undefined ? cityOverride : cur.cityId;
-        if (!cityId) {
-          const list = await catalog.ensureCities();
-          cityId = currentCityId() ?? list[0]?.id ?? null;
-        } else {
-          void catalog.ensureCities().catch(() => undefined);
-        }
-        return cityId;
-      },
-      isCurrent: () => route().name === "discover",
-      errorText,
-      fetchPage: (cursor, cityId) =>
-        listActivities({
-          cityId,
-          type: cur.type,
-          tagIds: cur.tagIds,
-          cursor,
-          limit: PAGE_LIMIT,
-        }),
-      onLoaded: () => {
-        void catalog.ensureTags();
-      },
-    });
-  }
 
   // ---- Guest landing page (G01/G01W) -------------------------------------------
 
@@ -862,114 +744,9 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     placeShareOpen.set(false);
     placeShareError.set(null);
     closePoster();
-    void loadActivity(id);
   }
 
   // ---- Places -----------------------------------------------------------
-
-  async function loadPlaces(reset: boolean, cityOverride?: string | null): Promise<void> {
-    const cur = route();
-    if (cur.name !== "places") return;
-    await placesStore.load({
-      reset,
-      resolveCity: async () => {
-        let cityId = cityOverride !== undefined ? cityOverride : cur.cityId;
-        if (!cityId) {
-          const list = await catalog.ensureCities();
-          cityId = currentCityId() ?? list[0]?.id ?? null;
-        } else {
-          void catalog.ensureCities().catch(() => undefined);
-        }
-        return cityId;
-      },
-      fetchPage: (cityId, cursor) =>
-        listLocations({
-          cityId,
-          q: cur.q,
-          type: cur.type,
-          tagIds: cur.tagIds,
-          hasOpen: cur.hasOpen,
-          cursor,
-          limit: PAGE_LIMIT,
-        }),
-      isCurrent: () => route().name === "places",
-      errorText,
-      onCity: (cityId) => {
-        placesCity = cityId;
-      },
-      onComplete: reconcilePlaceSelection,
-    });
-  }
-
-  function placesFilterState(): PlaceFilterState {
-    return placesStore.filterState(placeSearchOptions);
-  }
-
-  function clearPlacesSearchTimer(): void {
-    placesStore.clearSearchTimer();
-  }
-
-  function applyPlaceFilters(patch: Partial<PlaceFilterState>): void {
-    placesStore.applyFilters(patch, placeSearchOptions);
-  }
-
-  function commitPlacesSearch(raw: string): void {
-    placesStore.commitSearch(raw, placeSearchOptions);
-  }
-
-  function changePlacesSearch(value: string): void {
-    placesStore.changeSearch(value, placeSearchOptions);
-  }
-
-  function clearPlacesSearch(): void {
-    placesStore.clearSearch(placeSearchOptions);
-  }
-
-  function clearPlaceFilters(): void {
-    placesStore.clearFilters(placeSearchOptions);
-  }
-
-  function pressPlaceType(value: string): void {
-    const current = placesFilterState();
-    const next = current.type === value ? null : isPlaceFilterType(value) ? value : null;
-    if (next !== null) pulseTypeChip();
-    applyPlaceFilters({ type: next });
-  }
-
-  function togglePlacesOpenOnly(): void {
-    applyPlaceFilters({ hasOpen: !placesFilterState().hasOpen });
-  }
-
-  function addPlaceTag(id: string): void {
-    const current = placesFilterState();
-    if (current.tagIds.includes(id)) return;
-    applyPlaceFilters({ tagIds: [...current.tagIds, id] });
-  }
-
-  function removePlaceTag(id: string): void {
-    const current = placesFilterState();
-    applyPlaceFilters({ tagIds: current.tagIds.filter((value) => value !== id) });
-  }
-
-  function openPlaceTagSheet(): void {
-    placesTagSheetDraft.set([...placesFilterState().tagIds]);
-    placesTagSheetOpen.set(true);
-  }
-
-  function closePlaceTagSheet(): void {
-    placesTagSheetOpen.set(false);
-    placesTagSheetDraft.set([]);
-  }
-
-  function togglePlaceTagSheetDraft(id: string): void {
-    placesStore.toggleTagDraft(id);
-  }
-
-  function confirmPlaceTagSheet(): void {
-    const draft = [...placesTagSheetDraft()];
-    closePlaceTagSheet();
-    applyPlaceFilters({ tagIds: draft });
-  }
 
   function placeShown(id: string): boolean {
     const cur = route();
@@ -1056,7 +833,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     if (requested !== null && placesItems().some((item) => item.id === requested)) {
       setPlaceSelection(requested, "replace");
     } else if (requested !== null && placesCursor() !== null) {
-      if (!placesLoadingMore()) void loadPlaces(false);
+      if (!placesLoadingMore()) void placesStore.loadMore();
     } else {
       setPlaceSelection(placesItems()[0]?.id ?? null, "replace");
     }
@@ -1067,6 +844,36 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     notice.set(null);
     setPlaceSelection(id, "push");
   }
+
+  placesStore.configure({
+    search: placeSearchOptions,
+    pulseType: pulseTypeChip,
+    resolveCity: async () => {
+      const cur = route();
+      let cityId = cur.name === "places" ? cur.cityId : null;
+      if (!cityId) {
+        const list = await catalog.ensureCities();
+        cityId = currentCityId() ?? list[0]?.id ?? null;
+      } else {
+        void catalog.ensureCities().catch(() => undefined);
+      }
+      return cityId;
+    },
+    fetchPage: ({ cityId, cursor, filters }) =>
+      listLocations({ ...filters, cityId, cursor, limit: PAGE_LIMIT }),
+    isCurrent: () => route().name === "places",
+    errorText,
+    onCity: (cityId) => {
+      placesCity = cityId;
+    },
+    onComplete: reconcilePlaceSelection,
+    fetchPlace: getLocation,
+    placeIsCurrent: placeShown,
+    fetchActivitiesPage: (id, cursor) =>
+      listActivities({ locationId: id, cursor, limit: PAGE_LIMIT }),
+    isNotFound: (error) => error instanceof ApiError && error.code === "not_found",
+    guest: guestLoadOptions,
+  });
 
   // ---- Activity detail --------------------------------------------------
 
@@ -1084,171 +891,72 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     return null;
   }
 
-  function loadMembers(id: string): Promise<void> {
-    return discoverStore.loadMembers(id, {
-      getMembers: getActivityMembers,
-      isCurrent: activityShown,
-      errorText,
-    });
-  }
-
   async function loadActivity(id: string): Promise<void> {
     memberTipId.set(null);
-    await discoverStore.loadDetail({
-      id,
-      isCurrent: () => activityShown(id),
-      getClient: localClientForSession,
-      cache: activityCache,
-      loadMembers,
-      loadWithLocal: (client, activityId, view) => loadActivityWithLocal(client, activityId, view),
-    });
+    await discoverStore.loadActivity(id);
   }
 
-  async function refreshAfterAction(id: string): Promise<void> {
-    await loadActivity(id);
-    if (route().name === "discover") void loadDiscover(true);
-  }
-
-  function runDiscoverAction(
-    kind: string,
-    run: () => Promise<ActivityDetail | void>,
-    onSuccess?: (updated: ActivityDetail | void) => Promise<void> | void,
-  ): Promise<void> {
-    return discoverStore.runAction({
-      kind,
-      run,
-      isCurrent: activityShown,
-      errorText,
-      isUnauthenticated: (error) => error instanceof ApiError && error.code === "unauthenticated",
-      onUnauthenticated: (id) => {
-        navigate({
-          name: "login",
-          next: `/activities/${encodeURIComponent(id)}`,
-          mode: "sign-in",
-        });
-      },
-      shouldRefresh: (error) => error instanceof ApiError && REFRESH_ACTION_CODES.has(error.code),
-      refresh: refreshAfterAction,
-      onUpdated: (updated) => {
-        activityCache[updated.id] = updated;
-      },
-      onSuccess,
-    });
-  }
-
-  function join(): Promise<void> {
-    const currentDetail = detail();
-    if (currentDetail === null) return Promise.resolve();
-    return runDiscoverAction(
-      "join",
-      () => joinActivity(currentDetail.id, currentDetail.plan_revision),
-      (updated) => {
-        if (updated?.viewer?.can_view_members === true) void loadMembers(updated.id);
-        if (route().name === "discover") void loadDiscover(true);
-      },
-    );
-  }
-
-  function leave(): Promise<void> {
-    const currentDetail = detail();
-    if (currentDetail === null) return Promise.resolve();
-    const id = currentDetail.id;
-    confirmDialog.set(null);
-    return runDiscoverAction(
-      "leave",
-      () => leaveActivity(id),
-      async (updated) => {
-        await removeActivityConversationsLocally(id);
-        notice.set("已退出活动");
-        if (updated?.viewer?.can_view_members === true) void loadMembers(id);
-        else {
-          members.set([]);
-          membersError.set(null);
-          membersLoading.set(false);
-        }
-        if (route().name === "discover") void loadDiscover(true);
-      },
-    );
-  }
-
-  function confirm(): Promise<void> {
-    const currentDetail = detail();
-    if (currentDetail === null) return Promise.resolve();
-    confirmDialog.set(null);
-    return runDiscoverAction(
-      "confirm",
-      () => confirmActivity(currentDetail.id, currentDetail.plan_revision),
-      (updated) => {
-        notice.set("已确认成行，停止招募");
-        if (updated?.viewer?.can_view_members === true) void loadMembers(updated.id);
-        if (route().name === "discover") void loadDiscover(true);
-      },
-    );
-  }
-
-  function cancelActivityAction(): Promise<void> {
-    const currentDetail = detail();
-    if (currentDetail === null) return Promise.resolve();
-    confirmDialog.set(null);
-    return runDiscoverAction(
-      "cancel",
-      () => cancelActivity(currentDetail.id),
-      (updated) => {
-        notice.set("活动已取消");
-        if (updated?.viewer?.can_view_members === true) void loadMembers(updated.id);
-        if (route().name === "discover") void loadDiscover(true);
-      },
-    );
-  }
-
-  function removeMember(userId: string, nickname: string): Promise<void> {
-    const currentDetail = detail();
-    if (currentDetail === null) return Promise.resolve();
-    const id = currentDetail.id;
-    confirmDialog.set(null);
-    return runDiscoverAction(
-      "remove",
-      async () => {
-        await removeActivityMember(id, userId);
-        return getActivity(id);
-      },
-      (updated) => {
-        notice.set(`已将${nickname}移出活动`);
-        if (updated?.viewer?.can_view_members === true) void loadMembers(id);
-        if (route().name === "discover") void loadDiscover(true);
-      },
-    );
-  }
+  discoverStore.configure({
+    resolveCity: async (cityOverride) => {
+      const cur = route();
+      let cityId =
+        cityOverride !== undefined ? cityOverride : cur.name === "discover" ? cur.cityId : null;
+      if (!cityId) {
+        const list = await catalog.ensureCities();
+        cityId = currentCityId() ?? list[0]?.id ?? null;
+      } else {
+        void catalog.ensureCities().catch(() => undefined);
+      }
+      return cityId;
+    },
+    filters: () => {
+      const cur = route();
+      return cur.name === "discover"
+        ? { type: cur.type, tagIds: cur.tagIds }
+        : { type: null, tagIds: [] };
+    },
+    navigateFilters: (type, tagIds) => {
+      const base = route();
+      if (base.name !== "discover") return;
+      navigate({
+        name: "discover",
+        cityId: base.cityId ?? cities()[0]?.id ?? null,
+        type,
+        tagIds,
+      });
+    },
+    pulseType: pulseTypeChip,
+    fetchPage: ({ cursor, cityId, type, tagIds }) =>
+      listActivities({ cityId, type, tagIds, cursor, limit: PAGE_LIMIT }),
+    getClient: localClientForSession,
+    activityCache,
+    loadWithLocal: (client, activityId, view) => loadActivityWithLocal(client, activityId, view),
+    getMembers: getActivityMembers,
+    isCurrent: () => route().name === "discover",
+    isActivityCurrent: activityShown,
+    errorText,
+    onLoaded: () => {
+      void catalog.ensureTags();
+    },
+    isUnauthenticated: (error) => error instanceof ApiError && error.code === "unauthenticated",
+    onUnauthenticated: (id) => {
+      navigate({ name: "login", next: `/activities/${encodeURIComponent(id)}`, mode: "sign-in" });
+    },
+    shouldRefresh: (error) => error instanceof ApiError && REFRESH_ACTION_CODES.has(error.code),
+    join: (id, revision) => joinActivity(id, revision),
+    leave: (id) => leaveActivity(id),
+    confirm: (id, revision) => confirmActivity(id, revision),
+    cancel: (id) => cancelActivity(id),
+    removeMember: (id, userId) => removeActivityMember(id, userId).then(() => getActivity(id)),
+    removeActivityConversations: removeActivityConversationsLocally,
+    onNotice: (message) => notice.set(message),
+    onClearConfirm: () => confirmStore.close(),
+    onReloadList: () => discoverStore.reload(),
+  });
 
   // ---- Publish & edit (H01–H05, H09–H12) --------------------------------
 
   // ---- My trips (J01–J04) -----------------------------------------------
-
-  async function loadTrips(reset: boolean): Promise<void> {
-    await tripsStore.load({
-      reset,
-      getClient: localClientForSession,
-      pageLimit: PAGE_LIMIT,
-      isCurrent: () => route().name === "trips",
-      onUnauthenticated: () => {
-        session.set(null);
-        meStore.clearProfile();
-        tripsStore.reset();
-      },
-    });
-  }
-
-  function setTripsWhen(when: "upcoming" | "past"): void {
-    if (tripsWhen() === when) return;
-    tripsWhen.set(when);
-    void loadTrips(true);
-  }
-
-  function setTripsRole(role: "joined" | "hosted" | null): void {
-    if (tripsRole() === role) return;
-    tripsRole.set(role);
-    void loadTrips(true);
-  }
 
   // ---- Me / profile (S06/S07, contract §1) ------------------------------
 
@@ -1270,17 +978,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   async function loadMe(): Promise<void> {
-    await meStore.load({
-      getProfile: getMe,
-      isCurrent: () => route().name === "me" && session() !== null,
-      errorText,
-      isUnauthenticated: (error) => error instanceof ApiError && error.code === "unauthenticated",
-      onUnauthenticated: () => {
-        session.set(null);
-        meStore.clearProfile();
-      },
-      onLoaded: applyMe,
-    });
+    await meStore.reload();
   }
 
   function profileTextDirty(): boolean {
@@ -1293,10 +991,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
 
   function profileDirty(): boolean {
     return meStore.profileDirty();
-  }
-
-  function profileSaveDisabled(): boolean {
-    return !profileDirty() || profileSaving() || profileAvatarPicking();
   }
 
   function resetProfileDraft(): void {
@@ -1324,21 +1018,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   function discardProfileEdit(): void {
     confirmDialog.set(null);
     closeProfileEdit();
-  }
-
-  function profileAvatarPreview(): string | null {
-    const draft = profileAvatarFile();
-    if (draft !== null) return draft.previewUrl;
-    const seed = profileAvatarGeneratedSeed();
-    if (seed !== null) return defaultAvatarUrl(apiOrigin(), seed);
-    if (profileAvatarRemoved()) return null;
-    return me()?.avatar_url ?? null;
-  }
-
-  function profileAvatarResetVisible(): boolean {
-    if (profileAvatarFile() !== null || profileAvatarGeneratedSeed() !== null) return true;
-    if (profileAvatarRemoved()) return false;
-    return (me()?.avatar_url ?? null) !== null;
   }
 
   function avatarIssueText(issue: AvatarImageIssue): string {
@@ -1397,73 +1076,50 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   }
 
   function saveProfile(): Promise<void> {
-    return meStore.saveProfile({
-      getProfile: me,
-      uploadAvatar,
-      saveGeneratedAvatar,
-      deleteAvatar: deleteMyAvatar,
-      patchProfile: (input) => patchMe(input),
-      onProfile: applyMe,
-      isUnauthenticated: (error) => error instanceof ApiError && error.code === "unauthenticated",
-      onUnauthenticated: () => {
-        session.set(null);
-        me.set(null);
-      },
-      errorText,
-      avatarErrorText: (error) => {
-        if (!(error instanceof ApiError)) return null;
-        if (error.code === "payload_too_large") return ME_COPY.avatarTooLarge;
-        if (error.code === "validation_failed") return ME_COPY.avatarDecodeFailed;
-        return null;
-      },
-      savedText: ME_COPY.saved,
-    });
+    return meStore.save();
   }
 
   function resetEmailVerification(): void {
     meStore.resetVerification();
   }
 
-  function emailNoteText(): string {
-    const feedback = emailFeedback();
-    if (feedback === "sent") return ME_COPY.verificationSent;
-    if (feedback === "rate_limited") return ME_COPY.verificationRateLimited;
-    if (feedback === "failed") return ME_COPY.verificationFailed;
-    return ME_COPY.unverifiedNote;
-  }
-
-  function emailNoteIsError(): boolean {
-    const feedback = emailFeedback();
-    return feedback === "rate_limited" || feedback === "failed";
-  }
-
-  function verificationLinkDisabled(): boolean {
-    return verificationSending() || verificationCooldown() > 0;
-  }
-
-  function verificationLinkLabel(): string {
-    if (verificationSending()) return ME_COPY.verificationSending;
-    const seconds = verificationCooldown();
-    if (seconds > 0) return ME_COPY.verificationCooldown(seconds);
-    return verificationSent() ? ME_COPY.resendVerification : ME_COPY.sendVerification;
-  }
-
   function sendEmailVerification(): Promise<void> {
-    const emailValue = me()?.email ?? session()?.email ?? null;
-    if (emailValue === null || emailValue.length === 0) return Promise.resolve();
-    return meStore.sendVerification({
-      send: () =>
-        runtime !== null ? runtime.sendVerificationEmail() : sendVerificationEmail(emailValue),
-      isAlreadyVerified: isEmailAlreadyVerifiedError,
-      reloadProfile: getMe,
-      onProfile: applyMe,
-      isRateLimited: (error) => {
-        if (!(error instanceof ApiError)) return null;
-        if (error.status !== 429 && error.code !== "rate_limited") return null;
-        return error.retryAfter ?? 0;
-      },
-    });
+    return meStore.sendVerificationConfigured();
   }
+
+  meStore.configure({
+    getProfile: getMe,
+    isCurrent: () => route().name === "me" && session() !== null,
+    errorText,
+    isUnauthenticated: (error) => error instanceof ApiError && error.code === "unauthenticated",
+    onUnauthenticated: () => {
+      session.set(null);
+      meStore.clearProfile();
+    },
+    onProfile: applyMe,
+    uploadAvatar,
+    saveGeneratedAvatar,
+    deleteAvatar: deleteMyAvatar,
+    patchProfile: (input) => patchMe(input),
+    avatarErrorText: (error) => {
+      if (!(error instanceof ApiError)) return null;
+      if (error.code === "payload_too_large") return ME_COPY.avatarTooLarge;
+      if (error.code === "validation_failed") return ME_COPY.avatarDecodeFailed;
+      return null;
+    },
+    savedText: ME_COPY.saved,
+    sendVerification: () => {
+      const emailValue = me()?.email ?? session()?.email ?? null;
+      if (emailValue === null || emailValue.length === 0) return Promise.resolve();
+      return runtime !== null ? runtime.sendVerificationEmail() : sendVerificationEmail(emailValue);
+    },
+    isAlreadyVerified: isEmailAlreadyVerifiedError,
+    isRateLimited: (error) => {
+      if (!(error instanceof ApiError)) return null;
+      if (error.status !== 429 && error.code !== "rate_limited") return null;
+      return error.retryAfter ?? 0;
+    },
+  });
 
   function requestSignOut(): void {
     if (localLifecycle.current() === null) {
@@ -1497,8 +1153,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       profileEditing.set(false);
       resetProfileDraft();
       resetEmailVerification();
-      tripsItems.set([]);
-      tripsCursor.set(null);
+      tripsStore.reset();
       if (runtime !== null) {
         navigate({ name: "discover", cityId: null, type: null, tagIds: [] });
       }
@@ -1563,7 +1218,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
         previous?.name === "places" &&
         routeToPath({ ...previous, placeId: null }) === routeToPath({ ...next, placeId: null });
       if (sameList && placesCity !== null && placesError() === null) reconcilePlaceSelection();
-      else void loadPlaces(true);
+      else void placesStore.reload();
       void catalog.ensureTags();
     } else if (next.name === "place") void loadPlace(next.id);
     else if (next.name === "messages") {
@@ -1589,7 +1244,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     locationDialogOpen.set(false);
     tagSheetOpen.set(false);
     tagSheetDraft.set([]);
-    clearPlacesSearchTimer();
+    placesStore.clearSearchTimer();
     placesTagSheetOpen.set(false);
     placesTagSheetDraft.set([]);
     if (next.name === "places") placesSearchInput.set(next.q);
@@ -1676,8 +1331,8 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       return;
     }
     if (key === "trips") {
-      tripsWhen.set("upcoming");
-      tripsRole.set(null);
+      tripsStore.setWhen("upcoming");
+      tripsStore.setRole(null);
     }
     navigate(target);
   }
@@ -1734,7 +1389,6 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     backAction: narrowGestureBackAction,
     pressTab,
   });
-  const narrowPanActivation = narrowGestureController.panActivation;
   const narrowSwipeHandlers = narrowGestureController.handlers;
 
   function publicPathForLogin(): string {
@@ -1796,8 +1450,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     profileEditing.set(false);
     resetProfileDraft();
     resetEmailVerification();
-    tripsItems.set([]);
-    tripsCursor.set(null);
+    tripsStore.reset();
   }
 
   // Native hosts: a 401 that could not be refreshed ends the session; drop
@@ -1879,7 +1532,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       });
     } else {
       untracked(() => {
-        void loadDiscover(true);
+        void discoverStore.reload();
       });
     }
   });
@@ -1931,7 +1584,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     const cur = route();
     if (!hasSession()) return;
     if (cur.name === "me") untracked(() => void loadMe());
-    if (cur.name === "trips") untracked(() => void loadTrips(true));
+    if (cur.name === "trips") untracked(() => void tripsStore.reload());
   });
 
   // Offline hint and automatic send-queue drain on reconnect.
@@ -2061,72 +1714,11 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
 
   // ---- Render helpers ---------------------------------------------------
 
-  function discoverFilterState(): { type: string | null; tagIds: string[] } {
-    const cur = route();
-    return cur.name === "discover"
-      ? { type: cur.type, tagIds: cur.tagIds }
-      : { type: null, tagIds: [] };
-  }
-
-  function applyDiscoverFilters(type: string | null, tagIds: string[]): void {
-    const base = route();
-    if (base.name !== "discover") return;
-    navigate({
-      name: "discover",
-      cityId: base.cityId ?? cities()[0]?.id ?? null,
-      type,
-      tagIds,
-    });
-  }
-
-  function openTagSheet(): void {
-    const current = discoverFilterState();
-    tagSheetDraft.set([...current.tagIds]);
-    tagSheetOpen.set(true);
-  }
-
-  function closeTagSheet(): void {
-    tagSheetOpen.set(false);
-    tagSheetDraft.set([]);
-  }
-
-  function toggleTagSheetDraft(id: string): void {
-    tagSheetDraft.set(toggleDiscoverTagId(tagSheetDraft(), id));
-  }
-
-  function confirmTagSheet(): void {
-    const current = discoverFilterState();
-    const draft = [...tagSheetDraft()];
-    closeTagSheet();
-    applyDiscoverFilters(current.type, draft);
-  }
-
   function pulseTypeChip(): void {
     if (reduceMotion()) return;
     void typePulse.stop();
     typePulse.set(1.07);
     void typePulse.timing(1, { duration: 160, easing: Easing.out(Easing.cubic) });
-  }
-
-  function pressDiscoverType(value: string): void {
-    const current = discoverFilterState();
-    const next = current.type === value ? null : value;
-    if (next !== null) pulseTypeChip();
-    applyDiscoverFilters(next, current.tagIds);
-  }
-
-  function addDiscoverTag(id: string): void {
-    const current = discoverFilterState();
-    if (current.tagIds.includes(id)) return;
-    applyDiscoverFilters(current.type, [...current.tagIds, id]);
-  }
-
-  function removeDiscoverTag(id: string): void {
-    const current = discoverFilterState();
-    applyDiscoverFilters(
-      current.type,
-      current.tagIds.filter((value) => value !== id),
-    );
   }
 
   // ---- Phase 2 views ----------------------------------------------------
@@ -2187,22 +1779,8 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     if (kind === "trips") {
       return (
         <TripsScreen
-          when={tripsWhen}
-          items={tripsItems}
-          role={tripsRole}
-          loading={tripsLoading}
-          loadingMore={tripsLoadingMore}
-          cursor={tripsCursor}
-          error={tripsError}
+          trips={tripsStore}
           decorations={() => appearanceResolved().decorations}
-          onSetWhen={setTripsWhen}
-          onSetRole={setTripsRole}
-          onRetry={() => {
-            void loadTrips(true);
-          }}
-          onLoadMore={() => {
-            void loadTrips(false);
-          }}
           onNewActivity={() => navigate({ name: "publish" })}
           onOpenDiscover={() =>
             navigate({
@@ -2247,28 +1825,13 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   };
 
   const meScreenProps: MeScreenProps = {
-    me,
-    meLoading,
-    meError,
+    store: meStore,
     session,
     narrow,
-    profileEditing,
-    profileSaving,
-    profileError,
-    profileAvatarPicking,
-    profileAvatarGeneratedSeed,
-    profileDraftNickname,
-    profileDraftBio,
-    emailNoteIsError,
-    emailNoteText,
-    verificationLinkDisabled,
-    verificationLinkLabel,
     accountNickname,
     accountInitial,
     cityName,
-    profileAvatarPreview,
-    profileAvatarResetVisible,
-    profileSaveDisabled,
+    avatarDefaultUrl: (seed) => defaultAvatarUrl(apiOrigin(), seed),
     navigate,
     hasDecoration,
     onOpenProfileEdit: openProfileEdit,
@@ -2305,20 +1868,17 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       onApplyCity: applyCity,
     },
     discover: {
-      discoverFilterState,
-      discoverItems,
-      tagSheetOpen,
-      tagSheetDraft,
-      onCloseTagSheet: closeTagSheet,
-      onToggleTagSheetDraft: toggleTagSheetDraft,
-      onConfirmTagSheet: confirmTagSheet,
+      store: discoverStore,
+      filterState: discoverStore.filterState,
+      onCloseTagSheet: discoverStore.closeTagSheet,
+      onToggleTagSheetDraft: discoverStore.toggleTagSheetDraft,
+      onConfirmTagSheet: discoverStore.confirmTagSheet,
     },
     places: {
-      placesTagSheetOpen,
-      placesTagSheetDraft,
-      onClosePlaceTagSheet: closePlaceTagSheet,
-      onTogglePlaceTagSheetDraft: togglePlaceTagSheetDraft,
-      onConfirmPlaceTagSheet: confirmPlaceTagSheet,
+      store: placesStore,
+      onClosePlaceTagSheet: placesStore.closeTagSheetConfigured,
+      onTogglePlaceTagSheetDraft: placesStore.toggleTagDraft,
+      onConfirmPlaceTagSheet: placesStore.confirmTagSheetConfigured,
     },
     activity: {
       locationDialogOpen,
@@ -2327,48 +1887,12 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       publishLocationsLoading,
       publishLocationsError,
       onApplyLocationPicker: applyLocationPicker,
-      confirmDialog,
-      confirmTitle,
-      confirmBody,
-      confirmActionLabel,
-      confirmCancelLabel,
-      onRunConfirmDialog: runConfirmDialog,
+      confirm: confirmStore,
     },
-    sharing: {
-      shareOpen,
-      shareUrl,
-      shareError,
-      canSystemShare,
-      posterEntryVisible,
-      onCopyShareLink: copyShareLink,
-      onShareSystem: shareSystem,
-      onOpenActivityPoster: openActivityPoster,
-      placeShareOpen,
-      placeShareUrlValue,
-      placeShareError,
-      onCopyPlaceLink: copyPlaceLink,
-      onSharePlaceSystem: sharePlaceSystem,
-      onOpenPlacePoster: openPlacePoster,
-      posterOpen,
-      posterState,
-      posterStatus,
-      posterExportHost: platformHost.posterExport,
-      onRunPosterAction: runPosterAction,
-      onRetryPoster: retryPoster,
-      onClosePoster: closePoster,
-    },
-    messaging: {
-      conversation,
-      announcementEditorOpen,
-      withdrawDialogOpen,
-      announcementDraft,
-      announcementBusy,
-      announcementError,
-      onCloseAnnouncementEditor: closeAnnouncementEditor,
-      onSaveAnnouncement: saveAnnouncement,
-      onAskWithdrawAnnouncement: askWithdrawAnnouncement,
-      onConfirmWithdrawAnnouncement: confirmWithdrawAnnouncement,
-    },
+    navigation: navigationStore,
+    sharing: sharingStore,
+    posterExportHost: platformHost.posterExport,
+    messaging: messagingStore,
     hasDecoration,
   };
 
@@ -2398,70 +1922,31 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     },
     messagesScreenProps,
     meScreenProps,
-    notices: {
-      notices,
-      noticesFilter,
-      noticesUnreadCount,
-      noticesReadAllDone,
-      noticesLoading,
-      noticesError,
-      noticesCursor,
-      noticesLoadingMore,
-      noticeDetail,
-      noticeActivity,
-      noticeLoading,
-      noticeError,
-      readAllNotices,
-      loadNotices,
-      markNoticeReadById,
-    },
+    notices: messagingStore,
     discover: {
-      discoverItems,
-      discoverCursor,
-      discoverLoading,
-      discoverLoadingMore,
-      discoverError,
-      selectedActivityId,
-      discoverFilterState,
-      loadDiscover,
-      selectActivity,
-      applyDiscoverFilters,
-      pressDiscoverType,
-      addDiscoverTag,
-      removeDiscoverTag,
-      openTagSheet,
+      store: discoverStore,
+      filterState: discoverStore.filterState,
+      applyFilters: discoverStore.applyFilters,
+      pressType: discoverStore.pressType,
+      addTag: discoverStore.addTag,
+      removeTag: discoverStore.removeTag,
+      openTagSheet: discoverStore.openTagSheet,
     },
     places: {
-      placesItems,
-      placesCursor,
-      placesLoading,
-      placesLoadingMore,
-      placesError,
-      placesFilterState,
-      desktopPlaces,
-      selectedPlaceId,
-      placesSearchFocused,
-      placesSearchInput,
-      changePlacesSearch,
-      commitPlacesSearch,
-      clearPlacesSearch,
-      pressPlaceType,
-      togglePlacesOpenOnly,
-      clearPlaceFilters,
-      addPlaceTag,
-      removePlaceTag,
-      openPlaceTagSheet,
-      loadPlaces,
+      store: placesStore,
+      filterState: placesStore.getFilterState,
+      desktop: desktopPlaces,
       selectPlace,
-      placeDetail,
-      placeLoading,
-      placeError,
-      placeActivities,
-      placeActivitiesCursor,
-      placeActivitiesLoading,
-      placeActivitiesError,
-      loadPlace,
-      loadPlaceActivities,
+      searchFocused: placesSearchFocused,
+      changeSearch: placesStore.changeConfiguredSearch,
+      commitSearch: placesStore.commitConfiguredSearch,
+      clearSearch: placesStore.clearConfiguredSearch,
+      pressType: placesStore.pressType,
+      toggleOpenOnly: placesStore.toggleOpenOnly,
+      clearFilters: placesStore.clearConfiguredFilters,
+      addTag: placesStore.addTag,
+      removeTag: placesStore.removeTag,
+      openTagSheet: placesStore.openTagSheetConfigured,
     },
     activity: {
       discoverRouteForBack,
@@ -2478,9 +1963,9 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       membersError,
       memberTipId,
       loadActivity,
-      loadMembers,
+      loadMembers: (id: string) => discoverStore.loadMembersFor(id),
       openShare,
-      join,
+      join: () => discoverStore.joinCurrent(),
       openConfirm,
       openPlaceShare,
     },
@@ -2523,12 +2008,11 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       accountNickname,
       accountInitial,
     },
-    identity: { session, me },
+    identity: { session, me: meStore },
     layout: {
       networkOnline,
       profileEditing,
       profileNotice,
-      narrowPanActivation,
       narrowSwipeHandlers,
       dragX,
       selectedTab,
@@ -2536,9 +2020,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       unread,
     },
     appearance: {
-      appearanceResolved,
-      effectiveScheme,
-      appearancePref,
+      store: appearanceStore,
       onSetFestiveDecorations: setFestiveDecorations,
     },
     slots: {
@@ -2547,18 +2029,9 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
       profileEditPage: () => profileEditPage(meScreenProps),
     },
     guest: {
+      store: placesStore,
       guestCityName,
-      guestPlaces,
-      guestPlacesLoading,
-      guestPlacesError,
-      guestActivities,
-      guestActivitiesLoading,
-      guestActivitiesError,
       guestDrawnPlace,
-      guestDrawnK,
-      guestDrawTick,
-      guestExpandedActivities,
-      guestExpandedPlaces,
       onOpenGuestLogin: openGuestLogin,
       onLoadGuestPlaces: loadGuestPlaces,
       onLoadGuestActivities: loadGuestActivities,
@@ -2570,12 +2043,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
   return (
     <View class="flex-1 bg-background">
       <If when={route().name === "login"}>
-        <View
-          testID="login-swipe-surface"
-          class="flex-1 overflow-hidden"
-          panActivation={narrowPanActivation()}
-          {...narrowSwipeHandlers}
-        >
+        <View testID="login-swipe-surface" class="flex-1 overflow-hidden" {...narrowSwipeHandlers}>
           <View testID="login-swipe-content" class="flex-1" style={{ translate: dragX }}>
             <LoginScreen
               route={route}

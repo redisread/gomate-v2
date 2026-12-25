@@ -21,6 +21,7 @@ import type {
   Notice,
   Tag,
 } from "../types";
+import type { DiscoverStore, MessagingStore, PlacesStore } from "../stores";
 import type { ConfirmDialog } from "./DialogsScreen";
 import { DiscoverList } from "./DiscoverScreen";
 import { EditScreen, PublishScreen, type DraftAccessors } from "./PublishEditScreen";
@@ -190,74 +191,32 @@ export interface PageContentScreenProps extends SnowDecorationProps {
   >;
   messagesScreenProps: MessagesScreenProps;
   meScreenProps: MeScreenProps;
-  notices: Pick<
-    PageContentScreenWiring,
-    | "notices"
-    | "noticesFilter"
-    | "noticesUnreadCount"
-    | "noticesReadAllDone"
-    | "noticesLoading"
-    | "noticesError"
-    | "noticesCursor"
-    | "noticesLoadingMore"
-    | "noticeDetail"
-    | "noticeActivity"
-    | "noticeLoading"
-    | "noticeError"
-    | "readAllNotices"
-    | "loadNotices"
-    | "markNoticeReadById"
-  >;
-  discover: Pick<
-    PageContentScreenWiring,
-    | "discoverItems"
-    | "discoverCursor"
-    | "discoverLoading"
-    | "discoverLoadingMore"
-    | "discoverError"
-    | "selectedActivityId"
-    | "discoverFilterState"
-    | "loadDiscover"
-    | "selectActivity"
-    | "applyDiscoverFilters"
-    | "pressDiscoverType"
-    | "addDiscoverTag"
-    | "removeDiscoverTag"
-    | "openTagSheet"
-  >;
-  places: Pick<
-    PageContentScreenWiring,
-    | "placesItems"
-    | "placesCursor"
-    | "placesLoading"
-    | "placesLoadingMore"
-    | "placesError"
-    | "placesFilterState"
-    | "desktopPlaces"
-    | "selectedPlaceId"
-    | "placesSearchFocused"
-    | "placesSearchInput"
-    | "changePlacesSearch"
-    | "commitPlacesSearch"
-    | "clearPlacesSearch"
-    | "pressPlaceType"
-    | "togglePlacesOpenOnly"
-    | "clearPlaceFilters"
-    | "addPlaceTag"
-    | "removePlaceTag"
-    | "openPlaceTagSheet"
-    | "loadPlaces"
-    | "selectPlace"
-    | "placeDetail"
-    | "placeLoading"
-    | "placeError"
-    | "placeActivities"
-    | "placeActivitiesCursor"
-    | "placeActivitiesLoading"
-    | "placeActivitiesError"
-    | "loadPlace"
-    | "loadPlaceActivities"
-  >;
+  notices: MessagingStore;
+  discover: {
+    store: DiscoverStore;
+    filterState: () => { type: string | null; tagIds: string[] };
+    applyFilters: (type: string | null, tagIds: string[]) => void;
+    pressType: (value: string) => void;
+    addTag: (id: string) => void;
+    removeTag: (id: string) => void;
+    openTagSheet: () => void;
+  };
+  places: {
+    store: PlacesStore;
+    filterState: () => PlaceFilterState;
+    desktop: Accessor<boolean>;
+    selectPlace: (id: string) => void;
+    searchFocused: SignalBox<boolean>;
+    changeSearch: (value: string) => void;
+    commitSearch: (raw: string) => void;
+    clearSearch: () => void;
+    pressType: (value: string) => void;
+    toggleOpenOnly: () => void;
+    clearFilters: () => void;
+    addTag: (id: string) => void;
+    removeTag: (id: string) => void;
+    openTagSheet: () => void;
+  };
   activity: Pick<
     PageContentScreenWiring,
     | "discoverRouteForBack"
@@ -355,52 +314,53 @@ export function pageContent(props: PageContentScreenProps) {
   const noticeLoading = () => noticesStore.noticeLoading();
   const noticeError = () => noticesStore.noticeError();
   const readAllNotices = () => noticesStore.readAllNotices();
-  const loadNotices = (reset: boolean) => noticesStore.loadNotices(reset);
+  const loadNotices = (reset: boolean) =>
+    reset ? noticesStore.loadNotices(true) : noticesStore.loadNotices(false);
   const markNoticeReadById = (item: Notice) => noticesStore.markNoticeReadById(item);
-  const discoverItems = () => discover.discoverItems();
-  const discoverCursor = () => discover.discoverCursor();
-  const discoverLoading = () => discover.discoverLoading();
-  const discoverLoadingMore = () => discover.discoverLoadingMore();
-  const discoverError = () => discover.discoverError();
-  const selectedActivityId = () => discover.selectedActivityId();
-  const discoverFilterState = () => discover.discoverFilterState();
-  const loadDiscover = (reset: boolean, cityOverride?: string | null) =>
-    discover.loadDiscover(reset, cityOverride);
-  const selectActivity = (id: string) => discover.selectActivity(id);
-  const applyDiscoverFilters = (type: string | null, tagIds: string[]) =>
-    discover.applyDiscoverFilters(type, tagIds);
-  const pressDiscoverType = (value: string) => discover.pressDiscoverType(value);
-  const addDiscoverTag = (id: string) => discover.addDiscoverTag(id);
-  const removeDiscoverTag = (id: string) => discover.removeDiscoverTag(id);
-  const openTagSheet = () => discover.openTagSheet();
-  const placesItems = () => places.placesItems();
-  const placesCursor = () => places.placesCursor();
-  const placesLoading = () => places.placesLoading();
-  const placesLoadingMore = () => places.placesLoadingMore();
-  const placesError = () => places.placesError();
-  const placesFilterState = () => places.placesFilterState();
-  const selectedPlaceId = places.selectedPlaceId;
-  const placesSearchFocused = places.placesSearchFocused;
-  const placesSearchInput = () => places.placesSearchInput();
-  const changePlacesSearch = (value: string) => places.changePlacesSearch(value);
-  const commitPlacesSearch = (raw: string) => places.commitPlacesSearch(raw);
-  const clearPlacesSearch = () => places.clearPlacesSearch();
-  const pressPlaceType = (value: string) => places.pressPlaceType(value);
-  const togglePlacesOpenOnly = () => places.togglePlacesOpenOnly();
-  const clearPlaceFilters = () => places.clearPlaceFilters();
-  const addPlaceTag = (id: string) => places.addPlaceTag(id);
-  const removePlaceTag = (id: string) => places.removePlaceTag(id);
-  const openPlaceTagSheet = () => places.openPlaceTagSheet();
-  const loadPlaces = (reset: boolean, cityOverride?: string | null) =>
-    places.loadPlaces(reset, cityOverride);
-  const selectPlace = (id: string) => places.selectPlace(id);
-  const placeDetail = () => places.placeDetail();
-  const placeLoading = () => places.placeLoading();
-  const placeError = () => places.placeError();
-  const placeActivities = () => places.placeActivities();
-  const placeActivitiesCursor = () => places.placeActivitiesCursor();
-  const placeActivitiesLoading = () => places.placeActivitiesLoading();
-  const placeActivitiesError = () => places.placeActivitiesError();
+  const discoverStore = discover.store;
+  const discoverItems = () => discoverStore.items();
+  const discoverCursor = () => discoverStore.cursor();
+  const discoverLoading = () => discoverStore.loading();
+  const discoverLoadingMore = () => discoverStore.loadingMore();
+  const discoverError = () => discoverStore.error();
+  const selectedActivityId = () => discoverStore.selectedActivityId();
+  const discoverFilterState = discover.filterState;
+  const loadDiscover = (reset: boolean) =>
+    reset ? discoverStore.reload() : discoverStore.loadMore();
+  const selectActivity = (id: string) => discoverStore.selectActivity(id);
+  const applyDiscoverFilters = discover.applyFilters;
+  const pressDiscoverType = discover.pressType;
+  const addDiscoverTag = discover.addTag;
+  const removeDiscoverTag = discover.removeTag;
+  const openTagSheet = discover.openTagSheet;
+  const placesStore = places.store;
+  const placesItems = () => placesStore.items();
+  const placesCursor = () => placesStore.cursor();
+  const placesLoading = () => placesStore.loading();
+  const placesLoadingMore = () => placesStore.loadingMore();
+  const placesError = () => placesStore.error();
+  const placesFilterState = places.filterState;
+  const selectedPlaceId = placesStore.selectedPlaceId;
+  const placesSearchFocused = places.searchFocused;
+  const placesSearchInput = () => placesStore.searchInput();
+  const changePlacesSearch = places.changeSearch;
+  const commitPlacesSearch = places.commitSearch;
+  const clearPlacesSearch = places.clearSearch;
+  const pressPlaceType = places.pressType;
+  const togglePlacesOpenOnly = places.toggleOpenOnly;
+  const clearPlaceFilters = places.clearFilters;
+  const addPlaceTag = places.addTag;
+  const removePlaceTag = places.removeTag;
+  const openPlaceTagSheet = places.openTagSheet;
+  const loadPlaces = (reset: boolean) => (reset ? placesStore.reload() : placesStore.loadMore());
+  const selectPlace = places.selectPlace;
+  const placeDetail = () => placesStore.detail();
+  const placeLoading = () => placesStore.detailLoading();
+  const placeError = () => placesStore.detailError();
+  const placeActivities = () => placesStore.activities();
+  const placeActivitiesCursor = () => placesStore.activitiesCursor();
+  const placeActivitiesLoading = () => placesStore.activitiesLoading();
+  const placeActivitiesError = () => placesStore.activitiesError();
   const discoverRouteForBack = () => activity.discoverRouteForBack();
   const placesRouteForBack = () => activity.placesRouteForBack();
   const detail = () => activity.detail();
@@ -420,8 +380,9 @@ export function pageContent(props: PageContentScreenProps) {
   const join = () => activity.join();
   const openConfirm = (dialog: ConfirmDialog) => activity.openConfirm(dialog);
   const openPlaceShare = () => activity.openPlaceShare();
-  const loadPlace = (id: string) => places.loadPlace(id);
-  const loadPlaceActivities = (id: string, reset: boolean) => places.loadPlaceActivities(id, reset);
+  const loadPlace = (id: string) => placesStore.loadPlace(id);
+  const loadPlaceActivities = (id: string, reset: boolean) =>
+    placesStore.loadPlaceActivities(id, reset);
   const currentDraft = () => publish.currentDraft();
   const publishStep = publish.publishStep;
   const publishBusy = () => publish.publishBusy();
@@ -526,7 +487,7 @@ export function pageContent(props: PageContentScreenProps) {
       loadingMore={placesLoadingMore}
       filterState={placesFilterState}
       selectedId={selectedPlaceId}
-      compact={places.desktopPlaces}
+      compact={places.desktop}
       tags={tags}
       decorations={() => appearanceResolved().decorations}
       searchFocused={placesSearchFocused}
@@ -600,7 +561,7 @@ export function pageContent(props: PageContentScreenProps) {
     <PlaceDetail
       narrowGuest={common.mobileGuest}
       showBack={() => route().name === "place"}
-      split={() => route().name === "places" && places.desktopPlaces()}
+      split={() => route().name === "places" && places.desktop()}
       notice={notice}
       loading={placeLoading}
       error={placeError}
@@ -694,7 +655,7 @@ export function pageContent(props: PageContentScreenProps) {
           <View
             testID="places-list-pane"
             class={
-              places.desktopPlaces()
+              places.desktop()
                 ? "w-[420px] border-r border-border"
                 : "w-[380px] border-r border-border"
             }
@@ -704,7 +665,7 @@ export function pageContent(props: PageContentScreenProps) {
             <Scroll
               testID="places-list-scroll"
               class="flex-1"
-              contentClass={places.desktopPlaces() ? "p-3" : "p-5"}
+              contentClass={places.desktop() ? "p-3" : "p-5"}
             >
               <View class="w-full gap-4">{placesListView}</View>
             </Scroll>
@@ -714,7 +675,7 @@ export function pageContent(props: PageContentScreenProps) {
             <Scroll testID="places-detail-scroll" class="flex-1" contentClass="p-5">
               <View
                 class={
-                  places.desktopPlaces()
+                  places.desktop()
                     ? "w-full max-w-[720px] self-center gap-4"
                     : "w-full max-w-[560px] self-center gap-4"
                 }

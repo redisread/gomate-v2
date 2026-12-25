@@ -1,5 +1,5 @@
 import { platform, Text, View, windowSize } from "nsh";
-import type { PanActivation, TouchProps } from "nsh";
+import type { TouchProps } from "nsh";
 import { Icon, isAvailable, TabBar } from "nsh/mobile";
 import type { TabBarItem } from "nsh/mobile";
 import {
@@ -25,6 +25,7 @@ import {
   tabIndexFor,
 } from "./native-tabbar";
 import { TABS, type TabKey } from "./tabs";
+import type { AppearanceStore, MeStore, PlacesStore } from "../stores";
 
 type ViewElement = ReturnType<typeof View>;
 type AnimatedValue = ReturnType<typeof import("nsh").createAnimatedValue>;
@@ -38,7 +39,6 @@ interface ShellScreenWiring extends SnowDecorationProps {
   networkOnline: Accessor<boolean>;
   profileEditing: Accessor<boolean>;
   profileNotice: Accessor<string | null>;
-  narrowPanActivation: () => PanActivation | undefined;
   narrowSwipeHandlers: TouchProps;
   dragX: AnimatedValue;
   selectedTab: Accessor<TabKey>;
@@ -88,43 +88,35 @@ export interface ShellScreenProps extends SnowDecorationProps {
     | "accountNickname"
     | "accountInitial"
   >;
-  identity: Pick<ShellScreenWiring, "session" | "me">;
+  identity: {
+    session: Accessor<WebSession["user"] | null>;
+    me: MeStore;
+  };
   layout: Pick<
     ShellScreenWiring,
     | "networkOnline"
     | "profileEditing"
     | "profileNotice"
-    | "narrowPanActivation"
     | "narrowSwipeHandlers"
     | "dragX"
     | "selectedTab"
     | "pressTab"
     | "unread"
   >;
-  appearance: Pick<
-    ShellScreenWiring,
-    "appearanceResolved" | "effectiveScheme" | "appearancePref" | "onSetFestiveDecorations"
-  >;
+  appearance: {
+    store: AppearanceStore;
+    onSetFestiveDecorations: (enabled: boolean) => void;
+  };
   slots: Pick<ShellScreenWiring, "pageContent" | "renderDialogs" | "profileEditPage">;
-  guest: Pick<
-    ShellScreenWiring,
-    | "guestCityName"
-    | "guestPlaces"
-    | "guestPlacesLoading"
-    | "guestPlacesError"
-    | "guestActivities"
-    | "guestActivitiesLoading"
-    | "guestActivitiesError"
-    | "guestDrawnPlace"
-    | "guestDrawnK"
-    | "guestDrawTick"
-    | "guestExpandedActivities"
-    | "guestExpandedPlaces"
-    | "onOpenGuestLogin"
-    | "onLoadGuestPlaces"
-    | "onLoadGuestActivities"
-    | "onDrawGuestPlace"
-  >;
+  guest: {
+    store: PlacesStore;
+    guestCityName: Accessor<string>;
+    guestDrawnPlace: Accessor<LocationPublic | null>;
+    onOpenGuestLogin: (mode: "sign-in" | "sign-up") => void;
+    onLoadGuestPlaces: () => Promise<void>;
+    onLoadGuestActivities: () => Promise<void>;
+    onDrawGuestPlace: () => void;
+  };
 }
 
 export function renderShell(props: ShellScreenProps) {
@@ -149,11 +141,10 @@ function createShellViews(props: ShellScreenProps) {
   const narrow = () => ui.narrow();
   const mobileGuest = () => ui.mobileGuest();
   const session = () => identity.session();
-  const me = () => identity.me();
+  const me = () => identity.me.profile();
   const networkOnline = () => layout.networkOnline();
   const profileEditing = () => layout.profileEditing();
   const profileNotice = () => layout.profileNotice();
-  const narrowPanActivation = () => layout.narrowPanActivation();
   const narrowSwipeHandlers = layout.narrowSwipeHandlers;
   const dragX = layout.dragX;
   const selectedTab = () => layout.selectedTab();
@@ -169,22 +160,22 @@ function createShellViews(props: ShellScreenProps) {
   const pageContent = () => slots.pageContent();
   const renderDialogs = () => slots.renderDialogs();
   const profileEditPage = () => slots.profileEditPage();
-  const appearanceResolved = () => appearance.appearanceResolved();
-  const effectiveScheme = () => appearance.effectiveScheme();
-  const appearancePref = () => appearance.appearancePref();
+  const appearanceResolved = () => appearance.store.appearanceResolved();
+  const effectiveScheme = () => appearance.store.effectiveScheme();
+  const appearancePref = () => appearance.store.appearancePref();
   const setFestiveDecorations = (enabled: boolean) => appearance.onSetFestiveDecorations(enabled);
   const guestCityName = () => guest.guestCityName();
-  const guestPlaces = () => guest.guestPlaces();
-  const guestPlacesLoading = () => guest.guestPlacesLoading();
-  const guestPlacesError = () => guest.guestPlacesError();
-  const guestActivities = () => guest.guestActivities();
-  const guestActivitiesLoading = () => guest.guestActivitiesLoading();
-  const guestActivitiesError = () => guest.guestActivitiesError();
+  const guestPlaces = () => guest.store.guestPlaces();
+  const guestPlacesLoading = () => guest.store.guestPlacesLoading();
+  const guestPlacesError = () => guest.store.guestPlacesError();
+  const guestActivities = () => guest.store.guestActivities();
+  const guestActivitiesLoading = () => guest.store.guestActivitiesLoading();
+  const guestActivitiesError = () => guest.store.guestActivitiesError();
   const guestDrawnPlace = () => guest.guestDrawnPlace();
-  const guestDrawnK = () => guest.guestDrawnK();
-  const guestDrawTick = () => guest.guestDrawTick();
-  const guestExpandedActivities = guest.guestExpandedActivities;
-  const guestExpandedPlaces = guest.guestExpandedPlaces;
+  const guestDrawnK = () => guest.store.guestDrawnK();
+  const guestDrawTick = () => guest.store.guestDrawTick();
+  const guestExpandedActivities = guest.store.guestExpandedActivities;
+  const guestExpandedPlaces = guest.store.guestExpandedPlaces;
   const openGuestLogin = (mode: "sign-in" | "sign-up") => guest.onOpenGuestLogin(mode);
   const loadGuestPlaces = () => guest.onLoadGuestPlaces();
   const loadGuestActivities = () => guest.onLoadGuestActivities();
@@ -288,7 +279,6 @@ function createShellViews(props: ShellScreenProps) {
               <View
                 testID="narrow-swipe-surface"
                 class="flex-1 overflow-hidden"
-                panActivation={narrowPanActivation()}
                 {...narrowSwipeHandlers}
               >
                 <View
