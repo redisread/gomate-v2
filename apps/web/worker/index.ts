@@ -37,8 +37,219 @@ const PROBLEM_JSON = "application/problem+json";
 const MAP_CSP =
   "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; " +
   "script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: blob: https://tiles.openfreemap.org; " +
-  "connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:";
+  "img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self' data:";
+
+const MAP_IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
+const MAP_TILE_CACHE = "public, max-age=604800, stale-while-revalidate=86400";
+const MAP_TILE_MISS_CACHE = "public, max-age=3600";
+const MAP_FONT_CACHE = "public, max-age=2592000, immutable";
+const MAP_FONT_MISS_CACHE = "public, max-age=3600";
+const MAP_PLANET_CACHE = "public, max-age=3600";
+const MAP_PLANET_URL = "https://tiles.openfreemap.org/planet";
+const MAP_TILE_TEMPLATE_PREFIX = "https://tiles.openfreemap.org/planet/";
+const MAP_FONT_URL_PREFIX = "https://tiles.openfreemap.org/fonts/";
+const MAP_ALLOWED_FONTSTACKS = new Set(["Noto Sans Regular", "Noto Sans Bold"]);
+
+const MAP_HASHED_SCRIPT = /^\/map\/map\.[0-9a-f]{10}\.js$/;
+const MAP_HASHED_STYLE = /^\/map\/map\.[0-9a-f]{10}\.css$/;
+const MAP_HASHED_WORKER = /^\/map\/map-worker\.[0-9a-f]{10}\.[a-z0-9]+$/;
+const MAP_TILE_PATH = /^\/map\/tiles\/(\d+)\/(\d+)\/(\d+)\.pbf$/;
+const MAP_FONT_PATH = /^\/map\/fonts\/([^/]+)\/(\d+-\d+)\.pbf$/;
+
+interface EdgeCache {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+function edgeCache(): EdgeCache | null {
+  const store = (globalThis as { caches?: { default?: EdgeCache } }).caches;
+  return store?.default ?? null;
+}
+
+function mapProxyHeaders(extra: Record<string, string> = {}): Headers {
+  const headers = new Headers();
+  headers.set("access-control-allow-origin", "*");
+  headers.set("content-security-policy", MAP_CSP);
+  headers.set("x-content-type-options", "nosniff");
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  return headers;
+}
+
+function methodNotAllowed(): Response {
+  return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+}
+
+async function cacheMatch(cache: EdgeCache | null, key: Request): Promise<Response | undefined> {
+  if (!cache) return undefined;
+  try {
+    return await cache.match(key);
+  } catch {
+    return undefined;
+  }
+}
+
+async function cachePut(cache: EdgeCache | null, key: Request, response: Response): Promise<void> {
+  if (!cache) return;
+  try {
+    await cache.put(key, response);
+  } catch {
+    // A cache write failure must not fail the map response.
+  }
+}
+
+async function resolvePlanetTemplate(cache: EdgeCache | null, origin: string): Promise<string> {
+  const cacheKey = new Request(new URL("/map/.planet-tilejson", origin).toString(), {
+    method: "GET",
+  });
+  const cached = await cacheMatch(cache, cacheKey);
+  let text = cached ? await cached.text() : null;
+  if (text === null) {
+    let upstream: Response;
+    try {
+      upstream = await fetch(MAP_PLANET_URL, { headers: { accept: "application/json" } });
+    } catch {
+      throw new Error("planet unavailable");
+    }
+    if (!upstream.ok) throw new Error("planet unavailable");
+    text = await upstream.text();
+    await cachePut(
+      cache,
+      cacheKey,
+      new Response(text, {
+        status: 200,
+        headers: { "content-type": "application/json", "cache-control": MAP_PLANET_CACHE },
+      }),
+    );
+  }
+  let template: unknown;
+  try {
+    const planet = JSON.parse(text) as { tiles?: unknown };
+    template = Array.isArray(planet.tiles) ? planet.tiles[0] : undefined;
+  } catch {
+    throw new Error("invalid planet");
+  }
+  if (
+    typeof template !== "string" ||
+    !template.startsWith(MAP_TILE_TEMPLATE_PREFIX) ||
+    !template.includes("{z}/{x}/{y}.pbf")
+  ) {
+    throw new Error("invalid planet template");
+  }
+  const parsed = new URL(template);
+  if (parsed.protocol !== "https:" || parsed.hostname !== "tiles.openfreemap.org") {
+    throw new Error("invalid planet template");
+  }
+  return template;
+}
+
+async function serveMapTile(
+  request: Request,
+  url: URL,
+  match: RegExpExecArray,
+  requestId: string,
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
+  const z = Number(match[1]);
+  const x = Number(match[2]);
+  const y = Number(match[3]);
+  if (z > 16 || x >= 2 ** z || y >= 2 ** z) {
+    return problem(404, "not_found", "Not found", requestId);
+  }
+  const pathname = `/map/tiles/${z}/${x}/${y}.pbf`;
+  const cache = edgeCache();
+  const cacheKey = new Request(new URL(pathname, url.origin).toString(), { method: "GET" });
+  const cached = await cacheMatch(cache, cacheKey);
+  if (cached) {
+    return request.method === "HEAD"
+      ? new Response(null, { status: cached.status, headers: cached.headers })
+      : cached;
+  }
+  let template: string;
+  try {
+    template = await resolvePlanetTemplate(cache, url.origin);
+  } catch {
+    return problem(502, "internal_error", "Map unavailable", requestId);
+  }
+  const upstreamUrl = template
+    .replace("{z}", String(z))
+    .replace("{x}", String(x))
+    .replace("{y}", String(y));
+  let upstream: Response;
+  try {
+    upstream = await fetch(upstreamUrl, { headers: { accept: "application/x-protobuf" } });
+  } catch {
+    return problem(502, "internal_error", "Map unavailable", requestId);
+  }
+  if (upstream.status === 204 || upstream.status === 404) {
+    const headers = mapProxyHeaders({ "cache-control": MAP_TILE_MISS_CACHE });
+    const miss = new Response(null, { status: 204, headers });
+    await cachePut(cache, cacheKey, miss.clone());
+    return miss;
+  }
+  if (!upstream.ok) {
+    return problem(502, "internal_error", "Map unavailable", requestId);
+  }
+  const body = await upstream.arrayBuffer();
+  const headers = mapProxyHeaders({
+    "content-type": "application/x-protobuf",
+    "cache-control": MAP_TILE_CACHE,
+  });
+  const response = new Response(body, { status: 200, headers });
+  await cachePut(cache, cacheKey, response.clone());
+  return request.method === "HEAD" ? new Response(null, { status: 200, headers }) : response;
+}
+
+async function serveMapFont(
+  request: Request,
+  url: URL,
+  match: RegExpExecArray,
+  requestId: string,
+): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed();
+  let fontstack: string;
+  try {
+    fontstack = decodeURIComponent(match[1]);
+  } catch {
+    return problem(404, "not_found", "Not found", requestId);
+  }
+  const range = match[2];
+  if (!MAP_ALLOWED_FONTSTACKS.has(fontstack) || !/^\d+-\d+$/.test(range)) {
+    return problem(404, "not_found", "Not found", requestId);
+  }
+  const pathname = `/map/fonts/${encodeURIComponent(fontstack)}/${range}.pbf`;
+  const cache = edgeCache();
+  const cacheKey = new Request(new URL(pathname, url.origin).toString(), { method: "GET" });
+  const cached = await cacheMatch(cache, cacheKey);
+  if (cached) {
+    return request.method === "HEAD"
+      ? new Response(null, { status: cached.status, headers: cached.headers })
+      : cached;
+  }
+  const upstreamUrl = `${MAP_FONT_URL_PREFIX}${encodeURIComponent(fontstack)}/${range}.pbf`;
+  let upstream: Response;
+  try {
+    upstream = await fetch(upstreamUrl, { headers: { accept: "application/x-protobuf" } });
+  } catch {
+    return problem(502, "internal_error", "Map unavailable", requestId);
+  }
+  if (upstream.status === 204 || upstream.status === 404) {
+    const headers = mapProxyHeaders({ "cache-control": MAP_FONT_MISS_CACHE });
+    const miss = new Response(null, { status: 204, headers });
+    await cachePut(cache, cacheKey, miss.clone());
+    return miss;
+  }
+  if (!upstream.ok) {
+    return problem(502, "internal_error", "Map unavailable", requestId);
+  }
+  const body = await upstream.arrayBuffer();
+  const headers = mapProxyHeaders({
+    "content-type": "application/x-protobuf",
+    "cache-control": MAP_FONT_CACHE,
+  });
+  const response = new Response(body, { status: 200, headers });
+  await cachePut(cache, cacheKey, response.clone());
+  return request.method === "HEAD" ? new Response(null, { status: 200, headers }) : response;
+}
 
 function requestIdFor(request: Request): string {
   return request.headers.get("x-request-id") ?? `req_${crypto.randomUUID()}`;
@@ -136,14 +347,20 @@ async function serveMapAsset(
   if (!asset.ok) return problem(404, "not_found", "Not found", requestId);
   const headers = new Headers(asset.headers);
   headers.set("content-security-policy", MAP_CSP);
-  if (pathname === "/map/map-worker.cjs") {
+  if (MAP_HASHED_WORKER.test(pathname)) {
     // MapLibre loads a `.cjs` worker classically; inside NSH's sandboxed
     // WebView iframe (opaque origin) it fetches the script and wraps it in a
     // Blob worker, so it needs a JS content type and CORS for that one file.
     headers.set("content-type", "text/javascript; charset=utf-8");
     headers.set("access-control-allow-origin", "*");
   }
-  if (pathname === "/map" || pathname === "/map/" || pathname === "/map/index.html") {
+  if (
+    MAP_HASHED_SCRIPT.test(pathname) ||
+    MAP_HASHED_STYLE.test(pathname) ||
+    MAP_HASHED_WORKER.test(pathname)
+  ) {
+    headers.set("cache-control", MAP_IMMUTABLE_CACHE);
+  } else if (pathname === "/map/index.html") {
     headers.set("cache-control", "no-cache");
   }
   headers.set("x-content-type-options", "nosniff");
@@ -159,6 +376,18 @@ export default {
 
     if (pathname === "/v1" || pathname.startsWith("/v1/")) {
       return forwardToApi(request, env);
+    }
+
+    if (pathname.startsWith("/map/tiles/")) {
+      const match = MAP_TILE_PATH.exec(pathname);
+      if (!match) return problem(404, "not_found", "Not found", requestId);
+      return serveMapTile(request, url, match, requestId);
+    }
+
+    if (pathname.startsWith("/map/fonts/")) {
+      const match = MAP_FONT_PATH.exec(pathname);
+      if (!match) return problem(404, "not_found", "Not found", requestId);
+      return serveMapFont(request, url, match, requestId);
     }
 
     if (isMapRequest(pathname)) {
