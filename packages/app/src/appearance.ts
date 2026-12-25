@@ -122,8 +122,11 @@ export async function loadStoredAppearance(): Promise<AppearancePreference | nul
  * Web Storage when the host provides it (browser, native preload) and writes
  * through to `nsh/storage` for every platform.
  */
-export function persistCachedAppearance(preference: AppearancePreference): void {
-  setPreference(APPEARANCE_STORAGE_KEY, serializeAppearance(preference));
+export function persistCachedAppearance(
+  preference: AppearancePreference,
+  storage: AppearanceStorage | null | undefined = undefined,
+): void {
+  setPreference(APPEARANCE_STORAGE_KEY, serializeAppearance(preference), { storage });
 }
 
 export interface ResolveAppearanceInput {

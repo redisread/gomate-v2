@@ -28,6 +28,9 @@
     "./local-cache": "./src/local-cache.ts",
     "./local-store": "./src/local-store/index.ts",
     "./local-lifecycle": "./src/local-lifecycle.ts",
+    "./platform": "./src/platform.ts",
+    "./lifecycle-scheduler": "./src/lifecycle-scheduler.ts",
+    "./stores": "./src/stores/index.ts",
     "./poster": "./src/poster.ts"
   },
   "dependencies": {

@@ -14,12 +14,15 @@
  * verification-email endpoint.
  */
 
-import { host, safeArea, signal, Storage, Text, View } from "nsh";
+import { host, lifecycle, network, platform, safeArea, signal, Storage, Text, View } from "nsh";
 import { ApiError, apiRequest } from "@gomate/api-client";
 import { GoMateApp } from "./App";
 import { getMe, sendVerificationEmailNative } from "./api";
 import { createNativeLocalStoreHost, type LocalDbModule, type LocalStoreHost } from "./local-store";
 import type { AppRuntime, SessionUser } from "./runtime";
+import { createPlatformHost, type PlatformOs } from "./platform";
+import type { PosterExportHost } from "./poster-export";
+import type { PreferenceStorage } from "./preferences";
 import { BrandMark } from "./warm-ui";
 import {
   NATIVE_CLIENT_ID,
@@ -32,10 +35,7 @@ import {
   type NativeSecureStore,
 } from "./native-auth";
 
-export {
-  createNativePosterExportHost,
-  registerNativePosterExportHost,
-} from "./poster-export-native";
+export { createNativePosterExportHost } from "./poster-export-native";
 
 interface FormResult {
   status: number;
@@ -72,16 +72,8 @@ export interface GoMateNativeProps {
   localDb?: LocalDbModule;
   /** `process.dataDir`; the cache database lives under `${dataDir}/gomate-local`. */
   dataDir?: string | null;
-}
-
-/** The slice of the Web Storage API the shared UI reads synchronously. */
-interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-  clear(): void;
-  key(index: number): string | null;
-  readonly length: number;
+  /** Explicit poster export host supplied by the native shell. */
+  posterExport?: PosterExportHost | null;
 }
 
 export function GoMateNativeApp(props: GoMateNativeProps) {
@@ -110,38 +102,20 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
   // GoMateApp, then exposed as synchronous `localStorage`/`sessionStorage`
   // with write-through (`gm:city-id`, `gm:guest-recent-places`).
   const storageCache = new Map<string, string>();
-
-  function installWebStorage(): void {
-    try {
-      const scope = globalThis as unknown as Record<string, unknown>;
-      const make = (): StorageLike => ({
-        getItem: (key: string) => storageCache.get(String(key)) ?? null,
-        setItem: (key: string, value: string) => {
-          const name = String(key);
-          const text = String(value);
-          storageCache.set(name, text);
-          void Storage.setItem(name, text).catch(() => undefined);
-        },
-        removeItem: (key: string) => {
-          const name = String(key);
-          storageCache.delete(name);
-          void Storage.removeItem(name).catch(() => undefined);
-        },
-        clear: () => {
-          storageCache.clear();
-          void Storage.clear().catch(() => undefined);
-        },
-        key: (index: number) => Array.from(storageCache.keys())[index] ?? null,
-        get length() {
-          return storageCache.size;
-        },
-      });
-      scope.localStorage = make();
-      scope.sessionStorage = make();
-    } catch {
-      // Without a writable global the shared UI keeps its in-memory state.
-    }
-  }
+  const preferenceStorage: PreferenceStorage = {
+    getItem: (key) => storageCache.get(String(key)) ?? null,
+    setItem: (key, value) => {
+      const name = String(key);
+      const text = String(value);
+      storageCache.set(name, text);
+      void Storage.setItem(name, text).catch(() => undefined);
+    },
+    removeItem: (key) => {
+      const name = String(key);
+      storageCache.delete(name);
+      void Storage.removeItem(name).catch(() => undefined);
+    },
+  };
 
   async function loadStorage(): Promise<void> {
     try {
@@ -153,7 +127,6 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     } catch {
       // Storage unavailable: the cache starts empty and writes are best effort.
     }
-    installWebStorage();
   }
 
   async function revokeToken(token: string, hint: "refresh_token" | "access_token"): Promise<void> {
@@ -367,6 +340,18 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
     signOut: () => signOut(),
     sendVerificationEmail: () => sendVerificationEmailNative(),
   };
+  const platformHost = createPlatformHost({
+    os: platform.os as PlatformOs,
+    version: platform.version,
+    params,
+    runtime,
+    localStore,
+    storage: preferenceStorage,
+    sessionStorage: preferenceStorage,
+    posterExport: props.posterExport ?? null,
+    lifecycle: () => lifecycle(),
+    networkOnline: () => network().online,
+  });
 
   void restore();
 
@@ -405,7 +390,7 @@ export function GoMateNativeApp(props: GoMateNativeProps) {
       {/* One instance across signed-in and signed-out: logout clears the
           session in place and a refresh failure resets it via onSessionExpired. */}
       <If when={phase() === "signedOut" || phase() === "signedIn"}>
-        <GoMateApp runtime={runtime} localStore={localStore} />
+        <GoMateApp platform={platformHost} />
       </If>
     </View>
   );

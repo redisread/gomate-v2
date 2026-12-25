@@ -1,7 +1,9 @@
-import { host, mount, signal } from "nsh";
+import { host, lifecycle, mount, network, platform, signal } from "nsh";
 import { GoMateApp } from "@gomate/app";
 import { createMemoryLocalStoreHost, createWebLocalStoreHost } from "@gomate/app/local-store";
+import { createPlatformHost, type PlatformOs } from "@gomate/app/platform";
 import { registerPosterExportHost, type PosterExportHost } from "@gomate/app/poster";
+import { resolvePreferenceStorage } from "@gomate/app/preferences";
 import { parseRoute } from "@gomate/app/routes";
 
 const testOnline = signal(true);
@@ -119,14 +121,20 @@ function testEntry() {
   if (posterHost !== "none") registerPosterHost(posterHost);
   const fakeShare = typeof params?.fakeShare === "string" ? params.fakeShare : "none";
   if (fakeShare !== "none") installFakeShare(fakeShare);
+  const platformOs = platform.os as PlatformOs;
+  const platformHost = createPlatformHost({
+    os: platformOs,
+    version: "test",
+    params,
+    runtime: params?.nativeRuntime === true ? runtimeStub(params) : null,
+    localStore: localStore ?? null,
+    storage: resolvePreferenceStorage(),
+    sessionStorage: resolvePreferenceStorage("session"),
+    lifecycle: () => lifecycle(),
+    networkOnline: params?.networkOverride === true ? () => testOnline() : () => network().online,
+  });
   return (
-    <GoMateApp
-      initialRoute={parseRoute(start) ?? undefined}
-      now={now}
-      {...(localStore === undefined ? {} : { localStore })}
-      {...(params?.networkOverride === true ? { networkOnline: () => testOnline() } : {})}
-      {...(params?.nativeRuntime === true ? { runtime: runtimeStub(params) } : {})}
-    />
+    <GoMateApp initialRoute={parseRoute(start) ?? undefined} now={now} platform={platformHost} />
   );
 }
 
