@@ -62,12 +62,14 @@ const NSH_MANIFEST = JSON.stringify({
 });
 
 function pngHeader(width, height) {
-  const bytes = Buffer.alloc(24);
+  const bytes = Buffer.alloc(26);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes, 0);
   bytes.writeUInt32BE(13, 8);
   bytes.write("IHDR", 12, "ascii");
   bytes.writeUInt32BE(width, 16);
   bytes.writeUInt32BE(height, 20);
+  bytes[24] = 8;
+  bytes[25] = 2;
   return bytes;
 }
 
@@ -106,12 +108,15 @@ test("finalizeIndexHtml sets zh-CN, light/dark warm theme-colors and iOS standal
   assert.ok(html.includes('<meta name="apple-mobile-web-app-status-bar-style" content="default">'));
   assert.ok(html.includes(`<meta name="apple-mobile-web-app-title" content="${APP_TITLE}">`));
   assert.ok(html.includes('<meta name="mobile-web-app-capable" content="yes">'));
-  // Packaged links survive untouched.
+  // Packaged manifest and touch icon survive. Favicon and social metadata are
+  // owned by this post-processor and stay stable on repeated runs.
   assert.ok(html.includes('<link rel="manifest" href="/manifest.webmanifest">'));
   assert.ok(html.includes('<link rel="apple-touch-icon" href="/icons/180.bbb.png">'));
-  assert.ok(
-    html.includes('<link rel="icon" type="image/png" sizes="32x32" href="/icons/32.aaa.png">'),
-  );
+  assert.ok(html.includes('<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">'));
+  assert.ok(html.includes('<link rel="icon" href="/favicon.svg" type="image/svg+xml">'));
+  assert.ok(!html.includes('<link rel="icon" type="image/png" sizes="32x32"'));
+  assert.ok(html.includes('<meta property="og:image" content="https://gomate.live/og-image.png">'));
+  assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image">'));
   assert.equal(finalizeIndexHtml(html), html, "post-processing is idempotent");
 
   // Input without a color-scheme meta still gets light dark.
@@ -125,8 +130,15 @@ test("finalizeManifest keeps icons and sets warm colors", () => {
   assert.equal(manifest.background_color, WARM_BACKGROUND);
   assert.equal(manifest.theme_color, WARM_BACKGROUND);
   assert.equal(manifest.display, "standalone");
-  assert.equal(manifest.icons.length, 2);
+  assert.equal(manifest.icons.length, 3);
   assert.equal(manifest.icons[0].src, "/icons/192.ccc.png");
+  assert.equal(manifest.icons[1].purpose, "any");
+  assert.deepEqual(manifest.icons[2], {
+    src: "/icons/512.ddd.png",
+    sizes: "512x512",
+    type: "image/png",
+    purpose: "maskable",
+  });
   assert.ok(finalizeManifest(NSH_MANIFEST).endsWith("\n"));
 });
 
@@ -140,9 +152,12 @@ test("verifyWebBuild accepts a complete site and rejects missing icons", () => {
     writeFileSync(join(dist, "icons", "180.bbb.png"), pngHeader(180, 180));
     writeFileSync(join(dist, "icons", "192.ccc.png"), pngHeader(192, 192));
     writeFileSync(join(dist, "icons", "512.ddd.png"), pngHeader(512, 512));
+    writeFileSync(join(dist, "favicon.svg"), readFileSync(join(webDir, "static", "favicon.svg")));
+    writeFileSync(join(dist, "favicon.ico"), readFileSync(join(webDir, "static", "favicon.ico")));
+    writeFileSync(join(dist, "og-image.png"), readFileSync(join(webDir, "static", "og-image.png")));
 
     const summary = verifyWebBuild(dist);
-    assert.equal(summary.icons, 2);
+    assert.equal(summary.icons, 3);
     assert.equal(summary.themeColor, WARM_BACKGROUND);
 
     // A manifest without icons (what missing nsh.json icon produced) fails.

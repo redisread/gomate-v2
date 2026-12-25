@@ -78,6 +78,70 @@ export function IconBar(props: {
   );
 }
 
+function BrandBuddy(props: {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  color: string;
+  eyeColor: string;
+  tilt: number;
+}) {
+  const eyeWidth = Math.max(1.4, props.width * 0.14);
+  const eyeHeight = Math.max(1.8, props.height * 0.18);
+  const eyeTop = props.height * 0.38;
+  const eyeGap = props.width * 0.26;
+  return (
+    <View
+      style={{
+        position: "absolute",
+        left: props.left,
+        top: props.top,
+        width: props.width,
+        height: props.height,
+        borderRadius: props.width / 2,
+        backgroundColor: props.color,
+        transform: `rotate(${props.tilt}deg)`,
+      }}
+    >
+      <View
+        style={{
+          position: "absolute",
+          left: props.width * 0.27,
+          top: eyeTop,
+          width: eyeWidth,
+          height: eyeHeight,
+          borderRadius: eyeWidth,
+          backgroundColor: props.eyeColor,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: props.width * 0.27 + eyeGap,
+          top: eyeTop,
+          width: eyeWidth,
+          height: eyeHeight,
+          borderRadius: eyeWidth,
+          backgroundColor: props.eyeColor,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: props.width * 0.36,
+          top: props.height * 0.64,
+          width: props.width * 0.3,
+          height: Math.max(1.2, props.height * 0.12),
+          borderRadius: props.height,
+          backgroundColor: props.eyeColor,
+          transform: "rotate(8deg)",
+        }}
+      />
+    </View>
+  );
+}
+
 export function BrandMark(props: { size: number; hat?: boolean; testID?: string }) {
   const scale = Math.min(1.9, Math.max(0.8, props.size / 34));
   const hatSize = Math.max(20, props.size * 0.72);
@@ -95,30 +159,35 @@ export function BrandMark(props: { size: number; hat?: boolean; testID?: string 
       }}
     >
       <View style={{ width: 20, height: 18, position: "relative", transform: `scale(${scale})` }}>
-        <IconBar color={token("primary-foreground")} x1={2} y1={15} x2={7} y2={4} thickness={2.4} />
-        <IconBar
-          color={token("primary-foreground")}
-          x1={7}
-          y1={4}
-          x2={10}
-          y2={10}
-          thickness={2.4}
+        <BrandBuddy
+          left={1.5}
+          top={3}
+          width={11}
+          height={14}
+          color={token("amber-deep")}
+          eyeColor={token("amber-ink")}
+          tilt={3}
         />
-        <IconBar
-          color={token("primary-foreground")}
-          x1={10}
-          y1={10}
-          x2={13}
-          y2={4}
-          thickness={2.4}
+        <BrandBuddy
+          left={9}
+          top={5.5}
+          width={10}
+          height={12.5}
+          color={token("green")}
+          eyeColor={token("primary-foreground")}
+          tilt={-4}
         />
-        <IconBar
-          color={token("primary-foreground")}
-          x1={13}
-          y1={4}
-          x2={18}
-          y2={15}
-          thickness={2.4}
+        <View
+          style={{
+            position: "absolute",
+            left: 8.6,
+            top: 0.2,
+            width: 3.2,
+            height: 3.2,
+            borderRadius: 0.8,
+            backgroundColor: token("secondary"),
+            transform: "rotate(45deg)",
+          }}
         />
       </View>
       <If when={props.hat === true}>

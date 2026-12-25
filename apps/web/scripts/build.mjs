@@ -65,6 +65,11 @@ export function finalizeIndexHtml(html, version = "dev", commit = "unknown") {
     /\n?<meta name="(?:mobile-web-app-capable|apple-mobile-web-app-capable|apple-mobile-web-app-status-bar-style|apple-mobile-web-app-title)"[^>]*>/g,
     "",
   );
+  out = out.replace(/\n?<link rel="icon"[^>]*>/g, "");
+  out = out.replace(
+    /\n?<meta (?:property="(?:og:[^"]+|twitter:[^"]+)"|name="twitter:[^"]+")[^>]*>/g,
+    "",
+  );
   out = out.replace(
     /<\/head>/,
     `<meta name="gomate-version" content="${version}">\n` +
@@ -72,6 +77,19 @@ export function finalizeIndexHtml(html, version = "dev", commit = "unknown") {
       `<meta name="color-scheme" content="light dark">\n` +
       `<meta name="theme-color" content="${WARM_BACKGROUND}" media="(prefers-color-scheme: light)">\n` +
       `<meta name="theme-color" content="${WARM_DARK_BACKGROUND}" media="(prefers-color-scheme: dark)">\n` +
+      `<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">\n` +
+      `<link rel="icon" href="/favicon.svg" type="image/svg+xml">\n` +
+      `<meta property="og:type" content="website">\n` +
+      `<meta property="og:site_name" content="${APP_TITLE}">\n` +
+      `<meta property="og:title" content="GoMate">\n` +
+      `<meta property="og:description" content="发现同城地点，和有趣的人一起出发。">\n` +
+      `<meta property="og:image" content="https://gomate.live/og-image.png">\n` +
+      `<meta property="og:image:width" content="1200">\n` +
+      `<meta property="og:image:height" content="630">\n` +
+      `<meta name="twitter:card" content="summary_large_image">\n` +
+      `<meta name="twitter:title" content="GoMate">\n` +
+      `<meta name="twitter:description" content="发现同城地点，和有趣的人一起出发。">\n` +
+      `<meta name="twitter:image" content="https://gomate.live/og-image.png">\n` +
       `${IOS_HEAD_META}\n</head>`,
   );
   return out;
@@ -85,6 +103,17 @@ export function finalizeManifest(text) {
   const manifest = JSON.parse(text);
   manifest.background_color = WARM_BACKGROUND;
   manifest.theme_color = WARM_BACKGROUND;
+  const icons = Array.isArray(manifest.icons) ? manifest.icons : [];
+  const standard512 = icons.find(
+    (icon) => icon?.sizes === "512x512" && icon?.purpose !== "maskable",
+  );
+  if (standard512) {
+    standard512.purpose = "any";
+    if (!icons.some((icon) => icon?.sizes === "512x512" && icon?.purpose === "maskable")) {
+      icons.push({ ...standard512, purpose: "maskable" });
+    }
+  }
+  manifest.icons = icons;
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
@@ -93,16 +122,42 @@ function resolveDistPath(distDir, webPath) {
   return join(distDir, clean);
 }
 
-function readPngSize(filePath) {
+function readPngInfo(filePath) {
   const bytes = readFileSync(filePath);
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  if (bytes.length < 24 || !bytes.subarray(0, 8).equals(signature)) {
+  if (bytes.length < 26 || !bytes.subarray(0, 8).equals(signature)) {
     throw new Error(`${filePath}: not a PNG file`);
   }
   if (bytes.subarray(12, 16).toString("ascii") !== "IHDR") {
     throw new Error(`${filePath}: PNG does not start with IHDR`);
   }
-  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  return {
+    width: bytes.readUInt32BE(16),
+    height: bytes.readUInt32BE(20),
+    colorType: bytes[25],
+  };
+}
+
+function readPngSize(filePath) {
+  const { width, height } = readPngInfo(filePath);
+  return { width, height };
+}
+
+function readIcoSizes(filePath) {
+  const bytes = readFileSync(filePath);
+  if (bytes.length < 6 || bytes.readUInt16LE(0) !== 0 || bytes.readUInt16LE(2) !== 1) {
+    throw new Error(`${filePath}: invalid ICO header`);
+  }
+  const count = bytes.readUInt16LE(4);
+  if (count === 0 || bytes.length < 6 + count * 16) {
+    throw new Error(`${filePath}: invalid ICO directory`);
+  }
+  const sizes = [];
+  for (let index = 0; index < count; index++) {
+    const offset = 6 + index * 16;
+    sizes.push([bytes[offset] || 256, bytes[offset + 1] || 256]);
+  }
+  return sizes;
 }
 
 function assertPngAt(distDir, webPath, expectedSize) {
@@ -166,14 +221,50 @@ export function verifyWebBuild(distDir) {
       problems.push(error instanceof Error ? error.message : String(error));
     }
   }
-  const favicon = html.match(/<link rel="icon" type="image\/png" sizes="32x32" href="([^"]+)"/);
-  if (!favicon) problems.push("missing 32x32 favicon link");
-  else {
-    try {
-      assertPngAt(distDir, favicon[1], 32);
-    } catch (error) {
-      problems.push(error instanceof Error ? error.message : String(error));
+  if (!html.includes('<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">')) {
+    problems.push("missing multi-size favicon.ico link");
+  }
+  if (!html.includes('<link rel="icon" href="/favicon.svg" type="image/svg+xml">')) {
+    problems.push("missing SVG favicon link");
+  }
+  if (/<link rel="icon" type="image\/png" sizes="32x32"/.test(html)) {
+    problems.push("old NSH 32x32 PNG favicon link remains");
+  }
+  const faviconSvgPath = join(distDir, "favicon.svg");
+  const faviconIcoPath = join(distDir, "favicon.ico");
+  const ogImagePath = join(distDir, "og-image.png");
+  if (!existsSync(faviconSvgPath)) problems.push("missing favicon.svg");
+  else if (/<text\b/i.test(readFileSync(faviconSvgPath, "utf8"))) {
+    problems.push("favicon.svg contains live text");
+  }
+  try {
+    const sizes = readIcoSizes(faviconIcoPath);
+    if (!sizes.some(([width, height]) => width === 16 && height === 16)) {
+      problems.push("favicon.ico missing 16x16 entry");
     }
+    if (!sizes.some(([width, height]) => width === 32 && height === 32)) {
+      problems.push("favicon.ico missing 32x32 entry");
+    }
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
+  try {
+    const { width, height, colorType } = readPngInfo(ogImagePath);
+    if (width !== 1200 || height !== 630) problems.push("og-image.png is not 1200x630");
+    if (colorType !== 2) problems.push("og-image.png must be an opaque RGB PNG");
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
+  for (const tag of [
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="GoMate">',
+    '<meta property="og:image" content="https://gomate.live/og-image.png">',
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:image" content="https://gomate.live/og-image.png">',
+  ]) {
+    if (!html.includes(tag)) problems.push(`missing social metadata: ${tag}`);
   }
 
   let manifest;
@@ -212,6 +303,15 @@ export function verifyWebBuild(distDir) {
     }
     for (const required of [192, 512]) {
       if (!sizes.has(required)) problems.push(`manifest missing ${required}x${required} icon`);
+    }
+    const maskable512 = icons.find(
+      (icon) => icon?.sizes === "512x512" && icon?.purpose === "maskable",
+    );
+    if (!maskable512) problems.push("manifest missing 512x512 maskable icon");
+    const standard512 = icons.find((icon) => icon?.sizes === "512x512" && icon?.purpose === "any");
+    if (!standard512) problems.push("manifest missing standard 512x512 icon");
+    if (maskable512 && standard512 && maskable512.src !== standard512.src) {
+      problems.push("maskable 512x512 icon does not reuse the standard icon");
     }
   }
 
