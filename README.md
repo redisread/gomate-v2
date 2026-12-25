@@ -1,6 +1,6 @@
 # GoMate
 
-GoMate 是一款同城地点发现与活动约伴应用，帮助用户发现地点、创建活动并与同城的人一起出行。项目使用 NSH 以一套 TSX 共享代码覆盖 Web 与移动端，后端运行在 Cloudflare Workers，使用 D1、R2、KV 与 Cron。
+GoMate 是一款同城地点发现与活动约伴应用，帮助用户发现地点、创建活动并与同城的人一起出行。项目使用 NSH 以一套 TSX 共享代码覆盖 Web 与移动端，后端运行在 Cloudflare Workers，使用 D1、R2 与 Cron。
 
 当前主线维护范围包括 Web、Mobile（iOS / Android）与 API。`apps/desktop/` 源码仍保留在仓库中，桌面端 CI 与发布当前暂停。
 
@@ -19,7 +19,55 @@ GoMate 是一款同城地点发现与活动约伴应用，帮助用户发现地�
 | API 契约与客户端 | `packages/api-client` | OpenAPI 3.1 契约、生成类型与薄 HTTP 客户端 |
 | Web 宿主 | `apps/web` | Workers Static Assets、PWA 资源与同源 `/v1` Service Binding |
 | 移动端宿主 | `apps/mobile`、`ext/gomate-native` | iOS / Android 宿主、平台能力与安全存储 |
-| 后端服务 | `apps/api` | Hono、Better Auth、D1、R2、KV、Cron 与可替换的 Resend 兼容发信适配器 |
+| 后端服务 | `apps/api` | Hono、Better Auth、D1、R2、Cron 与可替换的 Resend 兼容发信适配器 |
+
+```mermaid
+flowchart TB
+  subgraph clients["客户端宿主层"]
+    web["Web 浏览器 / apps/web / Static Assets / PWA / host.js IndexedDB 桥"]
+    mobile["移动端 / apps/mobile / iOS + Android / ext/gomate-native / SecureStore / LocalDb SQLite / PosterAlbum"]
+  end
+
+  subgraph shared["共享前端与契约层"]
+    app["packages/app / NSH v0.11 TSX 共享界面 / local-store 离线缓存与 outbox"]
+    client["packages/api-client / OpenAPI 3.1 快照 / 生成类型 / 薄 HTTP 客户端"]
+  end
+
+  subgraph edge["Cloudflare Workers 边缘与三入口隔离层"]
+    webworker["gomate-v2-web Worker / 静态资源 / 严格 SPA 回退 / /.well-known/*"]
+    apiworker["gomate-v2-api Worker"]
+    webentry["WebEntry / 仅 Service Binding 可达 / HttpOnly Cookie / Better Auth /v1/auth/*"]
+    default["default / 公开 API 域 / Bearer Token /v1/auth/native/*"]
+    cache["PublicCache / 4 个公开只读 GET / Workers Cache"]
+    routes["Hono 7 个按域子路由 / http/routes/*"]
+    modules["领域模块 / modules/*"]
+    cron["Cron / 每 5 分钟 / 未成团处理、确认提醒、邮件投递"]
+  end
+
+  subgraph data["数据与外部服务层"]
+    d1["Cloudflare D1 / 权威主库 / 原子 batch"]
+    r2["Cloudflare R2 / 头像媒体"]
+    mail["可替换邮件适配器 / Resend HTTP / 降级站内通知"]
+  end
+
+  web --> app
+  mobile --> app
+  app --> client
+  client --> webworker
+  client --> default
+  webworker -->|"/v1/* via Service Binding"| webentry
+  apiworker --> webentry
+  apiworker --> default
+  apiworker --> cache
+  webentry --> routes
+  default --> cache
+  default --> routes
+  routes --> modules
+  modules --> d1
+  modules --> r2
+  cron --> d1
+  cron --> mail
+```
 
 API 的入口隔离、认证、缓存与 Cloudflare 资源配置见 [API 说明](apps/api/README.md)。Web 的 Service Binding、PWA、域名允许列表与静态资源行为见 [Web 说明](apps/web/README.md)。
 
@@ -38,8 +86,7 @@ ext/gomate-native/       # GoMate 原生模块
 
 docs/                    # 设计、验收、契约与发布文档
 scripts/                 # 仓库级辅助脚本
-tests/e2e/               # 跨部署与多端端到端测试
-.github/workflows/       # CI、预览、生产与移动端发布工作流
+.github/                # Composite Actions 与 GitHub Actions 工作流
 ```
 
 项目遵循以下架构边界。
