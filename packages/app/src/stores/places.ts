@@ -473,9 +473,10 @@ export function createPlacesStore(initialSearch = "") {
     if (configured !== null) clearFilters(configured.search);
   }
 
-  function pressType(value: string): void {
+  function pressType(value: string | null): void {
     const current = getFilterState();
-    const next = current.type === value ? null : isPlaceFilterType(value) ? value : null;
+    const next = value === null ? null : isPlaceFilterType(value) ? value : null;
+    if (next === current.type) return;
     if (next !== null) configured?.pulseType?.();
     applyConfiguredFilters({ type: next });
   }

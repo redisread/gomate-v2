@@ -199,7 +199,12 @@ test("wide places: auto-selects the first place, compact rows, result count and 
   await app.press("id:places-type-hiking");
   await app.waitUntil(() => app.texts("id:places-result-count").join("") === "找到 2 个地点");
   expect(app.shows("id:location-card-loc-3")).toBe(false);
+  const selectedTypeCount = app.texts("id:places-result-count").length;
   await app.press("id:places-type-hiking");
+  await app.wait(50);
+  expect(app.texts("id:places-result-count").length).toBe(selectedTypeCount);
+  expect(app.accessibility("id:places-type-hiking")?.selected).toBe(true);
+  await app.press("id:places-type-all");
   await app.waitUntil(() => app.texts("id:places-result-count").join("") === "共 3 个地点");
 });
 

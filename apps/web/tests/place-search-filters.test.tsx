@@ -293,10 +293,11 @@ test("search: 300ms debounce sends one request with trimmed q, Enter sends at on
 test("filters: type toggle, open-only, inline/common tags, tag sheet draft, clear all", async () => {
   const { app, listRequests } = await launch("/places?city_id=city-sz");
   await app.waitFor("id:location-card-loc-1");
-  await app.waitFor("id:places-tags-open");
+  await app.waitFor("id:places-open-only");
   await app.waitFor("id:places-tag-common-tag-weekend");
+  expect(app.accessibility("id:places-type-all")?.selected).toBe(true);
 
-  // Type chip is single-select: pressing another type replaces it, pressing it again clears.
+  // Type tabs are single-select: pressing another type replaces it, and the selected type stays active.
   await app.press("id:places-type-citywalk");
   await waitForListQuery(app, listRequests, (query) => query.get("type") === "citywalk");
   expect(app.accessibility("id:places-type-citywalk")?.selected).toBe(true);
@@ -313,9 +314,14 @@ test("filters: type toggle, open-only, inline/common tags, tag sheet draft, clea
   await app.waitFor("id:location-card-pl-01");
   expect(app.shows("id:location-card-loc-1")).toBe(false);
 
+  const beforeRepeatType = listRequests.length;
   await app.press("id:places-type-travel");
+  await app.wait(50);
+  expect(listRequests.length).toBe(beforeRepeatType);
+  expect(app.accessibility("id:places-type-travel")?.selected).toBe(true);
+  await app.press("id:places-type-all");
   await waitForListQuery(app, listRequests, (query) => query.get("type") === null);
-  expect(app.accessibility("id:places-type-travel")?.selected).toBe(false);
+  expect(app.accessibility("id:places-type-all")?.selected).toBe(true);
   expect(app.shows("id:places-clear")).toBe(false);
   await app.waitFor("id:location-card-loc-1");
 
@@ -335,7 +341,7 @@ test("filters: type toggle, open-only, inline/common tags, tag sheet draft, clea
   await waitForListQuery(app, listRequests, (query) => query.get("tag_ids") === "tag-weekend");
   expect(app.shows("id:places-tag-tag-weekend")).toBe(true);
   expect(app.shows("id:places-tag-common-tag-weekend")).toBe(false);
-  expect(app.texts()).toContain("🏷 标签 · 1");
+  expect(app.texts()).toContain("标签 · 1");
   await app.waitFor("id:location-card-loc-1");
   expect(app.shows("id:location-card-loc-2")).toBe(true);
   expect(app.shows("id:location-card-loc-3")).toBe(false);
@@ -404,7 +410,7 @@ test("filters: type toggle, open-only, inline/common tags, tag sheet draft, clea
   expect(app.shows("id:places-tag-tag-coffee")).toBe(true);
   expect(app.shows("id:places-tag-tag-photography")).toBe(true);
   expect(app.shows("id:places-tag-common-tag-weekend")).toBe(true);
-  expect(app.texts()).toContain("🏷 标签 · 2");
+  expect(app.texts()).toContain("标签 · 2");
   await app.waitFor("id:location-card-loc-1");
   expect(app.shows("id:location-card-loc-4")).toBe(false);
   expect(app.shows("id:location-card-loc-2")).toBe(false);

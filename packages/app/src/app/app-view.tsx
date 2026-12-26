@@ -151,7 +151,7 @@ export interface AppViewOptions {
     changeSearch: (value: string) => void;
     commitSearch: (raw: string) => void;
     clearSearch: () => void;
-    pressType: (value: string) => void;
+    pressType: (value: string | null) => void;
     toggleOpenOnly: () => void;
     clearFilters: () => void;
     addTag: (id: string) => void;
