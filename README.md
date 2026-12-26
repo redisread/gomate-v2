@@ -177,6 +177,9 @@ Web 与 Mobile 的截图测试已分流为显式命令，可分别在对应目�
 | [apps/mobile/README.md](apps/mobile/README.md) | iOS / Android 宿主与平台安全能力说明 |
 | [docs/release.md](docs/release.md) | API、Web 与 Mobile 的发布和回滚流程 |
 | [docs/api-contract-phase1.md](docs/api-contract-phase1.md) | API 契约与客户端边界说明 |
+| [docs/DESIGN.md](docs/DESIGN.md) | 产品体验、导航、主题与游客首页设计总览 |
+| [docs/architecture/overview.md](docs/architecture/overview.md) | 领域模块与跨模块架构边界 |
+| [docs/engineering/overview.md](docs/engineering/overview.md) | 工作区结构、运行职责与工程门禁 |
 | [docs/](docs/) | 设计、契约与发布文档 |
 | [AGENTS.md](AGENTS.md) | 开发、测试、原生构建及 Stamp 分支与 PR 协作规范 |
 
