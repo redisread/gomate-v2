@@ -578,6 +578,7 @@ export function GoMateAppController(props: GoMateAppOptions = {}) {
     session,
     cityName,
     currentCityId,
+    now: clockNow,
     accountNickname,
     accountInitial,
     activityCache,

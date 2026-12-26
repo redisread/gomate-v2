@@ -260,8 +260,9 @@ test("D01W wide discover: top nav + split panes, guide while unselected, selecti
   expect(app.texts()).toContain("活动详情 / 城市漫步");
   expect(app.texts()).toContain("待确认");
   expect(app.texts()).toContain("3 / 5 人同行");
-  expect(app.texts()).toContain("SAT 12 / 26 · 深圳时间");
-  expect(app.texts()).toContain("16:30 — 18:00");
+  expect(app.texts()).toContain("12月26日 周六");
+  expect(app.texts()).toContain("16:30 – 18:00");
+  expect(app.texts()).toContain("1小时30分");
   expect(app.texts()).toContain("从南门牌坊走到中山公园，约 2 公里。");
   expect(app.texts()).toContain("发起人\u3000阿晴");
   expect(app.texts()).toContain("分享活动 ↗");

@@ -68,6 +68,8 @@ export interface PosterBuildOptions {
   cityName?: string | null | undefined;
   /** Override for the public link (tests); defaults to the shared URL helper. */
   url?: string | undefined;
+  /** Reference clock for deterministic cross-year date formatting. */
+  nowMs?: number | undefined;
 }
 
 /** Activities that can produce a poster: recruiting, confirmed or ongoing. */
@@ -155,13 +157,14 @@ export function buildActivityPoster(
   const initial = coverInitial(locationName.length > 0 ? locationName : activity.title);
   const url = options.url ?? activityShareUrl(activity.id);
 
-  const timeLine = `${activityDateLine(activity.starts_at, timezone)} · ${activityTimeRange(
-    activity.starts_at,
-    activity.ends_at,
-    timezone,
-  )}`
-    .replace(/^ · /u, "")
-    .replace(/ · $/u, "");
+  const timeLine =
+    `${activityDateLine(activity.starts_at, timezone, options.nowMs)} · ${activityTimeRange(
+      activity.starts_at,
+      activity.ends_at,
+      timezone,
+    )}`
+      .replace(/^ · /u, "")
+      .replace(/ · $/u, "");
 
   const info: PosterInfoItem[] = [];
   info.push({ kind: "pill", tone: "amber", text: timeLine, optional: false });

@@ -137,7 +137,7 @@ test("publish form validates each field and reviews the arrangement before submi
   expect(app.texts()).toContain("发起活动");
   expect(app.texts()).toContain("活动标题 *");
   expect(app.texts()).toContain("主地点 *");
-  expect(app.texts()).toContain("起止时间 * · 深圳时间");
+  expect(app.texts()).toContain("起止时间 *");
   expect(app.texts()).toContain("计划人数（含你自己） *");
   expect(app.texts()).toContain("主要玩法 · 单选");
   expect(app.texts()).toContain("公共标签 · 可多选");
@@ -196,8 +196,8 @@ test("publish form validates each field and reviews the arrangement before submi
   expect(app.texts()).toContain("核对安排");
   expect(app.texts()).toContain("地点和玩法都选好了 · 总人数里已经算上你。");
   expect(app.texts()).toContain("尚未发布");
-  expect(app.texts()).toContain("SAT 12 / 26 · 深圳时间");
-  expect(app.texts()).toContain("16:30 — 18:00");
+  expect(app.texts()).toContain("12月26日 周六");
+  expect(app.texts()).toContain("16:30 – 18:00");
   expect(app.texts()).toContain("主地点\u3000深圳 · 深圳湾公园");
   expect(app.texts()).toContain("标签\u3000古建、摄影");
   expect(app.texts()).toContain("计划人数 5 人");
@@ -557,8 +557,8 @@ test("my trips filters by when and role, paginates with a cursor, and keeps canc
   expect(app.texts()).toContain("我的行程");
   expect(app.texts()).toContain("我发起的 · 待确认成行");
   expect(app.texts()).toContain("已加入");
-  expect(app.texts()).toContain("12 / 12 SAT");
-  expect(app.texts()).toContain("16:30 — 18:00 · 南头古城");
+  expect(app.texts()).toContain("12月12日 周六");
+  expect(app.texts()).toContain("16:30 – 18:00 · 南头古城");
   expect(app.texts()).toContain("查看活动安排 →");
 
   const first = new URL(requests[0] ?? "").searchParams;

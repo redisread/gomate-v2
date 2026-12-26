@@ -1,7 +1,7 @@
 /** Display formatting for activity dates, in the activity's own timezone (A08). */
 
 const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const WEEKDAYS_EN = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const DEFAULT_TIMEZONE = "Asia/Shanghai";
 
 interface DateParts {
   year: number;
@@ -81,23 +81,49 @@ export function activityListTime(iso: string, timezone: string): string {
   return `${WEEKDAYS_ZH[parts.weekday] ?? ""} ${hourMinute(parts)}`;
 }
 
-/** "SAT 12 / 12 · 深圳时间" — activity detail date line. */
-export function activityDateLine(iso: string, timezone: string): string {
+/** "12月31日 周四" or "2027年1月1日 周五" — activity detail date line. */
+export function activityDateLine(iso: string, timezone: string, nowMs = Date.now()): string {
   const parts = partsIn(iso, timezone);
   if (parts === null) return "";
-  return `${WEEKDAYS_EN[parts.weekday] ?? ""} ${pad(parts.month)} / ${pad(parts.day)} · ${timezoneLabel(timezone)}`;
+  const current = partsIn(new Date(nowMs).toISOString(), timezone);
+  const year = current !== null && current.year !== parts.year ? `${parts.year}年` : "";
+  const zone = timezoneLabel(timezone);
+  return `${year}${parts.month}月${parts.day}日 ${WEEKDAYS_ZH[parts.weekday] ?? ""}${zone.length > 0 ? ` · ${zone}` : ""}`;
 }
 
-/** "16:30 — 18:00" — activity detail time range. */
+/** "16:30 – 18:00" — activity detail time range. */
 export function activityTimeRange(startsAt: string, endsAt: string, timezone: string): string {
   const start = partsIn(startsAt, timezone);
   const end = partsIn(endsAt, timezone);
   if (start === null || end === null) return "";
-  return `${hourMinute(start)} — ${hourMinute(end)}`;
+  return `${hourMinute(start)} – ${hourMinute(end)}`;
+}
+
+/** A compact duration label for an activity time range. */
+export function activityDurationLabel(startsAt: string, endsAt: string): string {
+  const start = Date.parse(startsAt);
+  const end = Date.parse(endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return "";
+  const minutes = Math.round((end - start) / 60000);
+  if (minutes <= 0) return "";
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  if (hours === 0) return `${remainder}分钟`;
+  return remainder === 0 ? `${hours}小时` : `${hours}小时${remainder}分`;
+}
+
+/** A Chinese date and local time for timestamps such as notice creation. */
+export function activityDateTime(iso: string, timezone: string, nowMs?: number): string {
+  const parts = partsIn(iso, timezone);
+  if (parts === null) return "";
+  const date = activityDateLine(iso, timezone, nowMs);
+  const zone = timezoneLabel(timezone);
+  const dateWithoutZone = zone.length > 0 ? date.slice(0, -(zone.length + 3)) : date;
+  return `${dateWithoutZone} ${hourMinute(parts)}${zone.length > 0 ? ` · ${zone}` : ""}`;
 }
 
 export function timezoneLabel(timezone: string): string {
-  if (timezone === "Asia/Shanghai" || timezone.length === 0) return "深圳时间";
+  if (timezone === DEFAULT_TIMEZONE || timezone.length === 0) return "";
   return timezone;
 }
 
@@ -108,11 +134,9 @@ export function activityEndedLine(iso: string, timezone: string): string {
   return `${parts.month} 月 ${parts.day} 日 ${hourMinute(parts)} 结束`;
 }
 
-/** "12 / 12 SAT" — trip card date line (J01/J03). */
-export function tripDateLabel(iso: string, timezone: string): string {
-  const parts = partsIn(iso, timezone);
-  if (parts === null) return "";
-  return `${pad(parts.month)} / ${pad(parts.day)} ${WEEKDAYS_EN[parts.weekday] ?? ""}`;
+/** Chinese trip card date line, shared with activity detail (J01/J03). */
+export function tripDateLabel(iso: string, timezone: string, nowMs?: number): string {
+  return activityDateLine(iso, timezone, nowMs);
 }
 
 /** Split an ISO instant into the `YYYY-MM-DD` and `HH:mm` inputs of a form. */

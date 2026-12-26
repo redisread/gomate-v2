@@ -58,6 +58,7 @@ export interface AppViewCompositionOptions {
   session: Accessor<WebSession["user"] | null>;
   cityName: Accessor<string>;
   currentCityId: Accessor<string | null>;
+  now: () => number;
   accountNickname: Accessor<string>;
   accountInitial: Accessor<string>;
   activityCache: Record<string, ActivityDetail>;
@@ -92,6 +93,7 @@ export interface AppViewOptions {
   session: Accessor<WebSession["user"] | null>;
   cityName: Accessor<string>;
   currentCityId: Accessor<string | null>;
+  now: () => number;
   currentActivityId: Accessor<string | null>;
   currentPlaceId: Accessor<string | null>;
   accountNickname: Accessor<string>;
@@ -204,6 +206,7 @@ export function renderAppViewFromController(input: AppViewCompositionOptions) {
     session: input.session,
     cityName: input.cityName,
     currentCityId: input.currentCityId,
+    now: input.now,
     currentActivityId: content.currentActivityId,
     currentPlaceId: content.currentPlaceId,
     accountNickname: input.accountNickname,
@@ -314,6 +317,7 @@ export function renderAppView(options: AppViewOptions) {
     session,
     cityName,
     currentCityId,
+    now,
     currentActivityId,
     currentPlaceId,
     accountNickname,
@@ -399,6 +403,7 @@ export function renderAppView(options: AppViewOptions) {
             })
           }
           onPressActivity={(id) => navigation.navigate({ name: "activity", id })}
+          now={now}
         />
       );
     }
@@ -511,6 +516,7 @@ export function renderAppView(options: AppViewOptions) {
       session,
       cityName,
       currentCityId,
+      now,
       currentActivityId,
       currentPlaceId,
       goBack: navigation.goBack,

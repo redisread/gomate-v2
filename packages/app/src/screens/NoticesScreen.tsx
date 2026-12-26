@@ -1,5 +1,5 @@
 import { Text, View } from "nsh";
-import { activityDateLine, activityTimeRange } from "../core/format";
+import { activityDateLine, activityDateTime, activityTimeRange } from "../core/format";
 import {
   noticeDetailBody,
   noticeDetailLead,
@@ -230,45 +230,10 @@ export interface NoticeDetailProps {
   noticeActivity: Accessor<ActivityDetail | null>;
   noticeLoading: Accessor<boolean>;
   noticeError: Accessor<string | null>;
+  now: () => number;
   onBack: () => void;
   onMarkRead: (item: Notice) => void;
   onOpenActivity: (id: string) => void;
-}
-
-function formatNoticeWhen(iso: string, timezone: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return "";
-  try {
-    const formatter = new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone || "Asia/Shanghai",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
-    const collect = (date: Date): Record<string, string> => {
-      const found: Record<string, string> = {};
-      for (const part of formatter.formatToParts(date)) {
-        if (part.type !== "literal") found[part.type] = part.value;
-      }
-      return found;
-    };
-    const parts = collect(new Date(ms));
-    const now = collect(new Date());
-    const time = `${parts["hour"] ?? "00"}:${parts["minute"] ?? "00"}`;
-    if (
-      parts["year"] === now["year"] &&
-      parts["month"] === now["month"] &&
-      parts["day"] === now["day"]
-    ) {
-      return `今天 ${time}`;
-    }
-    return `${Number(parts["month"] ?? "1")} 月 ${Number(parts["day"] ?? "1")} 日 ${time}`;
-  } catch {
-    return "";
-  }
 }
 
 export function NoticeDetail(props: NoticeDetailProps) {
@@ -315,7 +280,7 @@ export function NoticeDetail(props: NoticeDetailProps) {
           </View>
         </If>
         <Text class="text-sm text-muted-foreground">
-          {`正式通知　/　${formatNoticeWhen(item()?.created_at ?? "", timezone())}`}
+          {`正式通知　/　${activityDateTime(item()?.created_at ?? "", timezone(), props.now())}`}
         </Text>
         <Text
           testID="notice-title"
@@ -335,7 +300,7 @@ export function NoticeDetail(props: NoticeDetailProps) {
         </If>
         <View class="gap-1 rounded-(--radius-field) bg-muted p-4">
           <Text testID="notice-date" class="text-sm text-muted-foreground">
-            {activityDateLine(startsAt(), timezone())}
+            {activityDateLine(startsAt(), timezone(), props.now())}
           </Text>
           <Text testID="notice-time" class="text-lg font-bold text-foreground">
             {activityTimeRange(startsAt(), endsAt(), timezone())}

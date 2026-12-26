@@ -188,7 +188,11 @@ test("layout: activity poster (103-byte preview URL) uses M v6 at box 5 and inte
   const measurer = makeMeasurer();
   const url = `${PREVIEW_ORIGIN}/activities/${UUID}`;
   expect(url.length).toBe(103);
-  const model = buildActivityPoster(activity({ id: UUID }), { cityName: "深圳市", url });
+  const model = buildActivityPoster(activity({ id: UUID }), {
+    cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+    url,
+  });
   const layout = layoutPoster(model, measurer);
   const L = POSTER_LAYOUT;
 
@@ -288,7 +292,11 @@ test("layout: place poster uses 88px title line height and omits city in badge w
   const measurer = makeMeasurer();
   const url = `${PREVIEW_ORIGIN}/places/${UUID}`;
   expect(url.length).toBe(99);
-  const model = buildPlacePoster(place({ id: UUID }), { cityName: "深圳市", url });
+  const model = buildPlacePoster(place({ id: UUID }), {
+    cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+    url,
+  });
   expect(model.badge).toBe("周末号外 · 地点 · 深圳");
   const layout = layoutPoster(model, measurer);
   const L = POSTER_LAYOUT;
@@ -321,7 +329,14 @@ test("layout: URL byte lengths — 95/103/106 pass on M v6, 107+ fails as qr_too
   expect(url107.length).toBe(107);
 
   const layouts = [base, url103, url106].map((url) =>
-    layoutPoster(buildActivityPoster(activity({ id: UUID }), { cityName: "深圳", url }), measurer),
+    layoutPoster(
+      buildActivityPoster(activity({ id: UUID }), {
+        cityName: "深圳",
+        nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+        url,
+      }),
+      measurer,
+    ),
   );
   for (const layout of layouts) {
     expect(layout.qr.level).toBe("M");
@@ -336,7 +351,12 @@ test("layout: URL byte lengths — 95/103/106 pass on M v6, 107+ fails as qr_too
     expect(layout.urlTop!).toBeGreaterThanOrEqual(POSTER_LAYOUT.right.urlMinTop);
   }
 
-  const model107 = buildActivityPoster(activity({ id: UUID }), { cityName: "深圳", url: url107 });
+  const model107 = buildActivityPoster(activity({ id: UUID }), {
+    cityName: "深圳",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+
+    url: url107,
+  });
   expectLayoutError(() => layoutPoster(model107, measurer), "qr_too_dense");
 });
 
@@ -347,7 +367,11 @@ test("layout: URL that fits the QR but not three lines at 22px fails as url_too_
   // but the readable URL cannot fit three lines.
   const url = `${PROD_ORIGIN}/activities/${UUID}?abcdefgh`;
   expect(url.length).toBe(104);
-  const model = buildActivityPoster(activity({ id: UUID }), { cityName: "深圳", url });
+  const model = buildActivityPoster(activity({ id: UUID }), {
+    cityName: "深圳",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+    url,
+  });
   expectLayoutError(() => layoutPoster(model, wide), "url_too_long");
 });
 
@@ -366,7 +390,7 @@ test("layout: long copy truncates title/description, keeps host and drops option
       {
         kind: "pill",
         tone: "amber",
-        text: "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+        text: "12月26日 周六 · 16:30 – 18:00",
         optional: false,
       },
       { kind: "pill", tone: "pink", text: "3/5 · 还空着 2 个位", optional: false },

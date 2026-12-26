@@ -48,6 +48,7 @@ interface PageContentScreenWiring extends SnowDecorationProps {
   session: Accessor<WebSession["user"] | null>;
   cityName: Accessor<string>;
   currentCityId: Accessor<string | null>;
+  now: () => number;
   currentActivityId: Accessor<string | null>;
   currentPlaceId: Accessor<string | null>;
   goBack: (fallback: Route) => void;
@@ -178,6 +179,7 @@ export interface PageContentScreenProps extends SnowDecorationProps {
     | "goBack"
     | "navigate"
     | "protectedContent"
+    | "now"
   >;
   catalog: Pick<PageContentScreenWiring, "tags">;
   appearance: Pick<
@@ -292,6 +294,7 @@ export function pageContent(props: PageContentScreenProps) {
   const navigate = common.navigate;
   const protectedContent = (kind: "trips" | "messages" | "me", heading?: string) =>
     common.protectedContent(kind, heading);
+  const now = common.now;
   const draftAccessors = publish.draftAccessors;
   const messagesScreenProps = props.messagesScreenProps;
   const meScreenProps = props.meScreenProps;
@@ -440,6 +443,7 @@ export function pageContent(props: PageContentScreenProps) {
       noticeActivity={noticeActivity}
       noticeLoading={noticeLoading}
       noticeError={noticeError}
+      now={now}
       onBack={() => goBack({ name: "notices" })}
       onMarkRead={(item) => {
         void markNoticeReadById(item);
@@ -539,6 +543,7 @@ export function pageContent(props: PageContentScreenProps) {
       membersError={membersError}
       memberTipId={memberTipId}
       currentCityId={currentCityId}
+      now={now}
       navigate={navigate}
       onBack={() => goBack(discoverRouteForBack())}
       onRetry={() => {
@@ -730,6 +735,7 @@ export function pageContent(props: PageContentScreenProps) {
         draft={draftAccessors}
         signedIn={() => session() !== null}
         navigate={navigate}
+        now={now}
         currentDraft={currentDraft}
         step={publishStep}
         busy={publishBusy}
@@ -753,6 +759,7 @@ export function pageContent(props: PageContentScreenProps) {
         signedIn={() => session() !== null}
         navigate={navigate}
         route={route}
+        now={now}
         editId={editId}
         original={editOriginal}
         loading={editLoading}
