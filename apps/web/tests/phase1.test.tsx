@@ -335,6 +335,8 @@ test("A02 wide activity location row: switches covers and returns to the selecte
   await app.waitFor("id:activity-location-cover");
   await app.press("id:activity-card-act-2");
   await app.waitUntil(() => app.texts("id:activity-location")[0] === "深圳湾公园");
+  expect(app.texts("id:activity-location-cover")).toContain("深");
+  expect(app.texts("id:activity-location-cover")).not.toContain("南");
   expect(app.shows("id:activity-address")).toBe(false);
   await app.press("id:activity-location-link");
   await app.waitFor("id:place-name");

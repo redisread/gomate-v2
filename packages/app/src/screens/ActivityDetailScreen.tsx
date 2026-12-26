@@ -256,8 +256,10 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
               const id = current()?.primary_location.id;
               if (id) props.navigate({ name: "place", id });
             }}
-            class="-mx-2 -mb-1.5 min-h-14 flex-row items-center gap-3 rounded-[14px] px-2 py-2 active:bg-(--amber-soft) hover:bg-(--amber-soft)"
-            style={[WARM_PRESSABLE, warmFocusRing()]}
+            class="-mx-2 -mb-1.5 min-h-14 flex-row items-center gap-3 rounded-[14px] px-2 py-2 active:bg-(--amber-soft)"
+            style={WARM_PRESSABLE}
+            hoverStyle={{ backgroundColor: token("amber-soft") }}
+            focusVisibleStyle={warmFocusRing()}
           >
             <PlaceCover
               testID="activity-location-cover"
@@ -270,7 +272,13 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
                 };
               }}
               compact={true}
-              style={{ width: 48, height: 48, borderWidth: 1, borderColor: token("border") }}
+              style={{
+                width: 48,
+                height: 48,
+                flexShrink: 0,
+                borderWidth: 1,
+                borderColor: token("border"),
+              }}
               radius={10}
               monogramSize={24}
               decorSize={40}
