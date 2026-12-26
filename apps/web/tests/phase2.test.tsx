@@ -1028,5 +1028,6 @@ test("me sign-out row confirms with the new copy and signs out", async () => {
   await app.waitFor("id:require-login");
   expect(signOutCalls).toBe(1);
   expect(app.shows("id:me-account-card")).toBe(false);
-  expect(app.texts()).toContain("先登录，认领你的主页");
+  expect(app.texts()).toContain("登录 GoMate");
+  expect(app.shows("id:guest-me-settings-card")).toBe(true);
 });

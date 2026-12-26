@@ -259,6 +259,15 @@ export function createMeViews(props: MeScreenProps) {
           <Text class="text-base text-muted-foreground">›</Text>
         </View>
         <View
+          testID="me-about-row"
+          role="button"
+          onPress={() => navigate({ name: "about" })}
+          class="min-h-[52px] flex-row items-center justify-between gap-3 border-t border-(--line-2) px-4 py-3.5 active:bg-(--amber-soft)"
+        >
+          <Text class="text-[15px] text-foreground">关于 GoMate</Text>
+          <Text class="text-base text-muted-foreground">›</Text>
+        </View>
+        <View
           testID="sign-out"
           role="button"
           onPress={requestSignOut}

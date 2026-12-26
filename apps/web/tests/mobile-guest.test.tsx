@@ -50,19 +50,29 @@ test("guest shell waits for the session, then offers all five tabs without readi
   expect(app.shows("id:guest-login")).toBe(false);
   expect(app.shows("id:bottom-nav")).toBe(false);
   await app.waitFor("id:guest-me");
-  expect(app.texts()).toContain("浏览公开地点和活动无需登录");
-  await app.press("id:guest-go-discover");
-  await app.waitFor("id:activity-card-act-1");
-  expect(app.shows("id:guest-home")).toBe(false);
-  expect(app.shows("id:guest-footer")).toBe(false);
-  expect(app.shows("id:discover-filters")).toBe(true);
-  const login = app.layout("id:guest-login");
-  const city = app.layout("id:city-switch");
-  if (!login || !city) throw new Error("missing login or city selector");
-  expect(login.height).toBe(36);
-  expect(login.x).toBeLessThan(20);
-  expect(city.x + city.width).toBeLessThanOrEqual(320);
-  expect(city.width).toBeGreaterThan(50);
+  expect(app.texts()).not.toContain("管理昵称、头像和个人简介");
+  expect(app.texts()).not.toContain("浏览公开地点和活动无需登录");
+  expect(app.shows("id:guest-go-discover")).toBe(false);
+  expect(app.shows("id:guest-me-login-card")).toBe(true);
+  expect(app.shows("id:guest-me-settings-card")).toBe(true);
+  expect(app.shows("id:me-city-row")).toBe(true);
+  expect(app.shows("id:me-settings-row")).toBe(true);
+  expect(app.shows("id:me-about-row")).toBe(true);
+  await app.press("id:me-settings-row");
+  await app.waitFor("id:appearance-page");
+  await app.press("id:appearance-mode-dark");
+  await app.waitUntil(() => app.accessibility("id:appearance-mode-dark")?.checked === "true");
+  expect(app.requests().some((r) => /\/v1\/me\b/.test(r.url))).toBe(false);
+  await app.press("id:appearance-back");
+  await app.waitFor("id:guest-me");
+  await app.press("id:me-about-row");
+  await app.waitFor("id:about-page");
+  expect(app.shows("id:guest-me")).toBe(false);
+  await app.press("id:about-back-home");
+  await app.waitFor("id:guest-me");
+  await app.press("id:me-city-row");
+  await app.waitFor("id:city-dialog");
+  await app.press("id:city-cancel");
   for (const [tab, target] of [
     ["places", "location-card-loc-1"],
     ["trips", "guest-trips"],
@@ -96,7 +106,7 @@ test("each private guest tab keeps its destination through cancel and sign in", 
   for (const [key, heading, target] of [
     ["trips", "我的行程", "trips-empty"],
     ["messages", "消息", "messages-empty"],
-    ["me", "先登录，认领你的主页", "me-account-card"],
+    ["me", "登录 GoMate", "me-account-card"],
   ] as const) {
     const app = await launch(`/${key}`);
     await app.waitFor(`id:guest-${key}`);
@@ -111,6 +121,18 @@ test("each private guest tab keeps its destination through cancel and sign in", 
     expect(app.accessibility(`id:nav-${key}`)?.selected).toBe(true);
     expect(app.shows("id:guest-login")).toBe(false);
   }
+});
+
+test("logged-in me keeps the About GoMate row and returns from about", async () => {
+  const app = await launch("/me");
+  await app.waitFor("id:guest-me");
+  await app.press("id:require-login");
+  await signIn(app);
+  await app.waitFor("id:me-account-card");
+  await app.press("id:me-about-row");
+  await app.waitFor("id:about-page");
+  await app.press("id:about-back-home");
+  await app.waitFor("id:me-account-card");
 });
 
 test("guest city switch and header login preserve discover filters", async () => {
