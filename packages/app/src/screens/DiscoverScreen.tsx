@@ -11,7 +11,6 @@ import { ChristmasTree, SantaLineArt, SnowCap } from "../appearance/festive";
 import { ACTION_COPY, ACTIVITY_TYPES } from "../core/messages";
 import {
   commonDiscoverTags,
-  discoverTagEmoji,
   groupDiscoverTags,
   selectedDiscoverTags,
 } from "../places/place-filters";
@@ -51,7 +50,7 @@ interface DiscoverListProps {
   onLoadMore: () => void;
   onPressActivity: (id: string) => void;
   onClearFilters: () => void;
-  onPressType: (value: string) => void;
+  onPressType: (value: string | null) => void;
   onAddTag: (id: string) => void;
   onRemoveTag: (id: string) => void;
   onOpenTagSheet: () => void;
@@ -64,8 +63,48 @@ export function DiscoverList(props: DiscoverListProps) {
   }
 
   function discoverTypeRow() {
+    const renderTypeTab = (value: string | null, label: string, emoji?: string) => {
+      const selected = () => props.filterState().type === value;
+      return (
+        <View
+          testID={value === null ? "filter-type-all" : `filter-type-${value}`}
+          role="button"
+          accessibilityLabel={`玩法：${label}`}
+          accessibilityState={{ selected: selected() }}
+          onPress={() => props.onPressType(value)}
+          style={
+            selected()
+              ? { position: "relative", transform: [{ scale: props.typePulse }] }
+              : { position: "relative" }
+          }
+          class="min-h-10 shrink-0 items-center justify-center px-1.5"
+        >
+          <View class="flex-row items-center gap-1">
+            <If when={emoji !== undefined}>
+              <Text class="text-xs">{emoji ?? ""}</Text>
+            </If>
+            <Text
+              class={
+                selected()
+                  ? "text-[13px] font-bold text-foreground"
+                  : "text-[13px] font-medium text-muted-foreground"
+              }
+            >
+              {label}
+            </Text>
+          </View>
+          <If when={selected()}>
+            <View
+              style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2.5 }}
+              class="rounded-full bg-primary"
+            />
+          </If>
+        </View>
+      );
+    };
+
     return (
-      <View class="flex-row items-center gap-2">
+      <View class="flex-row items-center border-b border-border">
         <Scroll
           testID="discover-type-scroll"
           horizontal={true}
@@ -73,42 +112,11 @@ export function DiscoverList(props: DiscoverListProps) {
           class="flex-1"
           contentClass="flex-row items-center gap-2"
         >
+          {renderTypeTab(null, "全部")}
           <Each of={ACTIVITY_TYPES} key={(entry) => entry.value}>
             {(entry) => {
               const option = entry();
-              return (
-                <View
-                  testID={`filter-type-${option.value}`}
-                  role="button"
-                  accessibilityLabel={`玩法：${option.label}`}
-                  accessibilityState={{ selected: props.filterState().type === option.value }}
-                  onPress={() => props.onPressType(option.value)}
-                  style={
-                    props.filterState().type === option.value
-                      ? { transform: [{ scale: props.typePulse }] }
-                      : undefined
-                  }
-                  class={
-                    props.filterState().type === option.value
-                      ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-                      : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
-                  }
-                >
-                  <Text class="text-sm">{discoverTypeEmoji(option.value)}</Text>
-                  <Text
-                    class={
-                      props.filterState().type === option.value
-                        ? "text-xs font-semibold text-primary-foreground"
-                        : "text-xs text-(--ink-2)"
-                    }
-                  >
-                    {option.label}
-                  </Text>
-                  <If when={props.filterState().type === option.value}>
-                    <Text class="text-xs font-bold text-primary-foreground">✓</Text>
-                  </If>
-                </View>
-              );
+              return renderTypeTab(option.value, option.label, discoverTypeEmoji(option.value));
             }}
           </Each>
         </Scroll>
@@ -118,7 +126,7 @@ export function DiscoverList(props: DiscoverListProps) {
             role="button"
             accessibilityLabel="清除筛选"
             onPress={props.onClearFilters}
-            class="min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
+            class="min-h-10 shrink-0 items-center justify-center rounded-lg px-2 active:bg-(--amber-soft)"
           >
             <Text class="text-xs font-semibold text-(--amber-ink)">清除</Text>
           </View>
@@ -151,12 +159,10 @@ export function DiscoverList(props: DiscoverListProps) {
                     accessibilityLabel={`已选标签：${tag.name}，点按取消`}
                     accessibilityState={{ selected: true }}
                     onPress={() => props.onRemoveTag(tag.id)}
-                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
+                    class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-lg border border-(--amber-line) bg-(--amber-soft) px-2.5 py-1"
                   >
-                    <Text class="text-xs font-semibold text-primary-foreground">
-                      {`${discoverTagEmoji(tag)} ${tag.name}`}
-                    </Text>
-                    <Text class="text-sm font-bold text-primary-foreground">×</Text>
+                    <Text class="text-xs font-semibold text-(--amber-ink)">{`# ${tag.name}`}</Text>
+                    <Text class="text-sm font-bold text-(--amber-ink)">×</Text>
                   </View>
                 );
               }}
@@ -174,11 +180,9 @@ export function DiscoverList(props: DiscoverListProps) {
                     accessibilityLabel={`标签：${tag.name}`}
                     accessibilityState={{ selected: false }}
                     onPress={() => props.onAddTag(tag.id)}
-                    class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5 active:bg-(--amber-soft)"
+                    class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-lg border border-transparent bg-muted px-2.5 py-1 active:bg-(--amber-soft)"
                   >
-                    <Text class="text-xs text-(--ink-2)">
-                      {`${discoverTagEmoji(tag)} ${tag.name}`}
-                    </Text>
+                    <Text class="text-xs text-(--ink-2)">{`# ${tag.name}`}</Text>
                   </View>
                 );
               }}
@@ -195,8 +199,8 @@ export function DiscoverList(props: DiscoverListProps) {
             onPress={props.onOpenTagSheet}
             class={
               props.filterState().tagIds.length > 0
-                ? "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-(--amber-line) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
-                : "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
+                ? "min-h-8 shrink-0 items-center justify-center rounded-lg border border-(--amber-line) bg-(--amber-soft) px-2.5 py-1 active:bg-(--amber-border)"
+                : "min-h-8 shrink-0 items-center justify-center rounded-lg border border-transparent bg-muted px-2.5 py-1 active:bg-(--amber-soft)"
             }
           >
             <Text
@@ -207,8 +211,8 @@ export function DiscoverList(props: DiscoverListProps) {
               }
             >
               {props.filterState().tagIds.length > 0
-                ? `🏷 标签 · ${props.filterState().tagIds.length}`
-                : "🏷 标签"}
+                ? `标签 · ${props.filterState().tagIds.length}`
+                : "更多标签"}
             </Text>
           </View>
         </View>
@@ -435,7 +439,7 @@ export function DiscoverTagSheet(props: DiscoverTagSheetProps) {
                         <View
                           testID={`tag-option-${tag.id}`}
                           role="button"
-                          accessibilityLabel={`${discoverTagEmoji(tag)} ${tag.name}`}
+                          accessibilityLabel={`# ${tag.name}`}
                           accessibilityState={{
                             selected: props.draft().includes(tag.id),
                           }}
@@ -453,7 +457,7 @@ export function DiscoverTagSheet(props: DiscoverTagSheetProps) {
                                 : `text-xs ${tone.text}`
                             }
                           >
-                            {`${discoverTagEmoji(tag)} ${tag.name}`}
+                            {`# ${tag.name}`}
                           </Text>
                           <If when={props.draft().includes(tag.id)}>
                             <Text class="text-xs font-bold text-primary-foreground">✓</Text>

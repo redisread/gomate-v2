@@ -195,7 +195,7 @@ test("tag sheet: draft changes stay local, close discards, reset clears, confirm
   expect(app.shows("id:filter-common-tag-tag-coffee")).toBe(false);
   expect(app.shows("id:filter-common-tag-tag-photography")).toBe(true);
   expect(app.texts()).toContain("筛选：周末、咖啡");
-  expect(app.texts()).toContain("🏷 标签 · 2");
+  expect(app.texts()).toContain("标签 · 2");
 
   // Reopening with the applied draft shows the loaded count; changing it drops the number.
   await app.press("id:filter-tags-open");
@@ -211,6 +211,7 @@ test("tag sheet: draft changes stay local, close discards, reset clears, confirm
 test("inline common tags apply immediately, selected tags remove, and clear resets both rows once", async () => {
   const { app, requests } = await launchWithActivityStub();
 
+  expect(app.accessibility("id:filter-type-all")?.selected).toBe(true);
   const beforeCommon = activityRequests(requests).length;
   await app.press("id:filter-common-tag-tag-weekend");
   await app.waitUntil(() => lastQuery(requests).get("tag_ids") === "tag-weekend");
@@ -230,7 +231,12 @@ test("inline common tags apply immediately, selected tags remove, and clear rese
   await app.press("id:filter-type-travel");
   await app.waitUntil(() => lastQuery(requests).get("type") === "travel");
   expect(app.accessibility("id:filter-type-travel")?.selected).toBe(true);
-  expect(app.texts()).toContain("✓");
+  const beforeRepeatType = activityRequests(requests).length;
+  await app.press("id:filter-type-travel");
+  await app.wait(50);
+  expect(activityRequests(requests).length).toBe(beforeRepeatType);
+  expect(app.accessibility("id:filter-type-travel")?.selected).toBe(true);
+  expect(app.texts()).not.toContain("✓");
   expect(app.texts()).toContain("筛选：旅行");
 
   await app.press("id:filter-common-tag-tag-coffee");
@@ -259,7 +265,7 @@ test("unknown tags remain selectable in 更多标签 and the active filter line 
   await app.press("id:filter-tags-open");
   await app.waitFor("id:tag-sheet");
   expect(app.shows("id:tag-option-tag-1")).toBe(true);
-  expect(app.texts()).toContain("🏷 古建");
+  expect(app.texts()).toContain("# 古建");
   await app.press("id:tag-option-tag-1");
   await app.waitUntil(() => app.accessibility("id:tag-option-tag-1")?.selected === true);
   const beforeConfirm = activityRequests(requests).length;

@@ -196,7 +196,7 @@ interface PlacesListProps {
   onChangeSearch: (value: string) => void;
   onSubmitSearch: () => void;
   onClearSearch: () => void;
-  onPressType: (value: string) => void;
+  onPressType: (value: string | null) => void;
   onToggleOpenOnly: () => void;
   onClearFilters: () => void;
   onAddTag: (id: string) => void;
@@ -251,45 +251,56 @@ export function PlacesList(props: PlacesListProps) {
 
   function typeChipList() {
     const state = () => props.filterState();
-    return (
-      <Each of={PLACE_TYPE_OPTIONS} key={(entry) => entry.value}>
-        {(entry) => {
-          const option = () => entry();
-          return (
-            <View
-              testID={`places-type-${option().value}`}
-              role="button"
-              accessibilityLabel={`玩法：${option().label}`}
-              accessibilityState={{ selected: state().type === option().value }}
-              onPress={() => props.onPressType(option().value)}
-              style={
-                state().type === option().value
-                  ? { ...chipStyle(), transform: [{ scale: props.typePulse }] }
-                  : chipStyle()
-              }
+    const renderTypeTab = (value: string | null, label: string, emoji?: string) => {
+      const selected = () => state().type === value;
+      return (
+        <View
+          testID={value === null ? "places-type-all" : `places-type-${value}`}
+          role="button"
+          accessibilityLabel={`玩法：${label}`}
+          accessibilityState={{ selected: selected() }}
+          onPress={() => props.onPressType(value)}
+          style={
+            selected()
+              ? { ...chipStyle(), position: "relative", transform: [{ scale: props.typePulse }] }
+              : { ...chipStyle(), position: "relative" }
+          }
+          class="min-h-10 shrink-0 items-center justify-center px-1.5"
+        >
+          <View class="flex-row items-center gap-1">
+            <If when={emoji !== undefined}>
+              <Text class="text-xs">{emoji ?? ""}</Text>
+            </If>
+            <Text
               class={
-                state().type === option().value
-                  ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-                  : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+                selected()
+                  ? "text-[13px] font-bold text-foreground"
+                  : "text-[13px] font-medium text-muted-foreground"
               }
             >
-              <Text class="text-sm">{discoverTypeEmoji(option().value)}</Text>
-              <Text
-                class={
-                  state().type === option().value
-                    ? "text-xs font-semibold text-primary-foreground"
-                    : "text-xs text-(--ink-2)"
-                }
-              >
-                {option().label}
-              </Text>
-              <If when={state().type === option().value}>
-                <Text class="text-xs font-bold text-primary-foreground">✓</Text>
-              </If>
-            </View>
-          );
-        }}
-      </Each>
+              {label}
+            </Text>
+          </View>
+          <If when={selected()}>
+            <View
+              style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2.5 }}
+              class="rounded-full bg-primary"
+            />
+          </If>
+        </View>
+      );
+    };
+
+    return (
+      <>
+        {renderTypeTab(null, "全部")}
+        <Each of={PLACE_TYPE_OPTIONS} key={(entry) => entry.value}>
+          {(entry) => {
+            const option = () => entry();
+            return renderTypeTab(option().value, option().label, discoverTypeEmoji(option().value));
+          }}
+        </Each>
+      </>
     );
   }
 
@@ -305,22 +316,17 @@ export function PlacesList(props: PlacesListProps) {
         onPress={props.onToggleOpenOnly}
         class={
           state().hasOpen
-            ? "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
-            : "min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5"
+            ? "min-h-8 shrink-0 flex-row items-center gap-1 rounded-lg border border-(--green) bg-(--green-soft) px-2.5 py-1"
+            : "min-h-8 shrink-0 flex-row items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1"
         }
       >
         <Text
           class={
-            state().hasOpen
-              ? "text-xs font-semibold text-primary-foreground"
-              : "text-xs text-(--ink-2)"
+            state().hasOpen ? "text-xs font-semibold text-(--green)" : "text-xs text-(--ink-2)"
           }
         >
-          {PLACE_COPY.openOnly}
+          {state().hasOpen ? `✓ ${PLACE_COPY.openOnly}` : `○ ${PLACE_COPY.openOnly}`}
         </Text>
-        <If when={state().hasOpen}>
-          <Text class="text-xs font-bold text-primary-foreground">✓</Text>
-        </If>
       </View>
     );
   }
@@ -334,7 +340,7 @@ export function PlacesList(props: PlacesListProps) {
           role="button"
           accessibilityLabel={PLACE_COPY.clearFilters}
           onPress={props.onClearFilters}
-          class="min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
+          class="min-h-10 shrink-0 items-center justify-center rounded-lg px-2 active:bg-(--amber-soft)"
         >
           <Text class="text-xs font-semibold text-(--amber-ink)">{PLACE_COPY.clearFilters}</Text>
         </View>
@@ -344,7 +350,7 @@ export function PlacesList(props: PlacesListProps) {
 
   function placesTypeRow() {
     return (
-      <View class="flex-row items-center gap-2">
+      <View class="flex-row items-center border-b border-border">
         <Scroll
           testID="places-type-scroll"
           horizontal={true}
@@ -354,18 +360,19 @@ export function PlacesList(props: PlacesListProps) {
         >
           {typeChipList()}
         </Scroll>
-        {openOnlyFilter()}
         {clearFilterButton()}
       </View>
     );
   }
 
-  // Desktop: chips wrap onto as many lines as they need so none is cut in half.
+  // Desktop: tabs wrap onto as many lines as they need so none is cut in half.
   function placesTypeWrap() {
     return (
-      <View testID="places-type-wrap" class="flex-row flex-wrap items-center gap-1">
+      <View
+        testID="places-type-wrap"
+        class="flex-row flex-wrap items-center gap-x-2 border-b border-border"
+      >
         {typeChipList()}
-        {openOnlyFilter()}
         {clearFilterButton()}
       </View>
     );
@@ -388,12 +395,10 @@ export function PlacesList(props: PlacesListProps) {
               accessibilityLabel={`已选标签：${tag().name}，点按取消`}
               accessibilityState={{ selected: true }}
               onPress={() => props.onRemoveTag(tag().id)}
-              class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) bg-primary px-3 py-1.5"
+              class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-lg border border-(--amber-line) bg-(--amber-soft) px-2.5 py-1"
             >
-              <Text class="text-xs font-semibold text-primary-foreground">
-                {`${discoverTagEmoji(tag())} ${tag().name}`}
-              </Text>
-              <Text class="text-sm font-bold text-primary-foreground">×</Text>
+              <Text class="text-xs font-semibold text-(--amber-ink)">{`# ${tag().name}`}</Text>
+              <Text class="text-sm font-bold text-(--amber-ink)">×</Text>
             </View>
           );
         }}
@@ -418,11 +423,9 @@ export function PlacesList(props: PlacesListProps) {
               accessibilityLabel={`标签：${tag().name}`}
               accessibilityState={{ selected: false }}
               onPress={() => props.onAddTag(tag().id)}
-              class="min-h-10 shrink-0 flex-row items-center gap-1 rounded-(--radius-chip) border border-border bg-card px-3 py-1.5 active:bg-(--amber-soft)"
+              class="min-h-8 shrink-0 flex-row items-center gap-1 rounded-lg border border-transparent bg-muted px-2.5 py-1 active:bg-(--amber-soft)"
             >
-              <Text class="text-xs text-(--ink-2)">
-                {`${discoverTagEmoji(tag())} ${tag().name}`}
-              </Text>
+              <Text class="text-xs text-(--ink-2)">{`# ${tag().name}`}</Text>
             </View>
           );
         }}
@@ -443,8 +446,8 @@ export function PlacesList(props: PlacesListProps) {
         onPress={props.onOpenTagSheet}
         class={
           state().tagIds.length > 0
-            ? "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-(--amber-line) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
-            : "min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) border border-border bg-card px-3 active:bg-(--amber-soft)"
+            ? "min-h-8 shrink-0 items-center justify-center rounded-lg border border-(--amber-line) bg-(--amber-soft) px-2.5 py-1 active:bg-(--amber-border)"
+            : "min-h-8 shrink-0 items-center justify-center rounded-lg border border-transparent bg-muted px-2.5 py-1 active:bg-(--amber-soft)"
         }
       >
         <Text
@@ -454,9 +457,7 @@ export function PlacesList(props: PlacesListProps) {
               : "text-xs font-semibold text-(--ink-2)"
           }
         >
-          {state().tagIds.length > 0
-            ? `${PLACE_COPY.tagsOpen} · ${state().tagIds.length}`
-            : PLACE_COPY.tagsOpen}
+          {state().tagIds.length > 0 ? `标签 · ${state().tagIds.length}` : PLACE_COPY.tagsOpen}
         </Text>
       </View>
     );
@@ -464,8 +465,10 @@ export function PlacesList(props: PlacesListProps) {
 
   function placesTagRow() {
     return (
-      <If when={props.tags().length > 0}>
-        <View class="flex-row items-center gap-2">
+      <View class="flex-row items-center gap-2">
+        {openOnlyFilter()}
+        <If when={props.tags().length > 0}>
+          <View class="h-4 w-px shrink-0 bg-border" />
           <Scroll
             testID="places-tag-scroll"
             horizontal={true}
@@ -477,20 +480,22 @@ export function PlacesList(props: PlacesListProps) {
             {commonTagChipList()}
           </Scroll>
           {tagsOpenFilter()}
-        </View>
-      </If>
+        </If>
+      </View>
     );
   }
 
   function placesTagWrap() {
     return (
-      <If when={props.tags().length > 0}>
-        <View testID="places-tag-wrap" class="flex-row flex-wrap items-center gap-1">
+      <View testID="places-tag-wrap" class="flex-row flex-wrap items-center gap-1">
+        {openOnlyFilter()}
+        <If when={props.tags().length > 0}>
+          <View class="my-1 h-4 w-px shrink-0 bg-border" />
           {selectedTagChipList()}
           {commonTagChipList()}
           {tagsOpenFilter()}
-        </View>
-      </If>
+        </If>
+      </View>
     );
   }
 
@@ -725,7 +730,7 @@ export function PlacesTagSheet(props: PlacesTagSheetProps) {
                         <View
                           testID={`places-tag-option-${tag().id}`}
                           role="button"
-                          accessibilityLabel={`${discoverTagEmoji(tag())} ${tag().name}`}
+                          accessibilityLabel={`# ${tag().name}`}
                           accessibilityState={{ selected: selected() }}
                           onPress={() => props.onToggleDraft(tag().id)}
                           class={
@@ -741,7 +746,7 @@ export function PlacesTagSheet(props: PlacesTagSheetProps) {
                                 : `text-xs ${tone.text}`
                             }
                           >
-                            {`${discoverTagEmoji(tag())} ${tag().name}`}
+                            {`# ${tag().name}`}
                           </Text>
                           <If when={selected()}>
                             <Text class="text-xs font-bold text-primary-foreground">✓</Text>
