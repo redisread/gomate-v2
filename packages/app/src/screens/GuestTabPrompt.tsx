@@ -5,11 +5,6 @@ import type { Accessor } from "./access";
 import { screenSnowCap } from "./decorations";
 
 const prompts = {
-  me: {
-    heading: "",
-    title: "先登录，认领你的主页",
-    description: "登录后，资料、行程和消息都由你自己掌握。",
-  },
   trips: {
     heading: "我的行程",
     title: "你的周末行程，都在这儿",
@@ -22,8 +17,10 @@ const prompts = {
   },
 };
 
+type GuestPromptKind = keyof typeof prompts | "me";
+
 export function GuestTabPrompt(props: {
-  kind: keyof typeof prompts;
+  kind: GuestPromptKind;
   cityName?: Accessor<string>;
   hasDecoration?: (decoration: FestiveDecoration) => boolean;
   onLogin: () => void;
@@ -32,14 +29,14 @@ export function GuestTabPrompt(props: {
   onOpenSettings?: () => void;
   onOpenAbout?: () => void;
 }) {
-  const prompt = prompts[props.kind];
   const profile = props.kind === "me";
   if (profile) {
     return (
       <View testID="guest-me" class="w-full gap-4">
         <View
           testID="guest-me-login-card"
-          class="relative gap-4 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+          class="gap-4 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
+          style={{ position: "relative" }}
         >
           {screenSnowCap(props.hasDecoration ?? (() => false), "festive-snow-cap-me-header", 9, 3)}
           <View class="flex-row items-center gap-3">
@@ -105,6 +102,7 @@ export function GuestTabPrompt(props: {
       </View>
     );
   }
+  const prompt = prompts[props.kind as keyof typeof prompts];
   return (
     <View testID={`guest-${props.kind}`} class="items-center gap-4 py-5">
       <Text

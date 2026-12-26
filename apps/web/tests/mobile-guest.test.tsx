@@ -72,7 +72,20 @@ test("guest shell waits for the session, then offers all five tabs without readi
   await app.waitFor("id:guest-me");
   await app.press("id:me-city-row");
   await app.waitFor("id:city-dialog");
-  await app.press("id:city-cancel");
+  await app.press("id:city-option-city-gz");
+  await app.press("id:city-apply");
+  await app.waitUntil(() => app.texts().includes("广州 ▾"));
+  await app.press("id:nav-discover");
+  await app.waitFor("id:discover-filters");
+  expect(app.shows("id:guest-home")).toBe(false);
+  expect(app.shows("id:guest-footer")).toBe(false);
+  const login = app.layout("id:guest-login");
+  const city = app.layout("id:city-switch");
+  if (!login || !city) throw new Error("missing login or city selector");
+  expect(login.height).toBe(36);
+  expect(login.x).toBeLessThan(20);
+  expect(city.x + city.width).toBeLessThanOrEqual(320);
+  expect(city.width).toBeGreaterThan(50);
   for (const [tab, target] of [
     ["places", "location-card-loc-1"],
     ["trips", "guest-trips"],
