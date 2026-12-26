@@ -155,7 +155,7 @@ test("publish form validates each field and reviews the arrangement before submi
 
   await app.press("id:publish-location");
   await app.waitFor("id:location-option-loc-1");
-  expect(app.texts()).toContain("选最核心的那一处就好，沿途经过的地方写在路线说明里。");
+  expect(app.texts()).toContain("选最核心的那一处就好，其他地点或集合细节写在活动说明里。");
   expect(app.texts()).toContain("深圳湾公园");
   await app.press("id:location-option-loc-2");
   await app.press("id:location-apply");
@@ -227,6 +227,18 @@ test("publish form validates each field and reviews the arrangement before submi
   expect(app.texts()).toContain("你是第一位成员，活动群也建好了。等人齐了记得回来确认成行哦。");
   expect(app.texts()).toContain("管理这场活动");
   expect(app.texts()).toContain("查看公开详情");
+});
+
+test("activity detail labels an empty description as activity information", async () => {
+  const app = await launch(
+    "/activities/act-1",
+    shell({
+      "GET */v1/activities/act-1": { status: 200, body: detail({ id: "act-1", description: "" }) },
+    }),
+  );
+  await app.waitFor("id:activity-title");
+  expect(app.texts()).toContain("活动说明");
+  expect(app.texts()).toContain("发起人还没写活动说明，好奇的话可以先问问 TA。");
 });
 
 test("publish retries reuse the request key and a conflict clears it", async () => {
@@ -339,9 +351,9 @@ test("edit form locks place and schedule after members join and patches only cha
   await app.press("id:edit-next");
   await app.waitFor("id:edit-diff");
   expect(app.texts()).toContain("核对这次修改");
-  expect(app.texts()).toContain("将修改：活动标题、路线与说明");
-  expect(app.texts()).toContain("原路线说明");
-  expect(app.texts()).toContain("新路线说明");
+  expect(app.texts()).toContain("将修改：活动标题、活动说明");
+  expect(app.texts()).toContain("原活动说明");
+  expect(app.texts()).toContain("新活动说明");
   expect(app.texts()).toContain("从南门牌坊走到中山公园，约 2 公里。");
   expect(app.texts()).toContain("从南门牌坊走到中山公园，约 2 公里。带手电。");
   expect(patchBodies.length).toBe(0);

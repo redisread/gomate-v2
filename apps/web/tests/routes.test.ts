@@ -367,7 +367,7 @@ test("activity draft validation and edit diff follow contract §3.2", () => {
     [{ capacity: "1" }, "人数需在 2–100 人之间"],
     [{ capacity: "101" }, "人数需在 2–100 人之间"],
     [{ capacity: "4.5" }, "人数需在 2–100 人之间"],
-    [{ description: "字".repeat(2001) }, "路线与说明不能超过 2000 字"],
+    [{ description: "字".repeat(2001) }, "活动说明不能超过 2000 字"],
   ];
   for (const [patch, title] of cases) {
     const result = validateActivityDraft({ ...base, ...patch }, "Asia/Shanghai", now);
