@@ -11,10 +11,10 @@
 | Workers + Hono | `fetch` 入口、路由、schema 校验、Problem Details 和 `scheduled` 入口 |
 | Better Auth | Web 会话、账号、验证和原生 token 兼容体系 |
 | D1 | 用户、城市、地点、活动、报名、消息、通知和 token 的权威存储 |
-| R2 | 地点图片等媒体对象，D1 保存有序引用 |
+| R2 | 用户头像等媒体对象，D1 保存有序引用 |
 | Resend 兼容发信 adapter | 事务邮件抽象，失败不回滚业务事实 |
 | Cron Triggers | 到期活动、待发通知和租约回收的重复安全扫描 |
-| Cache API | 只缓存明确允许的公开响应或边缘地图代理结果 |
+| Cache API | 只缓存明确允许的公开读响应 |
 
 ## 目录
 

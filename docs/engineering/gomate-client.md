@@ -9,13 +9,13 @@
 ```text
 packages/app/src/
 ├── app/          # 应用装配、生命周期与平台 host
-├── appearance/   # 主题、暖色 token、头像、地图与视觉组件
+├── appearance/   # 主题、暖色 token、头像与共享视觉组件
 ├── core/         # 文案、消息、共享类型和工具
 ├── guest-home/   # GuestHome 编排、游客抽签和桌面游客 Chrome
 ├── local/        # 本地偏好与本地缓存接口
 ├── local-store/  # Web IndexedDB / Mobile SQLite 的存储适配
 ├── navigation/   # 路由和页面跳转
-├── places/       # 地点视图、地图和地点封面
+├── places/       # 筛选规则、地理工具与地图辅助
 ├── poster/       # 分享海报布局与导出
 ├── profile/      # 资料、账号和外观流程
 ├── screens/      # 共享页面
