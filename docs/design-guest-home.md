@@ -32,7 +32,7 @@
 | 未登录 | `/` 或 `/discover`（可带 `city_id`） | **G01 游客首页**（`/` 与 `/discover` 同页，同一路由 `discover`） |
 | 未登录 | `/discover?type=…&tag_ids=…` | 仍是 G01；`type` / `tag_ids` 被忽略（游客首页没有筛选），`city_id` 生效 |
 | 已登录 | `/` 或 `/discover` | 现有 D01 发现页（外壳不变） |
-| 未登录 | `/places`、`/places/:id`、`/activities/:id`、`/activities/new`、`/login`、`/verify-email`、`/reset-password`、`/consent` 等 | **保持现状**，本次不改（公开详情匿名可看，受保护动作沿用现有登录闸门与 `next=` 回跳） |
+| 未登录 | `/places`、`/places/:id`、`/activities/:id`、`/activities/new`、`/login`、`/verify-email`、`/reset-password` 等 | **保持现状**，本次不改（公开详情匿名可看，受保护动作沿用现有登录闸门与 `next=` 回跳） |
 
 实现要点：
 
@@ -143,7 +143,7 @@
 
 ## 5. 数据与口径
 
-全部走 `packages/app/src/api.ts` 现有匿名公开读函数，不改接口、不改数据库、不改 OpenAPI、不改原生端。
+全部走 `packages/app/src/app/api.ts` 现有匿名公开读函数，不改接口、不改数据库、不改 OpenAPI、不改原生端。
 
 | 用途 | 调用 | 说明 |
 |---|---|---|
@@ -160,7 +160,7 @@
 1. 从地点池选出 `open_activity_count > 0` 的地点，按 `open_activity_count` 降序（同数保持接口原顺序），取前 3 个。
 2. 有活动的地点不足 3 个时，用其余地点按接口原顺序补齐到 3 个（总数不足 3 个时有多少显示多少）；补齐项显示 `暂无活动，先去踩个点`。
 
-**抽地点**（纯函数，建议独立成模块便于单测，例如 `packages/app/src/guest-home.ts`）：
+**抽地点**（纯函数，建议独立成模块便于单测，例如 `packages/app/src/guest-home/guest-home.ts`）：
 
 - 候选池 = 当前城市全部公开地点（地点池）。池为空不能抽。
 - 记录最近抽过的地点 id（最多 10 个，去重，新的在后）：存 `sessionStorage`（键 `gm:guest-recent-places`，JSON 字符串数组；`sessionStorage` 不可用或内容损坏时退化为内存列表）。
@@ -169,7 +169,7 @@
 - 本次「已避开」数量 `k = 池大小 - candidates.length`；`k > 0` 才在小字里显示 ` · 已避开最近 {k} 个`。全部都被避开而回退到整池时 `k = 0`，不显示。
 - 抽选在客户端同步完成，不发请求；抽到后不跳转。
 
-**地点简介拆分**（纯函数 `splitGuestDescription`，在 `packages/app/src/guest-home.ts`；不改 `place.description` 数据）：
+**地点简介拆分**（纯函数 `splitGuestDescription`，在 `packages/app/src/guest-home/guest-home.ts`；不改 `place.description` 数据）：
 
 - 按换行（`\n+`）拆段并去掉空白段。
 - 抽选结果和热门／全部地点列表均丢弃以 `另有路线` 开头的旧段落。地点只介绍地点本身，不展示路线名、里程、难度或耗时。
@@ -272,7 +272,7 @@
 
 ## 10. 测试与验收清单
 
-组件 / 单元测试（沿用现有 `apps/web/*.test.tsx` / `routes.test.ts` 写法）：
+组件 / 单元测试（沿用现有 `apps/web/tests/*.test.tsx` / `routes.test.ts` 写法）：
 
 - 路由：`mode=sign-up` 解析、`routeToPath` 仅在 sign-up 时输出；默认登录链接不受影响。
 - 未登录访问 `/` 与 `/discover` → 渲染游客首页，`bottom-nav`、`sidebar` 不存在；已登录访问 `/` → D01 外壳，游客首页不存在；会话未解析时不闪游客首页。

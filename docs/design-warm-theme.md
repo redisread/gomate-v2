@@ -1,6 +1,6 @@
 # GoMate 暖色主题统一设计说明（登录后全部界面）
 
-状态：设计定稿，供实现（Web / 桌面 / 手机共用的 `packages/app` 与三个 `apps/*` 宿主配置）。2026-12-20 Victor 在 DM 中要求：登录进去后的全部 UI 也按游客首页这套色系优化，色调保持一致、统一风格。配色与形状沿用 `docs/design-guest-home.md` §6 的「周末号外」视觉规范，本文档把它扩展为全产品主题。
+状态：设计定稿并已实现（Web / 桌面 / 手机共用的 `packages/app` 与三个 `apps/*` 宿主配置）。2026-12-20 Victor 在 DM 中要求：登录进去后的全部 UI 也按游客首页这套色系优化，色调保持一致、统一风格。配色与形状沿用 `docs/design-guest-home.md` §6 的「周末号外」视觉规范，本文档把它扩展为全产品主题。
 
 ## 1. 目标与范围
 
@@ -10,9 +10,9 @@
 
 - 登录后外壳：窄窗顶栏 / 底栏，宽窗顶栏 / 侧栏 / 账户区。
 - 发现 D01 / D01W、城市切换 D05、地点 P01 / P02、活动详情 A02、分享 A03。
-- 发布与编辑 H01–H12（表单、复盘、成功页）、我的行程 J01–J04、消息列表与对话、通知列表与详情、我的 S06 / S07、屏蔽列表。
-- 登录 / 注册 S01 / S02、邮箱验证 `/verify-email`、重置密码 `/reset-password`、授权同意 `/consent`。
-- 全部弹层（确认、分享、举报、城市切换、地点/标签选择等）、空态、错误态、加载态、未读徽标。
+- 发布与编辑 H01–H12（表单、复盘、成功页）、我的行程 J01–J04、消息列表与对话、通知列表与详情、我的 S06 / S07。屏蔽与举报 UI 已下线，历史接口与深链兼容说明见 `docs/design-profile.md`。
+- 登录 / 注册 S01 / S02、邮箱验证 `/verify-email`、重置密码 `/reset-password`。浏览器 OAuth `/consent` 前端链路已下线，历史设计见 `docs/design-oauth-consent.md`。
+- 全部现行弹层（确认、分享、城市切换、地点/标签选择等）、空态、错误态、加载态、未读徽标。屏蔽与举报弹层已下线。
 
 **不改**：业务逻辑、路由、文案、数据口径、API、数据库、原生端 Rust 代码、游客首页的功能与版式。游客首页只做一处颜色对齐（`muted` 调深，见 §3.4）。
 
@@ -22,19 +22,19 @@
 2. **墨色文字，不用纯黑**：主文字 `#211B13`，次级 `#4A4033`，辅助 `#6F6455`；暖色描边 `#E9DDC7` 代替冷灰线。
 3. **形状有层次**：卡片 20px 圆角 + 柔和暖阴影；面板/弹层 24px；输入框与内嵌小块 12px；按钮、胶囊、筛选全圆角（999px）。
 4. **同一语义一个颜色**：成功用绿（已成行），提醒/空位用粉（还空着），危险用砖红，其余一律暖中性；不再出现黑白灰蓝的第二套配色。
-5. **浅色是唯一外观**：与游客首页一致，系统切到深色时仍显示这套暖色（见 §3.1）。本期不做深色模式。
+5. **暖色是默认调性**：浅色使用游客首页的暖色纸面，外观偏好仍可切换到当前实现提供的深色主题；深色保持暖色语义与可读对比。
 
 ## 3. 主题 token（唯一来源：`packages/app/theme.json`）
 
 ### 3.1 接入方式
 
-NSH 0.10.1 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cssVars` 格式的 JSON，类名直接使用 token（`bg-background`、`bg-primary`、`border-border`、`rounded-(--radius-card)`、`bg-(--amber-ink)` 等），TSX 里可用 `token("amber-ink")`。已在本地用 nsh 0.10.1 实测通过：**相对路径跨目录引用主题文件可用**（`"theme": "../../packages/app/theme.json"`），自定义 token 与 `"tailwind".shadow` 自定义阴影类（`shadow-card`）均可用。
+NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cssVars` 格式的 JSON，类名直接使用 token（`bg-background`、`bg-primary`、`border-border`、`rounded-(--radius-card)`、`bg-(--amber-ink)` 等），TSX 里可用 `token("amber-ink")`。已在本地用 nsh 0.11.0 实测通过：**相对路径跨目录引用主题文件可用**（`"theme": "../../packages/app/theme.json"`），自定义 token 与 `"tailwind".shadow` 自定义阴影类（`shadow-card`）均可用。
 
 - 新增 `packages/app/theme.json`（内容见 §3.2），作为全产品唯一颜色与圆角来源。
 - `apps/web/nsh.json`、`apps/desktop/nsh.json`、`apps/mobile/nsh.json` 都加：
   - `"theme": "../../packages/app/theme.json"`
   - `"tailwind": { "shadow": { … } }`（见 §3.2 末尾，三个文件必须逐字一致）
-- **只写 `"theme"` 与 `"light"` 两段，不写 `"dark"`**：NSH 对 `light` 里设了、`dark` 里没设的值在两种外观下都用同一个值，因此系统深色模式也保持暖色纸面，与游客首页（内联颜色、无深色分支）完全一致。
+- `"theme"` 提供暖色基础 token。应用运行时的外观偏好在 `packages/app/src/appearance/` 选择浅色或深色主题，游客首页仍保持其固定的暖色卡片与抽签视觉。
 - 现有 `App.tsx` 已全部使用语义类（`bg-background` / `bg-card` / `text-foreground` / `text-muted-foreground` / `bg-primary` / `text-primary-foreground` / `border-border` / `bg-muted` / `text-destructive` / `rounded-(--radius)`）。换主题后全局自动变暖，再按 §4 做组件级打磨、按 §5 逐页收口。
 
 ### 3.2 `packages/app/theme.json`
@@ -141,9 +141,9 @@ NSH 0.10.1 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 ### 3.4 游客首页对齐
 
 - 游客首页其余颜色与版式**一律不变**（PR #26 已验收）。
-- 唯一改动：`packages/app/src/guest-home.ts` 的 `GUEST_COLORS.muted` 由 `#8E8375` 调深为 `#6F6455`，与主题 `muted-foreground` 同值（游客页 12.5–14px 辅助小字对比度 3.4:1 → 5.3:1）。同步更新 `docs/design-guest-home.md` §6 的取值表。
+- 唯一改动：`packages/app/src/guest-home/guest-home.ts` 的 `GUEST_COLORS.muted` 由 `#8E8375` 调深为 `#6F6455`，与主题 `muted-foreground` 同值（游客页 12.5–14px 辅助小字对比度 3.4:1 → 5.3:1）。同步更新 `docs/design-guest-home.md` §6 的取值表。
 - 防止两份颜色漂移：`theme.json` 为唯一来源。若 NSH 打包支持 JSON import，`GUEST_COLORS` 直接由 `theme.json` 派生；否则保持字面量，并在 `apps/web` 加单测断言 `GUEST_COLORS` 与 `theme.json` 的对应 token 逐一相等（映射：`bg→background`、`bgSoft→secondary`、`card→card`、`ink→foreground`、`ink2→ink-2`、`muted→muted-foreground`、`line→border`、`line2→line-2`、`amber→primary`、`amberText→primary-foreground`、`amberDeep→amber-deep`、`amberSoft→amber-soft`、`amberBorder→amber-border`、`amberInk→amber-ink`、`pink→pink`、`pinkInk→pink-ink`、`green→green`、`greenSoft→green-soft`、`deckBack1→deck-1`、`deckBack2→deck-2`）。
-- 把可复用的视觉小件从 `GuestHome.tsx` 抽到共享模块（如 `packages/app/src/warm-ui.tsx`）：`BrandMark`、地点封面（`coverPalette` / `coverInitial` 的渐变首字封面）、以及按钮/卡片/胶囊的样式常量。游客首页与登录后 UI 共用同一份实现，游客首页输出保持像素级不变（只随 `muted` 变化）。
+- 把可复用的视觉小件从 `GuestHome.tsx` 抽到共享模块（如 `packages/app/src/appearance/warm-ui.tsx`）：`BrandMark`、地点封面（`coverPalette` / `coverInitial` 的渐变首字封面）、以及按钮/卡片/胶囊的样式常量。游客首页与登录后 UI 共用同一份实现，游客首页输出保持像素级不变（只随 `muted` 变化）。
 
 ## 4. 组件规范（登录后 UI）
 
@@ -164,9 +164,9 @@ NSH 0.10.1 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 
 - **主按钮**（`bg-primary` 系）：`rounded-(--radius-chip) bg-primary px-5 py-3 shadow-amber active:bg-(--amber-deep)`，文字 `text-base font-bold text-primary-foreground`。
 - **次按钮**（`border border-border` 系）：`rounded-(--radius-chip) border-[1.5px] border-border bg-card px-5 py-3 active:bg-(--amber-soft)`，文字 `text-base font-semibold text-(--ink-2)`（若任意边框宽度写法不被支持，用 1px `border-border` 亦可）。
-- **危险按钮**（确认弹层里的离开 / 取消活动 / 移除成员 / 退出登录 / 拉黑 / 撤回公告）：保持描边式，`rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)`，文字 `font-semibold text-destructive`。
-- **实底危险按钮**（现有的 `bg-destructive` 整宽按钮，如撤回公告确认、拉黑确认）：`rounded-(--radius-chip) bg-destructive px-5 py-3 shadow-card`，文字改为 `font-bold text-destructive-foreground`（**不能再用 `text-primary-foreground`**，深红底深字不可读）。
-- **文字链接 / 行内操作**：「已选」「查看全部」「去登录」等可点文字：`text-(--amber-ink) font-semibold underline underline-offset-2`（按下 `text-(--amber-deep)`）。安静的辅助链接（清除筛选、举报等）可保持 `text-muted-foreground underline`，按下变 `text-(--amber-ink)`。**禁止 `text-primary` 作文字色**（全仓唯一一处 `已选` 需改）：琥珀底在纸面上只有 2.2:1。
+- **危险按钮**（确认弹层里的离开 / 取消活动 / 移除成员 / 退出登录）：保持描边式，`rounded-(--radius-chip) border-[1.5px] border-destructive bg-card px-5 py-3 active:bg-(--pink)`，文字 `font-semibold text-destructive`。
+- 当前没有独立的实底危险按钮。新增危险操作前先确认语义色与深色模式对比度。
+- **文字链接 / 行内操作**：「已选」「查看全部」「去登录」等可点文字：`text-(--amber-ink) font-semibold underline underline-offset-2`（按下 `text-(--amber-deep)`）。安静的辅助链接（清除筛选等）可保持 `text-muted-foreground underline`，按下变 `text-(--amber-ink)`。**禁止 `text-primary` 作文字色**（全仓唯一一处 `已选` 需改）：琥珀底在纸面上只有 2.2:1。
 - 加载中 / 禁用：沿用现有 `accessibilityState.disabled` 与文案，可加 `opacity-60`。
 
 ### 4.3 输入与表单
@@ -238,15 +238,15 @@ NSH 0.10.1 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 | 行程 J | 行程卡卡片式 + 状态胶囊；空态卡片 + 主按钮去发现 |
 | 消息 | 会话列表行卡片式（未读标记全应用一致）；对话气泡：自己 `bg-primary + text-primary-foreground`，对方 `bg-muted + text-foreground`；系统消息 muted；输入栏纸白底 + 新输入框；公告条 `amber-soft` |
 | 通知 | 通知行卡片式；未读标记与「消息」一致；详情卡片式；全部已读 = 次按钮 |
-| 我的 S06 / S07 | 见 `docs/design-profile.md`（v2，2026-12-20）：只读身份卡（头像 56/72 琥珀底、昵称 800 作 H1、简介只读 +「编辑资料」次按钮）；账号卡设置行列表（邮箱验证状态胶囊 + 行内发送验证邮件、当前城市、屏蔽名单、退出登录红字行）；编辑态为手机独立编辑页 / 宽窗居中弹层，表单按 §4.3，保存置灰与短暂 toast 按其约定 |
+| 我的 S06 / S07 | 见 `docs/design-profile.md`（v2，2026-12-20）：只读身份卡（头像 56/72 琥珀底、昵称 800 作 H1、简介只读 +「编辑资料」次按钮）；账号卡设置行列表（邮箱验证状态胶囊 + 行内发送验证邮件、当前城市、退出登录红字行）；编辑态为手机独立编辑页 / 宽窗居中弹层，表单按 §4.3，保存置灰与短暂 toast 按其约定 |
 | 登录 / 注册 S01 / S02 | 居中卡片 `bg-card border border-border rounded-(--radius-panel) shadow-card p-6`，卡顶 `BrandMark` + 「GoMate」；主按钮琥珀胶囊；输入框按 §4.3；切换登录/注册、忘记密码用 `amber-ink` 链接；错误文字砖红 |
 | verify-email / reset-password | 同上居中卡片；成功块 `green-soft + green`；过期/失败砖红或中性，按钮按 §4.2 |
-| consent | 窄容器卡片式，标题 800，说明 muted，允许 = 主按钮，拒绝 = 次按钮 |
+| 浏览器 OAuth consent | 已下线，不属于现行 Web UI；历史设计见 `docs/design-oauth-consent.md` |
 | 全部弹层 | §4.6 |
 
 ## 6. 不做的事
 
-- 不写深色模式（系统深色下保持同一套暖色，与游客首页一致）。
+- 不新增另一套品牌色。深色模式由现行外观偏好提供，继续使用暖色语义并保持文字与控件对比度。
 - 不新增图标包、不引入远程图片或字体；不改变布局尺寸与信息层级（除把方按钮改胶囊、圆角按 §3 调整外，不改间距与排布）。（以上为暖色主题任务范围；之后默认头像任务 #31 引入 API 生成的同源 SVG 并补充 CSP `img-src`，见 `docs/design-default-avatar.md`；资料页 v2 重构引入编辑入口铅笔、保存成功对勾等内联 SVG 小图标并重排「我的」页信息层级，见 `docs/design-profile.md`。）
 - 不改任何路由、文案、接口、数据口径与交互流程；不重命名 testID。
 - 不动游客首页的版式与除 `muted` 外的颜色。
@@ -268,17 +268,17 @@ NSH 0.10.1 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 
 **视觉验收（Bob 回传截图 Artifact）**
 
-- 窄窗 390 与宽窗 1280：登录页、发现（窄窗列表；宽窗列表+选中详情）、城市切换弹层、地点列表、地点详情、活动详情、发布表单与复盘、行程、消息列表、对话页、通知列表、通知详情、我的、确认弹层（危险按钮）、分享弹层、重置密码页、verify-email 页、consent 页（可合并同屏截图，但上述每类至少一张）。
-- 系统深色外观下 1–2 张（如发现页），确认仍是暖色纸面而非黑色。
+- 窄窗 390 与宽窗 1280：登录页、发现（窄窗列表；宽窗列表+选中详情）、城市切换弹层、地点列表、地点详情、活动详情、发布表单与复盘、行程、消息列表、对话页、通知列表、通知详情、我的、确认弹层（危险按钮）、分享弹层、重置密码页、verify-email 页（可合并同屏截图，但上述每类至少一张）。
+- 系统深色外观下 1–2 张（如发现页），确认使用当前深色主题的暖色语义、文字和控件清晰可读。
 - 游客首页改动前后对比：仅辅助文字略深，版式与其余颜色不变。
 - 预览验收：合并后 Bob 从 main 重部署 preview Web，我在真实 preview 上复核 bundle 与关键页面截图/实际页面，再请 Victor 体验确认；正式环境部署仍需 Victor 拍板。
 
 ## 9. 风险与交接
 
-- `Input` / `Dialog` / `Button` 等 `nsh/base` 组件对 `class` 的合并规则、焦点环颜色、`placeholder:` / `focus:` 类支持以 NSH 0.10.1 实测为准；如某个类不生效，用等价主题 token 或内联 `style` 达成同样视觉。
+- `Input` / `Dialog` / `Button` 等 `nsh/base` 组件对 `class` 的合并规则、焦点环颜色、`placeholder:` / `focus:` 类支持以 NSH 0.11.0 实测为准；如某个类不生效，用等价主题 token 或内联 `style` 达成同样视觉。
 - `shadow-*` 类、`border-[1.5px]` 任意值若在宿主不生效，按 §3.2 / §4.2 的退路处理。
 - 三个 `nsh.json` 都改了配置，native CI job 会真实编译；桌面 / 手机与 Web 共用 `packages/app`，主题一次生效。
-- 交接：改动在 `packages/app`（新增 `theme.json`、`warm-ui.tsx`，改 `App.tsx`、`GuestHome.tsx`、`guest-home.ts`）、三个 `apps/*/nsh.json`、`apps/web` 测试；PR 说明附截图 Artifact 链接、测试结果与对本文档的偏差。
+- 交接：改动在 `packages/app`（`theme.json`、`src/appearance/warm-ui.tsx`、`src/guest-home/GuestHome.tsx`、`src/guest-home/guest-home.ts` 与外观模块）、三个 `apps/*/nsh.json`、`apps/web/tests`；PR 说明附截图 Artifact 链接、测试结果与对本文档的偏差。
 
 ## 10. 变更记录
 

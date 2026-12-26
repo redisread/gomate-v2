@@ -3,7 +3,7 @@
 > **历史归档**：本文记录早期浏览器 OAuth 登录与 `/consent` 前端链路，当前不再作为 Web 功能实现。现行原生端已改用应用内 `POST /v1/auth/native/sign-in` 与 `POST /v1/auth/native/sign-up`，OAuth token 刷新与撤销由原生运行时直接调用 API。
 
 状态：历史设计稿，供回溯 #8 的实现决策；已按 Better Auth 1.7.31 实际行为修订（2026-12-19，PR #9 验收结论，见 §10）。口径依据：`docs/api-contract-phase1.md` §8。
-2026-12-20 起：原生端（iOS / 桌面）默认改为 App 内邮箱密码登录（`POST /v1/auth/native/sign-in|sign-up`，见契约 §8「原生账号动作」），不再经系统浏览器；本文件的 `/login`、`/consent` 页面与 OAuth 2.1 浏览器授权流程**保留**，用于第三方接入与兼容路径，页面设计与行为不变。
+2026-12-20 起：原生端（iOS / 桌面）默认改为 App 内邮箱密码登录（`POST /v1/auth/native/sign-in|sign-up`，见契约 §8「原生账号动作」），不再经系统浏览器。本文件的 `/login`、`/consent` 页面与 OAuth 2.1 浏览器授权流程已从 Web 前端下线，仅保留本文作为历史设计记录。OAuth token、revoke 和发现端点仍作为原生兼容 API 契约提供。
 
 ## 1. 这两页在做什么
 
@@ -152,13 +152,13 @@ OAuth 浏览器授权流程中，原生端用系统浏览器完成登录，浏�
   - `GET /v1/auth/oauth2/public-client?client_id=…`（需已登录）→ `client_name` 作为 `app_name`；未知/禁用返回 404，走异常阻断态；未登录 401，跳登录；其他失败回退「GoMate 应用」。
   - `redirect_uri`、scope、`state`、`exp` 读自签名查询，页面不验证签名；提交只发 `{ accept, oauth_query }`，服务端校验签名、过期与白名单并按原请求补齐 scope/claims。
 - 原生客户端 `gomate-native`（`application_type: "native"`、`token_endpoint_auth_method: "none"`、`redirect_uris: ["gomate-auth://auth/callback"]`、scope `profile email offline_access`）在 preview 与生产 D1 各种入一行，`name` 为「GoMate 客户端」。种子脚本须幂等并提交在仓库内；preview 可直接执行，生产执行随生产迁移另行确认。若日后希望同意页区分「GoMate 桌面端」「GoMate 手机端」，需拆成两个 `client_id`（同 redirect_uri），属后续增强。
-- 错误码映射（`packages/app/src/messages.ts` / `oauth.ts`）：`consent_expired`/`invalid_oauth_query`/`invalid_signature`/`invalid_grant` 走过期态；`invalid_redirect`/`invalid_redirect_uri`/`invalid_client`/`client_disabled`/`not_found` 以及 HTTP 404 走异常阻断态；401/`unauthenticated` 跳登录；其余走「操作未成功，请稍后重试」。
+- 错误码映射（`packages/app/src/core/messages.ts` / `oauth.ts`）：`consent_expired`/`invalid_oauth_query`/`invalid_signature`/`invalid_grant` 走过期态；`invalid_redirect`/`invalid_redirect_uri`/`invalid_client`/`client_disabled`/`not_found` 以及 HTTP 404 走异常阻断态；401/`unauthenticated` 跳登录；其余走「操作未成功，请稍后重试」。
 - 验收证据（#8 交付时附上）：① 正常登录 → 同意 → 回到 `gomate-auth://auth/callback` 的全流程截图或录屏；② 取消路径到达 `access_denied`；③ 过期态与异常地址态截图；④ 窄屏 375px 与桌面宽度各一张。
 - 原生端配套（不属于本页）：用户关闭浏览器或取消时显示「已取消登录」；回调收到 `error=access_denied` 时不显示令牌错误，只说明已取消。
 
 ## 10. 修订记录
 
-- 2026-12-20（产品决定，任务 #46/#47）：原生 App 改为 App 内登录/注册（公开 API `POST /v1/auth/native/sign-in|sign-up` 直签同一套 opaque 令牌），不再弹出系统浏览器与同意页；本文件描述的 OAuth 2.1 系统浏览器授权流程（`/oauth2/authorize` → `/login` → `/consent` → `/oauth2/token`）保留，页面与文案不变。
+- 2026-12-20（产品决定，任务 #46/#47）：原生 App 改为 App 内登录/注册（公开 API `POST /v1/auth/native/sign-in|sign-up` 直签同一套 opaque 令牌），不再弹出系统浏览器与同意页；本文件描述的 OAuth 2.1 系统浏览器授权流程（`/oauth2/authorize` → `/login` → `/consent` → `/oauth2/token`）从 Web 前端下线，仅保留 OAuth API 端点供原生兼容使用。
 
 - 2026-12-19（PR #9 验收，#8）：按 Better Auth 1.7.31 与 NSH 0.10 Web 运行时实际行为修订——
   1. 进入同意页/原生登录页的地址既可能是 `/login?<签名 query>`、`/consent?<签名 query>`（插件实际 302 形式），也可能是 `oauth_query=` 包装；页面两者都接受，内部跳转统一用 `oauth_query=`。

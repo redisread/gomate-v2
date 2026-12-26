@@ -4,7 +4,7 @@
 
 ## 1. 路由与入口
 
-- 路由：`packages/app/src/routes.ts` 的 `Route` union 增加 `{ name: "about" }`；`parseRoute` 解析 `/about` 与 `/about/`（忽略 query/hash），`routeToPath` 输出 `/about`。其余路由与默认路由不变。
+- 路由：`packages/app/src/navigation/routes.ts` 的 `Route` union 增加 `{ name: "about" }`；`parseRoute` 解析 `/about` 与 `/about/`（忽略 query/hash），`routeToPath` 输出 `/about`。其余路由与默认路由不变。
 - 入口：仅宽屏（≥900px）未登录游客首页页脚「关于我们 →」（`guest-about-link`）应用内进入 `/about`；不新标签、不外链。
 - 窄屏（<900px，手机浏览器 / PWA / 原生 App）首页页脚不显示「关于我们 →」入口；`/about` 本身仍做窄屏自适应，直链 / 分享链接在窄屏可正常打开并通过顶栏返回。
 - 访问权限：未登录与已登录都可访问；不套登录后外壳、不套游客底栏。

@@ -1,12 +1,12 @@
 # PR #81 验收证据：圣诞限定主题色板优化（#77）
 
-- 渲染方式：本地 `nsh test --target web` / `nsh` 截图，`apps/web/christmas-palette-screenshots.test.tsx`（固定圣诞活动时间 `FESTIVE_TIME`，390×844 与 1280×900）。
+- 渲染方式：本地 `nsh test --target web` / `nsh` 截图，`apps/web/tests/christmas-palette-screenshots.test.tsx`（固定圣诞活动时间 `FESTIVE_TIME`，390×844 与 1280×900）。
 - 浅色为雪白底红主色，深色为雪夜底红主色；雪花重雪 18 片、`#FFFFFF` 雪花与 `#BBD8EE` 描边/冰蓝辉光；登录页与首页均使用显式 `gm:appearance` 深浅模式。
 - `00-before-*` 为改动前 `origin/main` 渲染的旧圣诞色板首页/发现页对比图。
 
 ## 截图
 
-> 截图文件已按 #86 策略从工作树移除，可在 git 历史中查看或重新运行 `apps/web/christmas-palette-screenshots.test.tsx` 生成；以下保留当时的验收记录。
+> 截图文件已按 #86 策略从工作树移除，可在 git 历史中查看或重新运行 `apps/web/tests/christmas-palette-screenshots.test.tsx` 生成；以下保留当时的验收记录。
 
 ### 改动后（圣诞浅色 / 深色）
 

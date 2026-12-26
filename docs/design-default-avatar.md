@@ -26,9 +26,9 @@
 
 ## 3. 前端
 
-- `packages/app/src/avatar.ts`：`defaultAvatarUrl(origin, userId)` = `<origin>/v1/avatars/<user_id>.svg`；`avatarSrc(origin, userId, avatarUrl)` 优先级：非空 `avatar_url` → 生成的默认头像 URL → `null`（显示首字）。
-- `packages/app/src/warm-ui.tsx`：`UserAvatar` 基于 NSH `<Avatar>`，以 `avatar_url` 或生成 URL 作为 `src`；`fallback` 保留暖色首字圆圈（按 `docs/design-warm-theme.md` 头像圆规则：普通用户 `bg-muted` + `text-foreground`，本人 `tone="self"` 为 `bg-primary` + `text-primary-foreground`）。图片加载失败或无 `user_id` 时显示首字。
-- 替换 5 处：活动成员列表（h-8）、私聊会话行（h-10，群聊保留「群」字圆圈）、屏蔽列表（h-9）、我的页资料卡（h-10，self）、宽屏侧栏账户区（h-8，self）。尺寸沿用原样式。
+- `packages/app/src/profile/avatar.ts`：`defaultAvatarUrl(origin, userId)` = `<origin>/v1/avatars/<user_id>.svg`；`avatarSrc(origin, userId, avatarUrl)` 优先级：非空 `avatar_url` → 生成的默认头像 URL → `null`（显示首字）。
+- `packages/app/src/appearance/warm-ui.tsx`：`UserAvatar` 基于 NSH `<Avatar>`，以 `avatar_url` 或生成 URL 作为 `src`；`fallback` 保留暖色首字圆圈（按 `docs/design-warm-theme.md` 头像圆规则：普通用户 `bg-muted` + `text-foreground`，本人 `tone="self"` 为 `bg-primary` + `text-primary-foreground`）。图片加载失败或无 `user_id` 时显示首字。
+- 替换 4 处现行头像位：活动成员列表（h-8）、私聊会话行（h-10，群聊保留「群」字圆圈）、我的页资料卡（h-10，self）、宽屏侧栏账户区（h-8，self）。屏蔽列表已下线，历史位置不再计入现行 UI。尺寸沿用原样式。
 - 我的页 / 侧栏的本人头像：`userId = profile.user_id ?? session.id`，`avatarUrl = profile.avatar_url ?? session.image`。
 - Web 上 `apiOrigin()` 取页面源，`/v1` 由 Web Worker 代理到 API。桌面与手机默认使用 `https://api.gomate.live`，两个宿主的 `capabilities.network.hosts` 均允许该域名。
 
@@ -46,5 +46,5 @@
 
 - 该库很新（单人维护）：锁定 2.5.0、只用单个纯函数；升级版本或换 pack 前需接受头像外观变化。
 - 缓存 URL 只含 seed、不含渲染器版本，且是 `immutable` 一年：将来若改渲染参数或换 pack，已缓存客户端会继续显示旧图。届时要么接受，要么在路径加版本段（如 `/v1/avatars/v2/...`，同步更新 openapi/测试/CSP）。
-- 测试：API `apps/api/tests/avatars.test.ts` 覆盖两种 seed 形态、确定性、大小写不敏感、API 与 Web 两个入口公开可访问、各类非法输入；Web `apps/web/avatars.test.ts(x)` 用 32 位字母数字 fixture，`avatar-test-entry.tsx` 探针配合 `failImages` 精确匹配断言组件请求的确切 URL。NSH headless 不完成图片加载，所以 headless 断言的是 URL 与首字回退；真实加载在 preview 用真实注册账号验收。
+- 测试：API `apps/api/tests/avatars.test.ts` 覆盖两种 seed 形态、确定性、大小写不敏感、API 与 Web 两个入口公开可访问、各类非法输入；Web `apps/web/tests/avatars.test.ts(x)` 用 32 位字母数字 fixture，`avatar-test-entry.tsx` 探针配合 `failImages` 精确匹配断言组件请求的确切 URL。NSH headless 不完成图片加载，所以 headless 断言的是 URL 与首字回退；真实加载在 preview 用真实注册账号验收。
 - `apps/api/vitest.config.ts` 设置 `fsModuleCache: false`：Vitest 5 缓存命中时会把整张模块图内联进发往 workerd 的单条 WebSocket 消息，引入 winkfold 后超出上限（`WebSocket protocol error 1009: Message is too large`）。仅影响测试配置（每个 worker 启动约 +1s），生产不受影响。
