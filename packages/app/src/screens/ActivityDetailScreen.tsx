@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { Text, token, View } from "nsh";
 import { activityDateLine, activityTimeRange } from "../core/format";
 import {
   ACTION_COPY,
@@ -14,7 +14,7 @@ import {
 import { displayNickname, memberNickname } from "../profile/people";
 import type { RouteInput } from "../navigation/routes";
 import type { ActivityDetail, ActivityMember } from "../core/types";
-import { UserAvatar } from "../appearance/warm-ui";
+import { PlaceCover, UserAvatar, WARM_PRESSABLE, warmFocusRing } from "../appearance/warm-ui";
 
 function joinedStatusText(current: ActivityDetail): string {
   if (current.viewer?.role === "host") return "你是发起人";
@@ -248,21 +248,53 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
             {activityTimeRange(current()?.starts_at ?? "", current()?.ends_at ?? "", timezone())}
           </Text>
           <View class="h-px w-full bg-(--line-2)" />
-          <View class="gap-0.5">
-            <View class="flex-row items-center gap-2">
-              <Text class="text-xs font-semibold text-muted-foreground">主地点</Text>
+          <View
+            testID="activity-location-link"
+            role="button"
+            accessibilityLabel={`查看地点：${current()?.primary_location.name ?? ""}`}
+            onPress={() => {
+              const id = current()?.primary_location.id;
+              if (id) props.navigate({ name: "place", id });
+            }}
+            class="-mx-2 -mb-1.5 min-h-14 flex-row items-center gap-3 rounded-[14px] px-2 py-2 active:bg-(--amber-soft) hover:bg-(--amber-soft)"
+            style={[WARM_PRESSABLE, warmFocusRing()]}
+          >
+            <PlaceCover
+              testID="activity-location-cover"
+              place={() => {
+                const location = current()?.primary_location;
+                return {
+                  id: location?.id ?? "",
+                  name: location?.name ?? "",
+                  images: location?.cover_image ? [location.cover_image] : [],
+                };
+              }}
+              compact={true}
+              style={{ width: 48, height: 48, borderWidth: 1, borderColor: token("border") }}
+              radius={10}
+              monogramSize={24}
+              decorSize={40}
+            />
+            <View class="min-w-0 flex-1 gap-0.5">
+              <Text class="text-[11px] font-semibold text-muted-foreground">主地点</Text>
               <Text
                 testID="activity-location"
-                class="flex-1 text-base font-semibold text-foreground"
+                style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
+                class="text-[15px] font-bold text-foreground"
               >
                 {current()?.primary_location.name ?? ""}
               </Text>
+              <If when={(current()?.primary_location.address ?? "").length > 0}>
+                <Text
+                  testID="activity-address"
+                  style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
+                  class="text-xs text-muted-foreground"
+                >
+                  {current()?.primary_location.address ?? ""}
+                </Text>
+              </If>
             </View>
-            <If when={(current()?.primary_location.address ?? "").length > 0}>
-              <Text testID="activity-address" class="text-xs text-muted-foreground">
-                {current()?.primary_location.address ?? ""}
-              </Text>
-            </If>
+            <Text class="shrink-0 text-[13px] font-semibold text-(--amber-ink)">查看 ›</Text>
           </View>
         </View>
 
