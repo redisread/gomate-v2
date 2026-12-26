@@ -254,7 +254,7 @@ export function GuestJoinBanner(props: GuestJoinBannerProps) {
             color: C().ink,
           }}
         >
-          想加入？先认个门。
+          准备出门了吗？
         </Text>
         <Text
           style={{
@@ -265,17 +265,7 @@ export function GuestJoinBanner(props: GuestJoinBannerProps) {
             maxWidth: wide ? 640 : undefined,
           }}
         >
-          登录后就能加入活动、自己攒局、进群聊安排。
-        </Text>
-        <Text
-          style={{
-            marginTop: wide ? 10 : 12,
-            fontSize: 12.5,
-            lineHeight: 20,
-            color: C().muted,
-          }}
-        >
-          登录后直达「发现」页，约好的行程和群消息都在那儿等你。
+          登录后就能报名加入、发起自己的活动，并在活动群里和大家对齐安排。
         </Text>
       </View>
       <View
