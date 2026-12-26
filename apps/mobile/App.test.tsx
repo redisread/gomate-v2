@@ -638,7 +638,7 @@ test("guest tabs browse places and keep private prompts inline without fetching 
     expect(app.shows("id:nav-messages-badge")).toBe(false);
   }
   expect(app.requests().some((r) => /\/v1\/(me|conversations|notices)\b/.test(r.url))).toBe(false);
-  await app.press("id:guest-go-discover");
+  await app.press("id:nav-discover");
   await app.waitFor("id:discover-summary");
 });
 

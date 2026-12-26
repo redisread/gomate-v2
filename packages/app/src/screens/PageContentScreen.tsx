@@ -911,13 +911,6 @@ export function pageContent(props: PageContentScreenProps) {
     );
   }
   if (cur.name === "appearance") {
-    if (session() === null) {
-      return (
-        <Scroll testID="appearance-scroll" class="flex-1" contentClass="p-5">
-          <View class="w-full max-w-[560px] self-center gap-4">{protectedContent("me")}</View>
-        </Scroll>
-      );
-    }
     return (
       <Scroll testID="appearance-scroll" class="flex-1" contentClass="p-5">
         <AppearancePage
