@@ -91,7 +91,7 @@ packages/
 └── api-client/          # OpenAPI 契约、生成类型与 HTTP 客户端
 ext/gomate-native/       # GoMate 原生模块
 
-docs/                    # 设计、验收、契约与发布文档
+docs/                    # 设计、契约与发布文档
 scripts/                 # 仓库级辅助脚本
 .github/                 # Composite Actions 与 GitHub Actions 工作流
 ```
@@ -177,7 +177,7 @@ Web 与 Mobile 的截图测试已分流为显式命令，可分别在对应目�
 | [apps/mobile/README.md](apps/mobile/README.md) | iOS / Android 宿主与平台安全能力说明 |
 | [docs/release.md](docs/release.md) | API、Web 与 Mobile 的发布和回滚流程 |
 | [docs/api-contract-phase1.md](docs/api-contract-phase1.md) | API 契约与客户端边界说明 |
-| [docs/](docs/) | 设计、验收与其他项目文档 |
+| [docs/](docs/) | 设计、契约与发布文档 |
 | [AGENTS.md](AGENTS.md) | 开发、测试、原生构建及 Stamp 分支与 PR 协作规范 |
 
 所有分支推送、PR 创建、审查、批准与合并均通过 Stamp 完成，具体规则见 [AGENTS.md](AGENTS.md)。
