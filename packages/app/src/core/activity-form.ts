@@ -5,6 +5,7 @@
 
 import type { PatchActivityInput } from "../app/api";
 import { localDateTimeInput, localDateTimeToIso } from "./format";
+import { PUBLISH_COPY } from "./messages";
 import type { ActivityDetail } from "./types";
 
 export interface ActivityDraft {
@@ -104,14 +105,17 @@ export function validateActivityDraft(
   if (description.length > 2000) {
     return {
       ok: false,
-      error: { title: "路线与说明不能超过 2000 字", hint: "说明超过 2000 字啦，稍微精简一下吧。" },
+      error: {
+        title: `${PUBLISH_COPY.descriptionLabel}不能超过 2000 字`,
+        hint: `${PUBLISH_COPY.descriptionLabel}超过 2000 字啦，稍微精简一下吧。`,
+      },
     };
   }
 
   if (draft.locationId === null || draft.locationId.length === 0) {
     return {
       ok: false,
-      error: { title: "请选择主地点", hint: "只选一处。途经地点写在路线说明里。" },
+      error: { title: "请选择主地点", hint: "先选最核心的那一处，其他地点写在活动说明里。" },
     };
   }
 
@@ -182,7 +186,7 @@ function sortedIds(ids: string[]): string[] {
 export function changedFieldLabels(original: ActivityDetail, value: ValidDraft): string[] {
   const labels: string[] = [];
   if (value.title !== original.title) labels.push("活动标题");
-  if (value.description !== original.description) labels.push("路线与说明");
+  if (value.description !== original.description) labels.push(PUBLISH_COPY.descriptionLabel);
   if (value.type !== original.type) labels.push("主要玩法");
   if (
     JSON.stringify(sortedIds(value.tag_ids)) !==
