@@ -268,8 +268,14 @@ export function UserAvatar(props: UserAvatarProps) {
   );
 }
 
+export interface PlaceCoverPlace {
+  id: string;
+  name: string;
+  images?: readonly string[] | null;
+}
+
 export interface PlaceCoverProps {
-  place: { id: string; name: string; images?: readonly string[] | null };
+  place: PlaceCoverPlace | (() => PlaceCoverPlace);
   style?: ViewStyle;
   monogramSize: number;
   decorSize: number;
@@ -287,9 +293,11 @@ export interface PlaceCoverProps {
  * image loads and when it fails, and is the whole cover when there is none.
  */
 export function PlaceCover(props: PlaceCoverProps) {
-  const palette = () => coverPalette(props.place.id);
+  const place = (): PlaceCoverPlace =>
+    typeof props.place === "function" ? props.place() : props.place;
+  const palette = () => coverPalette(place().id);
   const d = () => props.decorSize;
-  const src = () => placeCoverSrc(props.place.images);
+  const src = () => placeCoverSrc(place().images);
   return (
     <View
       testID={props.testID}
@@ -352,15 +360,15 @@ export function PlaceCover(props: PlaceCoverProps) {
           opacity: 0.22,
         }}
       >
-        {coverInitial(props.place.name)}
+        {coverInitial(place().name)}
       </Text>
       <If when={src() !== null}>
         <Each of={[src()!]} key={(url) => url}>
           {(url) => (
             <Avatar
               src={url()}
-              name={props.place.name}
-              accessibilityLabel={props.place.name}
+              name={place().name}
+              accessibilityLabel={place().name}
               style={{
                 position: "absolute",
                 left: 0,
