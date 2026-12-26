@@ -343,16 +343,6 @@ export function GuestHome(props: GuestHomeProps) {
             </View>
           </View>
         </If>
-        <Text
-          style={{
-            marginTop: wide ? 12 : 10,
-            fontSize: wide ? 13 : 12.5,
-            lineHeight: 20,
-            color: C().muted,
-          }}
-        >
-          浏览公开地点和活动无需登录
-        </Text>
       </View>
     );
   }

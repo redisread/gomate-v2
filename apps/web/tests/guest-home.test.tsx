@@ -307,7 +307,7 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.texts()).toContain(
     "把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。",
   );
-  expect(guestApp.texts()).toContain("浏览公开地点和活动无需登录");
+  expect(guestApp.texts()).not.toContain("浏览公开地点和活动无需登录");
   expect(guestApp.texts()).toContain("下一站，交给一点偶然");
   expect(guestApp.texts()).toContain("深圳 · 5 个地点");
   expect(guestApp.texts()).toContain("会遇见怎样的风景？");
@@ -315,9 +315,8 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.texts()).toContain("帮我选个地方");
   expect(guestApp.texts()).toContain("每个地方机会均等，不拼热度");
   expect(guestApp.texts()).toContain("想加入？先认个门。");
-  expect(guestApp.texts()).toContain(
-    "登录后就能加入活动、自己攒局、进群聊安排。只想先随便逛逛？不登录也完全欢迎。",
-  );
+  expect(guestApp.texts()).toContain("登录后就能加入活动、自己攒局、进群聊安排。");
+  expect(guestApp.texts()).not.toContain("不登录也完全欢迎");
   expect(guestApp.texts()).toContain("登录后直达「发现」页，约好的行程和群消息都在那儿等你。");
   expect(guestApp.texts()).toContain("发现有趣的地方，找到同行的人。");
   expect(guestApp.texts()).toContain("© 2026 GoMate 版权所有");
