@@ -277,9 +277,10 @@ export function createDiscoverStore() {
     applyFilters(current.type, draft);
   }
 
-  function pressType(value: string): void {
+  function pressType(value: string | null): void {
     const current = filterState();
-    const next = current.type === value ? null : value;
+    const next = value;
+    if (next === current.type) return;
     if (next !== null) configured?.pulseType?.();
     applyFilters(next, current.tagIds);
   }

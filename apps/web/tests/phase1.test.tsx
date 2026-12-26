@@ -157,8 +157,8 @@ test("D01 narrow discover: cards, statuses, cursor pagination, filters, empty st
   expect(typeQuery.get("city_id")).toBe("city-sz");
   expect(app.texts()).toContain("筛选：城市漫步");
 
-  // Clear the type filter, then apply a tag filter through the tag sheet.
-  await app.press("id:filter-type-citywalk");
+  // Return to the all-types tab, then apply a tag filter through the tag sheet.
+  await app.press("id:filter-type-all");
   await app.waitFor("id:activity-card-act-3");
   const tagRequestsBeforeDraft = listRequests.length;
   await app.press("id:filter-tags-open");

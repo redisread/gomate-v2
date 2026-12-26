@@ -198,7 +198,7 @@ export interface PageContentScreenProps extends SnowDecorationProps {
     store: DiscoverStore;
     filterState: () => { type: string | null; tagIds: string[] };
     applyFilters: (type: string | null, tagIds: string[]) => void;
-    pressType: (value: string) => void;
+    pressType: (value: string | null) => void;
     addTag: (id: string) => void;
     removeTag: (id: string) => void;
     openTagSheet: () => void;
@@ -212,7 +212,7 @@ export interface PageContentScreenProps extends SnowDecorationProps {
     changeSearch: (value: string) => void;
     commitSearch: (raw: string) => void;
     clearSearch: () => void;
-    pressType: (value: string) => void;
+    pressType: (value: string | null) => void;
     toggleOpenOnly: () => void;
     clearFilters: () => void;
     addTag: (id: string) => void;

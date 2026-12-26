@@ -672,9 +672,9 @@ export function noticeDetailBody(kind: string): string {
 export const PLACE_COPY = {
   searchPlaceholder: "搜索地点名称、地址或关键词",
   clearSearch: "清除搜索",
-  openOnly: "有活动可加入",
+  openOnly: "仅有活动",
   clearFilters: "清除",
-  tagsOpen: "🏷 标签",
+  tagsOpen: "更多标签",
   tagSheetTitle: "按标签找地点",
   tagSheetSubtitle: "会帮你找出同时符合这些标签的地方。",
   tagSheetApply: "用这些标签看看",
