@@ -8,6 +8,7 @@ import {
   cannotJoinReason,
   lifecycleDescription,
   lifecycleLabel,
+  PUBLISH_COPY,
   spotsLabel,
 } from "../core/messages";
 import { displayNickname, memberNickname } from "../profile/people";
@@ -97,7 +98,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
     const c = current();
     return c && c.description.length > 0
       ? c.description
-      : "发起人还没写路线说明，好奇的话可以先问问 TA。";
+      : "发起人还没写活动说明，好奇的话可以先问问 TA。";
   };
   const cannotJoinText = (): string => {
     const c = current();
@@ -266,7 +267,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
         </View>
 
         <View class="gap-2">
-          <Text class="text-base font-bold text-foreground">路线与说明</Text>
+          <Text class="text-base font-bold text-foreground">{PUBLISH_COPY.descriptionLabel}</Text>
           <Text testID="activity-description" class="text-base leading-relaxed text-(--ink-2)">
             {descriptionText()}
           </Text>
