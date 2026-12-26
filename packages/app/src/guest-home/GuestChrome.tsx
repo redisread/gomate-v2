@@ -265,7 +265,7 @@ export function GuestJoinBanner(props: GuestJoinBannerProps) {
             maxWidth: wide ? 640 : undefined,
           }}
         >
-          登录后就能加入活动、自己攒局、进群聊安排。只想先随便逛逛？不登录也完全欢迎。
+          登录后就能加入活动、自己攒局、进群聊安排。
         </Text>
         <Text
           style={{
