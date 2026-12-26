@@ -264,7 +264,7 @@ export function GuestHome(props: GuestHomeProps) {
           style={heroTitleStyle()}
         >
           {"还没想好去哪？\n"}
-          <Text style={{ color: C().amberDeep }}>先抽一个地方。</Text>
+          <Text style={{ color: C().amberDeep }}>先挑个地方看看。</Text>
         </Text>
         <Text
           style={{
@@ -275,7 +275,7 @@ export function GuestHome(props: GuestHomeProps) {
             maxWidth: wide ? 500 : undefined,
           }}
         >
-          把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。
+          把周末交给一点偶然：挑一个地点，看看那里正在发生的活动，再决定要不要一起去。
         </Text>
         <If when={props.drawn() !== null}>
           <View
