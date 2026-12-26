@@ -289,6 +289,65 @@ test("D01W wide discover: top nav + split panes, guide while unselected, selecti
   expect(app.shows("id:bottom-nav")).toBe(false);
 });
 
+test("A02 wide activity location row: switches covers and returns to the selected activity", async () => {
+  const first = activity({
+    id: "act-1",
+    primary_location: {
+      id: "loc-1",
+      name: "南头古城",
+      address: "深圳市南山区",
+      cover_image: "https://images.unsplash.com/loc-1.jpg",
+    },
+  });
+  const second = activity({
+    id: "act-2",
+    title: "深圳湾晨光摄影散步",
+    primary_location: {
+      id: "loc-2",
+      name: "深圳湾公园",
+      address: "",
+      cover_image: null,
+    },
+  });
+  const loc1 = location({ id: "loc-1", name: "南头古城" });
+  const loc2 = location({ id: "loc-2", name: "深圳湾公园", address: "" });
+  const network = signedIn({
+    "GET */v1/activities?*": (request: Req) => {
+      const query = new URL(request.url).searchParams;
+      return {
+        status: 200,
+        body: {
+          items: query.get("location_id") === "loc-2" ? [second] : [first, second],
+          next_cursor: null,
+        },
+      };
+    },
+    "GET */v1/activities/act-1": { status: 200, body: detail({ ...first, viewer: null }) },
+    "GET */v1/activities/act-2": { status: 200, body: detail({ ...second, viewer: null }) },
+    "GET */v1/locations/loc-1": { status: 200, body: loc1 },
+    "GET */v1/locations/loc-2": { status: 200, body: loc2 },
+    "GET */v1/locations?*": { status: 200, body: { items: [loc1, loc2], next_cursor: null } },
+  });
+
+  const app = await launch("/", network, { width: 1280, height: 900 });
+  await app.waitFor("id:discover-split");
+  await app.press("id:activity-card-act-1");
+  await app.waitFor("id:activity-location-cover");
+  await app.press("id:activity-card-act-2");
+  await app.waitUntil(() => app.texts("id:activity-location")[0] === "深圳湾公园");
+  expect(app.texts("id:activity-location-cover")).toContain("深");
+  expect(app.texts("id:activity-location-cover")).not.toContain("南");
+  expect(app.shows("id:activity-address")).toBe(false);
+  await app.press("id:activity-location-link");
+  await app.waitFor("id:place-name");
+  expect(app.texts()).toContain("深圳湾公园");
+  await app.press("id:place-back");
+  await app.waitFor("id:discover-split");
+  await app.waitFor("id:activity-location-link");
+  expect(app.texts("id:activity-location")).toEqual(["深圳湾公园"]);
+  expect(app.accessibility("id:activity-card-act-2")?.selected).toBe(true);
+});
+
 test("P01/P02/P08 narrow places: list, detail with its activities, empty state and its two exits", async () => {
   const loc1 = location({ id: "loc-1", open_activity_count: 2 });
   const loc2 = location({
@@ -483,6 +542,41 @@ test("mobile back: discover keeps filters, places chain walks back, deep links f
   await deepPlace.waitFor("id:place-name");
   await deepPlace.press("id:place-back");
   await deepPlace.waitFor("id:location-card-loc-1");
+});
+
+test("A02 location row: opens the public place from guest activity detail and returns to the activity", async () => {
+  const place = location({ id: "loc-1", address: "" });
+  const activityDetail = detail({
+    viewer: null,
+    primary_location: {
+      id: place.id,
+      name: place.name,
+      address: place.address,
+      cover_image: "https://images.unsplash.com/place-cover.jpg",
+    },
+  });
+  const network = shell({
+    "GET */v1/activities/act-1": { status: 200, body: activityDetail },
+    "GET */v1/locations/loc-1": { status: 200, body: place },
+    "GET */v1/activities?*": { status: 200, body: { items: [], next_cursor: null } },
+  });
+
+  const app = await launch("/activities/act-1", network);
+  await app.waitFor("id:activity-location-link");
+  expect(app.accessibility("id:activity-location-link")).toMatchObject({
+    role: "button",
+    label: "查看地点：南头古城",
+  });
+  expect(app.shows("id:activity-location-cover")).toBe(true);
+  expect(app.shows("id:activity-address")).toBe(false);
+  expect(app.texts()).toContain("查看 ›");
+
+  await app.press("id:activity-location-link");
+  await app.waitFor("id:place-name");
+  expect(app.texts()).toContain("南头古城");
+  await app.press("id:place-back");
+  await app.waitFor("id:activity-location-link");
+  expect(app.shows("id:activity-title")).toBe(true);
 });
 
 test("A02 member view: join carries plan_revision, leave confirms first, and the group entry reaches messages", async () => {
