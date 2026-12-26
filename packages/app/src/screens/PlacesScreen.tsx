@@ -261,9 +261,11 @@ export function PlacesList(props: PlacesListProps) {
           accessibilityState={{ selected: selected() }}
           onPress={() => props.onPressType(value)}
           style={
-            selected() ? { ...chipStyle(), transform: [{ scale: props.typePulse }] } : chipStyle()
+            selected()
+              ? { ...chipStyle(), position: "relative", transform: [{ scale: props.typePulse }] }
+              : { ...chipStyle(), position: "relative" }
           }
-          class="relative min-h-10 shrink-0 items-center justify-center px-1.5"
+          class="min-h-10 shrink-0 items-center justify-center px-1.5"
         >
           <View class="flex-row items-center gap-1">
             <If when={emoji !== undefined}>
@@ -280,7 +282,10 @@ export function PlacesList(props: PlacesListProps) {
             </Text>
           </View>
           <If when={selected()}>
-            <View class="absolute bottom-0 left-0 right-0 h-[2.5px] rounded-full bg-primary" />
+            <View
+              style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2.5 }}
+              class="rounded-full bg-primary"
+            />
           </If>
         </View>
       );
@@ -306,7 +311,7 @@ export function PlacesList(props: PlacesListProps) {
         testID="places-open-only"
         style={chipStyle()}
         role="button"
-        accessibilityLabel="仅有活动"
+        accessibilityLabel={PLACE_COPY.openOnly}
         accessibilityState={{ selected: state().hasOpen }}
         onPress={props.onToggleOpenOnly}
         class={
@@ -320,7 +325,7 @@ export function PlacesList(props: PlacesListProps) {
             state().hasOpen ? "text-xs font-semibold text-(--green)" : "text-xs text-(--ink-2)"
           }
         >
-          {state().hasOpen ? "✓ 仅有活动" : "○ 仅有活动"}
+          {state().hasOpen ? `✓ ${PLACE_COPY.openOnly}` : `○ ${PLACE_COPY.openOnly}`}
         </Text>
       </View>
     );
@@ -335,7 +340,7 @@ export function PlacesList(props: PlacesListProps) {
           role="button"
           accessibilityLabel={PLACE_COPY.clearFilters}
           onPress={props.onClearFilters}
-          class="min-h-10 shrink-0 items-center justify-center rounded-(--radius-chip) bg-(--amber-soft) px-3 active:bg-(--amber-border)"
+          class="min-h-10 shrink-0 items-center justify-center rounded-lg px-2 active:bg-(--amber-soft)"
         >
           <Text class="text-xs font-semibold text-(--amber-ink)">{PLACE_COPY.clearFilters}</Text>
         </View>
@@ -365,7 +370,7 @@ export function PlacesList(props: PlacesListProps) {
     return (
       <View
         testID="places-type-wrap"
-        class="flex-row flex-wrap items-center border-b border-border"
+        class="flex-row flex-wrap items-center gap-x-2 border-b border-border"
       >
         {typeChipList()}
         {clearFilterButton()}
@@ -452,7 +457,7 @@ export function PlacesList(props: PlacesListProps) {
               : "text-xs font-semibold text-(--ink-2)"
           }
         >
-          {state().tagIds.length > 0 ? `标签 · ${state().tagIds.length}` : "更多标签"}
+          {state().tagIds.length > 0 ? `标签 · ${state().tagIds.length}` : PLACE_COPY.tagsOpen}
         </Text>
       </View>
     );
@@ -462,8 +467,8 @@ export function PlacesList(props: PlacesListProps) {
     return (
       <View class="flex-row items-center gap-2">
         {openOnlyFilter()}
-        <View class="h-4 w-px shrink-0 bg-border" />
         <If when={props.tags().length > 0}>
+          <View class="h-4 w-px shrink-0 bg-border" />
           <Scroll
             testID="places-tag-scroll"
             horizontal={true}
@@ -484,8 +489,8 @@ export function PlacesList(props: PlacesListProps) {
     return (
       <View testID="places-tag-wrap" class="flex-row flex-wrap items-center gap-1">
         {openOnlyFilter()}
-        <View class="my-1 h-4 w-px shrink-0 bg-border" />
         <If when={props.tags().length > 0}>
+          <View class="my-1 h-4 w-px shrink-0 bg-border" />
           {selectedTagChipList()}
           {commonTagChipList()}
           {tagsOpenFilter()}

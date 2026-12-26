@@ -72,8 +72,12 @@ export function DiscoverList(props: DiscoverListProps) {
           accessibilityLabel={`玩法：${label}`}
           accessibilityState={{ selected: selected() }}
           onPress={() => props.onPressType(value)}
-          style={selected() ? { transform: [{ scale: props.typePulse }] } : undefined}
-          class="relative min-h-10 shrink-0 items-center justify-center px-1.5"
+          style={
+            selected()
+              ? { position: "relative", transform: [{ scale: props.typePulse }] }
+              : { position: "relative" }
+          }
+          class="min-h-10 shrink-0 items-center justify-center px-1.5"
         >
           <View class="flex-row items-center gap-1">
             <If when={emoji !== undefined}>
@@ -90,7 +94,10 @@ export function DiscoverList(props: DiscoverListProps) {
             </Text>
           </View>
           <If when={selected()}>
-            <View class="absolute bottom-0 left-0 right-0 h-[2.5px] rounded-full bg-primary" />
+            <View
+              style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2.5 }}
+              class="rounded-full bg-primary"
+            />
           </If>
         </View>
       );
