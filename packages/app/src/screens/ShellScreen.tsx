@@ -49,6 +49,7 @@ interface ShellScreenWiring extends SnowDecorationProps {
   cityName: Accessor<string>;
   openCityDialog: () => void;
   navigate: (input: import("../navigation/routes").RouteInput) => void;
+  goBack: (fallback: import("../navigation/routes").Route) => void;
   publicPathForLogin: () => string;
   accountNickname: Accessor<string>;
   accountInitial: Accessor<string>;
@@ -86,6 +87,7 @@ export interface ShellScreenProps extends SnowDecorationProps {
     | "cityName"
     | "openCityDialog"
     | "navigate"
+    | "goBack"
     | "publicPathForLogin"
     | "accountNickname"
     | "accountInitial"
@@ -587,7 +589,9 @@ function createShellViews(props: ShellScreenProps) {
         narrow={narrow}
         colors={() => guestColorsForTheme(appearanceResolved().themeId, effectiveScheme())}
         signedIn={() => session() !== null}
-        onBackHome={() => navigate({ name: "discover", cityId: null, type: null, tagIds: [] })}
+        onBackHome={() =>
+          props.ui.goBack({ name: "discover", cityId: null, type: null, tagIds: [] })
+        }
         onLogin={() => openGuestLogin("sign-in")}
         onRegister={() => openGuestLogin("sign-up")}
         hasSnow={() => hasDecoration("snow")}

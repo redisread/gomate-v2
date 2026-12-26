@@ -346,8 +346,15 @@ export function renderAppView(options: AppViewOptions) {
         return (
           <GuestTabPrompt
             kind={kind}
+            cityName={cityName}
+            hasDecoration={appearance.hasDecoration}
             onLogin={() => guest.openGuestLogin("sign-in")}
             onDiscover={() => navigation.pressTab("discover")}
+            onOpenCityDialog={kind === "me" ? meScreenProps.onOpenCityDialog : undefined}
+            onOpenSettings={
+              kind === "me" ? () => navigation.navigate({ name: "appearance" }) : undefined
+            }
+            onOpenAbout={kind === "me" ? () => navigation.navigate({ name: "about" }) : undefined}
           />
         );
       }
@@ -605,6 +612,7 @@ export function renderAppView(options: AppViewOptions) {
       cityName,
       openCityDialog: me.openCityDialog,
       navigate: navigation.navigate,
+      goBack: navigation.goBack,
       publicPathForLogin: navigation.publicPathForLogin,
       accountNickname,
       accountInitial,
