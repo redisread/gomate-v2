@@ -331,7 +331,13 @@ test("format helpers present city names and convert form time in the activity ti
     date: "2026-12-26",
     time: "16:30",
   });
-  expect(tripDateLabel("2026-12-12T08:30:00.000Z", "Asia/Shanghai")).toBe("12 / 12 SAT");
+  expect(
+    tripDateLabel(
+      "2026-12-12T08:30:00.000Z",
+      "Asia/Shanghai",
+      Date.parse("2026-12-26T00:00:00.000Z"),
+    ),
+  ).toBe("12月12日 周六");
 });
 
 test("activity draft validation and edit diff follow contract §3.2", () => {

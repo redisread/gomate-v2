@@ -567,6 +567,9 @@ test("N01-N04 notices: filters, read all, detail reads live activity and member_
   await app.press("id:notice-n-1");
   await app.waitFor("id:notice-title");
   expect(app.texts()).toContain("好消息，这场确认成行啦");
+  expect(app.texts()).toContain("正式通知　/　12月19日 周六 18:00");
+  expect(app.texts()).toContain("12月26日 周六");
+  expect(app.texts()).toContain("16:30 – 18:00");
   await app.waitUntil(() => activityReads >= 1 && readNoticeCalls >= 1);
   await app.waitUntil(() => app.texts().includes("改到深圳湾公园"));
   await app.press("id:notice-open-activity");

@@ -253,7 +253,11 @@ test("poster: host line and suitable types follow the agreed copy", () => {
 
 test("poster: activity model carries the agreed fields and order", () => {
   const url = `${PREVIEW_ORIGIN}/activities/${UUID}`;
-  const model = buildActivityPoster(activity({ id: UUID }), { cityName: "深圳市", url });
+  const model = buildActivityPoster(activity({ id: UUID }), {
+    cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+    url,
+  });
   expect(model.kind).toBe("activity");
   expect(model.fileName).toBe(`gomate-activity-${UUID}-poster.png`);
   expect(model.url).toBe(url);
@@ -265,7 +269,7 @@ test("poster: activity model carries the agreed fields and order", () => {
   expect(
     model.info.map((item) => (item.kind === "pill" ? item.text : `host:${item.text}`)),
   ).toEqual([
-    "SAT 12 / 26 · 深圳时间 · 16:30 — 18:00",
+    "12月26日 周六 · 16:30 – 18:00",
     "3/5 · 还空着 2 个位",
     "地点 · 南头古城",
     "host:发起人 阿晴",
@@ -306,7 +310,11 @@ test("poster: activity edge cases — empty description/address, no nickname, no
 
 test("poster: place model carries address, suitable types, activity count and badge", () => {
   const url = `${PREVIEW_ORIGIN}/places/${UUID}`;
-  const model = buildPlacePoster(place({ id: UUID }), { cityName: "深圳", url });
+  const model = buildPlacePoster(place({ id: UUID }), {
+    cityName: "深圳",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+    url,
+  });
   expect(model.kind).toBe("place");
   expect(model.fileName).toBe(`gomate-place-${UUID}-poster.png`);
   expect(model.url).toBe(url);
@@ -351,6 +359,7 @@ test("poster: place link uses the public /places/{id} route with encoded id", ()
 test("poster: visible copy has no emoji, contact details or internal ids", () => {
   const model = buildActivityPoster(activity(), {
     cityName: "深圳",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
     url: `${PREVIEW_ORIGIN}/activities/${UUID}`,
   });
   const emoji = /\p{Extended_Pictographic}/u;

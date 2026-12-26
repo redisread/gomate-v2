@@ -261,8 +261,16 @@ function testEntry() {
 
   let model =
     kind === "place"
-      ? buildPlacePoster(place(), { cityName: "深圳市", url })
-      : buildActivityPoster(activity(), { cityName: "深圳市", url });
+      ? buildPlacePoster(place(), {
+          cityName: "深圳市",
+          nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+          url,
+        })
+      : buildActivityPoster(activity(), {
+          cityName: "深圳市",
+          nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+          url,
+        });
   if (variant === "long") {
     const longText = "周末一起去南头古城散步看老房子喝咖啡逛小店拍照片聊聊天认识新朋友一起";
     model = {
