@@ -1,4 +1,30 @@
-# GoMate
+<p align="center">
+  <a href="https://gomate.live">
+    <img src="apps/web/icon.png" width="80" height="80" alt="GoMate 图标">
+  </a>
+</p>
+
+<h1 align="center">GoMate</h1>
+
+<p align="center">
+  <strong>发现同城好去处，和合拍的搭子一起出发。</strong><br>
+  探索城市与周边，约上同行的人开启下一程。
+</p>
+
+<p align="center">
+  <a href="https://github.com/redisread/gomate-v2/actions/workflows/ci.yml"><img src="https://github.com/redisread/gomate-v2/actions/workflows/ci.yml/badge.svg?event=pull_request" alt="CI"></a>
+  <a href="https://github.com/redisread/gomate-v2/actions/workflows/release.yml"><img src="https://github.com/redisread/gomate-v2/actions/workflows/release.yml/badge.svg?branch=main" alt="Release"></a>
+  <a href="https://gomate.live"><img src="https://img.shields.io/badge/Live-gomate.live-D97706?style=flat" alt="Live"></a>
+  <a href="https://github.com/redisread/gomate-v2"><img src="https://img.shields.io/github/stars/redisread/gomate-v2?style=flat&amp;color=211B13" alt="GitHub Stars"></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://gomate.live">在线体验</a></strong>&nbsp;·&nbsp;
+  <a href="#技术栈与架构概览">技术架构</a>&nbsp;·&nbsp;
+  <a href="#环境要求与快速开始">快速开始</a>&nbsp;·&nbsp;
+  <a href="#环境发布与文档导航">文档导航</a>&nbsp;·&nbsp;
+  <a href="https://github.com/redisread/gomate-v2/issues">问题反馈</a>
+</p>
 
 GoMate 是一款同城地点发现与活动约伴应用，帮助用户发现地点、创建活动并与同城的人一起出行。项目使用 NSH 以一套 TSX 共享代码覆盖 Web 与移动端，后端运行在 Cloudflare Workers，使用 D1、R2 与 Cron。
 
