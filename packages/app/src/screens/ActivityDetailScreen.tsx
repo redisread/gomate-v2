@@ -1,5 +1,5 @@
 import { Text, token, View } from "nsh";
-import { activityDateLine, activityTimeRange } from "../core/format";
+import { activityDateLine, activityDurationLabel, activityTimeRange } from "../core/format";
 import {
   ACTION_COPY,
   actionCopy,
@@ -54,6 +54,7 @@ export interface ActivityDetailScreenProps {
   membersError: () => string | null;
   memberTipId: () => string | null;
   currentCityId: () => string | null;
+  now: () => number;
   navigate: (input: RouteInput) => void;
   onBack: () => void;
   onRetry: () => void;
@@ -233,7 +234,7 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
               testID="activity-date"
               class="flex-1 text-xs font-semibold tracking-wide text-(--amber-ink)"
             >
-              {activityDateLine(current()?.starts_at ?? "", timezone())}
+              {activityDateLine(current()?.starts_at ?? "", timezone(), props.now())}
             </Text>
             <View class="rounded-(--radius-chip) bg-muted px-2.5 py-1">
               <Text testID="activity-going" class="text-xs font-medium text-(--ink-2)">
@@ -241,12 +242,24 @@ export function ActivityDetailContent(props: ActivityDetailScreenProps) {
               </Text>
             </View>
           </View>
-          <Text
-            testID="activity-time"
-            class="text-2xl font-extrabold tracking-tight text-foreground"
-          >
-            {activityTimeRange(current()?.starts_at ?? "", current()?.ends_at ?? "", timezone())}
-          </Text>
+          <View class="flex-row flex-wrap items-baseline gap-2.5">
+            <Text
+              testID="activity-time"
+              class="text-2xl font-extrabold tracking-tight text-foreground"
+            >
+              {activityTimeRange(current()?.starts_at ?? "", current()?.ends_at ?? "", timezone())}
+            </Text>
+            <If
+              when={
+                activityDurationLabel(current()?.starts_at ?? "", current()?.ends_at ?? "").length >
+                0
+              }
+            >
+              <Text testID="activity-duration" class="text-xs font-medium text-muted-foreground">
+                {activityDurationLabel(current()?.starts_at ?? "", current()?.ends_at ?? "")}
+              </Text>
+            </If>
+          </View>
           <View class="h-px w-full bg-(--line-2)" />
           <View
             testID="activity-location-link"

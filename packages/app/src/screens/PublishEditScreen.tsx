@@ -51,6 +51,7 @@ export interface PublishScreenProps {
   onNextStep: () => void;
   onSubmit: () => void;
   onBackToForm: () => void;
+  now: () => number;
 }
 
 export interface EditScreenProps {
@@ -73,6 +74,7 @@ export interface EditScreenProps {
   onReload: () => void;
   onStepForm: () => void;
   onBackToForm: () => void;
+  now: () => number;
 }
 
 function loginGate(
@@ -316,6 +318,7 @@ function draftSummaryCard(
   prefix: string,
   value: ValidDraft,
   timezone: string,
+  nowMs: number,
 ) {
   return (
     <View
@@ -329,7 +332,7 @@ function draftSummaryCard(
         {value.description.length > 0 ? value.description : PUBLISH_COPY.noDescription}
       </Text>
       <Text testID={`${prefix}-summary-date`} class="text-sm text-muted-foreground">
-        {activityDateLine(value.starts_at, timezone)}
+        {activityDateLine(value.starts_at, timezone, nowMs)}
       </Text>
       <Text testID={`${prefix}-summary-time`} class="text-base font-bold text-foreground">
         {activityTimeRange(value.starts_at, value.ends_at, timezone)}
@@ -457,7 +460,7 @@ export function PublishScreen(props: PublishScreenProps) {
         >
           {PUBLISH_COPY.reviewTitle}
         </Text>
-        {draftSummaryCard(props.draft, "publish", checked.value, "Asia/Shanghai")}
+        {draftSummaryCard(props.draft, "publish", checked.value, "Asia/Shanghai", props.now())}
         <Text testID="publish-review-note" class="text-sm text-muted-foreground">
           {PUBLISH_COPY.reviewNote}
         </Text>
@@ -516,7 +519,7 @@ export function PublishScreen(props: PublishScreenProps) {
         >
           <Text class="text-lg font-bold text-foreground">{created?.title ?? ""}</Text>
           <Text class="text-sm text-muted-foreground">
-            {activityDateLine(created?.starts_at ?? "", timezone)}
+            {activityDateLine(created?.starts_at ?? "", timezone, props.now())}
           </Text>
           <Text class="text-base font-bold text-foreground">
             {activityTimeRange(created?.starts_at ?? "", created?.ends_at ?? "", timezone)}
@@ -724,7 +727,7 @@ export function EditScreen(props: EditScreenProps) {
           {`活动标题　${value.title}`}
         </Text>
         <Text class="text-sm text-muted-foreground">
-          {`${activityDateLine(value.starts_at, timezone)}　${activityTimeRange(value.starts_at, value.ends_at, timezone)}`}
+          {`${activityDateLine(value.starts_at, timezone, props.now())}　${activityTimeRange(value.starts_at, value.ends_at, timezone)}`}
         </Text>
         <Text class="text-sm text-muted-foreground">
           {`计划人数 ${value.capacity} 人　·　${props.draft.locationLabel()}`}

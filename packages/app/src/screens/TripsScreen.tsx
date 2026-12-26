@@ -21,7 +21,11 @@ function tripStatusText(item: ActivityDetail): string {
   return lifecycleLabel(lifecycle);
 }
 
-function TripCard(props: { item: () => ActivityDetail; onPress: (id: string) => void }) {
+function TripCard(props: {
+  item: () => ActivityDetail;
+  onPress: (id: string) => void;
+  now: () => number;
+}) {
   const item = (): ActivityDetail => props.item();
   const timezone = (): string => item().timezone || "Asia/Shanghai";
   return (
@@ -32,7 +36,7 @@ function TripCard(props: { item: () => ActivityDetail; onPress: (id: string) => 
       class="gap-1 rounded-(--radius-card) border border-border bg-card p-4 shadow-card"
     >
       <Text testID={`trip-date-${item().id}`} class="text-xs text-muted-foreground">
-        {tripDateLabel(item().starts_at, timezone())}
+        {tripDateLabel(item().starts_at, timezone(), props.now())}
       </Text>
       <Text testID={`trip-title-${item().id}`} class="text-base font-bold text-foreground">
         {item().title}
@@ -73,6 +77,7 @@ export interface TripsScreenProps {
   onNewActivity: () => void;
   onOpenDiscover: () => void;
   onPressActivity: (id: string) => void;
+  now: () => number;
 }
 
 export function TripsScreen(props: TripsScreenProps) {
@@ -275,7 +280,7 @@ export function TripsScreen(props: TripsScreenProps) {
       <If when={items().length > 0}>
         <View testID="trips-list" class="gap-3">
           <Each of={items()} key={(entry) => entry.id}>
-            {(entry) => <TripCard item={entry} onPress={props.onPressActivity} />}
+            {(entry) => <TripCard item={entry} onPress={props.onPressActivity} now={props.now} />}
           </Each>
         </View>
         <If when={tripsError() !== null}>

@@ -263,6 +263,7 @@ function posterErrorMessageFor(code: PosterLayoutError["code"]): string {
 test("poster golden: activity long title wraps to two lines with ellipsis", () => {
   const model = buildActivityPoster(activity({ title: LONG_TITLE }), {
     cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
     url: PREVIEW_ACTIVITY_URL,
   });
   const layout = layoutOf(model);
@@ -284,7 +285,12 @@ test("poster golden: activity long address truncates or drops the optional addre
         cover_image: null,
       },
     }),
-    { cityName: "深圳市", url: PREVIEW_ACTIVITY_URL },
+    {
+      cityName: "深圳市",
+      nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+
+      url: PREVIEW_ACTIVITY_URL,
+    },
   );
   const layout = layoutOf(model);
   expect(layout.infoRows.length).toBeLessThanOrEqual(2);
@@ -304,7 +310,12 @@ test("poster golden: full-capacity activity shows the full spots pill", () => {
       spots_left: 0,
       recruitment_open: false,
     }),
-    { cityName: "深圳市", url: PREVIEW_ACTIVITY_URL },
+    {
+      cityName: "深圳市",
+      nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+
+      url: PREVIEW_ACTIVITY_URL,
+    },
   );
   expect(model.info.some((item) => item.kind === "pill" && item.text === "已满员 · 5/5 人")).toBe(
     true,
@@ -317,6 +328,7 @@ test("poster golden: full-capacity activity shows the full spots pill", () => {
 test("poster golden: activity with no intro skips the description block", () => {
   const model = buildActivityPoster(activity({ description: "" }), {
     cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
     url: PREVIEW_ACTIVITY_URL,
   });
   const layout = layoutOf(model);
@@ -330,6 +342,7 @@ test("poster golden: activity with no intro skips the description block", () => 
 test("poster golden: place long title and long address stay inside the layout", () => {
   const model = buildPlacePoster(place({ name: LONG_TITLE, address: LONG_ADDRESS }), {
     cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
     url: PREVIEW_PLACE_URL,
   });
   const layout = layoutOf(model);
@@ -346,6 +359,7 @@ test("poster golden: place long title and long address stay inside the layout", 
 test("poster golden: place with no intro skips the description block", () => {
   const model = buildPlacePoster(place({ description: "" }), {
     cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
     url: PREVIEW_PLACE_URL,
   });
   const layout = layoutOf(model);
@@ -357,7 +371,11 @@ test("poster golden: place with no intro skips the description block", () => {
 test("poster golden: long URL with Q box < 5 downgrades to M box 5", () => {
   const url = `https://gomate.test/activities/${UUID}abcdefghijkl`;
   expect(url.length).toBe(79);
-  const model = buildActivityPoster(activity(), { cityName: "深圳市", url });
+  const model = buildActivityPoster(activity(), {
+    cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+    url,
+  });
   const layout = layoutOf(model);
   expect(layout.qr.level).toBe("M");
   expect(layout.qr.moduleCount).toBe(37);
@@ -391,13 +409,23 @@ test("poster golden: QR box < 5 falls back from Q to M and errors when M is stil
   const dense = planQr(tooDenseUrl);
   expect(dense.ok).toBe(false);
   if (!dense.ok) expect(dense.reason).toBe("qr_too_dense");
-  const denseModel = buildActivityPoster(activity(), { cityName: "深圳市", url: tooDenseUrl });
+  const denseModel = buildActivityPoster(activity(), {
+    cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+
+    url: tooDenseUrl,
+  });
   const denseError = captureLayoutError(() => layoutOf(denseModel));
   expect(denseError.code).toBe("qr_too_dense");
   expectGolden("qr_too_dense", denseError, golden.errors.qr_too_dense);
 
   const tooLongUrl = `${PREVIEW_ORIGIN}/activities/${"x".repeat(2400)}`;
-  const longModel = buildActivityPoster(activity(), { cityName: "深圳市", url: tooLongUrl });
+  const longModel = buildActivityPoster(activity(), {
+    cityName: "深圳市",
+    nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
+
+    url: tooLongUrl,
+  });
   const longError = captureLayoutError(() => layoutOf(longModel));
   expect(longError.code).toBe("qr_too_long");
   expectGolden("qr_too_long", longError, golden.errors.qr_too_long);
