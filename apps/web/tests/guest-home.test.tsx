@@ -305,7 +305,7 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.texts()).toContain("深圳 ⌄");
   expect(guestApp.texts()).toContain("周末号外 · 深圳");
   expect(guestApp.texts()).toContain(
-    "把周末交给一点偶然：抽一个地点，看看那里正在发生的活动，再决定要不要一起去。",
+    "把周末交给一点偶然：挑一个地点，看看那里正在发生的活动，再决定要不要一起去。",
   );
   expect(guestApp.texts()).not.toContain("浏览公开地点和活动无需登录");
   expect(guestApp.texts()).toContain("下一站，交给一点偶然");
@@ -314,10 +314,12 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(guestApp.texts()).toContain("从深圳的 5 个好去处里随机抽一签，不看热度，全凭缘分。");
   expect(guestApp.texts()).toContain("帮我选个地方");
   expect(guestApp.texts()).toContain("每个地方机会均等，不拼热度");
-  expect(guestApp.texts()).toContain("想加入？先认个门。");
-  expect(guestApp.texts()).toContain("登录后就能加入活动、自己攒局、进群聊安排。");
-  expect(guestApp.texts()).not.toContain("不登录也完全欢迎");
-  expect(guestApp.texts()).toContain("登录后直达「发现」页，约好的行程和群消息都在那儿等你。");
+  expect(guestApp.texts()).toContain("准备出门了吗？");
+  expect(guestApp.texts()).toContain(
+    "登录后就能报名加入、发起自己的活动，并在活动群里和大家对齐安排。",
+  );
+  expect(guestApp.texts()).not.toContain("先认个门");
+  expect(guestApp.texts()).not.toContain("都在那儿等你");
   expect(guestApp.texts()).toContain("发现有趣的地方，找到同行的人。");
   expect(guestApp.texts()).toContain("© 2026 GoMate 版权所有");
   expect(guestApp.texts()).toContain("回到顶部");
@@ -331,7 +333,8 @@ test("guest home gating, startup state, session failure and signed-in D01", asyn
   expect(hero?.level).toBe(1);
   expect(hero?.role).toBe("header");
   expect(hero?.name ?? "").toContain("还没想好去哪？");
-  expect(hero?.name ?? "").toContain("先抽一个地方。");
+  expect(hero?.name ?? "").toContain("先挑个地方看看。");
+  expect(hero?.name ?? "").not.toContain("先抽一个地方");
 
   const discoverApp = await launch("/discover", baseNetwork());
   await discoverApp.waitFor("id:guest-home");
