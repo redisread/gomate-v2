@@ -41,10 +41,10 @@
   - 可调用的 `IDBKeyRange` 全局（真实浏览器形态）可工作；
   - 打开失败后清理缓存并可重试；其它标签页删库触发 `onversionchange` 后连接失效、
     需显式重新打开。
-- `apps/web/local-store-idb.test.ts`：3 passed — app 侧桥接经 fake host 协议验证 JSON
+- `apps/web/tests/local-store-idb.test.ts`：3 passed — app 侧桥接经 fake host 协议验证 JSON
   存取、扫描、批量、序列化失败前不调用 host、`destroy` 删库重开、桥接缺失/打开失败
   回退内存并清理。
-- `apps/web/local-app-offline.test.tsx`：9 passed — 原离线/outbox/退出活动/剪枝用例
+- `apps/web/tests/local-app-offline.test.tsx`：9 passed — 原离线/outbox/退出活动/剪枝用例
   基础上，`store=web` 用例通过 `nsh/test` 的 `host.handlers` 注入 fake `idb.*` 协议，
   断言应用确实调用了 `idb.open`、写入 `gomate-local:<userId>`、离线入队触发
   `idb.batch`、恢复后单次送达；新增登出用例断言 `idb.destroy` 后数据库列表为空。

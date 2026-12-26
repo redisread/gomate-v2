@@ -17,7 +17,7 @@
   - Android：`android-native-keyring-store`（Android Keystore）。
   - 错误只包含系统错误码，不包含密钥内容；get 缺失返回 `null`，delete 幂等。
   - 已在 macOS 真实钥匙串上跑通 roundtrip 测试（`cargo test --manifest-path ext/gomate-native/Cargo.toml`，2 passed）；`aarch64-apple-ios`、`x86_64-pc-windows-msvc`、`aarch64-linux-android` 均 `cargo check --target …` 通过。
-- **共享原生登录流程**（`packages/app/src/native-auth.ts`、`native.tsx`）：
+- **共享原生登录流程**（`packages/app/src/app/native-auth.ts`、`native.tsx`）：
   - PKCE S256；authorize URL（`client_id=gomate-native`、`redirect_uri=gomate-auth://auth/callback`、`scope=profile email offline_access`）；callback 校验 scheme/host/path、`state`、`error=access_denied`。
   - access token 只在内存；refresh token 只进 `SecureStore`（key `refresh_token`），登录成功后先落 keychain 再使用；keychain 写入失败不登录。
   - 启动时用 keychain refresh token 刷新并轮换，新 refresh token 先写 keychain；`invalid_grant` 清掉失效条目；网络错误保留 keychain。
@@ -26,7 +26,7 @@
 - **宿主**：
   - `apps/desktop`：`nsh/desktop` `Window` + `nsh-oauth2` + `gomate-native`；`nsh.json` 声明 `schemes: ["gomate", "gomate-auth"]`、`openUrl`（https）、`network.hosts`（仅 preview Web/API 域）、`windows: true`。
   - `apps/mobile`：同一套 bridge，无桌面 `Window`；`nsh.json` 同上（不含 `windows`）。
-- **Web 登录/同意页**（`packages/app/src/{App.tsx,routes.ts,api.ts,messages.ts,oauth.ts}`）：
+- **历史 Web 登录/同意页实现**（当时涉及 `packages/app/src/{App.tsx,navigation/routes.ts,app/api.ts,core/messages.ts,oauth.ts}`；`oauth.ts` 与 `/consent` 页面现已移除）：
   - `/login?oauth_query=…`：oauth 副文案、页脚、忽略 `next`、`oauth_query` 原样透传到 `/consent?oauth_query=…`（注册同样）；无 oauth_query 时保持原 Web 行为；修复 `Input` 缺 `w-full` 的窄屏溢出。
   - `/consent`：加载 / 未登录跳登录 / 已过期 / 异常返回地址阻断 / 提交失败 / 就绪；允许与取消提交 `{accept, oauth_query}`，成功后 `openUrl` 回调地址；`oauth_query` 不落 storage、不进日志；异常返回地址客户端先拦截且不 POST；`app_name`/`redirect_uri` 作为纯文本渲染。
   - 兼容两种进入形式：Better Auth 实际重定向的 `/consent?<signed params>`（原始 query）与设计稿的 `/consent?oauth_query=<原值>`。
@@ -50,7 +50,7 @@
 ## 3. 验证结果
 
 - `ext/gomate-native`：`cargo test` 2 passed（macOS 真实 keychain）；三目标 `cargo check` 通过。
-- `apps/web`：`nsh check` 通过；`nsh test` 26 passed（含 `oauth-pages.test.tsx` 11 个 /consent 与 /login?oauth_query 流程测试）；`node --test worker/worker.test.mjs` 7 passed；`pnpm --filter @gomate/web run build` 通过。
+- `apps/web`（历史实现）：`nsh check` 通过；当时 `nsh test` 26 passed（含已移除的 `oauth-pages.test.tsx` 11 个 `/consent` 与 `/login?oauth_query` 流程测试）；`node --test worker/worker.test.mjs` 7 passed；`pnpm --filter @gomate/web run build` 通过。当前 Web 测试位于 `apps/web/tests/`，普通登录链路不包含 `/consent`。
 - `apps/desktop`：`nsh check` 通过；`nsh test` 6 passed（真实 vendored `nsh-oauth2` 与 headless 宿主，keychain 用测试替身）：启动刷新轮换且 access token 只在内存、登录 PKCE/S256 校验 + 只存 refresh token + 退出先 revoke 再删 keychain、桌面取消显示「已取消登录」且不换 token、`access_denied` 显示取消且 state 不匹配被拒、`invalid_grant` 清除失效 keychain 条目并提示「登录已失效，请重新登录」、keychain 写入失败不进入已登录。
 - `apps/mobile`：`nsh check` 通过；`nsh test` 2 passed（`platform: "ios"` headless，真实 vendored `nsh-oauth2`）：iOS 登录 PKCE + 只存 refresh token + 退出 revoke 顺序；启动刷新轮换与 `invalid_grant` 清除失效条目。
 - iOS 未签名打包：`pnpm --filter @gomate/mobile exec nsh package --target ios` 通过（`Building the release runner for iOS devices (6m 35s)`），输出 `apps/mobile/.nsh/out/GoMate.app`：`GoMate` 为 Mach-O 64-bit arm64、`Info.plist` 的 `CFBundleIdentifier=com.gomate.mobile`、`MinimumOSVersion=15.0`、`CFBundleURLSchemes=[gomate, gomate-auth]`；给出预期警告 `GoMate.app is unsigned`。本机 `rustfmt 1.11.0` 在 PATH；`cargo fmt --check` 通过。签名 `.ipa`、免费个人 team 描述文件与真机安装未验证。

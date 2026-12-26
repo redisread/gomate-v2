@@ -31,7 +31,7 @@ Cloudflare 凭据仅在各自的 GitHub Environment 配置。生产环境仅允�
 
 `env.preview` 的 `APP_URL` 指向 `https://web-preview.gomate.live`（Web 预览自定义域）；preview API 自身的自定义域为 `api-preview.gomate.live`（`env.preview.routes`，原生/桌面端直连），旧 `workers.dev` 域保留回退但写操作/登录会因 Origin 校验失效。正式域 `https://gomate.live`（Web，`APP_URL`）/ `https://api.gomate.live`（API）只写在 default 配置里，由 `deploy-prod` 部署生产。Web Worker 通过 Service Binding `entrypoint: "WebEntry"` 接入，并需 `redirect: "manual"` 原样转发 `Set-Cookie`。
 
-preview D1 主库自 2026-12-22 起迁到 APAC 的 `gomate-v2-db-preview-apac`（`env.preview.d1_databases[0]`，database_id `0b4108b5-8dd8-4eae-8404-8a3710c45c77`）；旧 `gomate-v2-db-preview`（`da30241e-ef81-463d-9264-46847c04dc8a`）保留只读作回滚，不再由 `env.preview` 绑定。
+preview D1 主库自 2026-12-22 起使用 `gomate-v2-db-preview`（APAC 区域，`env.preview.d1_databases[0]`，database_id `0b4108b5-8dd8-4eae-8404-8a3710c45c77`）；旧 preview 数据库（database_id `da30241e-ef81-463d-9264-46847c04dc8a`）保留只读作回滚，不再由 `env.preview` 绑定。
 
 ## 响应缓存与可观测性
 

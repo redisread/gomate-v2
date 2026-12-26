@@ -2,8 +2,8 @@
 
 ## 范围与实现位置
 
-- `packages/app/src/guest-home.ts`：新增 `splitGuestDescription(description)` 纯函数，返回 `{ tagline, desc, route }`；按换行拆分、去空白段，`另有路线…` 段落为路线（多段用 `；` 连接），其余段落首段 ≤12 字且至少两段时作为副标题，其余合并为简介正文。
-- `packages/app/src/GuestHome.tsx`：
+- `packages/app/src/guest-home/guest-home.ts`：新增 `splitGuestDescription(description)` 纯函数，返回 `{ tagline, desc, route }`；按换行拆分、去空白段，`另有路线…` 段落为路线（多段用 `；` 连接），其余段落首段 ≤12 字且至少两段时作为副标题，其余合并为简介正文。
+- `packages/app/src/guest-home/GuestHome.tsx`：
   - 结果卡宽窄统一单列（移除宽屏左右分栏与 `drawPanel` 的 `rowCard` 判断）。
   - 横向 16:9 通栏封面置顶：`guest-result-cover`，高度按卡片宽度 `round(width × 9/16)` 计算（1280: 474→267；1000: 330→186；390: 316→178），首字/装饰约按封面高度 ×0.5 / ×0.6 缩放；城市胶囊左上内缩 14px。
   - 内容区：标题 24/28、`guest-result-tagline`（无则不渲染）、`guest-result-desc`（仅简介正文，最多 2 行省略）、`guest-result-route`（`amberSoft` 底 + `amberInk` 字与 13×13 路线图标，最多 2 行省略，无则不渲染）、chips（高 26、间距 6、活动状态 + 最多 2 个玩法标签）、操作行（高 44、间距 10、「查看地点」/「再抽一个」）。
