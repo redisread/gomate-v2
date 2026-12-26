@@ -2,7 +2,7 @@
 
 ## 范围与实现位置
 
-- 组件：`packages/app/src/festive.tsx`
+- 组件：`packages/app/src/appearance/festive.tsx`
   - `SnowCap`：容器顶缘厚积雪，白 `#FFFFFF` 雪体 + `#DCE9F5` 冰蓝底面 + `#BBD8EE` 1.5px 描边，2–4 个圆雪堆 + 1–2 个垂雪舌；`pointerEvents: none`、绝对定位、不改布局高度、静态无监听。
   - `SnowDrift`：贴底/顶缘积雪堆，同一套配色；用于访客首页底缘、树底、圣代线稿地面、外观设置主题卡底缘、窄屏底部导航顶缘。
   - `ChristmasTree`：每层树冠雪帽 + 树底雪堆；`SantaHat`：帽檐与帽尖积雪；`SantaLineArt`：雪堆顶 + 地面雪线。
@@ -17,15 +17,15 @@
 
 ## 截图（宽 1280 + 窄 390，开启/关闭对比）
 
-按 #86 验收截图策略，仓库内只保留 2 张关键截图：`01-christmas-guest-1280.png`（访客首页宽屏雪檐/卡片雪帽/雪堆）与 `04-christmas-appearance-390.png`（外观设置主题卡雪檐/底缘雪堆 + 窄屏底部导航雪堆）。完整 18 张宽窄开启/关闭对比截图由 `apps/web/appearance-screenshots.test.tsx` 经 `nsh test --target web` 在 `apps/web` 目录下本地生成到 `apps/web/.nsh/web-screenshots/`（gitignored），文件名：
+按 #86 验收截图策略，仓库内只保留 2 张关键截图：`01-christmas-guest-1280.png`（访客首页宽屏雪檐/卡片雪帽/雪堆）与 `04-christmas-appearance-390.png`（外观设置主题卡雪檐/底缘雪堆 + 窄屏底部导航雪堆）。完整 18 张宽窄开启/关闭对比截图由 `apps/web/tests/appearance-screenshots.test.tsx` 经 `nsh test --target web` 在 `apps/web` 目录下本地生成到 `apps/web/.nsh/web-screenshots/`（gitignored），文件名：
 
 - 开启：`01-christmas-guest-390/1280.png`、`02-christmas-discover-390/1280.png`、`03-christmas-me-390/1280.png`、`04-christmas-appearance-390/1280.png`、`08-christmas-messages-390/1280.png`、`09-christmas-login-390/1280.png`
 - 关闭：`05-christmas-off-guest-390/1280.png`、`06-christmas-off-appearance-390/1280.png`、`10-christmas-off-discover-390/1280.png`
 
 ## 自动化验证
 
-- `apps/web/christmas-appearance.test.tsx`：全站三层雪檐/雪堆 testID 存在、开启/关闭与活动边界、`reduced-motion`、布局帧（贴合/略伸出、不改布局、不挡点击）、登录/对话框/外观设置雪檐开关。
-- `apps/web/appearance-screenshots.test.tsx`：上述宽窄截图断言与关闭对比。
+- `apps/web/tests/christmas-appearance.test.tsx`：全站三层雪檐/雪堆 testID 存在、开启/关闭与活动边界、`reduced-motion`、布局帧（贴合/略伸出、不改布局、不挡点击）、登录/对话框/外观设置雪檐开关。
+- `apps/web/tests/appearance-screenshots.test.tsx`：上述宽窄截图断言与关闭对比。
 - 本地检查：`pnpm fmt:check`、`pnpm knip`、`pnpm typecheck`、`pnpm test`（3 tasks 成功）、`pnpm lint`、`pnpm build`，以及 `apps/desktop` / `apps/mobile` 的 `nsh check`。
 
 ## 取舍

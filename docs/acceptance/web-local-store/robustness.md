@@ -44,14 +44,14 @@ Victor 确认的两项：Web 本地存储回退不再静默、LocalStore 共享�
 
 同一份用例 `packages/app/src/local-store/contract-cases.json`（8 个用例）被三端执行：
 
-- memory：`apps/web/local-store-contract.test.ts` → `createMemoryLocalStoreHost()`。
-- Web IDB 桥：`apps/web/local-store-contract.test.ts` → `createWebLocalStoreHost` →
+- memory：`apps/web/tests/local-store-contract.test.ts` → `createMemoryLocalStoreHost()`。
+- Web IDB 桥：`apps/web/tests/local-store-contract.test.ts` → `createWebLocalStoreHost` →
   真实 `apps/web/host.js` → `scripts/fake-idb.mjs` fake IndexedDB。每次 open 断言
   `dataset.gomateLocalStore === "idb"`、`__gomateLocalStore` 为 `idb`、IDB 中出现
   `gomate-local:<user>` 库，全过程 `idb.open/get/put/delete/scan/batch/clear/destroy` 与
   `localStore.mark` 均被调用、无 warn/error 日志；用例结束库已删除。
 - native SQLite：TS 适配器侧 `createNativeLocalStoreHost` 走 `LocalDb` 模块协议 fake
-  （`apps/web/local-db-fake.ts`）；真实 SQLite `Store` 在 `ext/gomate-native/src/local_db.rs`
+  （`apps/web/tests/local-db-fake.ts`）；真实 SQLite `Store` 在 `ext/gomate-native/src/local_db.rs`
   的 `shared_contract_suite` 里用同一份 JSON 直接执行（`cargo test`）。
 
 覆盖：get/put/delete 与覆盖写、空串/null/false/0/数组/空容器、特殊字符（引号/反斜杠/换行/
@@ -70,11 +70,11 @@ batch op、未打开数据库、缺 IndexedDB 均拒绝），并新增 error cod
 ## 运行结果（本地，2026-12-22）
 
 - `node --test apps/web/scripts/host.test.mjs`：13 passed / 0 failed。
-- `apps/web/local-store-idb.test.ts`：6 passed（含正常 idb 标记、6 种预期回退、4 种异常回退、
+- `apps/web/tests/local-store-idb.test.ts`：6 passed（含正常 idb 标记、6 种预期回退、4 种异常回退、
   长消息截断）。
-- `apps/web/local-store-contract.test.ts`：5 passed（contract 3 个 target + memory 隔离 +
+- `apps/web/tests/local-store-contract.test.ts`：5 passed（contract 3 个 target + memory 隔离 +
   Web 每用户库隔离）。
-- `apps/web/local-app-offline.test.tsx`：9 passed（`store=web` 用例断言 `localStore.mark`
+- `apps/web/tests/local-app-offline.test.tsx`：9 passed（`store=web` 用例断言 `localStore.mark`
   收到 `{ state: "idb", reason: "idb" }`）。
 - `pnpm test`：Web nsh `411 passed / 0 failed`，Web Node 侧 `32 passed`，API `184 passed`。
 - `cargo test --manifest-path ext/gomate-native/Cargo.toml`：18 passed（含
