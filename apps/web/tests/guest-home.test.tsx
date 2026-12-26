@@ -526,6 +526,33 @@ test("drawing a place stays on the page, avoids recent places and updates the fa
   expect(app.shows("id:guest-home")).toBe(true);
 });
 
+test("guest result cover follows each drawn place when images change", async () => {
+  const places = [
+    place("cover-a", { name: "有图甲", images: ["https://example.test/cover-a.jpg"] }),
+    place("cover-b", { name: "无图乙", images: [] }),
+    place("cover-c", { name: "有图丙", images: ["https://example.test/cover-c.jpg"] }),
+  ];
+  const network = baseNetwork({
+    "GET */v1/locations?*": { status: 200, body: { items: places, next_cursor: null } },
+    "GET */v1/activities?*": { status: 200, body: { items: [], next_cursor: null } },
+  });
+  const app = await launch("/", network);
+  await app.waitFor("id:guest-draw-button");
+  await app.press("id:guest-draw-button");
+  await app.waitFor("id:guest-result-card");
+
+  const byName = new Map(places.map((item) => [item.name, item]));
+  for (let index = 0; index < places.length; index++) {
+    const current = byName.get(resultName(app));
+    if (!current) throw new Error("drawn place was not in the fixture");
+    expect(imagesIn(app, "guest-result-cover")).toBe(current.images?.[0] ? 1 : 0);
+    if (index < places.length - 1) {
+      await app.press("id:guest-result-again");
+      await app.waitUntil(() => resultName(app) !== current.name);
+    }
+  }
+});
+
 test("draw result survives a place detail visit and activity rows open public detail", async () => {
   const app = await launch("/", baseNetwork());
   await app.waitFor("id:guest-home");
