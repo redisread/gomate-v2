@@ -287,9 +287,9 @@ export interface PlaceCoverProps {
  * image loads and when it fails, and is the whole cover when there is none.
  */
 export function PlaceCover(props: PlaceCoverProps) {
-  const palette = coverPalette(props.place.id);
-  const d = props.decorSize;
-  const src = placeCoverSrc(props.place.images);
+  const palette = () => coverPalette(props.place.id);
+  const d = () => props.decorSize;
+  const src = () => placeCoverSrc(props.place.images);
   return (
     <View
       testID={props.testID}
@@ -297,8 +297,8 @@ export function PlaceCover(props: PlaceCoverProps) {
         {
           position: "relative",
           overflow: "hidden",
-          backgroundColor: palette.from,
-          backgroundImage: `linear-gradient(135deg, ${palette.from}, ${palette.to})`,
+          backgroundColor: palette().from,
+          backgroundImage: `linear-gradient(135deg, ${palette().from}, ${palette().to})`,
           borderRadius: props.radius,
         },
         props.style,
@@ -307,37 +307,37 @@ export function PlaceCover(props: PlaceCoverProps) {
       <View
         style={{
           position: "absolute",
-          width: d,
-          height: d,
-          borderRadius: d / 2,
-          backgroundColor: palette.dot,
+          width: d(),
+          height: d(),
+          borderRadius: d() / 2,
+          backgroundColor: palette().dot,
           opacity: 0.5,
-          right: -d * 0.18,
-          top: -d * 0.22,
+          right: -d() * 0.18,
+          top: -d() * 0.22,
         }}
       />
       <View
         style={{
           position: "absolute",
-          width: d * 0.62,
-          height: d * 0.62,
-          borderRadius: d * 0.31,
-          backgroundColor: palette.glow,
+          width: d() * 0.62,
+          height: d() * 0.62,
+          borderRadius: d() * 0.31,
+          backgroundColor: palette().glow,
           opacity: 0.38,
-          left: -d * 0.18,
-          bottom: -d * 0.2,
+          left: -d() * 0.18,
+          bottom: -d() * 0.2,
         }}
       />
       <View
         style={{
           position: "absolute",
-          width: d * 0.34,
-          height: d * 0.34,
-          borderRadius: d * 0.17,
-          backgroundColor: palette.glow,
+          width: d() * 0.34,
+          height: d() * 0.34,
+          borderRadius: d() * 0.17,
+          backgroundColor: palette().glow,
           opacity: 0.3,
-          right: d * 0.08,
-          bottom: d * 0.06,
+          right: d() * 0.08,
+          bottom: d() * 0.06,
         }}
       />
       <Text
@@ -348,36 +348,40 @@ export function PlaceCover(props: PlaceCoverProps) {
           bottom: props.compact ? -8 : -10,
           fontSize: props.monogramSize,
           fontWeight: 800,
-          color: palette.ink,
+          color: palette().ink,
           opacity: 0.22,
         }}
       >
         {coverInitial(props.place.name)}
       </Text>
-      <If when={src !== null}>
-        <Avatar
-          src={src}
-          name={props.place.name}
-          accessibilityLabel={props.place.name}
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
-            borderRadius: props.radius,
-          }}
-          imageStyle={{ width: "100%", height: "100%", objectFit: "cover" }}
-          fallbackStyle={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
-          }}
-          fallback={<View />}
-          onStatusChange={props.onStatusChange}
-        />
+      <If when={src() !== null}>
+        <Each of={[src()!]} key={(url) => url}>
+          {(url) => (
+            <Avatar
+              src={url()}
+              name={props.place.name}
+              accessibilityLabel={props.place.name}
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+                borderRadius: props.radius,
+              }}
+              imageStyle={{ width: "100%", height: "100%", objectFit: "cover" }}
+              fallbackStyle={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+              }}
+              fallback={<View />}
+              onStatusChange={props.onStatusChange}
+            />
+          )}
+        </Each>
       </If>
     </View>
   );
