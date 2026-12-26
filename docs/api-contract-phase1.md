@@ -205,12 +205,15 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
     "name": "南头古城",
     "description": "一句介绍",
     "address": "深圳市南山区……",
+    "latitude": 22.5333,
+    "longitude": 113.9304,
     "suitable_activity_types": ["citywalk"],
     "images": ["https://app.example/media/locations/...webp"],
+    "tags": [{ "id": "uuid", "name": "历史街区" }],
     "open_activity_count": 2
   }
   ```
-  `suitable_activity_types` 元素限 `travel/citywalk/hiking/food_and_drink`；`images` 为有序公开 URL（首项封面，可为空数组）。不返回坐标（Phase 1 无地图）。`open_activity_count` 只计当前可加入的活动（见 §3.2 默认筛选）；地点列表/详情返回；下架地点不在列表出现。
+  `latitude`、`longitude` 可为 `null`，有值时始终成对且为合法 WGS-84 坐标；`suitable_activity_types` 元素限 `travel/citywalk/hiking/food_and_drink`；`images` 为有序公开 URL（首项封面，可为空数组）；`tags` 为地点关联的标签。`open_activity_count` 只计当前可加入的活动（见 §3.2 默认筛选）；地点列表/详情返回；下架地点不在列表出现。
 - `Tag`: `{ "id", "name" }`
 
 ### 接口
@@ -536,7 +539,7 @@ Better Auth 挂在 `/v1/auth/*`（由 Better Auth handler 处理，路由与字�
 | `PATCH /v1/admin/tags/{id}` | 改名（保留所有关联）；与现有名 NOCASE 冲突 → 409 `tag_exists`。 |
 | `DELETE /v1/admin/tags/{id}` | 被任一地点/活动引用 → 409 `tag_referenced`；否则 204。 |
 
-`LocationAdmin` = `LocationPublic` + `status`、`latitude`、`longitude`、`tag_ids`、`created_at`、`updated_at`、`created_by`。
+`LocationAdmin` = `LocationPublic` + `status`、`tag_ids`、`created_at`、`updated_at`、`created_by`。坐标已属于公开 `LocationPublic`，不是管理端独有字段。
 
 ---
 

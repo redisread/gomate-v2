@@ -89,6 +89,7 @@
 
 - **当前城市**（`testID="me-city-row"`）：左「当前城市」，右值 `城市名 ▾`（`testID="me-city-value"`），点击 `openCityDialog()` 打开现有城市弹层。
   - 现状：`/me` 上 `currentCityId()` 只返回 `cities()[0]`，且 `applyCity()` 在非 discover/places 路由会跳去发现。
+- **外观设置**（`testID="me-settings-row"`）：账号卡中提供「外观」入口，右侧显示当前外观名称与 `›`。点击打开现有外观设置弹层，可在浅色/深色及当前支持的主题之间切换，选择立即保存到设备偏好并更新全局界面。该行沿用账号卡的可点击行高度、分隔线与焦点/按下反馈。
   - 本次补充设备本地的城市偏好：新增 `cityPreference` 信号（启动时从 `localStorage` 键 `gm:city-id` 读取，`try/catch` 保护，原生/无存储环境退化为内存信号）；`currentCityId()` 顺序：游客 `/discover` → `guestCityFromRoute()`；`discover`/`places` 路由 `cityId` → 偏好 → `cities()[0]`。`applyCity()` 总是记住所选城市；在 discover/places 保持现有跳转，在 `/me`（及其它页）只关闭弹层、留在原地，行值随之更新。登出不清除偏好（与「所选城市仍保存在本设备」一致）；游客路径不受影响。
 - 屏蔽与举报 UI 已于 2026-12-20 按产品决定下线。接口仍保留，已有屏蔽关系在私聊里显示「无法发送消息」并保留「解除屏蔽」入口，旧 `/messages/blocks` 深链落到消息列表。
 - **退出登录**（`testID="sign-out"`，沿用）：红字行 `text-destructive` 15px / 600 + `›`，点击弹出既有确认弹层（`confirm-dialog`）。确认弹层正文 `signOutBody` 改为「退出后需重新登录才能查看行程与消息。所选城市仍保存在本设备。」；页面底部旧脚注 `signOutNote` 删除。
@@ -123,7 +124,7 @@
 | `verificationCooldown` | — | 新增模板「{seconds} 秒后可重新发送」 |
 | `verificationRateLimited` | — | 新增「发送太频繁，请稍后再试」 |
 | `verificationFailed` | — | 新增「没发出去，请检查网络后重试」 |
-| `cityLabel` / `blocksLabel` | — | 新增「当前城市」/「屏蔽名单」 |
+| `cityLabel` / `appearanceLabel` | — | 新增「当前城市」/「外观」 |
 | `signOut` | 退出登录 | 保留（红字行） |
 | `signOutNote` | 退出后需重新登录才能查看行程与消息 | 删除 |
 | `signOutBody` | 停止接收当前账号的私有消息和通知。所选城市仍保存在本设备。 | 「退出后需重新登录才能查看行程与消息。所选城市仍保存在本设备。」 |
@@ -150,7 +151,7 @@
 - 只读页：无「我的 / 个人中心」、无 `me-status`；身份头显示昵称（H1）、简介/空简介邀请文案、「编辑资料」按钮；已验证时不显示说明与发送按钮。
 - 编辑态（窄窗 390 / 宽窗 1280 各覆盖）：进入后保存禁用（`accessibilityState.disabled`）；修改昵称/简介后计数与「保存」可用性更新；保存成功回只读 + `profile-notice`「资料已保存」，并断言 `PATCH /v1/me` 请求体只含 `{ nickname, bio }`（不含 `gender`）；保存失败留在编辑态且保留输入；取消无改动直接退；有改动取消/关弹层先弹「放弃修改？」（放弃 / 继续编辑）；空昵称、超长昵称、超长简介校验；保存中防连点。
 - 账号卡：未验证胶囊 + 说明 +「发送验证邮件」；发送成功 → `verificationSent` +「重新发送验证邮件」+ 60 秒冷却（不可点、倒计时）；发送中不可重复点；429 与网络失败文案；再次进入页面冷却重置；已验证胶囊无按钮。
-- 设置行：`me-city-row` 打开 `city-dialog`，在 `/me` 选另一城市确认后留在 `/me` 且 `me-city-value` 更新，随后去 `/discover` 默认使用该城市（mock 两个城市）；`sign-out` 弹确认层含新正文，确认后登出；页面不含旧 `signOutNote`。旧屏蔽/举报 UI 不存在，`/messages/blocks` 深链回到消息列表。
+- 设置行：`me-city-row` 打开 `city-dialog`，在 `/me` 选另一城市确认后留在 `/me` 且 `me-city-value` 更新，随后去 `/discover` 默认使用该城市（mock 两个城市）；`me-settings-row` 打开外观设置并能切换当前主题/明暗偏好；`sign-out` 弹确认层含新正文，确认后登出；页面不含旧 `signOutNote`。旧屏蔽/举报 UI 不存在，`/messages/blocks` 深链回到消息列表。
 - `/verify-email` 过期页显示新文案。
 - 其余既有测试保持通过：`pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm fmt:check`、`pnpm knip`。
 

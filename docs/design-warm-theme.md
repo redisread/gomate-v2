@@ -34,7 +34,7 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 - `apps/web/nsh.json`、`apps/desktop/nsh.json`、`apps/mobile/nsh.json` 都加：
   - `"theme": "../../packages/app/theme.json"`
   - `"tailwind": { "shadow": { … } }`（见 §3.2 末尾，三个文件必须逐字一致）
-- `"theme"` 提供暖色基础 token。应用运行时的外观偏好在 `packages/app/src/appearance/` 选择浅色或深色主题，游客首页仍保持其固定的暖色卡片与抽签视觉。
+- `"theme"` 提供暖色基础 token。应用运行时的外观偏好在 `packages/app/src/appearance/` 选择浅色或深色主题，`GuestHome` 通过 `guestColorsForTheme(...)` 按当前主题生成 palette，游客首页的卡片与抽签视觉保持同一套语义颜色。
 - 现有 `App.tsx` 已全部使用语义类（`bg-background` / `bg-card` / `text-foreground` / `text-muted-foreground` / `bg-primary` / `text-primary-foreground` / `border-border` / `bg-muted` / `text-destructive` / `rounded-(--radius)`）。换主题后全局自动变暖，再按 §4 做组件级打磨、按 §5 逐页收口。
 
 ### 3.2 `packages/app/theme.json`
@@ -263,7 +263,7 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 **自动化**
 
 - `apps/web`：新增主题一致性单测——（a）`GUEST_COLORS` 与 `packages/app/theme.json` 对应 token 相等（§3.4 映射）；（b）`apps/web`、`apps/desktop`、`apps/mobile` 三个 `nsh.json` 的 `theme` 路径与 `tailwind.shadow` 完全一致。
-- 既有全部测试保持通过（`nsh check`、`nsh test`、worker 测试、`pnpm run build`，workspace `pnpm lint` / `typecheck` / `test`；CI native job 照常）。
+- 既有全部测试保持通过（`nsh check`、`nsh test`、worker 测试、`pnpm run build`，workspace `pnpm lint` / `typecheck` / `test`；Web 与 Mobile 的 native job 按路径运行，桌面 CI 与发布目前暂停）。
 - 全仓检索确认：无残留 `bg-black`、`bg-white`、`text-primary` 作文字、`bg-destructive` 配 `text-primary-foreground`、无旧 `bg-black/40` 遮罩。
 
 **视觉验收（Bob 回传截图 Artifact）**
@@ -277,7 +277,7 @@ NSH 0.11.0 原生支持主题文件：`nsh.json` 的 `"theme"` 指向 shadcn `cs
 
 - `Input` / `Dialog` / `Button` 等 `nsh/base` 组件对 `class` 的合并规则、焦点环颜色、`placeholder:` / `focus:` 类支持以 NSH 0.11.0 实测为准；如某个类不生效，用等价主题 token 或内联 `style` 达成同样视觉。
 - `shadow-*` 类、`border-[1.5px]` 任意值若在宿主不生效，按 §3.2 / §4.2 的退路处理。
-- 三个 `nsh.json` 都改了配置，native CI job 会真实编译；桌面 / 手机与 Web 共用 `packages/app`，主题一次生效。
+- 三个 `nsh.json` 都改了配置，主题在桌面 / 手机与 Web 共用的 `packages/app` 中生效；Web 与 Mobile 由 native CI 覆盖，桌面 CI 与发布目前暂停。
 - 交接：改动在 `packages/app`（`theme.json`、`src/appearance/warm-ui.tsx`、`src/guest-home/GuestHome.tsx`、`src/guest-home/guest-home.ts` 与外观模块）、三个 `apps/*/nsh.json`、`apps/web/tests`；PR 说明附截图 Artifact 链接、测试结果与对本文档的偏差。
 
 ## 10. 变更记录

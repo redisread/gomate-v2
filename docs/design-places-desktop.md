@@ -57,10 +57,10 @@
 
 ## 3. 选择与地址同步
 
-- `routes.ts` 解析和生成 `place`，空白值视为未选择。`App.tsx` 在首次加载完成后，把本次列表实际使用的 `city_id` 和选中项一起写入当前历史记录。切城后再后退，原记录仍指向原城市。
+- `packages/app/src/navigation/routes.ts` 解析和生成 `place`，空白值视为未选择。`packages/app/src/app/app-controller.tsx` 在首次加载完成后，把本次列表实际使用的 `city_id` 和选中项一起写入当前历史记录。切城后再后退，原记录仍指向原城市。
 - `reconcilePlaceSelection` 在首屏、翻页、复用列表和切换布局时校正选中。目标尚未出现且存在下一页时继续按游标加载，直到找到目标或明确到达末页。请求失败可重试，过时请求不写入新列表。
 - 重复点击已激活的地点 tab 保留当前筛选和选中。浏览器历史仅变更选中项时复用已有列表。主动点行使用 `push`，自动回落、补齐城市和收窄窗口使用 `replace`。窗口收窄时保留城市与筛选，移除 `place`。再次展开时自动选首项。
-- `PageContentScreen.tsx` 把登录态、Web 平台和宽度决定的布局传给 `PlacesList`。只有主从布局的 `PlaceDetail` 改变封面、分享按钮和空状态。
+- `packages/app/src/screens/PageContentScreen.tsx` 把登录态、Web 平台和宽度决定的布局传给 `PlacesList`。地点列表状态由 `packages/app/src/stores/places.ts` 管理。只有主从布局的 `PlaceDetail` 改变封面、分享按钮和空状态。右栏坐标地图嵌入当前地点详情，使用地点的可空 `latitude` / `longitude`，无坐标时保留地点信息布局并显示无地图状态。
 
 ## 4. 验收清单
 
